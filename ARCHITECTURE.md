@@ -75,6 +75,7 @@ Team notes/
     jobs/<name>.md         scheduled agent work, schedule in frontmatter
     jobs/<name>/           the job's own scripts and notes, kept between runs
     order.json             manual order of pages, per folder
+    favorites.json         favorite page ids in local mode; per-person preferences in team mode
     trash/                 deleted pages and files, restorable
     scratch/<chat-id>/     throwaway work, stays on the runtime that made it
 ```
@@ -142,7 +143,7 @@ idle 1 s, agent turn ends, or page closes
   - Use `prosemirror-markdown` and `markdown-it` for everything they already do, and write only what they lack.
 - **Block ids** are assigned when a page opens and kept in memory and in the log. They are not written to Markdown.
 - **Comment anchors** store the quoted text with some text before and after it. While the page is open, anchors map through every step. When a page opens, the quote is found again using the text around it, and only if that fails is the comment shown as detached.
-- **History.** A snapshot is saved after 2 minutes without edits, when a page closes, and at the end of each agent turn. Version history lists snapshots. Undoing an agent turn merges the page from before and after the turn into the current page block by block, and refuses when later edits touch the same blocks.
+- **History.** A snapshot is saved after 2 minutes without edits, when a page closes, and at the end of each agent turn. Version history lists snapshots. Restoring saves the current page as a version first. Undoing an agent turn merges the page from before and after the turn into the current page block by block, and refuses when later edits touch the same blocks.
 - **Limits.** Page size, file size, connections per workspace and agent sessions per runtime have hard caps. A busy workspace cannot slow down another.
 
 ### Markdown for each block
@@ -165,6 +166,7 @@ Each tab opens one WebSocket to the server and joins one workspace.
 - The workspace stream carries the tree, presence, chats, comments, runtimes and history entries. It does not change when the open page changes.
 - Pages are subscriptions on the same socket. The app keeps the last few open pages subscribed, so switching tabs or creating a page never reloads the app or drops chat state.
 - Every message is a zod schema from `protocol` with a version field.
+- **Files over HTTP.** `GET /files/<path>` serves a page's files to people who can open the page. It never serves dot folders such as `.conotes`, never follows a link out of the workspace, and sends a sandbox CSP.
 
 ## Chats
 
