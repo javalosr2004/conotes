@@ -13,6 +13,7 @@ export interface MirroredFile {
 }
 
 const seqFile = "seq";
+const writtenAhead = -1;
 const seqReserve = 10_000;
 const alwaysText = /\.(md|markdown|html|htm|svg)$/i;
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -70,7 +71,7 @@ export class MirrorIndex {
     const file: MirroredFile = {
       seq: this.next(),
       size: Buffer.byteLength(content),
-      mtimeMs: -1,
+      mtimeMs: writtenAhead,
       sha256: sha256Of(content),
       text: true,
     };
@@ -81,8 +82,9 @@ export class MirrorIndex {
   async refresh(paths: readonly string[]): Promise<string[]> {
     const changed: string[] = [];
     const present = new Set(paths);
-    for (const path of this.files.keys()) {
+    for (const [path, file] of this.files) {
       if (present.has(path)) continue;
+      if (file.mtimeMs === writtenAhead && (await this.isFile(path))) continue;
       this.files.delete(path);
       this.next();
       changed.push(path);
@@ -113,6 +115,11 @@ export class MirrorIndex {
       if (!unchanged) changed.push(path);
     }
     return changed;
+  }
+
+  private async isFile(path: string): Promise<boolean> {
+    const info = await stat(join(this.folder, path)).catch(() => null);
+    return info?.isFile() === true;
   }
 
   private next(): number {
