@@ -247,3 +247,10 @@
     --prose-size: 17px;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .conotes-editor *,
+  .conotes-editor *::before {
+    transition: none;
+  }
+}

@@ -48,9 +48,3 @@
 .conotes-prose .toggle-content > * + * {
   margin-top: 0.6em;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .toggle-arrow::before {
-    transition: none;
-  }
-}
