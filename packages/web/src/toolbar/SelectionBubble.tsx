@@ -14,7 +14,7 @@ function toolbarButtons(bar: HTMLElement | null): HTMLElement[] {
 }
 
 export function SelectionBubble(): ReactElement | null {
-  const { session, editor, dock } = usePageEditor();
+  const { session, editor, pane, dock } = usePageEditor();
   const snapshot = usePageState((state) => state.snapshot);
   const proseFocused = usePageState((state) => state.proseFocused);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -27,7 +27,7 @@ export function SelectionBubble(): ReactElement | null {
     rect: visible ? () => editor.selectionRect() : null,
     placement: "top",
     fallback: "bottom",
-    boundary: session.place.querySelector(".conotes-prose"),
+    boundary: pane,
     avoid: dock,
     limitHeight: null,
     revision: snapshot?.selection,
