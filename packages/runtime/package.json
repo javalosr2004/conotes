@@ -10,5 +10,8 @@
     "@agentclientprotocol/sdk": "2.13.2",
     "@conotes/protocol": "workspace:*",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "4.23.15"
   }
 }
