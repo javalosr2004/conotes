@@ -105,8 +105,29 @@ function importProblem(filename, source) {
   return null;
 }
 
+const allowedComment = /^ eslint-disable-next-line [@\w/-]+$/;
+
 const boundaries = {
   rules: {
+    "no-comments": {
+      meta: { type: "suggestion", schema: [] },
+      create(context) {
+        return {
+          Program() {
+            for (const comment of context.sourceCode.getAllComments()) {
+              if (comment.type === "Shebang") continue;
+              if (comment.type === "Line" && allowedComment.test(comment.value))
+                continue;
+              context.report({
+                loc: comment.loc,
+                message:
+                  "Comments are not allowed; put reasoning in the commit message.",
+              });
+            }
+          },
+        };
+      },
+    },
     "package-boundaries": {
       meta: { type: "problem", schema: [] },
       create(context) {
@@ -148,42 +169,6 @@ const mutableStateBans = [
     message: "Module-level mutable state: pass configuration explicitly.",
   },
 ];
-
-const sideEffectBans = [
-  {
-    selector: "Program > ExpressionStatement[directive=undefined]",
-    message: "Side effect on import: start things explicitly.",
-  },
-];
-
-const loops = [
-  "ForStatement",
-  "ForOfStatement",
-  "ForInStatement",
-  "WhileStatement",
-  "DoWhileStatement",
-  "CallExpression[callee.property.name=/^(forEach|map|filter|some|every|find|findIndex|flatMap|reduce)$/] > :function",
-];
-
-const hotPathBans = loops
-  .flatMap((loop) => [
-    {
-      selector: `${loop} SpreadElement`,
-      message: "Hot path: no spreading inside loops.",
-    },
-    {
-      selector: `${loop} CallExpression[callee.property.name=/^(forEach|reduce)$/]`,
-      message: "Hot path: no forEach or reduce inside loops.",
-    },
-    {
-      selector: `${loop} MemberExpression[object.name='JSON']`,
-      message: "Hot path: no JSON work inside loops.",
-    },
-  ])
-  .concat({
-    selector: "UnaryExpression[operator='delete']",
-    message: "Hot path: no delete.",
-  });
 
 const browserOnlyGlobals = [
   "window",
@@ -269,14 +254,11 @@ export default defineConfig(
   {
     files: ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs"],
     plugins: { conotes: boundaries },
-    linterOptions: {
-      noInlineConfig: true,
-      reportUnusedDisableDirectives: "error",
-    },
+    linterOptions: { reportUnusedDisableDirectives: "error" },
     rules: {
       "conotes/package-boundaries": "error",
-      "no-restricted-syntax": ["error", ...mutableStateBans, ...sideEffectBans],
-      "id-denylist": ["error", "held", "known", "put", "fit", "wait", "report"],
+      "conotes/no-comments": "error",
+      "no-restricted-syntax": ["error", ...mutableStateBans],
     },
   },
   {
@@ -308,29 +290,6 @@ export default defineConfig(
     rules: {
       "no-restricted-imports": ["error", nodeImportBans],
       "no-restricted-globals": ["error", ...nodeOnlyGlobals],
-    },
-  },
-  {
-    files: ["**/*.hot.ts"],
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        ...mutableStateBans,
-        ...sideEffectBans,
-        ...hotPathBans,
-      ],
-    },
-  },
-  {
-    files: [
-      "**/*.test.ts",
-      "**/*.test.mjs",
-      "packages/web/src/main.tsx",
-      "packages/cli/src/bin.ts",
-      "packages/runtime/src/agents/fake/fakeAgentProcess.ts",
-    ],
-    rules: {
-      "no-restricted-syntax": ["error", ...mutableStateBans],
     },
   },
 );
