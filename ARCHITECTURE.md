@@ -294,6 +294,8 @@ A native edit only shows once the agent has written the whole tool call. For lon
 2. **Content.** The runtime routes the agent's message text into the open edit instead of the chat. Everyone on the page sees it stream in as a preview at the agent's caret, sent as `edit.writing` events, not as document steps. SVG and HTML files draw live the same way. The chat shows a card for the edit.
 3. `edit_end()` closes it. The server applies the whole content as one change in the turn at the edit's own range, mapped through everything typed meanwhile, so text around it is never touched. The agent goes back to writing its reply.
 
+**Order comes from the ACP stream.** An MCP call reaches the runtime directly, while message text comes through the agent's ACP stream and can lag behind it. So `edit_start` and `edit_end` take effect when their own `tool_call` notice arrives on the ACP stream, not when the MCP call arrives. Calls and notices pair in order for each tool. An agent that never reports its MCP calls as tool calls still works after a short wait. A call still waiting when the turn ends or is cancelled does nothing.
+
 **If the agent forgets to close it.** An open edit also closes when:
 
 - the agent calls any other tool;
