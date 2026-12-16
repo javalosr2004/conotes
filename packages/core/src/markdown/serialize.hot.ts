@@ -28,9 +28,9 @@ function prefixLines(
 }
 
 export function listMarker(text: string): string | null {
-  const bullet = /^([-*+])(?:[ \t\n]|$)/.exec(text);
+  const bullet = /^ {0,3}([-*+])(?:[ \t\n]|$)/.exec(text);
   if (bullet !== null) return bullet[1] ?? null;
-  const ordered = /^\d{1,9}([.)])(?:[ \t\n]|$)/.exec(text);
+  const ordered = /^ {0,3}\d{1,9}([.)])(?:[ \t\n]|$)/.exec(text);
   return ordered?.[1] ?? null;
 }
 

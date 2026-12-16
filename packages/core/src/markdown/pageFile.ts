@@ -108,7 +108,6 @@ function keepApart(first: Piece, second: Piece): void {
   if (staysApart(first, second)) return;
   if (first.index !== null) first.text = canonicalBlock(first.node, null);
   if (staysApart(first, second)) return;
-  if (second.index === null) return;
   const avoid = sameListKind(first.node, second.node)
     ? listMarker(first.text)
     : null;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import fc from "fast-check";
+import { Fragment } from "prosemirror-model";
 import type { Node } from "prosemirror-model";
 import { schema } from "../schema/schema";
 import { readPage, serializeDoc, writeMarkdown, writePage } from "./pageFile";
@@ -127,6 +128,27 @@ test("replacing one block keeps every block before it byte for byte", () => {
         );
       },
     ),
+    runs,
+  );
+});
+
+test("deleting one block reads back as the document without it", () => {
+  fc.assert(
+    fc.property(markdownArbitrary, fc.nat(), (body, at) => {
+      fc.pre(!body.includes("]:"));
+      const source = parseMarkdown(body);
+      const index = at % source.doc.childCount;
+      const children: Node[] = [];
+      source.doc.forEach((child, _offset, position) => {
+        if (position !== index) children.push(child);
+      });
+      const doc = source.doc.copy(Fragment.from(children));
+      const written = writeMarkdown(source, doc);
+      assert.ok(
+        parseMarkdown(written).doc.eq(normalizeDoc(doc)),
+        JSON.stringify({ body, written }),
+      );
+    }),
     runs,
   );
 });
