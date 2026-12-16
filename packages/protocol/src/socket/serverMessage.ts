@@ -171,7 +171,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("page.gone"),
     pageId: pageIdSchema,
     title: z.string(),
-    reason: z.enum(["trashed", "deleted"]),
+    reason: z.enum(["trashed", "deleted", "unshared"]),
     keptInTrash: z.boolean(),
   }),
   ...chatServerMessageSchemas,

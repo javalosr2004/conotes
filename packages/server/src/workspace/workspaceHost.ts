@@ -128,7 +128,7 @@ export class WorkspaceHost {
         const item = this.tree.byId.get(pageId);
         return item === undefined ? null : pageFilePath(item.entry.path);
       },
-      roleOf: (userId) => this.access.workspaceRole(userId),
+      workspaceRole: (userId) => this.access.workspaceRole(userId),
       roleAt: (userId, path) => this.access.roleAt(userId, path),
       isMember: (userId) => this.access.readsAll(userId),
       nameOf: (userId) => this.tabs.ofUser(userId)[0]?.name ?? userId,
@@ -253,18 +253,15 @@ export class WorkspaceHost {
         }
         open?.add(message.pageId);
         await this.pages.subscribe(listener, message.pageId, message.version);
+        if (this.tabs.pagesOf(listener)?.has(message.pageId) !== true) {
+          await this.pages.unsubscribe(listener, message.pageId);
+          return;
+        }
         await this.agents.subscribed(listener, message.pageId);
         return;
       }
       case "page.unsubscribe":
-        this.tabs.pagesOf(listener)?.delete(message.pageId);
-        for (const changed of this.presence.remove(
-          listener.clientId,
-          message.pageId,
-        )) {
-          this.broadcast(changed);
-        }
-        await this.pages.unsubscribe(listener, message.pageId);
+        await this.closePage(listener, message.pageId);
         return;
       case "page.steps":
         if (message.clientId !== listener.clientId) {
@@ -359,6 +356,39 @@ export class WorkspaceHost {
 
   accessChanged(userId: string): void {
     this.tabs.accessChanged(userId);
+    this.dropUnreadable(this.tabs.ofUser(userId), this.tree);
+  }
+
+  private dropUnreadable(listeners: Iterable<Listener>, titles: Tree): void {
+    for (const listener of [...listeners]) {
+      for (const pageId of [...(this.tabs.pagesOf(listener) ?? [])]) {
+        if (
+          !this.tree.byId.has(pageId) ||
+          this.access.roleOn(listener.userId, pageId) !== null
+        ) {
+          continue;
+        }
+        this.closePage(listener, pageId).catch((error: unknown) => {
+          console.error("Could not close a page that is no longer shared", error);
+        });
+        listener.send({
+          v: 1,
+          type: "page.gone",
+          pageId,
+          title: titles.byId.get(pageId)?.entry.title ?? "",
+          reason: "unshared",
+          keptInTrash: false,
+        });
+      }
+    }
+  }
+
+  private async closePage(listener: Listener, pageId: string): Promise<void> {
+    this.tabs.pagesOf(listener)?.delete(pageId);
+    for (const changed of this.presence.remove(listener.clientId, pageId)) {
+      this.broadcast(changed);
+    }
+    await this.pages.unsubscribe(listener, pageId);
   }
 
   async persistPageId(pageId: string): Promise<void> {
@@ -416,6 +446,7 @@ export class WorkspaceHost {
     if (changes.length > 0) {
       this.seq += 1;
       this.broadcast({ v: 1, type: "tree.changed", seq: this.seq, changes });
+      this.dropUnreadable(this.tabs.all(), before);
     }
     this.pages.syncPaths();
   }

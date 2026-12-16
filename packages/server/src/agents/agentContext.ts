@@ -1,4 +1,4 @@
-import { isStatePath, lowerRole } from "@conotes/core";
+import { canEditAs, isStatePath, lowerRole } from "@conotes/core";
 import { stateRefusal } from "../disk/realTarget";
 import type {
   AgentChoice,
@@ -32,7 +32,7 @@ export interface AgentContext {
   presence: Presence;
   pageAt: (path: string) => PageRef | null;
   pathOf: (pageId: string) => string | null;
-  roleOf: (userId: string) => Role;
+  workspaceRole: (userId: string) => Role;
   roleAt: (userId: string, path: string) => Role | null;
   isMember: (userId: string) => boolean;
   nameOf: (userId: string) => string;
@@ -100,14 +100,6 @@ export function noteWritingStep(
   return event.paths;
 }
 
-export function canEdit(role: Role): boolean {
-  return role === "owner" || role === "editor";
-}
-
-export function canComment(role: Role): boolean {
-  return role !== "viewer";
-}
-
 export function turnRoleAt(
   context: Pick<AgentContext, "roleAt">,
   turn: RunningTurn,
@@ -118,7 +110,7 @@ export function turnRoleAt(
 
 export function writeRefusal(role: Role | null, path: string): string | null {
   if (role === null) return "This agent cannot open that page";
-  if (!canEdit(role)) return `A ${role}'s agent cannot edit`;
+  if (!canEditAs(role)) return `A ${role}'s agent cannot edit`;
   return isStatePath(path) ? stateRefusal : null;
 }
 
