@@ -159,7 +159,6 @@ export class AgentWrites {
       content,
       () => {
         this.context.wrote(path, content);
-        return true;
       },
     );
     this.changes.fileChanged(turn.turnId, editId, {
@@ -190,7 +189,6 @@ export class AgentWrites {
         before,
         () => {
           this.context.wrote(path, before);
-          return true;
         },
       );
     }

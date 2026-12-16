@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { test } from "node:test";
+import { mock, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { Role } from "./agentContext";
 import { FakeRuntime } from "../testing/fakeRuntime";
-import { TestClient } from "../testing/testClient";
+import { TestClient, pageIdAt } from "../testing/testClient";
 import { makeWorkspace, readText } from "../testing/workspaceFolder";
 import { WorkspaceHost } from "../workspace/workspaceHost";
 
@@ -81,4 +82,67 @@ test("a rejected write is put back, for a page nobody has open and for any file"
   assert.equal(await readText(folder, "notes.txt"), "kept\n");
   assert.equal(await readText(folder, ".conotes/key"), "secret\n");
   await host.close();
+});
+
+test("an agent's write waits for its own report after an earlier one took long to come", async () => {
+  const folder = await makeWorkspace({ "Roadmap.md": "Alpha.\n\nBravo.\n" });
+  const host = await WorkspaceHost.open(folder, {
+    saveDelayMs: 10,
+    snapshotDelayMs: 600_000,
+  });
+  const runtime = await FakeRuntime.attach(host, {
+    userId: "local",
+    name: "Ana",
+  });
+  const ana = new TestClient(host, "ana");
+  await ana.joined;
+  await ana.open(pageIdAt(host, "Roadmap.md"));
+  const chatId = randomUUID();
+  const turnId = randomUUID();
+  await ana.request({
+    v: 1,
+    type: "chat.create",
+    chatId,
+    agent: { runtimeId: runtime.id, agent: "fake" },
+  });
+  await ana.request({
+    v: 1,
+    type: "chat.send",
+    chatId,
+    turnId,
+    text: "Go",
+    context: null,
+  });
+  await runtime.waitFor("turn.start");
+  const agentWrite = async (editId: string, content: string) => {
+    await runtime.receive({
+      v: 1,
+      type: "file.changed",
+      path: "Roadmap.md",
+      baseVersion: null,
+      content,
+      by: { chatId, turnId, editId },
+    });
+  };
+  const first = "Alpha, first.\n\nBravo.\n";
+  const second = `${first}\nCharlie.\n`;
+  await writeFile(join(folder, "Roadmap.md"), first);
+  ana.type(" typed");
+  await ana.pushUntilConfirmed();
+  await sleep(100);
+  await writeFile(join(folder, "Roadmap.md"), second);
+  await agentWrite("edit-1", first);
+  mock.timers.enable({ apis: ["Date"], now: Date.now() + 1000 });
+  try {
+    await sleep(100);
+    await agentWrite("edit-2", second);
+  } finally {
+    mock.timers.reset();
+  }
+  const fromDisk = ana.messages.filter(
+    (message) => message.type === "page.steps" && message.clientId === "disk",
+  );
+  assert.deepEqual(fromDisk, []);
+  await host.close();
+  assert.match(await readText(folder, "Roadmap.md"), /Charlie\./);
 });

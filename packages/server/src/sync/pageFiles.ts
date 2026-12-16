@@ -1,8 +1,12 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { mergeDoc, readPage, writePage } from "@conotes/core";
 import type { Node } from "prosemirror-model";
-import { readTextOrNull, sha256, writeAtomically } from "../disk/files";
+import {
+  readTextOrNull,
+  replaceUnchanged,
+  sha256,
+  writeAtomically,
+} from "../disk/files";
 import { withFrontmatterField } from "../workspace/frontmatter";
 import { frontmatterPageId } from "../workspace/pageIds";
 import { statePath } from "../workspace/workspaceFolder";
@@ -119,14 +123,6 @@ export async function takeInFile(
   );
 }
 
-function readHashOrNull(path: string): string | null {
-  try {
-    return sha256(readFileSync(path, "utf8"));
-  } catch {
-    return null;
-  }
-}
-
 export interface SaveOutcome {
   tookIn: StepsBatch | null;
   wrote: boolean;
@@ -168,14 +164,13 @@ export async function savePage(
     if (hash === diskHash) {
       context.wrote(page.path, content, page.version);
     } else {
-      const renamed = await writeAtomically(
+      const renamed = await replaceUnchanged(
         statePath(context.folder, "tmp"),
         filePath,
         content,
+        diskHash,
         () => {
-          if (readHashOrNull(filePath) !== diskHash) return false;
           context.wrote(page.path, content, page.version);
-          return true;
         },
       );
       if (!renamed) continue;
@@ -216,7 +211,6 @@ export async function writeBack(
     content,
     () => {
       context.wrote(page.path, content, page.version);
-      return true;
     },
   );
   await recordWrite(context, page, content);
