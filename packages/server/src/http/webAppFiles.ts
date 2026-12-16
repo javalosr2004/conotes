@@ -1,6 +1,5 @@
 import { open, stat } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
-import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -15,11 +14,6 @@ const contentTypes: Record<string, string> = {
   ".woff": "font/woff",
   ".json": "application/json",
 };
-
-export interface RunningServer {
-  url: string;
-  close: () => Promise<void>;
-}
 
 async function isFile(path: string): Promise<boolean> {
   try {
@@ -50,7 +44,7 @@ async function fileForRequest(
   return null;
 }
 
-async function respond(
+export async function respondWithWebApp(
   webAppFolder: string,
   request: IncomingMessage,
   response: ServerResponse,
@@ -79,34 +73,4 @@ async function respond(
     return;
   }
   await pipeline(handle.createReadStream(), response);
-}
-
-export async function serveWebApp(options: {
-  webAppFolder: string;
-  host: string;
-  port: number;
-}): Promise<RunningServer> {
-  const webAppFolder = resolve(options.webAppFolder);
-  const server = createServer((request, response) => {
-    respond(webAppFolder, request, response).catch(() => {
-      if (!response.headersSent) response.writeHead(400);
-      response.end();
-    });
-  });
-  await new Promise<void>((done, fail) => {
-    server.once("error", fail);
-    server.listen(options.port, options.host, done);
-  });
-  const address = server.address();
-  const port = typeof address === "object" && address ? address.port : 0;
-  return {
-    url: `http://${options.host}:${port}`,
-    close: () =>
-      new Promise<void>((done) => {
-        server.close(() => {
-          done();
-        });
-        server.closeAllConnections();
-      }),
-  };
 }

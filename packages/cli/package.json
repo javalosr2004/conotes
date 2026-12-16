@@ -7,7 +7,12 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@conotes/protocol": "workspace:*",
     "@conotes/runtime": "workspace:*",
     "@conotes/server": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.2",
+    "ws": "8.23.1"
   }
 }

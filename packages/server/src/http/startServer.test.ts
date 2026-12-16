@@ -3,18 +3,20 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { serveWebApp } from "./serveWebApp";
-import type { RunningServer } from "./serveWebApp";
+import { startServer } from "./startServer";
+import type { RunningServer } from "./startServer";
 
 async function webApp(): Promise<{ folder: string; server: RunningServer }> {
   const folder = await mkdtemp(join(tmpdir(), "conotes-web-"));
   await mkdir(join(folder, "assets"));
   await writeFile(join(folder, "index.html"), "<!doctype html>");
   await writeFile(join(folder, "assets", "app.js"), "export {};");
-  const server = await serveWebApp({
+  const server = await startServer({
     webAppFolder: folder,
     host: "127.0.0.1",
     port: 0,
+    workspaces: [],
+    key: "test-key",
   });
   return { folder, server };
 }
