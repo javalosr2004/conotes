@@ -279,20 +279,21 @@ Agents change files with their own tools, such as Edit and Write. They need no C
    - Reduced motion shows the change at once.
 4. **Show where it will land early.**
    - Claude Code's adapter sends partial tool input one whole field at a time: first the path, then the text to replace, and the new text only when the call is complete.
-   - The runtime uses the path and the text to replace to show the step and place the agent's caret before the edit lands. The new text never streams through a native edit; streaming content is what `edit_start` is for.
+   - The runtime uses the path and the text to replace to show the step and place the agent's caret before the edit lands.
+   - **Claude Code streams its own edits.** The runtime asks its adapter for the raw model stream (`_meta.claudeCode.emitRawSDKMessages: [{ type: "stream_event" }]` on `session/new` and `session/load`, delivered as `_claude/sdkMessage`). It reads the partial `new_string` of Edit and `content` of Write as they are generated and sends them as an `edit.draft`: a preview at the old text, or over the whole file, behind the agent's caret, at most every 60 ms. A draft is never applied. The real write arrives through the watcher with the tool call's id and replaces it. A failed or refused call, or the end of the turn, drops it.
 
 The file on disk is always the truth, so an agent can read a file back to check its own edit, exactly as it would anywhere else.
 
 ### Long edits
 
-A native edit only shows once the agent has written the whole tool call. For long writing, such as a new section, a whole page or an SVG, agents open an edit with a small tool call and stream the content as their message text, which every ACP agent streams.
+For agents whose tool input does not stream, a native edit only shows once the agent has written the whole tool call. For long writing with them, such as a new section, a whole page or an SVG, agents open an edit with a small tool call and stream the content as their message text, which every ACP agent streams.
 
 1. `edit_start(path, find?, mode?)`
    - `find` is the exact text where the edit goes. `mode` is `replace` (the default) or `after`. With no `find`, the content replaces the whole file, or creates it.
    - The server checks the location right away against the live page. If `find` matches nothing or more than once, the call returns an error and the agent retries with more context, exactly like its own edit tool.
    - On success the agent's caret moves there, and the result tells the agent: everything you write now goes into the page until `edit_end`, so write only the content.
 2. **Content.** The runtime routes the agent's message text into the open edit instead of the chat. Everyone on the page sees it stream in as a preview at the agent's caret, sent as `edit.writing` events, not as document steps. SVG and HTML files draw live the same way. The chat shows a card for the edit.
-3. `edit_end()` closes it. The server applies the whole content as one change in the turn at the edit's own range, mapped through everything typed meanwhile, so text around it is never touched. The agent goes back to writing its reply.
+3. `edit_end()` closes it. It succeeds only when content was written, and whitespace alone counts as nothing. The first empty `edit_end` keeps the edit open and asks for the content as visible reply text; a second closes it with nothing applied, saved as an `edit.empty` chat event and shown as "Nothing written". With content, the server applies the whole content as one change in the turn at the edit's own range, mapped through everything typed meanwhile, so text around it is never touched. The agent goes back to writing its reply.
 
 **Order comes from the ACP stream.** An MCP call reaches the runtime directly, while message text comes through the agent's ACP stream and can lag behind it. So `edit_start` and `edit_end` take effect when their own `tool_call` notice arrives on the ACP stream, not when the MCP call arrives. Calls and notices pair in order for each tool. An agent that never reports its MCP calls as tool calls still works after a short wait. A call still waiting when the turn ends or is cancelled does nothing.
 
@@ -305,6 +306,8 @@ A native edit only shows once the agent has written the whole tool call. For lon
 So a forgotten `edit_end` never leaves text streaming into the page past that point.
 
 **If the agent narrates into the page.** Text written before the agent closes the edit lands in the page, and stays visible as one undoable change. The card offers **Undo** and **Move to chat**, which takes the text back out of the page into the reply. The `edit_start` result and the system prompt both tell the agent to write only content.
+
+**Agents whose tool input streams, today Claude Code, are not offered `edit_start` and `edit_end`.** Real runs showed Claude writes long content into its thinking, not its visible reply, between two tool calls. Their system prompt tells them to use their own Write and Edit tools for long text.
 
 **Rule of thumb in the system prompt.** Use your own edit tool for small changes. Use `edit_start` when writing more than a few lines. Both paths end in the same reveal, history and undo.
 
@@ -416,6 +419,7 @@ Files named `*.hot.ts` are performance-sensitive and each has a benchmark in `be
 - chat event reduce
 - streamed reply block splitting
 - partial SVG repair
+- streamed tool input fields
 
 ## The web app
 
