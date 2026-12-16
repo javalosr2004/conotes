@@ -88,11 +88,15 @@ export class RuntimeInbox {
         const by = message.by;
         const writer =
           by === undefined ? null : this.parts.turns.of(by.chatId, by.turnId);
+        const own = writer?.runtimeId === record.id ? writer : null;
         await this.parts.writes.fileChanged(
           this.parts.turns.onRuntime(record.id),
-          writer?.runtimeId === record.id ? writer : null,
+          own,
           message,
         );
+        if (own !== null && by?.editId != null) {
+          this.parts.longEdits.dropDraft(own, by.editId);
+        }
         return;
       }
       case "file.moved":
@@ -113,6 +117,8 @@ export class RuntimeInbox {
       case "edit.start":
       case "edit.chunk":
       case "edit.end":
+      case "edit.draft":
+      case "edit.dropped":
       case "comment.act": {
         const turn = this.parts.turns.of(message.chatId, message.turnId);
         if (turn?.runtimeId !== record.id) return;
@@ -169,6 +175,12 @@ export class RuntimeInbox {
         return;
       case "edit.end":
         await this.parts.longEdits.end(turn, message.editId);
+        return;
+      case "edit.draft":
+        await this.parts.longEdits.draft(turn, message);
+        return;
+      case "edit.dropped":
+        this.parts.longEdits.dropDraft(turn, message.editId);
         return;
       case "comment.act":
         await this.commentAct(turn, message);

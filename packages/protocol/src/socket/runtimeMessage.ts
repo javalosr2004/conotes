@@ -185,6 +185,13 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
     closedBy: z.enum(["edit_end", "tool", "edit_start", "turn_end"]),
   }),
   z.strictObject({
+    ...editAddress,
+    type: z.literal("edit.draft"),
+    path: workspacePathSchema,
+    find: findSchema.optional(),
+  }),
+  z.strictObject({ ...editAddress, type: z.literal("edit.dropped") }),
+  z.strictObject({
     ...turnAddress,
     type: z.literal("comment.act"),
     requestId: itemIdSchema,

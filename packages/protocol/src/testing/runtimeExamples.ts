@@ -75,6 +75,9 @@ export const runtimeToServerMessages = [
   { ...edit, type: "edit.chunk", delta: "## Q2\n" },
   { ...edit, type: "edit.end", closedBy: "edit_end" },
   { ...edit, type: "edit.end", closedBy: "turn_end" },
+  { ...edit, type: "edit.draft", path: "Roadmap.md", find: "Ship the editor." },
+  { ...edit, type: "edit.draft", path: "Roadmap.md" },
+  { ...edit, type: "edit.dropped" },
   {
     ...turn,
     type: "comment.act",

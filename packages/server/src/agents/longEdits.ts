@@ -20,6 +20,7 @@ type Of<T extends RuntimeToServerMessage["type"]> = Extract<
 >;
 
 interface OpenEdit {
+  kind: "stream" | "draft";
   turn: RunningTurn;
   editId: string;
   path: string;
@@ -105,20 +106,13 @@ export class LongEdits {
   ) {}
 
   async start(turn: RunningTurn, message: Of<"edit.start">): Promise<void> {
-    const page = this.writes.page(message.path);
-    const doc =
-      page === null
-        ? null
-        : await this.context.pages.withPage(page.pageId, (live) =>
-            Promise.resolve(live),
-          );
-    const text =
-      doc === null
-        ? await readTextOrNull(join(this.context.folder, message.path))
-        : writePage(doc.source, doc.doc);
     const error =
       writeRefusal(turn.role, message.path) ??
-      locationProblem(text, message.find, message.path);
+      locationProblem(
+        await this.currentText(message.path),
+        message.find,
+        message.path,
+      );
     if (error !== null) {
       this.context.runtimes.send(turn.runtimeId, {
         v: 1,
@@ -130,49 +124,7 @@ export class LongEdits {
       });
       return;
     }
-    await this.writes.hold(turn, message.path);
-    await this.writes.startEdit(
-      turn,
-      message.editId,
-      message.path,
-      "stream",
-      null,
-    );
-    const live = page === null ? null : this.context.pages.liveDoc(page.pageId);
-    const found =
-      live === null || message.find === undefined
-        ? null
-        : findText(live, message.find);
-    const range =
-      live === null
-        ? { from: 0, to: 0 }
-        : message.find === undefined
-          ? { from: 0, to: live.content.size }
-          : found === null
-            ? { from: 0, to: 0 }
-            : message.mode === "after"
-              ? { from: found.to, to: found.to }
-              : found;
-    const edit: OpenEdit = {
-      turn,
-      editId: message.editId,
-      path: message.path,
-      page,
-      find: message.find,
-      mode: message.mode,
-      content: "",
-      ...range,
-    };
-    this.open.set(message.editId, edit);
-    if (page !== null) {
-      for (const tab of this.context.pages.subscribers(page.pageId)) {
-        tab.send(this.started(edit));
-      }
-      this.writes.caret(turn, page.pageId, {
-        from: range.from,
-        to: range.from,
-      });
-    }
+    await this.openEdit("stream", turn, message, message.mode);
     this.context.runtimes.send(turn.runtimeId, {
       v: 1,
       type: "edit.opened",
@@ -180,6 +132,91 @@ export class LongEdits {
       turnId: turn.turnId,
       editId: message.editId,
     });
+  }
+
+  async draft(turn: RunningTurn, message: Of<"edit.draft">): Promise<void> {
+    if (
+      writeRefusal(turn.role, message.path) !== null ||
+      locationProblem(
+        await this.currentText(message.path),
+        message.find,
+        message.path,
+      ) !== null
+    ) {
+      return;
+    }
+    await this.openEdit("draft", turn, message, "replace");
+  }
+
+  dropDraft(turn: RunningTurn, editId: string): void {
+    const edit = this.open.get(editId);
+    if (edit?.turn !== turn || edit.kind !== "draft") return;
+    this.open.delete(editId);
+    this.previewEnded(edit);
+  }
+
+  private async currentText(path: string): Promise<string | null> {
+    const page = this.writes.page(path);
+    const doc =
+      page === null
+        ? null
+        : await this.context.pages.withPage(page.pageId, (live) =>
+            Promise.resolve(live),
+          );
+    return doc === null
+      ? readTextOrNull(join(this.context.folder, path))
+      : writePage(doc.source, doc.doc);
+  }
+
+  private async openEdit(
+    kind: OpenEdit["kind"],
+    turn: RunningTurn,
+    message: { editId: string; path: string; find?: string | undefined },
+    mode: OpenEdit["mode"],
+  ): Promise<void> {
+    const page = this.writes.page(message.path);
+    const live = page === null ? null : this.context.pages.liveDoc(page.pageId);
+    const found =
+      live === null || message.find === undefined
+        ? null
+        : findText(live, message.find);
+    const lost = live !== null && message.find !== undefined && found === null;
+    if (kind === "draft" && lost) return;
+    await this.writes.hold(turn, message.path);
+    await this.writes.startEdit(
+      turn,
+      message.editId,
+      message.path,
+      kind === "draft" ? "tool" : "stream",
+      kind === "draft" ? message.editId : null,
+    );
+    const range =
+      live === null
+        ? { from: 0, to: 0 }
+        : message.find === undefined
+          ? { from: 0, to: live.content.size }
+          : found === null
+            ? { from: 0, to: 0 }
+            : mode === "after"
+              ? { from: found.to, to: found.to }
+              : found;
+    const edit: OpenEdit = {
+      kind,
+      turn,
+      editId: message.editId,
+      path: message.path,
+      page,
+      find: message.find,
+      mode,
+      content: "",
+      ...range,
+    };
+    this.open.set(message.editId, edit);
+    if (page === null) return;
+    for (const tab of this.context.pages.subscribers(page.pageId)) {
+      tab.send(this.started(edit));
+    }
+    this.writes.caret(turn, page.pageId, { from: range.from, to: range.from });
   }
 
   async chunk(turn: RunningTurn, message: Of<"edit.chunk">): Promise<void> {
@@ -208,7 +245,7 @@ export class LongEdits {
 
   async end(turn: RunningTurn, editId: string): Promise<void> {
     const edit = this.open.get(editId);
-    if (edit?.turn !== turn) return;
+    if (edit?.turn !== turn || edit.kind !== "stream") return;
     this.open.delete(editId);
     if (edit.content.trim() === "") {
       this.previewEnded(edit);
@@ -243,7 +280,9 @@ export class LongEdits {
 
   async closeFor(turn: RunningTurn): Promise<void> {
     for (const edit of [...this.open.values()]) {
-      if (edit.turn === turn) await this.end(turn, edit.editId);
+      if (edit.turn !== turn) continue;
+      if (edit.kind === "draft") this.dropDraft(turn, edit.editId);
+      else await this.end(turn, edit.editId);
     }
   }
 
