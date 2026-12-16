@@ -81,6 +81,9 @@ importers:
         specifier: workspace:*
         version: link:../server
     devDependencies:
+      '@conotes/core':
+        specifier: workspace:*
+        version: link:../core
       '@types/ws':
         specifier: 8.18.2
         version: 8.18.2

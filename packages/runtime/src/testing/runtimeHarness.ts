@@ -7,37 +7,18 @@ import type {
   RuntimeToServerMessage,
   ServerToRuntimeMessage,
 } from "@conotes/protocol";
-import type { CatalogAgent } from "../agents/catalog";
-import { fakeAgentCommand } from "../agents/fake/fakeAgentCommand";
-import type { Scenario } from "../agents/fake/scenario";
+import { fakeCatalog } from "../agents/fake/fakeAgentCommand";
+import type { FakeAgent } from "../agents/fake/fakeAgentCommand";
 import { fakeWorkspaceFiles } from "../agents/fake/scenarios";
 import { Runtime } from "../runtime";
 
 type Sent = RuntimeToServerMessage;
 type Of<T extends Sent["type"]> = Extract<Sent, { type: T }>;
 
-export interface FakeAgent {
-  scenario: Scenario;
-  directWrites?: boolean;
-}
-
 export async function temporaryFolder(prefix: string): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), prefix));
   after(() => rm(folder, { recursive: true, force: true }));
   return folder;
-}
-
-export function fakeCatalog(
-  agents: Record<string, FakeAgent>,
-  stateDir: string,
-): CatalogAgent[] {
-  return Object.entries(agents).map(([id, agent]) => ({
-    id,
-    name: `Fake ${id}`,
-    finds: process.execPath,
-    launch: () =>
-      fakeAgentCommand(agent.scenario, stateDir, agent.directWrites ?? false),
-  }));
 }
 
 export class RuntimeHarness {

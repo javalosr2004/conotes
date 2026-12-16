@@ -1,4 +1,8 @@
-export { fakeAgentCommand } from "./agents/fake/fakeAgentCommand";
+export {
+  fakeAgentCommand,
+  fakeCatalog,
+  type FakeAgent,
+} from "./agents/fake/fakeAgentCommand";
 export type { AgentCommand, CatalogAgent } from "./agents/catalog";
 export { fakeScenarios, fakeWorkspaceFiles } from "./agents/fake/scenarios";
 export {

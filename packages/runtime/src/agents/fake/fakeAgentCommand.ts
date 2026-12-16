@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import type { AgentCommand } from "../catalog";
+import type { AgentCommand, CatalogAgent } from "../catalog";
 import type { Scenario } from "./scenario";
 
 export const scenarioEnv = "CONOTES_FAKE_AGENT_SCENARIO";
@@ -24,4 +24,22 @@ export function fakeAgentCommand(
       ...(directWrites ? { [directWritesEnv]: "1" } : {}),
     },
   };
+}
+
+export interface FakeAgent {
+  scenario: Scenario;
+  directWrites?: boolean;
+}
+
+export function fakeCatalog(
+  agents: Record<string, FakeAgent>,
+  stateDir: string,
+): CatalogAgent[] {
+  return Object.entries(agents).map(([id, agent]) => ({
+    id,
+    name: `Fake ${id}`,
+    finds: process.execPath,
+    launch: () =>
+      fakeAgentCommand(agent.scenario, stateDir, agent.directWrites ?? false),
+  }));
 }
