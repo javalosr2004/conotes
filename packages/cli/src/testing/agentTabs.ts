@@ -7,7 +7,11 @@ import { foldChat, reduceChat } from "@conotes/core";
 import type { ChatState, TurnState } from "@conotes/core";
 import { serverMessageSchema } from "@conotes/protocol";
 import type { ClientMessage, ServerMessage } from "@conotes/protocol";
-import { fakeCatalog, fakeWorkspaceFiles } from "@conotes/runtime";
+import {
+  fakeCatalog,
+  fakeWorkspaceFiles,
+  sourceToolBridge,
+} from "@conotes/runtime";
 import type { FakeAgent, Runtime, ScenarioStep } from "@conotes/runtime";
 import type { RunningServer } from "@conotes/server";
 import { WebSocket } from "ws";
@@ -78,6 +82,7 @@ export async function serveAgents(
     port: 0,
     webAppFolder: place.web,
     home: place.home,
+    toolBridge: sourceToolBridge(),
     catalog: fakeCatalog(agents, place.state),
     hostOptions: { saveDelayMs, saveMaxWaitMs: saveDelayMs * 5 },
   });

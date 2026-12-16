@@ -7,7 +7,7 @@ import {
   serverToRuntimeMessageSchema,
 } from "@conotes/protocol";
 import { Runtime } from "@conotes/runtime";
-import type { CatalogAgent } from "@conotes/runtime";
+import type { CatalogAgent, ToolBridge } from "@conotes/runtime";
 import type { ServerToRuntimeMessage } from "@conotes/protocol";
 import {
   WorkspaceHost,
@@ -33,6 +33,7 @@ export async function serve(options: {
   webAppFolder?: string;
   hostOptions?: HostOptions;
   home: string;
+  toolBridge: ToolBridge;
   catalog?: readonly CatalogAgent[];
 }): Promise<RunningServer & { runtime: Runtime }> {
   const webAppFolder = options.webAppFolder ?? builtWebApp;
@@ -58,6 +59,7 @@ export async function serve(options: {
     runtime = await Runtime.start({
       folder: options.folder,
       home: options.home,
+      toolBridge: options.toolBridge,
       send: (message) => {
         link
           .receive(runtimeToServerMessageSchema.parse(message))

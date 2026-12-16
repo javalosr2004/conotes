@@ -6,11 +6,13 @@ export const scenarioEnv = "CONOTES_FAKE_AGENT_SCENARIO";
 export const byPromptEnv = "CONOTES_FAKE_AGENT_BY_PROMPT";
 export const stateDirEnv = "CONOTES_FAKE_AGENT_STATE";
 export const directWritesEnv = "CONOTES_FAKE_AGENT_DIRECT_WRITES";
+export const noHttpMcpEnv = "CONOTES_FAKE_AGENT_NO_HTTP_MCP";
 
 export interface FakeAgent {
   scenario: Scenario;
   byPrompt?: Record<string, Scenario>;
   directWrites?: boolean;
+  mcpOverHttp?: boolean;
 }
 
 export function fakeAgentCommand(
@@ -31,6 +33,7 @@ export function fakeAgentCommand(
         : { [byPromptEnv]: JSON.stringify(agent.byPrompt) }),
       ...(stateDir === undefined ? {} : { [stateDirEnv]: stateDir }),
       ...(agent.directWrites === true ? { [directWritesEnv]: "1" } : {}),
+      ...(agent.mcpOverHttp === false ? { [noHttpMcpEnv]: "1" } : {}),
     },
   };
 }

@@ -34,6 +34,7 @@ interface FakeAgentOptions {
   scenarioFor: (prompt: string) => Scenario;
   stateDir: string | undefined;
   directWrites?: boolean;
+  mcpOverHttp?: boolean;
 }
 
 type ToolStep = Extract<UpdateStep, { type: "toolCall" | "toolCallUpdate" }>;
@@ -110,6 +111,7 @@ export function fakeAgent({
   scenarioFor,
   stateDir,
   directWrites = false,
+  mcpOverHttp = true,
 }: FakeAgentOptions): AgentApp {
   const sessions = new Map<string, Session>();
   let clientCapabilities: ClientCapabilities = {};
@@ -292,7 +294,7 @@ export function fakeAgent({
         protocolVersion: PROTOCOL_VERSION,
         agentCapabilities: {
           loadSession: true,
-          mcpCapabilities: { http: true, sse: false },
+          mcpCapabilities: { http: mcpOverHttp, sse: false },
         },
         authMethods: [],
         agentInfo: { name: "conotes-fake-agent", version: "0.0.0" },

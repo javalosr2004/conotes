@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
 import { Runtime } from "../runtime";
+import { sourceToolBridge } from "../tools/sourceToolBridge";
 import { temporaryFolder } from "../testing/runtimeHarness";
 
 test("agents that are missing show how to get them, and an adapter installs into the home folder", async () => {
@@ -28,6 +29,7 @@ test("agents that are missing show how to get them, and an adapter installs into
   const runtime = await Runtime.start({
     folder,
     home,
+    toolBridge: sourceToolBridge(),
     send: (message) => {
       sent.push(message);
       if (

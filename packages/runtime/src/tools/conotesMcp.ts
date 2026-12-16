@@ -66,7 +66,7 @@ export class ConotesMcp {
     return mcp;
   }
 
-  serverFor(chatId: string): McpServerAddress {
+  serverFor(chatId: string): Extract<McpServerAddress, { type: "http" }> {
     this.forget(chatId);
     const secret = randomBytes(32).toString("base64url");
     this.chatBySecret.set(secret, chatId);

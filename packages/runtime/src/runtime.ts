@@ -19,6 +19,7 @@ import { catalog as defaultCatalog } from "./agents/catalog";
 import type { CatalogAgent } from "./agents/catalog";
 import { loadSettings, saveSettings } from "./settings/runtimeSettings";
 import { ConotesMcp } from "./tools/conotesMcp";
+import { bridgeServer, type ToolBridge } from "./tools/toolBridge";
 import { callConotesTool } from "./tools/conotesTools";
 import type { ToolResult } from "./tools/conotesTools";
 import { promptText, systemPrompt } from "./turns/turnPrompt";
@@ -33,6 +34,7 @@ export interface RuntimeOptions {
   folder: string;
   home: string;
   send: (message: RuntimeToServerMessage) => void;
+  toolBridge: ToolBridge;
   catalog?: readonly CatalogAgent[];
 }
 
@@ -316,8 +318,10 @@ export class Runtime {
   }
 
   private toolsFor(host: AgentHost, chatId: string): McpServer[] {
-    if (this.tools === null || !host.speaksMcpOverHttp) return [];
-    return [this.tools.serverFor(chatId)];
+    if (this.tools === null) return [];
+    const server = this.tools.serverFor(chatId);
+    if (host.speaksMcpOverHttp) return [server];
+    return [bridgeServer(this.options.toolBridge, server.url)];
   }
 
   private async openSession(

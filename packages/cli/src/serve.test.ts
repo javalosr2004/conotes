@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { serverMessageSchema } from "@conotes/protocol";
+import { sourceToolBridge } from "@conotes/runtime";
 import type { ServerMessage } from "@conotes/protocol";
 import { WebSocket } from "ws";
 import { serve } from "./serve";
@@ -43,7 +44,13 @@ async function workspace(): Promise<{
 
 test("in local mode an edit made in another program appears live", async () => {
   const { folder, web, home } = await workspace();
-  const server = await serve({ folder, port: 0, webAppFolder: web, home });
+  const server = await serve({
+    folder,
+    port: 0,
+    webAppFolder: web,
+    home,
+    toolBridge: sourceToolBridge(),
+  });
   const link = await fetch(server.link, { redirect: "manual" });
   const cookie = link.headers.get("set-cookie")?.split(";")[0] ?? "";
   const socket = new WebSocket(`${server.url.replace("http", "ws")}/socket`, {
@@ -81,7 +88,13 @@ test("in local mode an edit made in another program appears live", async () => {
 
 test("a second process on the same folder is refused", async () => {
   const { folder, web, home } = await workspace();
-  const server = await serve({ folder, port: 0, webAppFolder: web, home });
+  const server = await serve({
+    folder,
+    port: 0,
+    webAppFolder: web,
+    home,
+    toolBridge: sourceToolBridge(),
+  });
   const child = spawn(
     process.execPath,
     [

@@ -2,8 +2,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { z } from "zod";
 import { runtimeSettingsFileSchema } from "@conotes/protocol";
+import type { FakeAgent } from "./agents/fake/fakeAgentCommand";
+import { sessionRecordSchema } from "./agents/fake/scenario";
 import { fakeScenarios } from "./agents/fake/scenarios";
 import { RuntimeHarness } from "./testing/runtimeHarness";
 
@@ -318,10 +323,8 @@ test("the next turn of a chat resumes its session, also after a restart", async 
   assert.deepEqual(harness.events(third), harness.events(first));
 });
 
-test("a long edit opens through the agent's tools, streams its text into the edit and closes", async () => {
-  const harness = await RuntimeHarness.start({
-    fake: { scenario: fakeScenarios.longEdit },
-  });
+async function runLongEdit(agent: FakeAgent): Promise<string> {
+  const harness = await RuntimeHarness.start({ fake: agent });
   harness.answer = (message) => {
     if (message.type === "edit.start") {
       return { ...message, type: "edit.opened" };
@@ -376,4 +379,47 @@ test("a long edit opens through the agent's tools, streams its text into the edi
     /Everything you write now goes into Roadmap.md until you call edit_end/,
   );
   assert.match(record, /Applied to Roadmap.md/);
+  return record;
+}
+
+test("a long edit opens through the agent's tools, streams its text into the edit and closes", async () => {
+  const record = await runLongEdit({ scenario: fakeScenarios.longEdit });
+  assert.match(record, /"type":"http"/);
+});
+
+test("an agent without MCP over HTTP gets the tools through a stdio bridge bound to its session", async () => {
+  const record = sessionRecordSchema.parse(
+    JSON.parse(
+      await runLongEdit({
+        scenario: fakeScenarios.longEdit,
+        mcpOverHttp: false,
+      }),
+    ),
+  );
+  const server = z
+    .strictObject({
+      name: z.literal("conotes"),
+      command: z.string(),
+      args: z.array(z.string()),
+      env: z.array(z.strictObject({ name: z.string(), value: z.url() })),
+    })
+    .parse(record.mcpServers[0]);
+  assert.equal(record.mcpServers.length, 1);
+  assert.equal(server.command, process.execPath);
+  const client = new Client({ name: "conotes-test", version: "0.0.0" });
+  await client.connect(
+    new StdioClientTransport({
+      command: server.command,
+      args: server.args,
+      env: Object.fromEntries(
+        server.env.map((item) => [item.name, item.value]),
+      ),
+    }),
+  );
+  after(() => client.close());
+  const { tools } = await client.listTools();
+  assert.equal(tools.length, 5);
+  const late = await client.callTool({ name: "edit_end", arguments: {} });
+  assert.equal(late.isError, true);
+  assert.match(JSON.stringify(late.content), /No turn is running/);
 });

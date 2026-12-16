@@ -5,6 +5,7 @@ import { fakeAgent } from "./fakeAgent";
 import {
   byPromptEnv,
   directWritesEnv,
+  noHttpMcpEnv,
   scenarioEnv,
   stateDirEnv,
 } from "./fakeAgentCommand";
@@ -29,6 +30,7 @@ const connection = fakeAgent({
     byPrompt.find(([wanted]) => prompt.includes(wanted))?.[1] ?? fallback,
   stateDir: process.env[stateDirEnv],
   directWrites: process.env[directWritesEnv] === "1",
+  mcpOverHttp: process.env[noHttpMcpEnv] !== "1",
 }).connect(
   ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)),
 );

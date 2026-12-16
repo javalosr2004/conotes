@@ -13,3 +13,5 @@ export {
 export { watchFolder, type FolderWatcher } from "./watch/watchFolder";
 export { Runtime, type RuntimeOptions } from "./runtime";
 export type { ToolResult } from "./tools/conotesTools";
+export { sourceToolBridge } from "./tools/sourceToolBridge";
+export { bridgeTools, toolsUrlEnv, type ToolBridge } from "./tools/toolBridge";

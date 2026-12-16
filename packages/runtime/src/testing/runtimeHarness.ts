@@ -11,6 +11,7 @@ import { fakeCatalog } from "../agents/fake/fakeAgentCommand";
 import type { FakeAgent } from "../agents/fake/fakeAgentCommand";
 import { fakeWorkspaceFiles } from "../agents/fake/scenarios";
 import { Runtime } from "../runtime";
+import { sourceToolBridge } from "../tools/sourceToolBridge";
 
 type Sent = RuntimeToServerMessage;
 type Of<T extends Sent["type"]> = Extract<Sent, { type: T }>;
@@ -58,6 +59,7 @@ export class RuntimeHarness {
       send: (message) => {
         this.receive(message);
       },
+      toolBridge: sourceToolBridge(),
       catalog: fakeCatalog(agents, this.stateDir),
     });
     const runtime = this.runtime;
