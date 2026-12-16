@@ -104,7 +104,11 @@ const inlineItem: fc.Arbitrary<Node> = fc.oneof(
 
 const inlineContent = fc
   .array(inlineItem, { maxLength: 6 })
-  .filter((items) => items[0]?.type.name !== "inline_html");
+  .filter(
+    (items) =>
+      items.find((item) => !item.isText || item.text?.trim() !== "")?.type
+        .name !== "inline_html",
+  );
 
 const plainText = fc
   .array(fc.constantFrom(...textChars), { maxLength: 12 })
