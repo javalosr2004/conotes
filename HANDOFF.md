@@ -1,0 +1,156 @@
+# Handoff
+
+Read this first, then `ARCHITECTURE.md`. This file explains why the design is what it is, what must be kept from the old app, and where to look for ideas. `ARCHITECTURE.md` is the contract for what to build.
+
+## The goal
+
+Rebuild CoNotes from scratch, as an exercise in how simple and fast it can be when the boundaries are right from the start.
+
+- **Simple and minimal.** Every feature and every screen should feel intentional. Prefer deleting to adding, the boring solution to the clever one, and a built-in to a dependency. If something feels useless, cut it.
+- **Same feel.** The owner loves the old UI: the dark color scheme, the fonts, the chat history, the streaming. It is "creamy smooth". The rebuild keeps the look and the motion, and simplifies the structure underneath.
+- **Do not copy old code.** Read it for ideas and behavior, then write it fresh against the new boundaries.
+- **Built for agentic development.**
+  - packages with enforced boundaries, so work runs in parallel;
+  - strict checks;
+  - saved browser evidence, so agents can verify their own UI work;
+  - `*.hot.ts` files for performance-sensitive paths.
+
+## Who it is for
+
+v1 is for the owner and their team. Each person can run their own agents on their own computer. Local use must be instant (`npx conotes`), and a team can self-host the same program. Managed hosting comes later.
+
+## Repos
+
+| Repo                       | Local path                    | What                                           |
+| -------------------------- | ----------------------------- | ---------------------------------------------- |
+| `javalosr2004/conotes`     | `~/Projects/conotes`          | The rebuild. Work is on branch `design/architecture`, not pushed yet |
+| `javalosr2004/notr`        | `~/Projects/Notr`             | The old app, for reference only. Its worktrees (`CoNotes-refactor`, `Notr-web-always-on`, `Notr-source-picker`) also point at `notr` |
+
+Never push the old code into `conotes`. Keep private reference screenshots, user content and secrets out of commits and fixtures. The old repo's `docs/references/claude-docs/` holds private captures; never use them in demos, fixtures or public assets.
+
+## The look to keep
+
+From the old `src/web/layout.css` and `components.css`. Port these values exactly into `web/src/tokens.css`.
+
+| Token     | Value     | Use                         |
+| --------- | --------- | --------------------------- |
+| `--paper` | `#0c0c0c` | Page background             |
+| `--shell` | `#1a1a1a` | Panels, inputs, code        |
+| `--ink`   | `#ececec` | Main text                   |
+| `--soft`  | `#c6c6c6` | Secondary text, summaries   |
+| `--muted` | `#9b9b9b` | Quiet labels, placeholders  |
+| `--edge`  | `#767676` | Hovered borders             |
+| `--bar`   | `#4a4a4a` | Scrollbars, rules           |
+| `--line`  | `#2e2e2e` | Borders                     |
+| `--hover` | `#2c2c2c` | Hover and pressed fills     |
+
+- **Fonts:**
+  - serif: `"Source Serif 4", "Iowan Old Style", Charter, Georgia, serif`;
+  - sans: `Inter, system-ui, sans-serif`;
+  - mono: `ui-monospace, "SF Mono", Menlo, Consolas, monospace`.
+- **Accent:** the active tab has a warm top line, `#d9cbb8`.
+- **Presence colors:** `#5b82a6 #5d8f72 #a8844c #8d6b94 #a6685b #4f8f96 #7f8a52 #966d7e`. Selection highlights use the same color at `33` alpha.
+- **Motion:**
+  - hover fills and borders change over 120 ms;
+  - new streamed blocks fade in over 350 ms;
+  - drafted sections arrive with a 0.45 s ease-out;
+  - working dots pulse every 1.6 s;
+  - reduced motion turns all of it off.
+- **Logo:** two carets with text lines, a person on the left and an agent on the right. It is in the old `src/web/Logo.tsx` and `docs/conotes.svg`.
+- **Artifact theme:** artifacts receive the same tokens as `--notr-*` CSS variables. The rebuild uses `--conotes-*`. See the old `src/web/artifacts/theme.ts`.
+
+For anything not listed, read the old CSS: `prose.css` (writing column), `chat/chat.css`, `chat/artifacts/artifact.css`, `editor/toolbar.css`, `comments/comments.css`, `workspace/sidebar/sidebar.css`, `ui/menu.css`.
+
+## Ideas worth reading in the old repo
+
+Paths are in `~/Projects/Notr/src/`. Read for behavior, then rewrite.
+
+| Idea                                                                 | Where                                   |
+| -------------------------------------------------------------------- | --------------------------------------- |
+| Closing open Markdown while it streams                               | `document/partial.ts`                   |
+| Keeping unchanged reply blocks and fading in new ones (the smooth chat) | `web/visuals/replyView.ts`, `web/visuals/morph.ts` |
+| Streaming SVG into a sandboxed frame, setting the `viewBox` early     | `web/visuals/liveFrame.ts`             |
+| Partial JSON for streaming charts                                     | `document/partialJson.ts`              |
+| Chart layout and SVG drawing                                          | `web/editor/charts/`                   |
+| Optimistic comments with retry                                        | `web/comments/optimistic.ts`, `useCommentActions.ts` |
+| Comment cards laid out beside their text                              | `web/comments/layout.ts`, `useMarginLayout.ts` |
+| Menu keyboard handling and placement                                  | `web/ui/Menu.tsx`                      |
+| Agent catalog and launch commands                                     | `bridge/adapters/agents.ts`            |
+| ACP session handling, tool steps, partial tool input                  | `bridge/adapters/acp.ts`, `bridge/streaming/` |
+| Stale-read checks before an agent edits                               | `server/tools/page.ts`                 |
+| Jobs with a folder kept between runs                                  | `server/jobs/jobs.ts`, `workspace/jobs.ts` |
+| Artifact `window.notr` bridge                                         | `web/artifacts/bridge.ts`, `client.ts` |
+| Affected-test planner                                                 | `verification/affected.ts`             |
+| Browser journeys, which act as the product spec                       | `browser/*.ts`                         |
+| Product behavior and open questions                                   | `HANDOFF.md`, `AGENTS.md`, `README.md` |
+
+## Problems in the old app, and how the design fixes them
+
+| Problem                                              | Cause found in the old code                                          | Fix in the design                                                     |
+| ---------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Creating a page refreshes the whole app              | The event stream was per document, so `useEvents` reset all state when the page changed | One workspace stream. Pages are subscriptions, and the last few stay warm |
+| Research blocks other agent work                     | `bridge/sessions/queue.ts` ran one turn at a time across all chats   | A queue per chat, several chats at once per runtime                   |
+| One agent process per chat                           | `openSession` spawned a process per chat, at most two alive          | One ACP process per agent kind, many sessions                         |
+| "Agent not found" on a comment                       | `thread-send` returned 503 when no session existed                   | Turns start from events, and wait for an offline runtime              |
+| Agents are limited                                   | Pages were not files, hence about 37 tools and a 2,000-word prompt   | Pages are files. Five CoNotes tools and a short prompt                |
+| Saves on every event                                 | History recorded every change, and Yjs updates were appended         | Edit log, save after a pause, snapshots on idle and per turn          |
+| Pages and folders are confusing                      | Workspace string, folder path, parent id and a folders table          | One folder tree. Every directory shows as a page                      |
+| Tab and close button hover together badly            | Two separate buttons with their own hover                            | A tab hovers as one unit, and its close button has its own state       |
+| Moving through menu items feels rough                | The highlight jumps with no transition                               | One highlight that slides between items                               |
+| Every streamed delta re-parses the whole reply       | `ChatReply` ran Tiptap's parser on the full text each time            | An incremental block splitter, parsing only the last block            |
+| Whole chats republished every 80 ms                  | `server/chat/chats.ts`                                               | Append-only chat events                                               |
+| Tied to Supabase                                     | GoTrue sign-in, row-level security, a second full store              | Our own accounts, a tiny database on SQLite or Postgres               |
+| No toggle block                                      | Missing in the Tiptap setup                                          | Toggle stored as `<details>`                                          |
+| Permission requests auto-approved                    | `acp.ts` answered `allow_once` to everything                         | Prompts go to the person who started the turn                         |
+
+## Decisions and why
+
+| Decision                                                       | Why                                                                     | Rejected                                         |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------ |
+| Pages are Markdown files in a normal folder                    | Agents use their own tools, the content stays portable                  | Pages in a database                              |
+| One authority per workspace, `prosemirror-collab`              | How Figma, Google Docs and Notion work. Scales by spreading workspaces across nodes | Yjs. CRDTs only pay off without a server or with long offline editing |
+| Plain ProseMirror, `prosemirror-markdown`, our own serializer  | Full control of the schema and a canonical round trip                   | Tiptap, which was missing features              |
+| The database only stores who can open what                     | Small, rare migrations, so SQLite and Postgres are both easy            | Supabase-only, a 40-method store implemented twice |
+| Runtime combines the mirror and the agents                     | One program and one pairing flow replace the old bridge, relay and online mode | Separate bridge and computer relay |
+| Users run their own runtimes                                   | Subscription sign-ins are allowed only on machines the user operates. The Agent SDK docs forbid offering claude.ai sign-in in our product without approval | Managed sandboxes with subscription sign-in |
+| Agents edit with their own Edit and Write tools, revealed live | They match text reliably and get errors back to retry on                | Custom edit syntax in message text, heading-based targets |
+| `edit_start(path, find?, mode?)` and `edit_end()` for long edits | Content streams as message text, which every ACP agent streams. The location is checked up front with error feedback. Any other tool call or the end of the turn closes a forgotten edit | Relying on partial tool input, which only Claude Code sends |
+| Every directory shows as a page                                | One kind of item in the sidebar, while agents keep real folders and scripts | Separate folders in the UI                     |
+| Manual order in `.conotes/order.json`                          | Notion-like control without touching file names                         | Alphabetical only                                |
+| Private workspace per person, shared team workspaces           | Covers Notion's Private and Teamspaces with the same access model        | Per-page restriction in v1                       |
+| Page access by people and share links, nearest rule wins       | Share links already need it, so it is nearly free                       | None                                             |
+| Restrict a page: after v1                                      | Needs filtered mirrors and a per-person view on shared runtimes          | In v1                                            |
+| Mirrors sync files up to 20 MB                                 | Text is tiny, large files are fetched on demand                         | Syncing everything                               |
+| Tables are GitHub-flavored Markdown tables                     | Markdown cannot store merged cells or lists inside cells                 | HTML tables in Markdown                          |
+| Tests by blast radius, full suite to merge                     | Fast local loops without trusting a partial run                         | Hand-written path rules                          |
+| Limits of 500 lines for implementation, 800 for tests, journeys and CSS | Files an agent can read whole                                  | No limit                                         |
+
+## The agent catalog
+
+Claude Code (`claude`, through `claude-agent-acp`), Codex (`codex`, through `codex-acp`), Copilot (`copilot --acp`), Gemini (`gemini --acp`), OpenCode (`opencode acp`), Cursor (`cursor-agent acp`), Goose (`goose acp`), Qwen Code (`qwen --acp`), and any ACP command the owner enters. The old launch details, such as the environment variables that keep an agent on its own sign-in, are in the old `bridge/adapters/agents.ts`.
+
+## How the owner likes to work
+
+- Discuss architecture together before building, and give a recommendation instead of a list of options.
+- Plain language in the product and in documents.
+- Agents get full tools and the whole workspace. Do not restrict them.
+- Commit each change with a message that explains why. Branch first when on the default branch, and only commit files you touched. Do not push unless asked.
+- Never run destructive git commands over uncommitted work.
+- Verify against the real code or output before claiming something works.
+
+## Status
+
+- `ARCHITECTURE.md` is complete and agreed. It covers the pieces, the workspace on disk, live editing, chats, agents, access, packages, the web app, checks, conventions, the phases, what is not in v1 and the open questions.
+- No code exists yet.
+- The only open questions left are in `ARCHITECTURE.md`. Whether history becomes a hidden git repository can wait.
+
+## Next step: phase 0
+
+1. Scaffold the pnpm workspace with the seven packages, plus `e2e/` and `bench/`.
+2. Add the shared TypeScript base config, ESLint with the boundary and hot-path rules, Prettier, the size check, `jscpd`, and `pnpm check`.
+3. Write the root `AGENTS.md` for agents working on this repo, and a `CLAUDE.md` that imports it.
+4. Set up Playwright with saved evidence in `.verify/`, the baseline screenshots, axe, `pnpm look`, and `pnpm verify` with blast radius.
+5. Build the fake ACP agent and the first fixture workspace.
+6. Write the `protocol` schemas.
+7. Write `core`: the Markdown round trip and the block diff and merge, with property tests.
+8. Exit when `pnpm check` passes, `pnpm look` captures an empty app shell, and the round-trip property tests pass.
