@@ -53,6 +53,18 @@ const insideListOrTable: Command = (state) => {
   return false;
 };
 
+function toLineEdge(
+  direction: "backward" | "forward",
+  alter: "move" | "extend",
+): Command {
+  return (_state, _dispatch, view) => {
+    const selection = view?.dom.ownerDocument.getSelection();
+    if (typeof selection?.modify !== "function") return false;
+    selection.modify(alter, direction, "lineboundary");
+    return true;
+  };
+}
+
 export const indent: Command = chainCommands(
   goToNextCell(1),
   sinkListItem(item),
@@ -82,6 +94,10 @@ export function editorKeymaps(): Plugin[] {
       Enter: chainCommands(enterInSummary, splitTaskAware),
       "Shift-Enter": insertHardBreak,
       Backspace: chainCommands(undoInputRule, backspaceInSummary),
+      Home: toLineEdge("backward", "move"),
+      End: toLineEdge("forward", "move"),
+      "Shift-Home": toLineEdge("backward", "extend"),
+      "Shift-End": toLineEdge("forward", "extend"),
     }),
     keymap(baseKeymap),
   ];

@@ -214,3 +214,22 @@ test("Enter on a task item starts an unchecked task", () => {
   assert.equal(items?.childCount, 2);
   assert.equal(items.child(1).attrs.checked, false);
 });
+
+test("Home and End move to the line's edges on every platform", () => {
+  const view = mountView(docOf(paragraph("a line")), 3);
+  const selection = view.dom.ownerDocument.getSelection();
+  assert.ok(selection);
+  const moves: string[] = [];
+  Object.defineProperty(selection, "modify", {
+    configurable: true,
+    value: (alter: string, direction: string, granularity: string) => {
+      moves.push(`${alter} ${direction} ${granularity}`);
+    },
+  });
+  assert.equal(pressKey(view, "End"), true);
+  assert.equal(pressKey(view, "Home", true), true);
+  assert.deepEqual(moves, [
+    "move forward lineboundary",
+    "extend backward lineboundary",
+  ]);
+});
