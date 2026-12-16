@@ -189,7 +189,7 @@ A chat is an append-only file of events, `.conotes/chats/<id>.jsonl`:
 
 ### Compatible agents
 
-Every agent speaks ACP. The runtime finds the ones installed on its computer, and the owner turns each one on or off. The catalog is data in `runtime/agents.ts`, so adding one is one entry.
+Every agent speaks ACP. The runtime finds the ones installed on its computer, and the owner turns each one on or off. The catalog is data in `runtime/src/agents/catalog.ts`, so adding one is one entry.
 
 | Agent       | Found by       | Started as                                   |
 | ----------- | -------------- | -------------------------------------------- |
