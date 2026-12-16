@@ -265,21 +265,14 @@ test("the runtime refuses, without asking, a step that names a path in .conotes"
 });
 
 test("a write into .conotes that gets past the runtime is put back", async () => {
-  const chatFile = `.conotes/chats/${randomUUID()}.jsonl`;
-  const historyFolder = `.conotes/history/${randomUUID()}`;
   const kept: Record<string, string> = {
     ".conotes/key": "local key\n",
     ".conotes/order.json": '{"":["Roadmap.md"]}\n',
     ".conotes/favorites.json": "[]\n",
     [`.conotes/threads/${randomUUID()}.json`]: '{"threads":[]}\n',
-    [`${historyFolder}/index.json`]: '{"entries":[]}\n',
-    [chatFile]: "{}\n",
   };
   const place = await makePlace({ [roadmap]: "Alpha.\n", ...kept });
-  const planted = [
-    `.conotes/chats/${randomUUID()}.jsonl`,
-    `${historyFolder}/${randomUUID()}.md`,
-  ];
+  const planted = [`.conotes/threads/${randomUUID()}.json`];
   const server = await serveAgents(place, {
     claude: {
       directWrites: true,

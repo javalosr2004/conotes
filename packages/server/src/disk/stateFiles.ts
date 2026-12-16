@@ -11,7 +11,7 @@ const keptFiles = new Set([
   "order.json",
   "favorites.json",
 ]);
-const keptFolders = ["chats", "threads", "history", "log"];
+const keptFolders = ["threads"];
 const privateFiles = new Set(["key"]);
 
 function isKept(path: string): boolean {
@@ -132,6 +132,10 @@ export class StateFiles {
       undefined,
       privateFiles.has(path) ? 0o600 : undefined,
     );
+  }
+
+  async drain(): Promise<void> {
+    while (this.queues.size > 0) await Promise.all(this.queues.values());
   }
 
   private inQueue<T>(path: string, work: () => Promise<T>): Promise<T> {

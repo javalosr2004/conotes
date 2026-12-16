@@ -352,6 +352,7 @@ export class WorkspaceHost {
     this.agents.close();
     await this.pages.closeAll();
     await this.agents.idle();
+    await this.state.drain();
     await this.releaseLock();
   }
 
