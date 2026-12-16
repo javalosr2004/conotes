@@ -70,6 +70,7 @@ Team notes/
     log/<page-id>.jsonl    edits not yet in the .md file
     log/<page-id>.base     the content those edits apply to
     history/<page-id>/     snapshots and an index
+    history/turns/<turn-id>.json  what each agent turn changed, read by undo
     chats/<chat-id>.jsonl  append-only chat events
     threads/<page-id>.json comments and their anchors
     jobs/<name>.md         scheduled agent work, schedule in frontmatter
@@ -124,7 +125,8 @@ keystroke ─► client applies step locally
           ─► append step to .conotes/log/<id>.jsonl, flushed before confirming
           ─► broadcast to everyone on the page
 idle 1 s (at most 5 s while edits keep coming), agent turn ends, or page closes
-          ─► if X.md no longer matches written.json, take in the change on disk first
+          ─► if X.md no longer matches written.json, take in the change on disk first,
+             waiting up to 500 ms for a change the watcher has not reported yet
           ─► write X.md through a temp file and rename
           ─► record its hash and version in written.json
           ─► clear the log up to that version
@@ -145,7 +147,8 @@ idle 1 s (at most 5 s while edits keep coming), agent turn ends, or page closes
   - Spaces and tabs at the edges of a line in paragraphs, headings and table cells are not content, so saved files never need entities for them. After a save, the merge base is the document read back from the written bytes.
 - **Block ids** are assigned when a page opens and kept in memory and in the log. They are not written to Markdown.
 - **Comment anchors** store the quoted text with some text before and after it. While the page is open, anchors map through every step. When a page opens, the quote is found again using the text around it, and only if that fails is the comment shown as detached.
-- **History.** A snapshot is saved after 2 minutes without edits (at most 5 minutes apart while edits keep coming), when a page closes, and at the end of each agent turn. Version history lists snapshots. Restoring saves the current page as a version first. Undoing an agent turn merges the page from before and after the turn into the current page block by block, and refuses when later edits touch the same blocks.
+- **History.** A snapshot is saved after 2 minutes without edits (at most 5 minutes apart while edits keep coming), when a page closes, and at the end of each agent turn. Version history lists snapshots. Restoring saves the current page as a version first.
+- **Undoing a turn.** Each turn records only what it changed, per page, in `history/turns/<turn-id>.json`. Undo merges the reverse of that change into the current page block by block, and refuses with `later-edits` when later edits touch the same blocks or when another writer changed the page inside the same write. Undoing one chat's turn never reverts another chat's work.
 - **Limits.** A tab subscribes to at most 32 pages. Kept steps per page are bounded by count and by 4 MB. Page size, file size, connections per workspace and agent sessions per runtime have hard caps. A busy workspace cannot slow down another.
 
 ### Markdown for each block
@@ -170,7 +173,8 @@ Each tab opens one WebSocket to the server and joins one workspace.
 - Every message is a zod schema from `protocol` with a version field.
 - **Errors** name the request and page they answer, and the app shows them to the person. `not-subscribed` means the client resubscribes and resends.
 - **Tab ids.** A second socket with the same tab id from the same person replaces the older one. From another person, it is refused.
-- **Files over HTTP.** `GET /files/<path>` serves a page's files to people who can open the page. It never serves dot folders such as `.conotes`, never follows a link out of the workspace, and sends a sandbox CSP: `sandbox allow-scripts` without same-origin access for `.html`, a full sandbox for everything else.
+- **Files over HTTP.** `GET /files/<path>` serves a page's files to people who can open the page. It never serves dot folders such as `.conotes`, never follows a link out of the workspace, and sends a sandbox CSP: `sandbox allow-scripts` and `connect-src 'none'`, without same-origin access, for `.html`, and a full sandbox for everything else.
+- **The app's CSP** allows scripts only from the app itself, images from the app, `data:` and `blob:`, and connections only to the app and its socket. Agent replies are rendered in an inert document: workspace images load through `/files`, and any other picture shows as a link, so a reply can never send page text anywhere.
 
 ## Chats
 
@@ -183,6 +187,8 @@ A chat is an append-only file of events, `.conotes/chats/<id>.jsonl`:
 - The web app reduces events into turns with the same reducer the server uses to answer "what is in this chat", which lives in `core`.
 - The reply renderer splits streamed Markdown into blocks, closes open syntax at the edge, keeps blocks that did not change, and fades in new ones. Only the last block is parsed again on each delta.
 - Agents can read their own chats because they are files.
+- **Memory.** The server keeps a short summary of every chat for the list. A chat's full state stays in memory only while it is open, busy, mid-change or among the most recently used, and is read back from its file when needed.
+- **Deleting a chat** is permanent. It ends the chat's turn and any open long edit, whose preview disappears for everyone.
 
 ## Agents
 
@@ -257,8 +263,12 @@ Agents change files with their own tools, such as Edit and Write. They need no C
    - The edited file reaches the server through ACP file writes, or through the runtime's watcher, with the version it was based on.
    - The server compares it with that version, block by block, and merges the difference as steps in the turn's change, with anything people typed meanwhile.
    - Undo and history treat it like any other change.
-   - **Which turn wrote it.** A write reported by an ACP session belongs to that session's turn. Any other change on a runtime, such as one made by a script, is accepted only if every turn running there may write that path. It belongs to the turn when exactly one is running, and otherwise shows in history as a change by the runtime, outside any turn's undo.
-   - **A rejected write** is reverted in the mirror from the server's copy, and the turn gets an `edit.rejected` event that tells the agent why.
+   - **Which turn wrote it.**
+     - A write reported by an ACP session, or matched to a tool call's `diff`, belongs to that edit. When the watcher coalesces several edits into one change, the runtime reports one write per edit.
+     - Any other write belongs to the one running turn only if one of its announced steps named that path. An edit step's claim ends when its own write lands.
+     - Everything else is the person's change, outside any turn's undo. A person saving from another editor while an agent works keeps their edit.
+   - **`.conotes` is never written by agents.** The runtime refuses a write whose path, after resolving links, case and Unicode forms, lands in `.conotes`, before it happens.
+   - **A rejected write** is reverted from a copy of each path the step named, taken when the step started, so unopened pages and plain files are restored too. The turn gets an `edit.rejected` event that tells the agent why.
 3. **Show it arriving.**
    - The editor reveals the new text at its place, word by word, over at most about a second, with the agent's caret leading.
    - New SVG elements draw in one after another the same way.
@@ -278,7 +288,7 @@ A native edit only shows once the agent has written the whole tool call. For lon
    - The server checks the location right away against the live page. If `find` matches nothing or more than once, the call returns an error and the agent retries with more context, exactly like its own edit tool.
    - On success the agent's caret moves there, and the result tells the agent: everything you write now goes into the page until `edit_end`, so write only the content.
 2. **Content.** The runtime routes the agent's message text into the open edit instead of the chat. Everyone on the page sees it stream in as a preview at the agent's caret, sent as `edit.writing` events, not as document steps. SVG and HTML files draw live the same way. The chat shows a card for the edit.
-3. `edit_end()` closes it. The server applies the whole content as one change in the turn, and the agent goes back to writing its reply.
+3. `edit_end()` closes it. The server applies the whole content as one change in the turn at the edit's own range, mapped through everything typed meanwhile, so text around it is never touched. The agent goes back to writing its reply.
 
 **If the agent forgets to close it.** An open edit also closes when:
 
@@ -316,6 +326,7 @@ If no runtime with that agent is online, the turn waits and the thread or chat s
   - a viewer's agent can only read.
 - The server enforces this for live edits, comments and mirror writes alike. A runtime's mirror only receives what its owner can open.
 - The model picker lists the agents on the person's own runtimes first, then agents others have shared with the workspace. A turn on a shared runtime still acts as the person who started it.
+- **Until sharing ships, only a computer's owner can see it or use it.** A runtime id belongs to the first person who connects it. The server refuses a hello claiming someone else's runtime, chats on another person's computer, and a `file.changed` naming a turn that runs elsewhere.
 
 ### Permissions
 
