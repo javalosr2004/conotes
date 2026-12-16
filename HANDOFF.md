@@ -203,14 +203,14 @@ These are in the old code. Catch them in review and in design. They describe pro
 
 - Phases 0 and 1 are done: `pnpm check` and all `pnpm e2e` journeys pass against the real `conotes serve`, and the phase 1 review findings are fixed.
 - Phase 2 is done: its review findings are fixed, the CoNotes tools reach agents through the runtime's MCP server, and every journey runs, including the long edit.
-- Phase 3 step 1 (protocol and store) is merged. Since the last full `pnpm check` and `pnpm e2e`, `design/architecture` gained the second phase 2 review's fixes, bounded plain-file copies, test stability fixes and Markdown round-trip fixes. Only the static checks and the tests that do not watch folders have run on it. Run `pnpm check` twice and `pnpm build && pnpm e2e` before anything else.
+- Phase 3 steps 1 (protocol and store) and 2 (accounts) are done. Step 3, remote runtimes, is next.
 
 ## Next step: phase 3
 
 1. **Contract first.** Write the phase 3 `protocol` messages and the store schema, and commit them: accounts, sessions, first-run setup, members, invitations, share links, grants, pairing and remote runtime messages, and mirror sync. Packages then build against them in parallel.
 2. **Accounts.** The SQLite store, sign-in, sessions, first-run setup with its one-time code, members, invitations, share links and roles, enforced on the server, with their web screens.
-   - Written on branch `worktree-agent-a95d7cbc0fdf7a720` (commits 68edee3 to 5f81cb0), not merged. Its server tests pass. Its `@team` journey (`e2e/journeys/accounts.spec.ts`) and `pnpm look` states `team-setup`, `team-sign-in`, `team-switcher`, `team-share` and `team-guest` have never run. Merge `design/architecture` into it, run them at 390 and 1440, fix what fails, then merge it.
-   - Open after it: the selection bubble's Comment button for commenters on read-only pages; favorites are per workspace, not per person; guests see folder names above their page; no public-origin option for the setup link; the guest comment form still offers sending to an agent, which the server refuses; Back does not switch workspaces.
+   - Done: `pnpm check` passes with 553 tests and `pnpm e2e` with 55 journeys, 2 of them `@team`.
+   - Open after it: favorites are per workspace, not per person; guests see folder names above their page; no public-origin option for the setup link; opening a share link while signed in replaces the session with a guest one; Back does not switch workspaces.
    - Known flakes to fix: `WorkspaceHost.close()` does not wait for client messages still being handled, so an undo's history write can land after close (`ENOTEMPTY` in `agentUndo.test.ts`); "two chats writing a page at the same moment" is rarely refused with `later-edits` under heavy load; a writer that renames over a page between `replaceUnchanged`'s identity check and its rename is lost.
 3. **Remote runtimes.** Pairing, `conotes connect`, mirrors that catch up after being offline, and sign-in from the web with keys encrypted in the browser. Roles apply to agents.
 4. **Hosting.** `conotes backup`, the Docker image, the Caddy compose file and the one-click templates.

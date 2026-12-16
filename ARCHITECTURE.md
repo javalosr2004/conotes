@@ -174,7 +174,7 @@ Each tab opens one WebSocket to the server and joins one workspace.
 - Every message is a zod schema from `protocol` with a version field.
 - **Errors** name the request and page they answer, and the app shows them to the person. `not-subscribed` means the client resubscribes and resends.
 - **Tab ids.** A second socket with the same tab id from the same person replaces the older one. From another person, it is refused.
-- **Files over HTTP.** `GET /files/<path>` serves a page's files to people who can open the page. It never serves dot folders such as `.conotes`, never follows a link out of the workspace, and sends a sandbox CSP: `sandbox allow-scripts` and `connect-src 'none'`, without same-origin access, for `.html`, and a full sandbox for everything else.
+- **Files over HTTP.** `GET /files/<path>` in local mode and `GET /files/<workspace id>/<path>` in team mode serve a page's files to people who can open the page. It never serves dot folders such as `.conotes`, never follows a link out of the workspace, and sends a sandbox CSP: `sandbox allow-scripts` and `connect-src 'none'`, without same-origin access, for `.html`, and a full sandbox for everything else.
 - **The app's CSP** allows scripts only from the app itself, images from the app, `data:` and `blob:`, and connections only to the app and its socket. Agent replies are rendered in an inert document: workspace images load through `/files`, and any other picture shows as a link, so a reply can never send page text anywhere.
 
 ## Chats
@@ -330,8 +330,8 @@ If no runtime with that agent is online, the turn waits and the thread or chat s
 
 ### Whose agent
 
-- Any member with an account can pair their own runtime and use their own agents and sign-ins. Guests who joined through a share link cannot pair one, and cannot start turns on any runtime.
-- An agent acts as the person who started the turn, with that person's role:
+- Any member with an account can pair their own runtime and use their own agents and sign-ins. Guests who joined through a share link cannot pair one, start turns on any runtime or send comments to an agent.
+- An agent acts as the person who started the turn. Each write is checked against the lower of that person's role when the turn started and their role on the page written:
   - an editor's agent can change pages;
   - a commenter's agent can only comment;
   - a viewer's agent can only read.
@@ -359,13 +359,16 @@ ACP `session/request_permission` goes to the person who started the turn, inline
 | Team  | Email and password, hashed with `node:crypto` scrypt, and an HTTP-only session cookie. SMTP is optional. Without it, invitations and password resets are links an owner copies |
 
 - **First run.** A new team server has no owner until someone enters its one-time setup code. The server prints a setup link holding the code when it starts. A one-click template has the host generate the code as a variable, so it is in the host's dashboard. The code stops working once the owner account exists.
-- **Sessions.** The cookie is HTTP-only, `Secure` and `SameSite=Lax`. The database stores only a hash of each session token, so a leaked database or backup signs no one in.
+- **Sessions.** The cookie is HTTP-only, `SameSite=Lax`, and `Secure` except when the server is reached on localhost, 127.0.0.1 or [::1]. The database stores only a hash of each session token, so a leaked database or backup signs no one in. Signing out, removal from a workspace and a revoked link close the affected sockets with code 4003, and clients do not reconnect after it.
+- **Share links.** A link's token is an HMAC-SHA256 of its id under a secret in `secret` in the data folder (mode 0600, made at first start, never in the database). The server recomputes it, so an owner can copy a link again at any time, and the `links` table stores no token. Invitation links are shown once and stored only as a hash.
 - **Requests.** Queries are always parameterized. The WebSocket checks its origin. Sign-in and setup are rate-limited. The database file is readable only by its owner.
 
 - **Roles** are owner, editor, commenter and viewer, per workspace member.
 - **Page access.**
   - People and share links can be given a role on one page and everything under it. Links can be revoked, and guests choose a display name.
-  - Rules attach to page ids, so moves and renames keep them. The nearest rule up the tree wins, as in Notion.
+  - Rules attach to page ids, so moves and renames keep them. The nearest rule up the tree wins, as in Notion, and can raise or lower a member's role.
+  - Owners always have full access. A guest reaches only its link's page and the pages under it, and its session ends when the link is revoked.
+  - A read-only page can still be focused and selected, so commenters comment through the selection bubble.
 - **Restrict, when it ships.** A restricted page is open only to the people listed on it, overriding workspace access. Everything that reads files must respect it:
   - mirrors receive only what their owner can open, and writes elsewhere are rejected;
   - a shared runtime keeps a separate filtered mirror for each person who uses it;
@@ -377,7 +380,8 @@ ACP `session/request_permission` goes to the person who started the turn, inline
 
 ## Running a server
 
-- **One data folder** holds `conotes.db` and a `workspaces/` folder. Hosting needs one machine with a persistent volume. Serverless hosts cannot run it.
+- **`conotes serve --team <data folder> [--port] [--host]`** runs a team server. `CONOTES_SETUP_CODE` sets the setup code instead of a printed one.
+- **One data folder** holds `conotes.db`, `secret`, `lock` and `workspaces/<workspace id>/`. Hosting needs one machine with a persistent volume. Serverless hosts cannot run it.
 - **One image.** The Docker image, for amd64 and arm64, is the product, configured only by environment variables and its volume. Everything else wraps it:
   - a `docker-compose.yml` with Caddy for automatic HTTPS, for a VPS, a home server, Coolify or Dokploy;
   - one-click templates for Railway, Render and Fly.io;
@@ -428,6 +432,7 @@ Files named `*.hot.ts` are performance-sensitive and each has a benchmark in `be
 
 Every UI detail in this section and in the feature lists is a starting point. Whoever builds the UI decides the design, and does what is more intuitive.
 
+- **Addresses.** Team pages live at `/w/<workspace id>/<page path>`. Account links are `/setup#<code>`, `/invite#<token>` and `/share/<link id>#<token>`; secrets travel only in the fragment.
 - Plain ProseMirror, no Tiptap. Commands from `prosemirror-commands`, `prosemirror-schema-list` and `prosemirror-tables`. Floating UI positions the selection bubble and slash menu. Small plugins of our own: block ids, placeholder, comment highlights, carets, toggle block.
 - **Embedded blocks:**
   - `chart`, with JSON data;
@@ -508,7 +513,7 @@ Browser verification uses `@playwright/test`:
   - It is how agents working on this repo check UI before saying it is done.
   - It starts the app in local mode on a temporary copy of a fixture workspace.
 - **Fixtures** are plain folders in `e2e/fixtures/`, because a workspace is a folder. They hold only made-up content. A fake ACP agent streams scripted replies, edits and permission prompts, so agent journeys are deterministic.
-- **Setups.** Every journey runs in local mode. From phase 3, journeys tagged `@team` also run in team mode with a remote runtime. Console errors fail the journey.
+- **Setups.** Journeys not tagged `@team` run in local mode (Playwright project `local`). Journeys tagged `@team` run in team mode (project `team`) on a fresh data folder, and from phase 3 step 3 also with a remote runtime. Console errors fail the journey.
 - **Accessibility.** Journeys check each screen with axe and fail on serious violations.
 
 ## Repository conventions
