@@ -180,7 +180,7 @@ The working directory is the mirror. Files are the main interface. CoNotes adds 
 | `comment` | Reply to, open or resolve a comment thread                              |
 | `ask`     | Ask the person who started the turn a question and wait for the answer |
 | `show`    | Open an artifact beside the chat or bring a page into view              |
-| `start_edit`, `end_edit` | Stream a long edit into a page or file as message text. See long edits |
+| `edit_start`, `edit_end` | Stream a long edit into a page or file as message text. See long edits |
 
 ### Live edits
 
@@ -207,26 +207,26 @@ The file on disk is always the truth, so an agent can read a file back to check 
 
 A native edit only shows once the agent has written the whole tool call. For long writing, such as a new section, a whole page or an SVG, agents open an edit with a small tool call and stream the content as their message text, which every ACP agent streams.
 
-1. `start_edit(path, find?, mode?)`
+1. `edit_start(path, find?, mode?)`
    - `find` is the exact text where the edit goes. `mode` is `replace` (the default) or `after`. With no `find`, the content replaces the whole file, or creates it.
    - The server checks the location right away against the live page. If `find` matches nothing or more than once, the call returns an error and the agent retries with more context, exactly like its own edit tool.
-   - On success the agent's caret moves there, and the result tells the agent: everything you write now goes into the page until `end_edit`, so write only the content.
+   - On success the agent's caret moves there, and the result tells the agent: everything you write now goes into the page until `edit_end`, so write only the content.
 2. **Content.** The runtime routes the agent's message text into the open edit instead of the chat. It streams into the page live, or draws into the `.svg` or `.html` file. The chat shows a card for the edit.
-3. `end_edit()` closes it. The server applies it as part of the turn's change, and the agent goes back to writing its reply.
+3. `edit_end()` closes it. The server applies it as part of the turn's change, and the agent goes back to writing its reply.
 
 **If the agent forgets to close it.** An open edit also closes when:
 
 - the agent calls any other tool;
-- the agent calls `start_edit` again;
+- the agent calls `edit_start` again;
 - the turn ends.
 
-So a forgotten `end_edit` never leaves text streaming into the page past that point.
+So a forgotten `edit_end` never leaves text streaming into the page past that point.
 
-**If the agent narrates into the page.** Text written before the agent closes the edit lands in the page, and stays visible as one undoable change. The card offers **Undo** and **Move to chat**, which takes the text back out of the page into the reply. The `start_edit` result and the system prompt both tell the agent to write only content.
+**If the agent narrates into the page.** Text written before the agent closes the edit lands in the page, and stays visible as one undoable change. The card offers **Undo** and **Move to chat**, which takes the text back out of the page into the reply. The `edit_start` result and the system prompt both tell the agent to write only content.
 
-**Rule of thumb in the system prompt.** Use your own edit tool for small changes. Use `start_edit` when writing more than a few lines. Both paths end in the same reveal, history and undo.
+**Rule of thumb in the system prompt.** Use your own edit tool for small changes. Use `edit_start` when writing more than a few lines. Both paths end in the same reveal, history and undo.
 
-The system prompt is short: page and folder conventions, the five tools, when to use `start_edit`, and that `AGENTS.md` files hold the instructions.
+The system prompt is short: page and folder conventions, the five tools, when to use `edit_start`, and that `AGENTS.md` files hold the instructions.
 
 ### Turns start from events
 
@@ -327,7 +327,7 @@ Files named `*.hot.ts` are performance-sensitive and get a stricter lint profile
 
 SVG and HTML artifacts draw while the agent writes them, the same way replies stream.
 
-1. **Source.** A `start_edit` on a `.svg` or `.html` file forwards the message text chunk by chunk as `artifact.writing` events before the file exists. This works for every agent. A file written with the agent's own tools is drawn in element by element instead, as described under live edits. An `svg` block in a page works the same way.
+1. **Source.** A `edit_start` on a `.svg` or `.html` file forwards the message text chunk by chunk as `artifact.writing` events before the file exists. This works for every agent. A file written with the agent's own tools is drawn in element by element instead, as described under live edits. An `svg` block in a page works the same way.
 2. **Repair.** `core` turns partial SVG into valid SVG on every chunk:
    - cut back to the last complete tag;
    - drop a half-written attribute;
