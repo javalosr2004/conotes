@@ -123,7 +123,7 @@ keystroke ─► client applies step locally
           ─► server: apply if based on the current version, else reject and the client rebases
           ─► append step to .conotes/log/<id>.jsonl, flushed before confirming
           ─► broadcast to everyone on the page
-idle 1 s, agent turn ends, or page closes
+idle 1 s (at most 5 s while edits keep coming), agent turn ends, or page closes
           ─► if X.md no longer matches written.json, take in the change on disk first
           ─► write X.md through a temp file and rename
           ─► record its hash and version in written.json
@@ -136,15 +136,17 @@ idle 1 s, agent turn ends, or page closes
   - A changed `X.md` goes to the server with the version it was based on: the version recorded when that copy of the file was last written.
   - If the content equals what that version holds, nothing happens. Otherwise the server compares the file with that version block by block and merges the difference into the live page as normal steps, so everyone sees it arrive.
   - If the same block also changed live, both versions are kept and the block is marked for the person to choose.
+- **A file that disappears** while its page is live keeps the session and the log and is not saved while missing. If it comes back at the same path, it is the same page. After a grace period, unsaved content goes to the trash and subscribers get `page.gone`.
 - **Recovery.** On start, the server replays each page's log onto its `.base` content, then takes in any change on disk the same way. The base is kept beside the log because an agent may have changed the file while the server was down.
 - **Markdown.**
   - `write(read(file)) === file` for every file. Blocks that did not change keep their original source text.
   - The schema allows only documents Markdown can represent, so every document the schema allows reads back unchanged after it is written.
   - Use `prosemirror-markdown` and `markdown-it` for everything they already do, and write only what they lack.
+  - Spaces and tabs at the edges of a line in paragraphs, headings and table cells are not content, so saved files never need entities for them. After a save, the merge base is the document read back from the written bytes.
 - **Block ids** are assigned when a page opens and kept in memory and in the log. They are not written to Markdown.
 - **Comment anchors** store the quoted text with some text before and after it. While the page is open, anchors map through every step. When a page opens, the quote is found again using the text around it, and only if that fails is the comment shown as detached.
-- **History.** A snapshot is saved after 2 minutes without edits, when a page closes, and at the end of each agent turn. Version history lists snapshots. Restoring saves the current page as a version first. Undoing an agent turn merges the page from before and after the turn into the current page block by block, and refuses when later edits touch the same blocks.
-- **Limits.** Page size, file size, connections per workspace and agent sessions per runtime have hard caps. A busy workspace cannot slow down another.
+- **History.** A snapshot is saved after 2 minutes without edits (at most 5 minutes apart while edits keep coming), when a page closes, and at the end of each agent turn. Version history lists snapshots. Restoring saves the current page as a version first. Undoing an agent turn merges the page from before and after the turn into the current page block by block, and refuses when later edits touch the same blocks.
+- **Limits.** A tab subscribes to at most 32 pages. Kept steps per page are bounded by count and by 4 MB. Page size, file size, connections per workspace and agent sessions per runtime have hard caps. A busy workspace cannot slow down another.
 
 ### Markdown for each block
 
@@ -166,7 +168,9 @@ Each tab opens one WebSocket to the server and joins one workspace.
 - The workspace stream carries the tree, presence, chats, comments, runtimes and history entries. It does not change when the open page changes.
 - Pages are subscriptions on the same socket. The app keeps the last few open pages subscribed, so switching tabs or creating a page never reloads the app or drops chat state.
 - Every message is a zod schema from `protocol` with a version field.
-- **Files over HTTP.** `GET /files/<path>` serves a page's files to people who can open the page. It never serves dot folders such as `.conotes`, never follows a link out of the workspace, and sends a sandbox CSP.
+- **Errors** name the request and page they answer, and the app shows them to the person. `not-subscribed` means the client resubscribes and resends.
+- **Tab ids.** A second socket with the same tab id from the same person replaces the older one. From another person, it is refused.
+- **Files over HTTP.** `GET /files/<path>` serves a page's files to people who can open the page. It never serves dot folders such as `.conotes`, never follows a link out of the workspace, and sends a sandbox CSP: `sandbox allow-scripts` without same-origin access for `.html`, a full sandbox for everything else.
 
 ## Chats
 
@@ -347,7 +351,7 @@ ACP `session/request_permission` goes to the person who started the turn, inline
 ## Running a server
 
 - **One data folder** holds `conotes.db` and a `workspaces/` folder. Hosting needs one machine with a persistent volume.
-- **One process per data folder.** The server takes a lock file on start and refuses to start if another process holds it.
+- **One process per data folder.** The server takes a lock file holding its pid and process start time, and refuses to start if that process is still running.
 - **Updates** stop the old process before the new one starts. Clients reconnect and resend unconfirmed steps.
 - **Backups.** `conotes backup <path>` writes a consistent copy: the database through `VACUUM INTO`, then each workspace copied while its saves pause. Restore is starting a server on that copy. Volume snapshots work too.
 
