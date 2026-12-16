@@ -112,6 +112,7 @@ test("two tabs edit one page live over sockets", async () => {
     v: 1,
     type: "presence.update",
     pageId,
+    version: 1,
     selection: { anchor: 2, head: 2 },
   });
   const presence = await ben.next("presence.changed");
@@ -122,6 +123,71 @@ test("two tabs edit one page live over sockets", async () => {
   ana.close();
   assert.deepEqual((await ben.next("presence.changed")).peers, []);
   assert.equal(host.liveDoc(pageId)?.textContent, "Hello!");
+  ben.close();
+  await close();
+});
+
+test("a caret is placed at the version it was sent from and moves with later edits", async () => {
+  const { url, host, close } = await setup();
+  const cookie = `conotes_key=${key}`;
+  const ana = await openTab(url, cookie);
+  const ben = await openTab(url, cookie);
+  const workspaceId = (await ana.next("workspaces.listed")).workspaces[0]?.id;
+  const pageId = pageIdAt(host, "Notes.md");
+  for (const [tab, clientId] of [
+    [ana, "ana"],
+    [ben, "ben"],
+  ] as const) {
+    tab.send({ v: 1, type: "workspace.join", workspaceId, clientId });
+    await tab.next("workspace.joined");
+    tab.send({ v: 1, type: "page.subscribe", pageId });
+    await tab.next("page.snapshot");
+  }
+  const insert = (version: number, text: string) => ({
+    v: 1,
+    type: "page.steps",
+    pageId,
+    version,
+    clientId: "ben",
+    steps: [
+      {
+        stepType: "replace",
+        from: 1,
+        to: 1,
+        slice: { content: [{ type: "text", text }] },
+      },
+    ],
+  });
+  const heads = (message: {
+    peers: { clientId: string; selection: { head: number } | null }[];
+  }) =>
+    Object.fromEntries(
+      message.peers.map((peer) => [peer.clientId, peer.selection?.head]),
+    );
+  ben.send(insert(0, "Hey "));
+  await ana.next("page.steps");
+  ana.send({
+    v: 1,
+    type: "presence.update",
+    pageId,
+    version: 0,
+    selection: { anchor: 6, head: 6 },
+  });
+  assert.deepEqual(heads(await ben.next("presence.changed")), { ana: 10 });
+  await ana.next("presence.changed");
+  ben.send(insert(1, "X"));
+  ben.send({
+    v: 1,
+    type: "presence.update",
+    pageId,
+    version: 2,
+    selection: { anchor: 2, head: 2 },
+  });
+  assert.deepEqual(heads(await ana.next("presence.changed")), {
+    ana: 11,
+    ben: 2,
+  });
+  ana.close();
   ben.close();
   await close();
 });

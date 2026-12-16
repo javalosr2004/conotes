@@ -1,7 +1,10 @@
 import type { ServerMessage } from "@conotes/protocol";
+import { Mapping } from "prosemirror-transform";
+import type { Step } from "prosemirror-transform";
 
 type PresenceMessage = Extract<ServerMessage, { type: "presence.changed" }>;
 type Peer = PresenceMessage["peers"][number];
+type Selection = Peer["selection"];
 
 const colors = [
   "#5b82a6",
@@ -20,13 +23,24 @@ function colorFor(clientId: string): string {
   return colors[hash % colors.length] ?? "#5b82a6";
 }
 
+export function mapSelection(
+  selection: Selection,
+  mapping: Mapping | null,
+): Selection {
+  if (selection === null || mapping === null) return null;
+  return {
+    anchor: mapping.map(selection.anchor),
+    head: mapping.map(selection.head, 1),
+  };
+}
+
 export class Presence {
   private readonly pages = new Map<string, Map<string, Peer>>();
 
   update(
     pageId: string,
     peer: { clientId: string; name: string; turnId?: string },
-    selection: Peer["selection"],
+    selection: Selection,
   ): PresenceMessage {
     const peers = this.pages.get(pageId) ?? new Map<string, Peer>();
     peers.set(peer.clientId, {
@@ -39,6 +53,13 @@ export class Presence {
     });
     this.pages.set(pageId, peers);
     return this.message(pageId);
+  }
+
+  moved(pageId: string, steps: readonly Step[]): void {
+    const mapping = new Mapping(steps.map((step) => step.getMap()));
+    for (const peer of this.pages.get(pageId)?.values() ?? []) {
+      peer.selection = mapSelection(peer.selection, mapping);
+    }
   }
 
   remove(clientId: string, pageId: string | null = null): PresenceMessage[] {

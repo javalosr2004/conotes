@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { splitBlock } from "prosemirror-commands";
+import { schema } from "@conotes/core";
 import { docOf, mountView, n, paragraph, typeText } from "../testing/dom";
 import { markRemote } from "./arrival";
 import { blockIds } from "./blockIds";
@@ -110,6 +111,32 @@ test("remote carets move with edits made before them", () => {
   view.dispatch(view.state.tr.insertText("oh ", 1));
   const caret = view.dom.querySelector(".remote-caret");
   assert.equal(caret?.previousSibling?.textContent, "oh hello");
+});
+
+test("a caret that lands between table cells is drawn inside a cell, not as a new one", () => {
+  const cell = (text: string) => n.table_cell.create(null, schema.text(text));
+  const view = mountView(
+    docOf(
+      n.table.create(null, [n.table_row.create(null, [cell("a"), cell("b")])]),
+    ),
+  );
+  view.dispatch(
+    setPeers(view.state.tr, [
+      {
+        clientId: "ana",
+        name: "Ana",
+        color: "#5b82a6",
+        agent: false,
+        selection: { anchor: 8, head: 8 },
+      },
+    ]),
+  );
+  const row = view.dom.querySelector("tr");
+  assert.deepEqual(
+    [...(row?.children ?? [])].map((child) => child.tagName),
+    ["TD", "TD"],
+  );
+  assert.equal(row?.querySelectorAll(".remote-caret").length, 1);
 });
 
 test("an empty page shows the page hint and an empty line shows the line hint", () => {

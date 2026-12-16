@@ -88,11 +88,13 @@ export function createPageSession(
 
   const sendPresence = (): void => {
     presenceTimer = null;
+    if (editor === null || editor.hasPending() || !transport.isOpen()) return;
     const selection = state.get().snapshot?.selection ?? null;
     const key = JSON.stringify(selection);
-    if (key === sentSelection || !transport.isOpen()) return;
+    if (key === sentSelection) return;
     sentSelection = key;
-    transport.send({ type: "presence.update", pageId, selection });
+    const version = editor.version();
+    transport.send({ type: "presence.update", pageId, version, selection });
   };
 
   const onChange = (snapshot: EditorSnapshot): void => {

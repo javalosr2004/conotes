@@ -26,7 +26,7 @@ import { markFavorite, readFavorites } from "./favorites";
 import { loadIgnoreRule } from "./ignoreRules";
 import { takeLock } from "./lockFile";
 import { OpenPages } from "./openPages";
-import { Presence } from "./presence";
+import { mapSelection, Presence } from "./presence";
 import { Tabs } from "./tabs";
 import type { HostOptions, Listener } from "./tabs";
 import { RequestError } from "./requestError";
@@ -110,6 +110,7 @@ export class WorkspaceHost {
         this.agents.settled(page);
       },
       applied: (page, steps, before, author) => {
+        this.presence.moved(page.id, steps);
         this.agents.applied(page, steps, before, author);
       },
       saveDelayMs: options.saveDelayMs ?? 1000,
@@ -277,9 +278,11 @@ export class WorkspaceHost {
         );
         return;
       case "presence.update":
-        this.broadcast(
-          this.presence.update(message.pageId, listener, message.selection),
-        );
+        await this.pages.inOrder(message.pageId, (page) => {
+          const since = page.mappingSince(message.version);
+          const at = mapSelection(message.selection, since);
+          this.broadcast(this.presence.update(page.id, listener, at));
+        });
         return;
       case "page.create":
       case "page.rename":

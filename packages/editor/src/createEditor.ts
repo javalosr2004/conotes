@@ -6,6 +6,7 @@ import { history } from "prosemirror-history";
 import { Slice } from "prosemirror-model";
 import { EditorState, Selection } from "prosemirror-state";
 import type { Plugin, Transaction } from "prosemirror-state";
+import { Mapping } from "prosemirror-transform";
 import { EditorView } from "prosemirror-view";
 import { getVersion, sendableSteps } from "prosemirror-collab";
 import { createAgentEdits } from "./agentEdits";
@@ -51,6 +52,7 @@ import { pageFollower } from "./plugins/following";
 import { placeholderPlugin } from "./plugins/placeholder";
 import {
   hasPeer,
+  mapPeers,
   peerHead,
   presencePlugin,
   setPeers,
@@ -339,8 +341,12 @@ export function createEditor(
       publish(null);
     },
     setPeers(next) {
-      peers = next;
-      view.dispatch(setPeers(view.state.tr, next));
+      const unconfirmed = sendableSteps(view.state)?.steps ?? [];
+      peers = mapPeers(
+        new Mapping(unconfirmed.map((step) => step.getMap())),
+        next,
+      );
+      view.dispatch(setPeers(view.state.tr, peers));
     },
     setThreads(ranges) {
       view.dispatch(setHighlights(view.state, ranges));

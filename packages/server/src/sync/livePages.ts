@@ -93,7 +93,7 @@ export class LivePages {
         subscriber.send({ v: 1, type: "page.steps", pageId, ...batch });
       }
       if (page.conflicts.length > 0) {
-        subscriber.send(this.conflictsMessage(page));
+        subscriber.send(page.conflictsMessage());
       }
       return Promise.resolve();
     });
@@ -131,6 +131,15 @@ export class LivePages {
         parseSteps(steps),
       );
       this.deliver(session, batch);
+    });
+  }
+
+  async inOrder(pageId: string, work: (page: LivePage) => void): Promise<void> {
+    const session = this.loaded.get(pageId);
+    if (session === undefined) return;
+    await this.run(session, (page) => {
+      work(page);
+      return Promise.resolve();
     });
   }
 
@@ -361,19 +370,9 @@ export class LivePages {
     const { page } = session;
     for (const subscriber of session.subscribers) {
       subscriber.send({ v: 1, type: "page.steps", pageId: page.id, ...batch });
-      if (page.conflictsChanged) subscriber.send(this.conflictsMessage(page));
+      if (page.conflictsChanged) subscriber.send(page.conflictsMessage());
     }
     this.schedule(session);
-  }
-
-  private conflictsMessage(page: LivePage): ServerMessage {
-    return {
-      v: 1,
-      type: "page.conflicts",
-      pageId: page.id,
-      version: page.version,
-      conflicts: page.conflicts,
-    };
   }
 
   private schedule(session: Session): void {

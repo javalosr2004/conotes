@@ -68,9 +68,16 @@ const clientMessages = [
     v: 1,
     type: "presence.update",
     pageId: ids.page,
+    version: 4,
     selection: { anchor: 3, head: 9 },
   },
-  { v: 1, type: "presence.update", pageId: ids.page, selection: null },
+  {
+    v: 1,
+    type: "presence.update",
+    pageId: ids.page,
+    version: 0,
+    selection: null,
+  },
   ...agentClientMessages,
   ...teamClientMessages,
 ];
@@ -249,6 +256,12 @@ testExamples("client message", clientMessageSchema, {
       steps: [],
     },
     { v: 1, type: "page.subscribe", pageId: "Roadmap.md" },
+    {
+      v: 1,
+      type: "presence.update",
+      pageId: ids.page,
+      selection: { anchor: 3, head: 9 },
+    },
     {
       v: 1,
       type: "workspace.join",

@@ -1,7 +1,7 @@
 import { readPage, schema } from "@conotes/core";
 import type { PageSource } from "@conotes/core";
 import { stepJsonSchema } from "@conotes/protocol";
-import type { StepJson } from "@conotes/protocol";
+import type { ServerMessage, StepJson } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
 import { Mapping, Step } from "prosemirror-transform";
 import { RequestError } from "../workspace/requestError";
@@ -162,6 +162,23 @@ export class LivePage {
     return start === -1
       ? null
       : this.recent.slice(start).map((kept) => kept.batch);
+  }
+
+  mappingSince(version: number): Mapping | null {
+    const batches = this.stepsSince(version);
+    if (batches === null) return null;
+    const steps = batches.flatMap((batch) => parseSteps(batch.steps));
+    return new Mapping(steps.map((step) => step.getMap()));
+  }
+
+  conflictsMessage(): ServerMessage {
+    return {
+      v: 1,
+      type: "page.conflicts",
+      pageId: this.id,
+      version: this.version,
+      conflicts: this.conflicts,
+    };
   }
 
   writtenDoc(version: number | null, before?: string | null): Node {

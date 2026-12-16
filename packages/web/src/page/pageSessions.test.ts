@@ -425,3 +425,44 @@ test("open threads highlight their text, and a resolved one stops", () => {
     ],
   );
 });
+
+test("a caret goes out only once this tab's steps are confirmed, with their version", (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const { pages, sent, editors, snapshot } = harness();
+  pages.retain([pageA]);
+  snapshot(pageA, 4);
+  const editor = editors[0];
+  assert.ok(editor);
+  const caretAt = (head: number): void => {
+    editor.options.onChange?.({
+      selection: { anchor: head, head },
+      empty: true,
+      wholeBlocks: false,
+      block: null,
+      marks: [],
+      link: null,
+      slash: null,
+      canUndo: false,
+      canRedo: false,
+      table: null,
+      headings: [],
+    });
+    context.mock.timers.tick(60);
+  };
+  const carets = () =>
+    sent.filter((message) => message.type === "presence.update");
+  editor.pending = true;
+  caretAt(5);
+  assert.deepEqual(carets(), []);
+  editor.pending = false;
+  editor.version = 5;
+  caretAt(5);
+  assert.deepEqual(carets(), [
+    {
+      type: "presence.update",
+      pageId: pageA,
+      version: 5,
+      selection: { anchor: 5, head: 5 },
+    },
+  ]);
+});

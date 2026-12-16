@@ -72,6 +72,24 @@ test("steps from others apply and confirm our own", () => {
   editor.destroy();
 });
 
+test("a peer's caret, placed at the server's version, moves past our unconfirmed edits", () => {
+  const { place, editor } = mount("Hello\n");
+  editor.run("bulletList");
+  assert.equal(editor.hasPending(), true);
+  editor.setPeers([
+    {
+      clientId: "tab-2",
+      name: "Ana",
+      color: "#5b82a6",
+      agent: false,
+      selection: { anchor: 6, head: 6 },
+    },
+  ]);
+  const caret = place.querySelector(".remote-caret");
+  assert.equal(caret?.previousSibling?.textContent, "Hello");
+  editor.destroy();
+});
+
 test("a snapshot from the server keeps local edits and the editor", () => {
   const { place, sent, editor } = mount("Hello\n");
   const prose = place.querySelector(".conotes-prose");

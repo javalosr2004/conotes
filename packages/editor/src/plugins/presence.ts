@@ -1,6 +1,7 @@
 import type { Node } from "prosemirror-model";
-import { Plugin, PluginKey } from "prosemirror-state";
+import { Plugin, PluginKey, Selection } from "prosemirror-state";
 import type { EditorState, Transaction } from "prosemirror-state";
+import type { Mapping } from "prosemirror-transform";
 import { Decoration, DecorationSet } from "prosemirror-view";
 
 export interface Peer {
@@ -20,6 +21,14 @@ const presenceKey = new PluginKey<PresenceState>("presence");
 
 function clamp(pos: number, doc: Node): number {
   return Math.max(0, Math.min(pos, doc.content.size));
+}
+
+function caretAt(doc: Node, pos: number): number | null {
+  const $pos = doc.resolve(pos);
+  if ($pos.parent.inlineContent) return pos;
+  const near =
+    Selection.findFrom($pos, -1, true) ?? Selection.findFrom($pos, 1, true);
+  return near?.head ?? null;
 }
 
 function caretWidget(peer: Peer): (view: { dom: HTMLElement }) => HTMLElement {
@@ -53,8 +62,10 @@ function decorate(doc: Node, peers: readonly Peer[]): DecorationSet {
         }),
       );
     }
+    const caret = caretAt(doc, head);
+    if (caret === null) continue;
     decorations.push(
-      Decoration.widget(head, caretWidget(peer), {
+      Decoration.widget(caret, caretWidget(peer), {
         key: `${peer.clientId}:${peer.name}:${peer.color}:${String(peer.agent)}`,
         side: 1,
         ignoreSelection: true,
@@ -80,15 +91,15 @@ function isPeer(value: unknown): value is Peer {
   );
 }
 
-function mapPeers(tr: Transaction, peers: readonly Peer[]): Peer[] {
+export function mapPeers(mapping: Mapping, peers: readonly Peer[]): Peer[] {
   return peers.map((peer) =>
     peer.selection === null
       ? peer
       : {
           ...peer,
           selection: {
-            anchor: tr.mapping.map(peer.selection.anchor),
-            head: tr.mapping.map(peer.selection.head, 1),
+            anchor: mapping.map(peer.selection.anchor),
+            head: mapping.map(peer.selection.head, 1),
           },
         },
   );
@@ -108,7 +119,7 @@ export function presencePlugin(ownClientId: string): Plugin<PresenceState> {
           return { peers, decorations: decorate(tr.doc, peers) };
         }
         if (!tr.docChanged) return previous;
-        const peers = mapPeers(tr, previous.peers);
+        const peers = mapPeers(tr.mapping, previous.peers);
         return { peers, decorations: decorate(tr.doc, peers) };
       },
     },

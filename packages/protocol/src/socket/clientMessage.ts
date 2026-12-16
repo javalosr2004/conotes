@@ -45,6 +45,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     ...versionField,
     type: z.literal("presence.update"),
     pageId: pageIdSchema,
+    version: z.int().nonnegative(),
     selection: selectionSchema.nullable(),
   }),
   z.strictObject({
