@@ -96,7 +96,7 @@ idle 1 s, agent turn ends, or page closes
 
 - **Sync** uses `prosemirror-collab`: a version number and a list of steps. No CRDT. The server confirms an edit only after it is in the log, so a crash loses nothing that was confirmed.
 - **Edits made outside the app.** A file watcher sees `X.md` change. If the content equals what the server last wrote, nothing happens. Otherwise the server compares the file with that last written version block by block and applies the difference as normal steps, so everyone sees it arrive. If the same block also changed live, both versions are kept and the block is marked for the person to choose.
-- **Markdown.** `prosemirror-markdown` with `markdown-it` parses. Our own serializer writes one canonical form, so `write(read(file)) === file` for anything CoNotes wrote. The serializer also returns where each block starts and ends in the text, which is how a quoted `find` maps to the live page. Property tests guard the round trip and the position map.
+- **Markdown.** `prosemirror-markdown` with `markdown-it` parses. Our own serializer writes one canonical form, so `write(read(file)) === file` for anything CoNotes wrote. Property tests guard the round trip.
 - **Block ids** are assigned when a page opens and kept in memory and in the log. They are not written to Markdown.
 - **Comment anchors** store the quoted text, its block id and offsets. When the block is gone, the quote is searched again, and only if that fails is the comment shown as detached.
 - **History.** A snapshot is saved after 2 minutes without edits, when a page closes, and at the end of each agent turn. Version history lists snapshots. Undoing an agent turn merges the page from before and after the turn into the current page block by block, and refuses when later edits touch the same blocks.
@@ -181,50 +181,28 @@ The working directory is the mirror. Files are the main interface. CoNotes adds 
 | `ask`     | Ask the person who started the turn a question and wait for the answer |
 | `show`    | Open an artifact beside the chat or bring a page into view              |
 
-### Streamed writes
+### Live edits
 
-Every ACP agent streams its message text, but few stream tool input. So live writing travels in the message text, and works the same for every agent.
+Agents change files with their own tools, such as Edit and Write. They need no CoNotes syntax. Matching works the way they expect: the tool finds the exact text, and when it matches nothing or more than once, the tool returns an error and the agent retries with more context. CoNotes only makes those edits visible as they happen.
 
-An agent writes a fenced block whose info string is `write`. To change part of a file, it quotes the exact text to find, then the replacement. This is the same edit agents already make with their own tools:
+1. **See the edit.**
+   - ACP reports file edits as tool calls with diff content (`path`, `oldText`, `newText`). The runtime forwards them as `edit.started` and `edit.applied` events.
+   - While the agent is still writing a tool call, the chat shows the step, such as "Editing Roadmap", with a pulse, and the page shows the agent's caret where the edit will land.
+2. **Apply it.**
+   - The edited file reaches the server through the mirror or the watcher.
+   - The server compares it with the last saved version, block by block, and applies the difference as steps in the turn's change, merging with anything people typed meanwhile.
+   - Undo and history treat it like any other change.
+3. **Show it arriving.**
+   - The editor reveals the new text at its place, word by word, over at most about a second, with the agent's caret leading.
+   - New SVG elements draw in one after another the same way.
+   - Reduced motion shows the change at once.
+4. **Stream it truly when the agent can.**
+   - When an agent's adapter sends partial tool input, as Claude Code's can, the runtime forwards the growing `newText`, and the reveal starts while the agent is still writing.
+   - Both sources feed the same reveal, so the page looks the same with every agent; only how early it starts differs.
 
-````
-```write path="Roadmap.md"
-<<<<<<< find
-Supplier delays could move the launch.
-=======
-Supplier delays could move the launch by two weeks. We are asking a second supplier for a quote.
->>>>>>> replace
-```
-````
+The file on disk is always the truth, so an agent can read a file back to check its own edit, exactly as it would anywhere else.
 
-| Block                                   | Effect                                                         |
-| --------------------------------------- | -------------------------------------------------------------- |
-| One or more `find` and `replace` pairs  | Replace each found text. To insert, find the text before the spot and repeat it in the replacement |
-| No markers                              | Create the file, or replace all of it                          |
-| No markers, with `append`               | Add the content at the end of the file                         |
-
-- **Finding.**
-  - The `find` text must match the page's current Markdown exactly once.
-  - The match is taken in the server's canonical Markdown, which is the same text the agent read from disk. The serializer records where every block starts and ends, so a match maps to exact positions in the live page.
-  - If the text appears more than once, the agent includes more surrounding text, as it would with its own edit tool.
-- **Streaming.**
-  - The runtime splits the message stream as it arrives. Text outside `write` blocks is the reply.
-  - While `find` streams, nothing changes. When it closes, the server locates the text and the agent's caret moves there.
-  - The replacement then streams into place live. Whole-file writes stream from the top, and `.svg` and `.html` files draw as they are written.
-- **Chat.** The chat shows a compact card for each write, with the changed lines, not the raw block.
-- **Applying.**
-  - Each pair is applied when its replacement closes, as part of one change for the turn. Undo and history treat it like any other change.
-  - If someone edited the page while the agent was writing, their steps are rebased as usual. A `find` is always checked against the page as it is when that `find` closes.
-- **Failure.**
-  - If a `find` matches nothing or more than one place, that pair is not applied, and the card shows why.
-  - A block that never closes applies only the pairs that finished.
-  - The card keeps the failed content, so it can be copied or retried.
-  - The file on disk is always the truth. The system prompt tells agents to read a file back when they need to confirm a write.
-- **Nested code.** Content that contains code fences uses a longer outer fence, as CommonMark allows.
-
-Writing a file with the agent's own tools also works. It arrives through the watcher as one change, without streaming.
-
-The system prompt is short: page and folder conventions, `write` blocks, the three tools, and that `AGENTS.md` files hold the instructions.
+The system prompt is short: page and folder conventions, the three tools, and that `AGENTS.md` files hold the instructions.
 
 ### Turns start from events
 
@@ -305,7 +283,7 @@ Files named `*.hot.ts` are performance-sensitive and get a stricter lint profile
 - block diff and merge
 - step apply and log append
 - chat event reduce
-- streamed reply block splitting, which also finds `write` blocks
+- streamed reply block splitting
 - partial SVG repair
 
 ## The web app
@@ -325,7 +303,7 @@ Files named `*.hot.ts` are performance-sensitive and get a stricter lint profile
 
 SVG and HTML artifacts draw while the agent writes them, the same way replies stream.
 
-1. **Source.** A `write` block whose path ends in `.svg` or `.html` is forwarded chunk by chunk as `artifact.writing` events before the file exists. An `svg` fenced block inside a page's `write` block draws the same way. This works for every agent, because it rides on message text.
+1. **Source.** When an agent's adapter streams tool input, the growing content of a `.svg` or `.html` file is forwarded chunk by chunk as `artifact.writing` events before the file exists. Otherwise the finished file is drawn in, element by element, as described under live edits. An `svg` block in a page works the same way.
 2. **Repair.** `core` turns partial SVG into valid SVG on every chunk:
    - cut back to the last complete tag;
    - drop a half-written attribute;
@@ -438,7 +416,7 @@ Each phase ends when its exit check passes in `pnpm check` and `pnpm e2e`.
 - **Scope:**
   - the runtime in-process, with the catalog and Settings → Computers;
   - chat with streamed replies, steps, sources and artifacts;
-  - `write` blocks and the three CoNotes tools;
+  - live edits from agents' own tools, and the three CoNotes tools;
   - the per-chat queue and permission prompts;
   - comments with Send to agent;
   - undoing a turn.
