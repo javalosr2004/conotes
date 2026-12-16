@@ -75,6 +75,7 @@ export function createMarkdownView(
   element.className = options.className;
   let split = noBlocks;
   let blocks: RenderedBlock[] = [];
+  let shown = false;
 
   element.addEventListener("click", (event) => {
     const target = event.target;
@@ -90,12 +91,12 @@ export function createMarkdownView(
     for (const stop of block.destroy) stop();
   };
 
-  const place = (index: number, source: string): void => {
+  const place = (index: number, source: string, fade: boolean): void => {
     const next = render(doc, source);
     const old = blocks[index];
     if (old === undefined) {
       for (const node of next.nodes) {
-        if (node instanceof Element) node.classList.add("block-in");
+        if (fade && node instanceof Element) node.classList.add("block-in");
         element.append(node);
       }
     } else {
@@ -115,8 +116,10 @@ export function createMarkdownView(
       if (last.trim() !== "") {
         sources.push(streaming ? closeOpenSyntax(last) : last.trimEnd());
       }
+      const fade = shown || streaming;
+      shown = true;
       for (const [index, source] of sources.entries()) {
-        if (blocks[index]?.source !== source) place(index, source);
+        if (blocks[index]?.source !== source) place(index, source, fade);
       }
       for (const extra of blocks.splice(sources.length)) drop(extra);
     },

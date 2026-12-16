@@ -17,9 +17,16 @@
   color: var(--muted);
   font: 500 11.5px/1.4 var(--sans);
   letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.agent-preview-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .agent-preview-label::before {
+  flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -69,6 +76,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .agent-preview-label span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .agent-preview-label::before {
     animation: none;
   }

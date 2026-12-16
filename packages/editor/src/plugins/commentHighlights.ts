@@ -17,6 +17,7 @@ interface HighlightState {
 
 type HighlightChange =
   | { kind: "ranges"; ranges: readonly HighlightRange[] }
+  | { kind: "one"; id: string; range: HighlightRange | null }
   | { kind: "active"; id: string | null };
 
 const highlightKey = new PluginKey<HighlightState>("commentHighlights");
@@ -26,7 +27,7 @@ function isChange(value: unknown): value is HighlightChange {
     typeof value === "object" &&
     value !== null &&
     "kind" in value &&
-    (value.kind === "ranges" || value.kind === "active")
+    (value.kind === "ranges" || value.kind === "one" || value.kind === "active")
   );
 }
 
@@ -65,6 +66,16 @@ function mapRanges(
   }));
 }
 
+function changedRanges(
+  ranges: readonly HighlightRange[],
+  change: HighlightChange | undefined,
+): readonly HighlightRange[] {
+  if (change?.kind === "ranges") return change.ranges;
+  if (change?.kind !== "one") return ranges;
+  const others = ranges.filter((range) => range.id !== change.id);
+  return change.range === null ? others : [...others, change.range];
+}
+
 export function commentHighlightsPlugin(
   onClick: (id: string) => void,
 ): Plugin<HighlightState> {
@@ -83,7 +94,7 @@ export function commentHighlightsPlugin(
         const mapped = tr.docChanged
           ? mapRanges(tr, previous.ranges)
           : previous.ranges;
-        const ranges = change?.kind === "ranges" ? change.ranges : mapped;
+        const ranges = changedRanges(mapped, change);
         const active = change?.kind === "active" ? change.id : previous.active;
         return { ranges, active, decorations: decorate(tr, ranges, active) };
       },
@@ -100,16 +111,35 @@ export function commentHighlightsPlugin(
   });
 }
 
+function current(state: EditorState, range: HighlightRange): HighlightRange {
+  return {
+    id: range.id,
+    from: fromConfirmed(state, range.from, 1),
+    to: fromConfirmed(state, range.to, -1),
+  };
+}
+
 export function setHighlights(
   state: EditorState,
   ranges: readonly HighlightRange[],
 ): Transaction {
-  const current = ranges.map((range) => ({
-    id: range.id,
-    from: fromConfirmed(state, range.from, 1),
-    to: fromConfirmed(state, range.to, -1),
-  }));
-  const change: HighlightChange = { kind: "ranges", ranges: current };
+  const change: HighlightChange = {
+    kind: "ranges",
+    ranges: ranges.map((range) => current(state, range)),
+  };
+  return state.tr.setMeta(highlightKey, change);
+}
+
+export function setHighlight(
+  state: EditorState,
+  id: string,
+  range: HighlightRange | null,
+): Transaction {
+  const change: HighlightChange = {
+    kind: "one",
+    id,
+    range: range === null ? null : current(state, range),
+  };
   return state.tr.setMeta(highlightKey, change);
 }
 
@@ -119,10 +149,4 @@ export function setActiveHighlight(
 ): Transaction {
   const change: HighlightChange = { kind: "active", id };
   return state.tr.setMeta(highlightKey, change);
-}
-
-export function highlightOrder(state: EditorState): string[] {
-  return (highlightKey.getState(state)?.ranges ?? [])
-    .toSorted((a, b) => a.from - b.from)
-    .map((range) => range.id);
 }

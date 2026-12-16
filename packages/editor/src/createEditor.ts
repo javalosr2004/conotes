@@ -43,6 +43,7 @@ import { blockIdsPlugin } from "./plugins/blockIds";
 import {
   commentHighlightsPlugin,
   setActiveHighlight,
+  setHighlight,
   setHighlights,
 } from "./plugins/commentHighlights";
 import type { HighlightRange } from "./plugins/commentHighlights";
@@ -102,6 +103,7 @@ export interface EditorHandle {
   rebase(doc: unknown, version: number): void;
   setPeers(peers: readonly Peer[]): void;
   setThreads(ranges: readonly HighlightRange[]): void;
+  setThread(id: string, range: HighlightRange | null): void;
   setActiveThread(threadId: string | null): void;
   selectionAnchor(): CommentAnchor | null;
   startPreview(preview: PreviewStart): void;
@@ -338,6 +340,9 @@ export function createEditor(
     },
     setThreads(ranges) {
       view.dispatch(setHighlights(view.state, ranges));
+    },
+    setThread(id, range) {
+      view.dispatch(setHighlight(view.state, id, range));
     },
     setActiveThread(threadId) {
       view.dispatch(setActiveHighlight(view.state, threadId));

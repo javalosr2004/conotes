@@ -55,7 +55,9 @@ function previewElement(
   element.style.setProperty("--caret-color", preview.color);
   const label = doc.createElement("div");
   label.className = "agent-preview-label";
-  label.textContent = preview.label;
+  const text = doc.createElement("span");
+  text.textContent = preview.label;
+  label.append(text);
   element.append(label, body);
   return element;
 }
