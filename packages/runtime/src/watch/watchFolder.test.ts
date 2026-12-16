@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
 import { watchFolder } from "./watchFolder";
 
@@ -141,3 +142,26 @@ test(
     assert.deepEqual(await readdir(join(folder, ".conotes", "tmp")), []);
   },
 );
+
+test("settling waits for a file being written to go quiet before reading it", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "conotes-watch-"));
+  after(() => rm(folder, { recursive: true, force: true }));
+  await writeFile(join(folder, "Plan.md"), "Draft\n");
+  const contents: string[] = [];
+  const watcher = await watchFolder(
+    folder,
+    (message) => {
+      if (message.type === "file.changed") contents.push(message.content);
+    },
+    1000,
+  );
+  after(() => {
+    watcher.close();
+  });
+  await writeFile(join(folder, "Plan.md"), "");
+  const settling = watcher.settled();
+  await sleep(100);
+  await writeFile(join(folder, "Plan.md"), "Done\n");
+  await settling;
+  assert.deepEqual(contents, ["Done\n"]);
+});
