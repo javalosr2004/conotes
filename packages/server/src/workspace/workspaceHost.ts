@@ -13,12 +13,7 @@ import type {
 import type { Node } from "prosemirror-model";
 import { PageHistory } from "../history/pageHistory";
 import { folderPagesLinkedFrom } from "../pages/links";
-import {
-  createPage,
-  moveItem,
-  persistPage,
-  renameItem,
-} from "../pages/pageOperations";
+import { createPage, moveItem, renameItem } from "../pages/pageOperations";
 import type { OperationsContext } from "../pages/pageOperations";
 import {
   listTrash,
@@ -32,7 +27,7 @@ import type { LivePage } from "../sync/livePage";
 import { LivePages, docJson } from "../sync/livePages";
 import type { Subscriber } from "../sync/livePages";
 import { WrittenStore } from "../sync/writtenStore";
-import { readFavorites, setFavorite } from "./favorites";
+import { markFavorite, readFavorites } from "./favorites";
 import { loadIgnoreRule } from "./ignoreRules";
 import { takeLock } from "./lockFile";
 import { Presence } from "./presence";
@@ -282,20 +277,9 @@ export class WorkspaceHost {
         });
         return;
       case "favorite.set":
-        await this.operate(async () => {
-          const item = this.tree.byId.get(message.pageId);
-          if (item === undefined) {
-            throw new RequestError("not-found", "No such page");
-          }
-          if (message.favorite) {
-            await persistPage(this.operations, item, undefined);
-          }
-          this.favorites = await setFavorite(
-            this.folder,
-            message.pageId,
-            message.favorite,
-          );
-        });
+        this.favorites = await this.operate(() =>
+          markFavorite(this.operations, message.pageId, message.favorite),
+        );
         for (const other of this.listeners.keys()) {
           if (other.userId !== listener.userId) continue;
           other.send({
