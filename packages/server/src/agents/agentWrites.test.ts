@@ -146,3 +146,61 @@ test("an agent's write waits for its own report after an earlier one took long t
   await host.close();
   assert.match(await readText(folder, "Roadmap.md"), /Charlie\./);
 });
+
+test("an agent's write reported after the server took it in still undoes with its turn", async () => {
+  const before = "Alpha.\n\nBravo.\n";
+  const written = "Alpha, agent.\n\nBravo.\n";
+  const folder = await makeWorkspace({ "Roadmap.md": before });
+  const host = await WorkspaceHost.open(folder, never);
+  const runtime = await FakeRuntime.attach(host, {
+    userId: "local",
+    name: "Ana",
+  });
+  const ana = new TestClient(host, "ana");
+  await ana.joined;
+  const pageId = pageIdAt(host, "Roadmap.md");
+  await ana.open(pageId);
+  const chatId = randomUUID();
+  const turnId = randomUUID();
+  await ana.request({
+    v: 1,
+    type: "chat.create",
+    chatId,
+    agent: { runtimeId: runtime.id, agent: "fake" },
+  });
+  await ana.request({
+    v: 1,
+    type: "chat.send",
+    chatId,
+    turnId,
+    text: "Go",
+    context: null,
+  });
+  await runtime.waitFor("turn.start");
+  await writeFile(join(folder, "Roadmap.md"), written);
+  await ana.request({ v: 1, type: "page.unsubscribe", pageId });
+  assert.notEqual(await readText(folder, "Roadmap.md"), written);
+  await runtime.receive({
+    v: 1,
+    type: "file.changed",
+    path: "Roadmap.md",
+    baseVersion: null,
+    content: written,
+    before,
+    by: { chatId, turnId, editId: "edit-1" },
+  });
+  await runtime.receive({
+    v: 1,
+    type: "turn.ended",
+    chatId,
+    turnId,
+    result: { kind: "finished", stopReason: "end_turn" },
+  });
+  await ana.request({ v: 1, type: "chat.undo", chatId, turnId, editId: null });
+  assert.deepEqual(ana.of("undo.refused"), []);
+  assert.match(
+    await readText(folder, "Roadmap.md"),
+    /^(---\n[\s\S]*?\n---\n)?Alpha\.\n\nBravo\.\n$/,
+  );
+  await host.close();
+});

@@ -221,14 +221,24 @@ const interleaved: Record<string, FakeAgent> = {
   ),
 };
 
-function appliedCount(tab: Tab, chatId: string, turnId: string): number {
+function landedCount(
+  tab: Tab,
+  chatId: string,
+  turnId: string,
+  landed: "applied" | "written",
+): number {
   const turn = tab.chat(chatId).turns.find((item) => item.turnId === turnId);
-  return (turn?.parts ?? []).filter(
-    (part) => part.kind === "edit" && part.status === "applied",
+  return (turn?.parts ?? []).filter((part) =>
+    landed === "applied"
+      ? part.kind === "edit" && part.status === "applied"
+      : part.kind === "step" && part.status === "completed",
   ).length;
 }
 
-async function runInterleaved(place: Place): Promise<{
+async function runInterleaved(
+  place: Place,
+  charlieAfterAlpha: "applied" | "written",
+): Promise<{
   server: Served;
   tab: Tab;
   alpha: { chatId: string; turnId: string };
@@ -244,19 +254,20 @@ async function runInterleaved(place: Place): Promise<{
     chatId: charlieChat,
     turnId: sendMessage(tab, charlieChat),
   };
-  const applied = (
+  const reached = (
     turn: { chatId: string; turnId: string },
     count: number,
+    landed: "applied" | "written",
   ): Promise<boolean> =>
     tab.until(
-      () => appliedCount(tab, turn.chatId, turn.turnId) >= count || null,
-      `${String(count)} applied edits`,
+      () => landedCount(tab, turn.chatId, turn.turnId, landed) >= count || null,
+      `${String(count)} ${landed} edits`,
     );
-  await applied(alpha, 1);
+  await reached(alpha, 1, charlieAfterAlpha);
   await passGate(tab, charlie.chatId, charlie.turnId, 1);
-  await applied(charlie, 1);
+  await reached(charlie, 1, "applied");
   await passGate(tab, alpha.chatId, alpha.turnId, 1);
-  await applied(alpha, 2);
+  await reached(alpha, 2, charlieAfterAlpha);
   await passGate(tab, charlie.chatId, charlie.turnId, 2);
   for (const turn of [alpha, charlie]) {
     const ended = await turnEnded(tab, turn.chatId, turn.turnId);
@@ -301,7 +312,7 @@ for (const restart of [false, true]) {
   for (const order of ["alpha first", "charlie first"]) {
     test(`two chats' interleaved edits undo one turn at a time, ${order}${restart ? ", after a restart" : ""}`, async () => {
       const place = await makePlace({ [roadmap]: blocks });
-      const run = await runInterleaved(place);
+      const run = await runInterleaved(place, "applied");
       let tab = run.tab;
       if (restart) {
         await run.tab.until(
@@ -337,39 +348,7 @@ for (const restart of [false, true]) {
 
 test("two chats writing a page at the same moment each undo only their own edits", async () => {
   const place = await makePlace({ [roadmap]: blocks });
-  const atOnce = (word: string, lag: number): FakeAgent => ({
-    directWrites: true,
-    scenario: {
-      steps: [
-        { type: "pause", ms: lag },
-        ...editOf(`${word}-1`, `${word}.`, `${word}2.`),
-        { type: "pause", ms: 400 },
-        ...editOf(`${word}-2`, `${word}2.`, `${word}2.+`),
-      ],
-    },
-  });
-  const server = await serveAgents(place, {
-    alpha: atOnce("Alpha", 0),
-    charlie: atOnce("Charlie", 30),
-  });
-  const tab = await Tab.open(server);
-  await tab.subscribe(roadmap);
-  const alphaChat = await newChat(tab, server, "alpha");
-  const charlieChat = await newChat(tab, server, "charlie");
-  const alpha = { chatId: alphaChat, turnId: sendMessage(tab, alphaChat) };
-  const charlie = {
-    chatId: charlieChat,
-    turnId: sendMessage(tab, charlieChat),
-  };
-  for (const turn of [alpha, charlie]) {
-    const ended = await turnEnded(tab, turn.chatId, turn.turnId);
-    assert.equal(ended.status, "finished", ended.error ?? "");
-  }
-  await eventually(
-    async () =>
-      (await roadmapText(place)) === "Alpha2.+\n\nBravo.\n\nCharlie2.+\n",
-    "both turns on disk",
-  );
+  const { tab, alpha, charlie } = await runInterleaved(place, "written");
   await undoTurn(tab, alpha);
   await eventually(
     async () =>
