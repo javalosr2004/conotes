@@ -443,3 +443,17 @@ test("a page whose extension is upper case saves to its own file", async () => {
   assert.match(await readText(folder, "Upper.MD"), /Upper edited/);
   assert.match(await readText(folder, "Mixed.Md"), /Mixed edited/);
 });
+
+test("a file name the protocol cannot carry is left out, and joining works", async () => {
+  const folder = await makeWorkspace({
+    "back\\slash.md": "odd\n",
+    "Fine.md": "fine\n",
+  });
+  const host = await WorkspaceHost.open(folder, quick);
+  const ana = new TestClient(host, "ana");
+  assert.deepEqual(
+    ana.last("workspace.joined")?.tree.map((entry) => entry.path),
+    ["Fine.md"],
+  );
+  await host.close();
+});

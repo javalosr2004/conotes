@@ -1,5 +1,6 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { workspacePathSchema } from "@conotes/protocol";
 import type { TreeEntry } from "@conotes/protocol";
 import { frontmatterField, frontmatterOf } from "./frontmatter";
 import { isMarkdownName, withoutMarkdownExtension } from "@conotes/core";
@@ -90,10 +91,13 @@ async function scanFolder(context: ScanContext, folder: string): Promise<void> {
   const listing = await readdir(join(context.root, folder), {
     withFileTypes: true,
   }).catch(() => []);
-  const visible = listing.filter(
-    (dirent) =>
-      !context.ignored(joinPath(folder, dirent.name), dirent.isDirectory()),
-  );
+  const visible = listing.filter((dirent) => {
+    const path = joinPath(folder, dirent.name);
+    return (
+      workspacePathSchema.safeParse(path).success &&
+      !context.ignored(path, dirent.isDirectory())
+    );
+  });
   const fileNames = new Set(
     visible.filter((dirent) => !dirent.isDirectory()).map((d) => d.name),
   );

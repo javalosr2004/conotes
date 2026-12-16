@@ -44,7 +44,12 @@ function connect(
 ): void {
   const send = (message: ServerMessage): void => {
     if (socket.readyState !== socket.OPEN) return;
-    socket.send(JSON.stringify(serverMessageSchema.parse(message)));
+    const checked = serverMessageSchema.safeParse(message);
+    if (!checked.success) {
+      console.error("Refused to send a malformed message", checked.error);
+      return;
+    }
+    socket.send(JSON.stringify(checked.data));
   };
   let joined: { host: WorkspaceHost; listener: Listener } | null = null;
   let queue: Promise<void> = Promise.resolve();

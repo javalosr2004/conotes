@@ -496,6 +496,12 @@ export class WorkspaceHost {
   }
 
   private broadcast(message: ServerMessage): void {
-    for (const listener of this.listeners.keys()) listener.send(message);
+    for (const listener of this.listeners.keys()) {
+      try {
+        listener.send(message);
+      } catch (error) {
+        console.error("Could not send to one tab", error);
+      }
+    }
   }
 }
