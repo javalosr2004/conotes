@@ -61,28 +61,52 @@ From the old `src/web/layout.css` and `components.css`. Port these values exactl
 
 For anything not listed, read the old CSS: `prose.css` (writing column), `chat/chat.css`, `chat/artifacts/artifact.css`, `editor/toolbar.css`, `comments/comments.css`, `workspace/sidebar/sidebar.css`, `ui/menu.css`.
 
-## Ideas worth reading in the old repo
+## Behaviors to reproduce
 
-Paths are in `~/Projects/Notr/src/`. Read for behavior, then rewrite.
+Rebuild these from the description and the new tests, not from old code. The old implementations are tangled with Tiptap, Yjs and the old bridge, and their shape should not carry over.
 
-| Idea                                                                 | Where                                   |
-| -------------------------------------------------------------------- | --------------------------------------- |
-| Closing open Markdown while it streams                               | `document/partial.ts`                   |
-| Keeping unchanged reply blocks and fading in new ones (the smooth chat) | `web/visuals/replyView.ts`, `web/visuals/morph.ts` |
-| Streaming SVG into a sandboxed frame, setting the `viewBox` early     | `web/visuals/liveFrame.ts`             |
-| Partial JSON for streaming charts                                     | `document/partialJson.ts`              |
-| Chart layout and SVG drawing                                          | `web/editor/charts/`                   |
-| Optimistic comments with retry                                        | `web/comments/optimistic.ts`, `useCommentActions.ts` |
-| Comment cards laid out beside their text                              | `web/comments/layout.ts`, `useMarginLayout.ts` |
-| Menu keyboard handling and placement                                  | `web/ui/Menu.tsx`                      |
-| Agent catalog and launch commands                                     | `bridge/adapters/agents.ts`            |
-| ACP session handling, tool steps, partial tool input                  | `bridge/adapters/acp.ts`, `bridge/streaming/` |
-| Stale-read checks before an agent edits                               | `server/tools/page.ts`                 |
-| Jobs with a folder kept between runs                                  | `server/jobs/jobs.ts`, `workspace/jobs.ts` |
-| Artifact `window.notr` bridge                                         | `web/artifacts/bridge.ts`, `client.ts` |
-| Affected-test planner                                                 | `verification/affected.ts`             |
-| Browser journeys, which act as the product spec                       | `browser/*.ts`                         |
-| Product behavior and open questions                                   | `HANDOFF.md`, `AGENTS.md`, `README.md` |
+- **Smooth chat streaming.**
+  - While a reply streams, close any open Markdown at the edge, such as an unfinished list, fence or bold.
+  - Split the reply into top-level blocks. Keep every block whose text did not change, as the same DOM node, and update or replace only the last ones.
+  - New blocks fade in over 350 ms. Nothing above the newest block ever re-renders or jumps.
+- **Live SVG drawing.** Repair the partial SVG, morph it into a sandboxed frame so existing elements update in place and new ones fade in, and size the frame from the `viewBox` as soon as it arrives.
+- **Charts** draw bars and lines from `{ type, title, unit, data: [{ label, value }] }`. They have compact axis labels, wrap long labels to two lines, scale for negative values, and have a **View data** list. While streaming, the last, possibly incomplete data point is left out.
+- **Optimistic comments.** A new comment, reply or resolve shows at once as pending. When the server's version arrives, the pending copy disappears. On failure the item stays with **Retry** and **Dismiss**.
+- **Comments beside their text.** Cards sit at the height of their anchor and push down to avoid overlap. Detached comments go last, with their quote. Below about 1200 px wide they move into a sheet.
+- **Menus.**
+  - Arrow keys, Home and End move between items, skipping disabled ones. Enter and Space choose. Escape closes and returns focus. Tab closes.
+  - The menu flips above or below to fit and stays on screen.
+  - Opening a menu from the editor keeps the text selection.
+- **Following the agent.** While an agent works and the person is not typing, scroll gently to keep the agent's caret in view. Any scroll, touch, click or key stops following.
+
+## Safe to read in the old repo
+
+Only these files in `~/Projects/Notr`, for values and data, not structure:
+
+- CSS files, for exact spacing, radii and type sizes;
+- `src/web/editor/charts/chartSchema.ts`, for the chart layout math;
+- `src/bridge/adapters/agents.ts`, for agent launch commands and environment variables;
+- `src/browser/*.ts`, as a list of user journeys. Rewrite each as a new Playwright test from what the user does and sees.
+- The old `HANDOFF.md` and `AGENTS.md`, for product behavior.
+
+Read anything else only to answer a specific question, and never as a template.
+
+## Patterns not to repeat
+
+These are in the old code. Each one is a lint rule, a review check or a design rule in the rebuild.
+
+- **Module-level mutable state** (`session.ts` set global `let` flags at startup). Pass configuration explicitly, or provide it once through context.
+- **Side effects on import** (`artifactFrame.ts` registered a global message listener when imported). Start things explicitly.
+- **Effects keyed on the wrong thing** (`useEvents` reset all workspace state whenever the page changed). Key state by what owns it: workspace state by workspace, page state by page.
+- **God components with long prop lists** (`App.tsx` passed about 20 props to `Chat`). Give each area its own store and hooks, and keep components small.
+- **Refs to escape stale closures everywhere** (`filesRef`, `titleCbRef`, `localUserRef`). This is usually a sign that state lives in the wrong place.
+- **Whole-object republishing** (chats sent in full every 80 ms). Send events and reduce them.
+- **One interface implemented twice for two databases** (about 40 store methods). Keep the database small and the SQL shared.
+- **Hand-written path rules for tests** (`browserFilter`). Derive them from imports and coverage.
+- **Terse or vague names** (`held`, `known`, `put`, `fit`, `wait`, `report`). Name for what the thing is or does.
+- **Silent auto-approval** (`acp.ts` answered `allow_once` to every request). Ask the person.
+- **Global single queues** (`runQueue`). Queue per owner of the work.
+- **Mixing React and imperative DOM in one file without a boundary.** Node views are plain DOM in `editor`, and React stays in `web`.
 
 ## Problems in the old app, and how the design fixes them
 
