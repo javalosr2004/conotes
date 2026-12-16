@@ -49,17 +49,16 @@ function setItemKind(
   if (
     itemDepth < 1 ||
     $start.node(itemDepth).type !== nodes.list_item ||
-    $start.index(itemDepth) !== 0 ||
-    (kind.checked !== null && $start.parent.type !== nodes.paragraph)
+    $start.index(itemDepth) !== 0
   ) {
     return null;
   }
   const list = $start.node(itemDepth - 1);
   const index = $start.index(itemDepth - 1);
   const itemPos = $start.before(itemDepth);
-  const tr = state.tr
-    .delete(start, end)
-    .setNodeAttribute(itemPos, "checked", kind.checked);
+  const tr = state.tr.delete(start, end);
+  if (kind.checked !== null) tr.setBlockType(start, start, nodes.paragraph);
+  tr.setNodeAttribute(itemPos, "checked", kind.checked);
   if (list.type === kind.list) return tr;
   if (index < list.childCount - 1) {
     tr.split($start.after(itemDepth) - (end - start));

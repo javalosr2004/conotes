@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { schema } from "@conotes/core";
+import { TextSelection } from "prosemirror-state";
 import {
   docOf,
   mountView,
@@ -92,6 +93,17 @@ test("a bullet marker in a task item turns it back into a bullet", () => {
   pressKey(view, "Enter");
   typeText(view, "- plain");
   assert.deepEqual(itemsOf(view), ["task:true done", "bullet_list plain"]);
+});
+
+test("a box marker in a heading item makes a plain task", () => {
+  const view = typed("- ");
+  typeText(view, "## big");
+  const start = view.state.selection.from - 3;
+  view.dispatch(
+    view.state.tr.setSelection(TextSelection.create(view.state.doc, start)),
+  );
+  typeText(view, "[ ] ");
+  assert.deepEqual(itemsOf(view), ["task:false big"]);
 });
 
 test("changing one item's list kind splits the list and changing back rejoins it", () => {
