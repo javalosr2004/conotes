@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { canEditAs } from "@conotes/core";
 import { useStore } from "../state/store";
 import { Icon } from "../ui/icons";
 import { createPage } from "../workspace/actions";
@@ -11,11 +12,14 @@ export function OpenPages(): ReactElement {
   const open = useTabs((tabs) => tabs.open);
   const active = useTabs((tabs) => tabs.active);
   const joined = useStore(workspace.state, (state) => state.joined);
+  const canCreate = useStore(workspace.state, (state) =>
+    canEditAs(state.access.role),
+  );
 
   if (active === null) {
     return (
       <div className="no-page">
-        {joined && (
+        {joined && canCreate && (
           <button
             type="button"
             className="button"

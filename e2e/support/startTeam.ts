@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { serveTeam } from "@conotes/cli";
+import { hideSqliteWarning, serveTeam } from "@conotes/cli";
 
 export interface Team {
   url: string;
@@ -10,6 +10,7 @@ export interface Team {
 }
 
 export async function startTeam(): Promise<Team> {
+  hideSqliteWarning();
   const dataFolder = await mkdtemp(join(tmpdir(), "conotes-team-"));
   const server = await serveTeam({
     dataFolder,

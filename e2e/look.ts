@@ -8,7 +8,7 @@ import { screenFor, screens } from "./support/screens";
 import AxeBuilder from "@axe-core/playwright";
 import { startApp } from "./support/startApp";
 import { startTeam } from "./support/startTeam";
-import { teamLooks } from "./support/teamLooks";
+import { openContextPage, teamLooks } from "./support/teamLooks";
 import { now } from "./support/times";
 
 const usage =
@@ -139,13 +139,7 @@ async function lookAtTeam(
   const drive = teamLooks[stateName];
   if (drive === undefined) return;
   const team = await startTeam();
-  const owner = await browser.newPage({
-    viewport: screenFor(width),
-    colorScheme: "dark",
-    deviceScaleFactor: 2,
-    locale: "en-US",
-    timezoneId: "UTC",
-  });
+  const owner = await openContextPage(browser, screenFor(width));
   try {
     const shown = await drive(owner, team, browser);
     await shown.evaluate(async () => {
@@ -160,9 +154,9 @@ async function lookAtTeam(
       );
     }
     console.log(file);
-    if (shown !== owner) await shown.close();
+    if (shown !== owner) await shown.context().close();
   } finally {
-    await owner.close();
+    await owner.context().close();
     await team.close();
   }
 }

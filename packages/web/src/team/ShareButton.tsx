@@ -7,7 +7,7 @@ import {
   useWorkspaceState,
 } from "../workspace/WorkspaceContext";
 import { roleOn } from "../workspace/workspaceState";
-import { roleLabels } from "./roleWords";
+import type { Role } from "@conotes/protocol";
 
 export function ShareButton(): ReactElement | null {
   const workspace = useWorkspace();
@@ -29,6 +29,13 @@ export function ShareButton(): ReactElement | null {
   );
 }
 
+const guestWords: Record<Role, string> = {
+  owner: "Can edit",
+  editor: "Can edit",
+  commenter: "Comment only",
+  viewer: "View only",
+};
+
 export function GuestBadge(): ReactElement {
   const active = useTabs((tabs) => tabs.active);
   const role = useWorkspaceState((state) =>
@@ -37,7 +44,7 @@ export function GuestBadge(): ReactElement {
   return (
     <span className="guest-badge">
       <Icon name={role === "editor" ? "edit" : "eye"} />
-      {role === null ? "Guest" : roleLabels[role]}
+      {guestWords[role ?? "viewer"]}
     </span>
   );
 }

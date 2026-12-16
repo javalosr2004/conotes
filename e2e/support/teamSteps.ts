@@ -56,7 +56,13 @@ export async function newPage(
   body: string,
 ): Promise<void> {
   await showSidebar(page);
-  await page.getByRole("button", { name: "New page", exact: true }).click();
+  await page
+    .getByRole("button", { name: "New page", exact: true })
+    .first()
+    .click();
+  await expect(
+    page.locator(".page-view:not([hidden]) .conotes-title"),
+  ).toBeFocused();
   await page.keyboard.type(title);
   await page.keyboard.press("Enter");
   await page.keyboard.type(body);

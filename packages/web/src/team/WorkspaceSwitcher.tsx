@@ -28,7 +28,7 @@ export function WorkspaceSwitcher({
         id: item.id,
         label: item.name,
         icon: item.private ? "lock" : "people",
-        section: item.private ? "Private" : "Teamspaces",
+        ...(item.private ? {} : { section: "Teamspaces" }),
         checked: item.id === workspace.id,
         onSelect: () => {
           if (item.id !== workspace.id) account.switchTo(item.id);

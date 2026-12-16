@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { editor, pageTitle } from "../support/app";
 import { expectAccessible } from "../support/test";
 import { expect, teamTest } from "../support/teamTest";
@@ -7,6 +8,7 @@ import {
   fillAccount,
   newPage,
   newTeamspace,
+  openAsGuest,
   openShare,
   openSwitcher,
   owner,
@@ -108,7 +110,7 @@ teamTest(
       const page = gil.locator(".page-view:not([hidden]) .conotes-prose");
       await expect(page).toContainText("Ana was here");
       await expect(page).toHaveAttribute("contenteditable", "false");
-      await expect(gil.getByText("Can view")).toBeVisible();
+      await expect(gil.getByText("View only")).toBeVisible();
       await expect(
         gil.getByRole("button", { name: "New page", exact: true }),
       ).toHaveCount(0);
@@ -128,6 +130,69 @@ teamTest(
       await expect(
         gil.getByText("The link you opened was turned off", { exact: false }),
       ).toBeVisible();
+    });
+  },
+);
+
+async function dragAcross(page: Page, text: string): Promise<void> {
+  const words = page
+    .locator(".page-view:not([hidden]) .conotes-prose p")
+    .getByText(text);
+  const box = await words.boundingBox();
+  if (box === null) throw new Error(`No text ${text}`);
+  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, {
+    steps: 6,
+  });
+  await page.mouse.up();
+}
+
+teamTest(
+  "@team a guest with a comment link comments on the page but cannot ask an agent",
+  async ({ team, people }) => {
+    const ana = await people.open(1440, 900);
+    let link = "";
+    await teamTest.step("the owner shares a comment link", async () => {
+      await setUpOwner(ana, team.setupLink);
+      await newTeamspace(ana, "Studio");
+      await newPage(ana, "Roadmap", "Ship the plan");
+      const dialog = await openShare(ana);
+      await dialog
+        .getByRole("combobox", { name: "Role for a new link" })
+        .selectOption("commenter");
+      await dialog.getByRole("button", { name: "Create link" }).click();
+      link = await dialog
+        .getByLabel("Share link. Anyone with this link can comment")
+        .inputValue();
+      await ana.keyboard.press("Escape");
+    });
+
+    const gil = await people.open(1024, 768);
+    await teamTest.step("the guest comments on a selection", async () => {
+      await openAsGuest(gil, link, "Gil");
+      await expect(gil.getByText("Comment only")).toBeVisible();
+      await dragAcross(gil, "Ship the plan");
+      const bubble = gil.getByRole("toolbar", { name: "Selection" });
+      await expect(bubble.getByRole("button")).toHaveCount(1);
+      await bubble
+        .getByRole("button", { name: "Comment", exact: true })
+        .click();
+      await gil.getByRole("textbox", { name: "Comment" }).fill("Which plan?");
+      await expect(
+        gil.getByRole("button", { name: "Send to agent" }),
+      ).toHaveCount(0);
+      await gil.getByRole("button", { name: "Comment", exact: true }).click();
+      await expect(gil.locator(".comment-highlight")).toHaveText(
+        "Ship the plan",
+      );
+      await expectAccessible(gil);
+    });
+
+    await teamTest.step("the owner sees the guest's comment", async () => {
+      await expect(ana.locator(".comment-highlight")).toHaveText(
+        "Ship the plan",
+      );
     });
   },
 );

@@ -11,6 +11,20 @@ import {
   setUpOwner,
 } from "./teamSteps";
 
+export async function openContextPage(
+  browser: Browser,
+  viewport: { width: number; height: number },
+): Promise<Page> {
+  const context = await browser.newContext({
+    viewport,
+    colorScheme: "dark",
+    deviceScaleFactor: 2,
+    locale: "en-US",
+    timezoneId: "UTC",
+  });
+  return context.newPage();
+}
+
 type TeamLook = (owner: Page, team: Team, browser: Browser) => Promise<Page>;
 
 async function ownerWithPage(owner: Page, team: Team): Promise<void> {
@@ -48,13 +62,10 @@ export const teamLooks: Record<string, TeamLook> = {
   "team-guest": async (owner, team, browser) => {
     await ownerWithPage(owner, team);
     const link = await createViewLink(await openShare(owner));
-    const guest = await browser.newPage({
-      viewport: owner.viewportSize() ?? { width: 1440, height: 900 },
-      colorScheme: "dark",
-      deviceScaleFactor: 2,
-      locale: "en-US",
-      timezoneId: "UTC",
-    });
+    const guest = await openContextPage(
+      browser,
+      owner.viewportSize() ?? { width: 1440, height: 900 },
+    );
     await openAsGuest(guest, link, "Gil");
     return guest;
   },

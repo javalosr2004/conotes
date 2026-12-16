@@ -88,10 +88,10 @@ export function InviteSection({
             <li key={item.id} className="share-invitation">
               <span className="share-who">
                 <span className="share-name">
-                  {item.email ?? "Anyone with the link"}
+                  {item.email ?? "Invitation without an email"}
                 </span>
                 <span className="share-email">
-                  {roleLabels[item.role]} · until{" "}
+                  {roleLabels[item.role]} · waiting until{" "}
                   {new Date(item.expiresAt).toLocaleDateString()}
                 </span>
               </span>
