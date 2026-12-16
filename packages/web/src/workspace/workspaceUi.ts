@@ -4,7 +4,9 @@ export type Dialog =
   | { kind: "move"; path: string }
   | { kind: "trash" }
   | { kind: "file"; path: string }
-  | { kind: "computers" };
+  | { kind: "computers" }
+  | { kind: "share"; pageId: string }
+  | { kind: "newTeamspace" };
 
 export interface Notice {
   id: number;

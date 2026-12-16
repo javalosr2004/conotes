@@ -3,65 +3,13 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { serverMessageSchema } from "@conotes/protocol";
-import type { ClientMessage, ServerMessage } from "@conotes/protocol";
-import { WebSocket } from "ws";
 import { startServer } from "../http/startServer";
 import { pageIdAt } from "../testing/testClient";
-import { eventually, makeWorkspace } from "../testing/workspaceFolder";
+import { openTab } from "../testing/socketTab";
+import { makeWorkspace } from "../testing/workspaceFolder";
 import { WorkspaceHost } from "../workspace/workspaceHost";
 
 const key = "local-test-key";
-
-interface Tab {
-  messages: ServerMessage[];
-  send: (message: ClientMessage | Record<string, unknown>) => void;
-  next: <T extends ServerMessage["type"]>(
-    type: T,
-  ) => Promise<Extract<ServerMessage, { type: T }>>;
-  close: () => void;
-}
-
-async function openTab(url: string, cookie: string | null): Promise<Tab> {
-  const socket = new WebSocket(`${url.replace("http", "ws")}/socket`, {
-    headers: cookie === null ? {} : { Cookie: cookie },
-  });
-  const messages: ServerMessage[] = [];
-  socket.on("message", (data) => {
-    if (Buffer.isBuffer(data)) {
-      messages.push(serverMessageSchema.parse(JSON.parse(data.toString())));
-    }
-  });
-  await new Promise((done, fail) => {
-    socket.once("open", done);
-    socket.once("error", fail);
-  });
-  let read = 0;
-  return {
-    messages,
-    send: (message) => {
-      socket.send(JSON.stringify(message));
-    },
-    next: async <T extends ServerMessage["type"]>(type: T) => {
-      const isType = (
-        message: ServerMessage,
-      ): message is Extract<ServerMessage, { type: T }> =>
-        message.type === type;
-      return eventually(() => {
-        const index = messages.findIndex(
-          (message, at) => at >= read && isType(message),
-        );
-        const found = messages[index];
-        if (found === undefined || !isType(found)) return null;
-        read = index + 1;
-        return found;
-      });
-    },
-    close: () => {
-      socket.close();
-    },
-  };
-}
 
 async function setup(): Promise<{
   url: string;

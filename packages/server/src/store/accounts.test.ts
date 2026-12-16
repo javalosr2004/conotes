@@ -84,7 +84,7 @@ test("a guest session lasts only while its link does", async () => {
     createdBy: owner.id,
   });
   assert.equal(store.accounts.startGuestSession("nope", "Visitor"), null);
-  const guest = store.accounts.startGuestSession(link.token, "Visitor");
+  const guest = store.accounts.startGuestSession(link.id, "Visitor");
   assert.ok(guest);
   const expected = {
     id: link.id,
@@ -93,6 +93,7 @@ test("a guest session lasts only while its link does", async () => {
     role: "commenter",
   };
   assert.deepEqual(guest.link, expected);
+  assert.deepEqual(link, expected);
   assert.deepEqual(store.accounts.session(guest.token), {
     kind: "guest",
     name: "Visitor",
@@ -100,5 +101,5 @@ test("a guest session lasts only while its link does", async () => {
   });
   assert.equal(store.sharing.revokeLink(workspace.id, link.id), true);
   assert.equal(store.accounts.session(guest.token), null);
-  assert.equal(store.sharing.link(link.token), null);
+  assert.equal(store.sharing.link(link.id), null);
 });

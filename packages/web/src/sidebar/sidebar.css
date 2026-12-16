@@ -19,9 +19,23 @@
   flex: none;
 }
 
+.workspace-switcher {
+  flex: 1;
+  justify-content: flex-start;
+  min-width: 0;
+  margin-left: -6px;
+  padding: 0 6px;
+  color: var(--ink);
+}
+
+.workspace-switcher .icon {
+  color: var(--muted);
+}
+
 .workspace-name {
   flex: 1;
   min-width: 0;
+  text-align: left;
   overflow: hidden;
   color: var(--ink);
   font-size: 14px;

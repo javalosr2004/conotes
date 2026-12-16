@@ -102,6 +102,7 @@ test("a read-only editor shows the page and cannot be edited", () => {
   const prose = place.querySelector(".conotes-prose");
   assert.equal(prose?.getAttribute("contenteditable"), "false");
   assert.equal(prose.getAttribute("role"), null);
+  assert.equal(prose.getAttribute("tabindex"), "0");
   assert.equal(
     place.querySelector(".conotes-title")?.getAttribute("contenteditable"),
     "false",

@@ -47,3 +47,12 @@ export type {
   TurnState,
   TurnStatus,
 } from "./chat/chatState";
+export {
+  atLeast,
+  canCommentAs,
+  canEditAs,
+  lowerRole,
+  ownerAccess,
+  roleOnPage,
+} from "./access/access";
+export type { Access, PageRule } from "./access/access";

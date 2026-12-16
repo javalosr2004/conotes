@@ -58,7 +58,9 @@ testExamples("members, links and sign-in server message", serverMessageSchema, {
       type: "access.changed",
       members: [],
       invitations: [],
-      links: [{ id: ids.link, pageId: ids.page, role: "owner" }],
+      links: [
+        { id: ids.link, pageId: ids.page, role: "owner", token: secrets.token },
+      ],
       grants: [],
     },
     {
@@ -69,6 +71,14 @@ testExamples("members, links and sign-in server message", serverMessageSchema, {
         { id: ids.invitation, email: null, role: "editor", token: "x" },
       ],
       links: [],
+      grants: [],
+    },
+    {
+      v: 1,
+      type: "access.changed",
+      members: [],
+      invitations: [],
+      links: [{ id: ids.link, pageId: ids.page, role: "viewer" }],
       grants: [],
     },
     { v: 1, type: "invitation.created", invitationId: ids.invitation },

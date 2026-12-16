@@ -12,6 +12,7 @@ export interface PageSessions {
   receive: (message: ServerMessage) => void;
   resubscribe: () => void;
   showTitles: () => void;
+  refreshAccess: () => void;
 }
 
 export function createPageSessions(
@@ -52,6 +53,9 @@ export function createPageSessions(
     },
     resubscribe: () => {
       for (const session of sessions.get().values()) session.subscribe();
+    },
+    refreshAccess: () => {
+      for (const session of sessions.get().values()) session.refreshAccess();
     },
     showTitles: () => {
       for (const session of sessions.get().values()) {

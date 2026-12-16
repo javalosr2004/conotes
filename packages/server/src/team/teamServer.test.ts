@@ -1,0 +1,164 @@
+import assert from "node:assert/strict";
+import { readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { test } from "node:test";
+import { sessionLifetime } from "../store/accounts";
+import { openTab } from "../testing/socketTab";
+import {
+  owner,
+  setupCodeOf,
+  signUpOwner,
+  startTestTeam,
+} from "../testing/testTeam";
+
+test("first run takes the setup code once and then signs the owner in", async () => {
+  const team = await startTestTeam();
+  assert.match(team.server.setupLink ?? "", /\/setup#[\w-]{5}(-[\w-]{5}){3}$/);
+  assert.deepEqual((await team.call("/api/session")).body, {
+    kind: "signed-out",
+    setupNeeded: true,
+  });
+  const wrong = await team.call("/api/setup", { ...owner, code: "nope" });
+  assert.equal(wrong.status, 403);
+  assert.equal(wrong.body.code, "forbidden");
+  const done = await team.call("/api/setup", {
+    ...owner,
+    code: setupCodeOf(team),
+  });
+  assert.equal(done.status, 200);
+  assert.equal(done.body.kind, "user");
+  assert.match(
+    done.setCookie ?? "",
+    /^conotes_session=[\w-]{43}; HttpOnly; SameSite=Lax; Path=\/; Max-Age=2592000$/,
+  );
+  const again = await team.call("/api/setup", {
+    ...owner,
+    email: "eve@example.com",
+    code: setupCodeOf(team),
+  });
+  assert.equal(again.status, 403);
+  const session = await team.call("/api/session", undefined, done.cookie);
+  assert.deepEqual(session.body.kind, "user");
+  assert.deepEqual((await team.call("/api/session")).body, {
+    kind: "signed-out",
+    setupNeeded: false,
+  });
+  const database = await readFile(join(team.data, "conotes.db"));
+  assert.equal(database.includes(setupCodeOf(team)), false);
+  assert.equal((await stat(join(team.data, "secret"))).mode & 0o777, 0o600);
+});
+
+test("a setup code given by the host works like a printed one", async () => {
+  const team = await startTestTeam({ setupCode: "from-the-dashboard-42" });
+  assert.match(team.server.setupLink ?? "", /#from-the-dashboard-42$/);
+  const done = await team.call("/api/setup", {
+    ...owner,
+    code: "from-the-dashboard-42",
+  });
+  assert.equal(done.status, 200);
+});
+
+test("setup and sign-in are rate-limited", async () => {
+  const team = await startTestTeam();
+  const setups = [];
+  for (let attempt = 0; attempt < 11; attempt += 1) {
+    setups.push(
+      (await team.call("/api/setup", { ...owner, code: "x" })).status,
+    );
+  }
+  assert.deepEqual(setups.slice(-2), [403, 429]);
+  const signIns = [];
+  for (let attempt = 0; attempt < 11; attempt += 1) {
+    signIns.push(
+      (
+        await team.call("/api/sign-in", {
+          email: owner.email,
+          password: "wrong password",
+        })
+      ).status,
+    );
+  }
+  assert.deepEqual(signIns.slice(-2), [401, 429]);
+});
+
+test("sign-in starts a session whose token is never stored, and sign-out ends it", async () => {
+  const team = await startTestTeam();
+  await signUpOwner(team);
+  const wrong = await team.call("/api/sign-in", {
+    email: owner.email,
+    password: "not my password",
+  });
+  assert.deepEqual([wrong.status, wrong.body.code], [401, "wrong-password"]);
+  const unknown = await team.call("/api/sign-in", {
+    email: "nobody@example.com",
+    password: owner.password,
+  });
+  assert.equal(unknown.body.message, wrong.body.message);
+  const signedIn = await team.call("/api/sign-in", {
+    email: "ANA@example.com",
+    password: owner.password,
+  });
+  assert.equal(signedIn.status, 200);
+  const cookie = signedIn.cookie ?? "";
+  const token = cookie.split("=")[1] ?? "";
+  const bytes = Buffer.concat(
+    await Promise.all(
+      ["conotes.db", "conotes.db-wal"].map((name) =>
+        readFile(join(team.data, name)).catch(() => Buffer.alloc(0)),
+      ),
+    ),
+  );
+  assert.equal(bytes.includes(token), false);
+  const tab = await openTab(team.url, cookie);
+  assert.equal((await tab.next("workspaces.listed")).workspaces.length, 1);
+  const out = await team.call("/api/sign-out", {}, cookie);
+  assert.match(out.setCookie ?? "", /Max-Age=0/);
+  assert.equal(await tab.closed, 4003);
+  assert.equal(
+    (await team.call("/api/session", undefined, cookie)).body.kind,
+    "signed-out",
+  );
+  await assert.rejects(openTab(team.url, cookie), /401/);
+});
+
+test("sockets need a live session from this site", async () => {
+  const team = await startTestTeam();
+  const cookie = await signUpOwner(team);
+  await assert.rejects(openTab(team.url, null), /401/);
+  await assert.rejects(openTab(team.url, "conotes_session=forged"), /401/);
+  await assert.rejects(
+    openTab(team.url, cookie, "https://evil.example"),
+    /401/,
+  );
+  const tab = await openTab(team.url, cookie, team.url);
+  assert.equal(
+    (await tab.next("workspaces.listed")).workspaces[0]?.private,
+    true,
+  );
+  tab.close();
+  team.clock.time += sessionLifetime;
+  await assert.rejects(openTab(team.url, cookie), /401/);
+  assert.equal(
+    (await team.call("/api/session", undefined, cookie)).body.kind,
+    "signed-out",
+  );
+});
+
+test("requests from another site are refused", async () => {
+  const team = await startTestTeam();
+  const response = await fetch(`${team.url}/api/sign-in`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "https://evil.example",
+    },
+    body: JSON.stringify({ email: owner.email, password: owner.password }),
+  });
+  assert.equal(response.status, 403);
+  const form = await fetch(`${team.url}/api/sign-in`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: "email=ana%40example.com&password=x",
+  });
+  assert.equal(form.status, 400);
+});

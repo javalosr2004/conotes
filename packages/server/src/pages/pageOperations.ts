@@ -137,6 +137,16 @@ export async function persistPage(
   );
 }
 
+export async function persistPageById(
+  context: OperationsContext,
+  pageId: string,
+): Promise<TreeItem> {
+  const item = context.tree().byId.get(pageId);
+  if (item === undefined) throw new RequestError("not-found", "No such page");
+  await persistPage(context, item, undefined);
+  return item;
+}
+
 function pathMove(from: string, to: string): PathMove {
   const fromFolder = childrenFolder(from);
   const toFolder = childrenFolder(to);

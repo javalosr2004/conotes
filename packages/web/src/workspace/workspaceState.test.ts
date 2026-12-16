@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { emptyWorkspace, reduceWorkspace } from "./workspaceState";
+import { emptyWorkspace, reduceWorkspace, roleOn } from "./workspaceState";
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 const welcome = {
@@ -69,4 +69,32 @@ test("messages for pages and chats leave the workspace untouched", () => {
     message: "No",
   });
   assert.equal(state, emptyWorkspace);
+});
+
+test("a page's role is the nearest rule above it, or the workspace role", () => {
+  let state = reduceWorkspace(emptyWorkspace, {
+    v: 1,
+    type: "workspace.joined",
+    workspaceId,
+    name: "Notes",
+    seq: 1,
+    tree: [research, sources, welcome],
+  });
+  assert.equal(roleOn(state, sources.id), "owner");
+  state = reduceWorkspace(state, {
+    v: 1,
+    type: "myAccess.changed",
+    role: "editor",
+    pages: [{ pageId: research.id, role: "viewer" }],
+  });
+  assert.equal(roleOn(state, welcome.id), "editor");
+  assert.equal(roleOn(state, sources.id), "viewer");
+  state = reduceWorkspace(state, {
+    v: 1,
+    type: "myAccess.changed",
+    role: null,
+    pages: [{ pageId: sources.id, role: "commenter" }],
+  });
+  assert.equal(roleOn(state, sources.id), "commenter");
+  assert.equal(roleOn(state, welcome.id), null);
 });

@@ -1,14 +1,15 @@
 import { readdir } from "node:fs/promises";
-import { withoutMarkdownExtension } from "@conotes/core";
+import { ownerAccess, withoutMarkdownExtension } from "@conotes/core";
 import type { ClientMessage, ServerMessage } from "@conotes/protocol";
+import { WorkspaceAccess } from "../access/workspaceAccess";
 import { AgentWork, isAgentRequest } from "../agents/agentWork";
 import type { RuntimeConnection } from "../agents/runtimeInbox";
-import type { Role } from "../agents/agentContext";
 import type { Person, RuntimeLink } from "../agents/runtimes";
 import { StateFiles } from "../disk/stateFiles";
 import { answerHistory } from "../history/historyRequests";
 import { PageHistory } from "../history/pageHistory";
 import { folderPagesLinkedFrom } from "../pages/links";
+import { persistPageById } from "../pages/pageOperations";
 import type { OperationsContext } from "../pages/pageOperations";
 import { trashContent } from "../pages/trash";
 import { answerTreeRequest } from "../pages/treeRequests";
@@ -16,12 +17,13 @@ import { searchPages } from "../search/searchPages";
 import { PageTexts } from "../search/pageTexts";
 import type { LivePage } from "../sync/livePage";
 import { LivePages } from "../sync/livePages";
-import type { Subscriber } from "../sync/livePages";
 import { WrittenStore } from "../sync/writtenStore";
 import { markFavorite, readFavorites } from "./favorites";
 import { loadIgnoreRule } from "./ignoreRules";
 import { takeLock } from "./lockFile";
 import { Presence } from "./presence";
+import { Tabs } from "./tabs";
+import type { HostOptions, Listener } from "./tabs";
 import { RequestError } from "./requestError";
 import { MissingPages } from "./missingPages";
 import { pageFilePath, scanTree } from "./scanTree";
@@ -29,21 +31,9 @@ import type { FileCache, Tree } from "./scanTree";
 import { treeChanges } from "./treeChanges";
 import { prepareWorkspaceFolder, statePath } from "./workspaceFolder";
 
-export interface Listener extends Subscriber {
-  name: string;
-  close?: () => void;
-}
+export type { AccessRequest, HostOptions, Listener } from "./tabs";
 
 const maxPagesPerTab = 32;
-
-export interface HostOptions {
-  saveDelayMs?: number;
-  snapshotDelayMs?: number;
-  saveMaxWaitMs?: number;
-  snapshotMaxWaitMs?: number;
-  missingGraceMs?: number;
-  roleOf?: (userId: string) => Role;
-}
 
 export class WorkspaceHost {
   private tree: Tree;
@@ -53,13 +43,14 @@ export class WorkspaceHost {
   private queuedRescan: Promise<void> | null = null;
   private readonly cache: FileCache = new Map();
   private readonly missing: MissingPages;
-  private readonly listeners = new Map<Listener, Set<string>>();
+  private readonly tabs: Tabs;
   private readonly agents: AgentWork;
   private readonly presence = new Presence();
   private readonly pages: LivePages;
   private readonly history: PageHistory;
   private readonly operations: OperationsContext;
   private readonly texts: PageTexts;
+  readonly access: WorkspaceAccess;
 
   private constructor(
     readonly folder: string,
@@ -68,8 +59,13 @@ export class WorkspaceHost {
     readonly state: StateFiles,
     written: WrittenStore,
     private readonly releaseLock: () => Promise<void>,
-    options: HostOptions,
+    private readonly options: HostOptions,
   ) {
+    this.access = new WorkspaceAccess(
+      options.accessOf ?? (() => ownerAccess),
+      () => this.tree,
+    );
+    this.tabs = new Tabs(this.access);
     this.missing = new MissingPages(
       options.missingGraceMs ?? 10_000,
       (pageId) => {
@@ -132,11 +128,11 @@ export class WorkspaceHost {
         const item = this.tree.byId.get(pageId);
         return item === undefined ? null : pageFilePath(item.entry.path);
       },
-      roleOf: options.roleOf ?? (() => "owner"),
-      nameOf: (userId) =>
-        [...this.listeners.keys()].find((tab) => tab.userId === userId)?.name ??
-        userId,
-      tabs: () => this.listeners.keys(),
+      roleOf: (userId) => this.access.workspaceRole(userId),
+      roleAt: (userId, path) => this.access.roleAt(userId, path),
+      isMember: (userId) => this.access.readsAll(userId),
+      nameOf: (userId) => this.tabs.ofUser(userId)[0]?.name ?? userId,
+      tabs: () => this.tabs.all(),
       broadcast: (message) => {
         this.broadcast(message);
       },
@@ -162,7 +158,7 @@ export class WorkspaceHost {
     folder: string,
     options: HostOptions = {},
   ): Promise<WorkspaceHost> {
-    const workspace = await prepareWorkspaceFolder(folder);
+    const workspace = await prepareWorkspaceFolder(folder, options.identity);
     const releaseLock = await takeLock(statePath(folder, "lock"));
     try {
       const state = await StateFiles.load(folder);
@@ -187,7 +183,10 @@ export class WorkspaceHost {
   }
 
   async join(listener: Listener): Promise<void> {
-    for (const other of this.listeners.keys()) {
+    if (!this.access.mayJoin(listener.userId)) {
+      throw new RequestError("forbidden", "You cannot open this workspace");
+    }
+    for (const other of [...this.tabs.all()]) {
       if (other.clientId !== listener.clientId) continue;
       if (other.userId !== listener.userId) {
         throw new RequestError("forbidden", "That tab id is in use");
@@ -195,27 +194,29 @@ export class WorkspaceHost {
       await this.leave(other);
       other.close?.();
     }
-    this.listeners.set(listener, new Set());
+    this.tabs.add(listener);
     listener.send({
       v: 1,
       type: "workspace.joined",
       workspaceId: this.id,
       name: this.name,
       seq: this.seq,
-      tree: this.tree.items.map((item) => item.entry),
+      tree: this.access.treeFor(listener.userId).map((item) => item.entry),
     });
+    this.tabs.sendAccess(listener);
     listener.send({
       v: 1,
       type: "favorites.changed",
-      pageIds: [...this.favorites],
+      pageIds: this.access.readsAll(listener.userId) ? [...this.favorites] : [],
     });
-    for (const message of this.presence.all()) listener.send(message);
+    for (const message of this.presence.all()) {
+      this.tabs.sendTo(listener, message);
+    }
     this.agents.joined(listener);
   }
 
   async leave(listener: Listener): Promise<void> {
-    const pageIds = this.listeners.get(listener) ?? new Set();
-    this.listeners.delete(listener);
+    const pageIds = this.tabs.remove(listener);
     this.agents.left(listener);
     for (const message of this.presence.remove(listener.clientId)) {
       this.broadcast(message);
@@ -230,6 +231,7 @@ export class WorkspaceHost {
   }
 
   async handle(listener: Listener, message: ClientMessage): Promise<void> {
+    this.access.check(listener.userId, message);
     if (isAgentRequest(message)) {
       await this.agents.handle(listener, message);
       return;
@@ -238,7 +240,7 @@ export class WorkspaceHost {
       case "workspace.join":
         throw new RequestError("bad-message", "Already joined");
       case "page.subscribe": {
-        const open = this.listeners.get(listener);
+        const open = this.tabs.pagesOf(listener);
         if (
           open !== undefined &&
           !open.has(message.pageId) &&
@@ -255,7 +257,7 @@ export class WorkspaceHost {
         return;
       }
       case "page.unsubscribe":
-        this.listeners.get(listener)?.delete(message.pageId);
+        this.tabs.pagesOf(listener)?.delete(message.pageId);
         for (const changed of this.presence.remove(
           listener.clientId,
           message.pageId,
@@ -297,8 +299,7 @@ export class WorkspaceHost {
         this.favorites = await this.operate(() =>
           markFavorite(this.operations, message.pageId, message.favorite),
         );
-        for (const other of this.listeners.keys()) {
-          if (other.userId !== listener.userId) continue;
+        for (const other of this.tabs.ofUser(listener.userId)) {
           other.send({
             v: 1,
             type: "favorites.changed",
@@ -314,6 +315,9 @@ export class WorkspaceHost {
           results: searchPages(
             await this.texts.searchable(this.tree),
             message.query,
+          ).filter(
+            (result) =>
+              this.access.roleOn(listener.userId, result.pageId) !== null,
           ),
         });
         return;
@@ -330,6 +334,11 @@ export class WorkspaceHost {
       case "link.create":
       case "link.revoke":
       case "grant.set":
+        if (this.options.accessRequests !== undefined) {
+          await this.options.accessRequests(listener, message);
+          return;
+        }
+        throw new RequestError("forbidden", "This needs a team server");
       case "runtime.share":
       case "runtime.forget":
       case "agent.signIn":
@@ -346,6 +355,14 @@ export class WorkspaceHost {
     return item === undefined || pageId === null
       ? null
       : { pageId, path: pageFilePath(item.entry.path) };
+  }
+
+  accessChanged(userId: string): void {
+    this.tabs.accessChanged(userId);
+  }
+
+  async persistPageId(pageId: string): Promise<void> {
+    await this.operate(() => persistPageById(this.operations, pageId));
   }
 
   liveDoc(pageId: string): ReturnType<LivePages["liveDoc"]> {
@@ -466,12 +483,6 @@ export class WorkspaceHost {
   }
 
   private broadcast(message: ServerMessage): void {
-    for (const listener of this.listeners.keys()) {
-      try {
-        listener.send(message);
-      } catch (error) {
-        console.error("Could not send to one tab", error);
-      }
-    }
+    this.tabs.broadcast(message);
   }
 }

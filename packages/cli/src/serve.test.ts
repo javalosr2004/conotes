@@ -120,3 +120,41 @@ test("a second process on the same folder is refused", async () => {
   assert.match(errors, /Another CoNotes process/);
   await server.close();
 });
+
+test("a team server prints its setup link once and keeps quiet about SQLite", async () => {
+  const { home } = await workspace();
+  const data = join(home, "team");
+  const child = spawn(
+    process.execPath,
+    [
+      "--import",
+      "tsx",
+      join(import.meta.dirname, "bin.ts"),
+      "serve",
+      "--team",
+      data,
+      "--port",
+      "0",
+    ],
+    {
+      stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, CONOTES_SETUP_CODE: "from-the-host-dashboard" },
+    },
+  );
+  let output = "";
+  let errors = "";
+  child.stdout.on("data", (chunk: Buffer) => {
+    output += chunk.toString();
+  });
+  child.stderr.on("data", (chunk: Buffer) => {
+    errors += chunk.toString();
+  });
+  const deadline = Date.now() + 10_000;
+  while (!output.includes("setup#") && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  child.kill("SIGTERM");
+  await new Promise((resolve) => child.once("exit", resolve));
+  assert.match(output, /\/setup#from-the-host-dashboard\n/);
+  assert.doesNotMatch(errors, /ExperimentalWarning/);
+});

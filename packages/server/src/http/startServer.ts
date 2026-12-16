@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import { acceptSockets } from "../socket/acceptSockets";
 import type { WorkspaceHost } from "../workspace/workspaceHost";
+import { sendJson } from "./apiMessages";
 import { answerKeyLink, hasKey } from "./localKey";
 import { respondWithWebApp } from "./webAppFiles";
 import { respondWithWorkspaceFile } from "./workspaceFiles";
@@ -29,7 +30,9 @@ export async function startServer(options: {
     response: ServerResponse,
   ): Promise<void> => {
     const { pathname } = new URL(request.url ?? "/", "http://localhost");
-    if (!pathname.startsWith("/files/")) {
+    if (pathname === "/api/session") {
+      sendJson(response, { kind: "local" });
+    } else if (!pathname.startsWith("/files/")) {
       await respondWithWebApp(webAppFolder, request, response);
     } else if (filesRoot === null || !hasKey(request, options.key)) {
       response.writeHead(401).end();
@@ -45,9 +48,16 @@ export async function startServer(options: {
     });
   });
   const workspaces = new Map(options.workspaces.map((host) => [host.id, host]));
-  const sockets = acceptSockets(server, workspaces, (request) =>
-    hasKey(request, options.key) ? localPerson : null,
-  );
+  const { sockets } = acceptSockets(server, {
+    identify: (request) =>
+      hasKey(request, options.key)
+        ? { ...localPerson, session: "local" }
+        : null,
+    workspacesOf: () =>
+      options.workspaces.map(({ id, name }) => ({ id, name, private: true })),
+    open: (_person, workspaceId) =>
+      Promise.resolve(workspaces.get(workspaceId) ?? null),
+  });
   await new Promise<void>((done, fail) => {
     server.once("error", fail);
     server.listen(options.port, options.host, done);

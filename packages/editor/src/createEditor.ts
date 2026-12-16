@@ -250,7 +250,11 @@ export function createEditor(
             "aria-multiline": "true",
             "aria-label": "Page content",
           }
-        : { class: "conotes-prose", "aria-label": "Page content" },
+        : {
+            class: "conotes-prose",
+            "aria-label": "Page content",
+            tabindex: "0",
+          },
       nodeViews: createNodeViews(links),
       markViews: createMarkViews(),
       clipboardSerializer,

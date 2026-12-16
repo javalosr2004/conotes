@@ -4,6 +4,8 @@ import { Logo } from "../brand/Logo";
 import { Icon } from "../ui/icons";
 import { createPage, openDialog, showTrash } from "../workspace/actions";
 import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";
+import { canEditAs } from "@conotes/core";
+import { WorkspaceSwitcher } from "../team/WorkspaceSwitcher";
 import { Favorites } from "./Favorites";
 import { PageTree } from "./PageTree";
 
@@ -16,6 +18,8 @@ export function Sidebar({
 }): ReactElement {
   const workspace = useWorkspace();
   const name = useWorkspaceState((state) => state.name);
+  const canEdit = useWorkspaceState((state) => canEditAs(state.access.role));
+  const account = workspace.account;
   const findShortcut = /Mac|iPhone|iPad/.test(navigator.userAgent)
     ? "⌘K"
     : "Ctrl K";
@@ -23,7 +27,11 @@ export function Sidebar({
     <div className="sidebar">
       <div className="sidebar-top">
         <Logo size={20} />
-        <span className="workspace-name">{name || "CoNotes"}</span>
+        {account === null ? (
+          <span className="workspace-name">{name || "CoNotes"}</span>
+        ) : (
+          <WorkspaceSwitcher account={account} name={name || "CoNotes"} />
+        )}
         {onClose && (
           <button
             type="button"
@@ -49,17 +57,19 @@ export function Sidebar({
           <span>Search</span>
           <kbd aria-hidden="true">{findShortcut}</kbd>
         </button>
-        <button
-          type="button"
-          className="button sidebar-link"
-          onClick={() => {
-            createPage(workspace, null);
-            onNavigate();
-          }}
-        >
-          <Icon name="plus" />
-          <span>New page</span>
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            className="button sidebar-link"
+            onClick={() => {
+              createPage(workspace, null);
+              onNavigate();
+            }}
+          >
+            <Icon name="plus" />
+            <span>New page</span>
+          </button>
+        )}
       </div>
       <nav className="sidebar-scroll" aria-label="Workspace">
         <Favorites onNavigate={onNavigate} />
@@ -80,17 +90,19 @@ export function Sidebar({
           <Icon name="computer" />
           <span>Computers</span>
         </button>
-        <button
-          type="button"
-          className="button sidebar-link"
-          onClick={() => {
-            onNavigate();
-            showTrash(workspace);
-          }}
-        >
-          <Icon name="trash" />
-          <span>Trash</span>
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            className="button sidebar-link"
+            onClick={() => {
+              onNavigate();
+              showTrash(workspace);
+            }}
+          >
+            <Icon name="trash" />
+            <span>Trash</span>
+          </button>
+        )}
       </div>
     </div>
   );

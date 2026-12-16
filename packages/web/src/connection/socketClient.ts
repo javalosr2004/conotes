@@ -4,7 +4,9 @@ import type { Store } from "../state/store";
 import { encodeOutgoing, parseIncoming } from "./messages";
 import type { OutgoingMessage } from "./messages";
 
-export type ConnectionStatus = "connecting" | "open" | "offline";
+export type ConnectionStatus = "connecting" | "open" | "offline" | "ended";
+
+export const accessEndedCode = 4003;
 
 export interface SocketLike {
   send: (data: string) => void;
@@ -13,13 +15,14 @@ export interface SocketLike {
 
 export interface SocketHandlers {
   open: () => void;
-  close: () => void;
+  close: (code: number) => void;
   message: (data: unknown) => void;
 }
 
 export interface WorkspaceSummary {
   id: string;
   name: string;
+  private: boolean;
 }
 
 export interface SocketClient {
@@ -95,10 +98,15 @@ export function connectSocket(options: SocketOptions): SocketClient {
         }
         messageListeners.call(message);
       },
-      close: () => {
+      close: (code) => {
         if (socket !== current) return;
         socket = null;
         if (closed) return;
+        if (code === accessEndedCode) {
+          closed = true;
+          status.update(() => "ended");
+          return;
+        }
         status.update(() => "offline");
         const delays = options.retryDelays;
         const delay = delays[Math.min(attempt, delays.length - 1)] ?? 1000;

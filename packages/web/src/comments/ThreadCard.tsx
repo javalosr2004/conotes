@@ -124,7 +124,7 @@ export function ThreadCard({
   resolved: boolean;
   replies: readonly PendingComment[];
   active: boolean;
-  agentReady: boolean;
+  agentReady: boolean | null;
   onActivate: () => void;
 }): ReactElement {
   const workspace = useWorkspace();

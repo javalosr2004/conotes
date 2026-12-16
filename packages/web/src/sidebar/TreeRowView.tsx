@@ -1,5 +1,8 @@
 import type { DragEvent, KeyboardEvent, ReactElement } from "react";
+import { canEditAs } from "@conotes/core";
 import { Icon } from "../ui/icons";
+import { useWorkspaceState } from "../workspace/WorkspaceContext";
+import { roleAtEntry } from "../workspace/workspaceState";
 import { entryIcon } from "./entryIcon";
 import { RenameField } from "./RenameField";
 import type { DropPlacement, TreeRow } from "./treeRows";
@@ -34,6 +37,9 @@ export function TreeRowView({
   handlers: TreeRowHandlers;
 }): ReactElement {
   const { entry } = row;
+  const editable = useWorkspaceState((state) =>
+    canEditAs(roleAtEntry(state, entry)),
+  );
   return (
     <li
       role="treeitem"
@@ -98,7 +104,7 @@ export function TreeRowView({
           >
             <Icon name="more" />
           </button>
-          {entry.kind === "page" && (
+          {entry.kind === "page" && editable && (
             <button
               type="button"
               className="button icon tree-action"

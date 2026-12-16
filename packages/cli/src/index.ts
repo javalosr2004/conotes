@@ -1,2 +1,3 @@
-export { serve } from "./serve";
-export type { RunningServer } from "@conotes/server";
+export { serve, serveTeam } from "./serve";
+export { hideSqliteWarning } from "./sqliteWarning";
+export type { RunningServer, RunningTeamServer } from "@conotes/server";

@@ -25,6 +25,7 @@ export function statePath(folder: string, ...parts: string[]): string {
 
 export async function prepareWorkspaceFolder(
   folder: string,
+  identity?: { id: string; name: string },
 ): Promise<WorkspaceFile> {
   await mkdir(statePath(folder), { recursive: true });
   const gitignore = `${serverOwned.join("\n")}\n`;
@@ -33,11 +34,15 @@ export async function prepareWorkspaceFolder(
   }
   const existing = await readTextOrNull(statePath(folder, "workspace.json"));
   if (existing !== null) {
-    return workspaceFileSchema.parse(JSON.parse(existing));
+    const known = workspaceFileSchema.parse(JSON.parse(existing));
+    if (identity !== undefined && identity.id !== known.id) {
+      throw new Error(`${folder} holds another workspace`);
+    }
+    return { ...known, name: identity?.name ?? known.name };
   }
   const created: WorkspaceFile = {
-    id: randomUUID(),
-    name: basename(folder).trim() || "Workspace",
+    id: identity?.id ?? randomUUID(),
+    name: identity?.name ?? (basename(folder).trim() || "Workspace"),
     formatVersion: workspaceFormatVersion,
   };
   await writeFile(

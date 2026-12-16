@@ -38,12 +38,21 @@ function showPage(workspace: Workspace, message: ServerMessage): void {
 }
 
 function openFirstPage(workspace: Workspace, urlPath: string): void {
-  if (urlPath.startsWith("/settings/computers")) {
+  const { pageRoot, startPage } = workspace.place;
+  const path = urlPath.startsWith(pageRoot)
+    ? urlPath.slice(pageRoot.length)
+    : urlPath;
+  if (path.startsWith("/settings/computers")) {
     openDialog(workspace, { kind: "computers" });
   }
   if (workspace.tabs.get().active !== null) return;
   const state = workspace.state.get();
-  const id = (entryByUrl(state, urlPath) ?? firstPage(state))?.id ?? null;
+  const id =
+    (
+      entryByUrl(state, path) ??
+      (startPage === null ? undefined : entryById(state, startPage)) ??
+      firstPage(state)
+    )?.id ?? null;
   if (id === null) return;
   workspace.tabs.update((tabs) => openTab(tabs, id));
 }
@@ -74,12 +83,16 @@ export function receiveMessage(
   if (before === after) return;
   closeRemovedPages(workspace, before, after);
   if (before.entries !== after.entries) workspace.pages.showTitles();
+  if (before.access !== after.access || before.entries !== after.entries) {
+    workspace.pages.refreshAccess();
+  }
   if (message.type === "workspace.joined") openFirstPage(workspace, urlPath);
 }
 
 export function activeUrl(workspace: Workspace): string | null {
   const active = workspace.tabs.get().active;
-  if (active === null) return "/";
+  const root = workspace.place.pageRoot;
+  if (active === null) return root === "" ? "/" : root;
   const entry = entryById(workspace.state.get(), active);
-  return entry === undefined ? null : urlFor(entry);
+  return entry === undefined ? null : root + urlFor(entry);
 }

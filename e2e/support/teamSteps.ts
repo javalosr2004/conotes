@@ -1,0 +1,115 @@
+import type { Locator, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
+
+export const owner = {
+  name: "Ana Ortiz",
+  email: "ana@example.com",
+  password: "correct horse battery",
+};
+
+export async function fillAccount(
+  page: Page,
+  person: { name: string; email: string; password: string },
+): Promise<void> {
+  await page.getByLabel("Your name").fill(person.name);
+  await page.getByLabel("Email").fill(person.email);
+  await page.getByLabel("Password").fill(person.password);
+}
+
+export async function setUpOwner(page: Page, setupLink: string): Promise<void> {
+  await page.goto(setupLink);
+  await fillAccount(page, owner);
+  await page.getByRole("button", { name: "Create owner account" }).click();
+  await expect(page).toHaveURL(/\/w\/[0-9a-f-]+$/);
+}
+
+export function switcher(page: Page): Locator {
+  return page.getByRole("button", { name: /^Workspace: / });
+}
+
+export async function showSidebar(page: Page): Promise<void> {
+  const toggle = page.getByRole("button", { name: "Sidebar", exact: true });
+  if ((await toggle.getAttribute("aria-expanded")) === "false") {
+    await toggle.click();
+  }
+}
+
+export async function openSwitcher(page: Page): Promise<void> {
+  await showSidebar(page);
+  await switcher(page).click();
+}
+
+export async function newTeamspace(page: Page, name: string): Promise<void> {
+  await openSwitcher(page);
+  await page.getByRole("menuitem", { name: "New teamspace…" }).click();
+  const dialog = page.getByRole("dialog", { name: "New teamspace" });
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByRole("button", { name: "Create teamspace" }).click();
+  await expect(dialog).toBeHidden();
+  await showSidebar(page);
+  await expect(switcher(page)).toContainText(name);
+}
+
+export async function newPage(
+  page: Page,
+  title: string,
+  body: string,
+): Promise<void> {
+  await showSidebar(page);
+  await page
+    .getByRole("button", { name: "New page", exact: true })
+    .first()
+    .click();
+  await expect(
+    page.locator(".page-view:not([hidden]) .conotes-title"),
+  ).toBeFocused();
+  await page.keyboard.type(title);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(body);
+}
+
+export function shareDialog(page: Page): Locator {
+  return page.getByRole("dialog", { name: /^Share / });
+}
+
+export async function openShare(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const dialog = shareDialog(page);
+  await expect(dialog.getByRole("heading", { name: "Links" })).toBeVisible();
+  return dialog;
+}
+
+export async function signIn(
+  page: Page,
+  person: { email: string; password: string },
+): Promise<void> {
+  await page.getByLabel("Email").fill(person.email);
+  await page.getByLabel("Password").fill(person.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+export async function createInvitation(dialog: Locator): Promise<string> {
+  await dialog.getByRole("button", { name: "Create invitation" }).click();
+  return dialog.getByLabel("Invitation link").inputValue();
+}
+
+export async function createViewLink(dialog: Locator): Promise<string> {
+  await dialog
+    .getByRole("combobox", { name: "Role for a new link" })
+    .selectOption("viewer");
+  await dialog.getByRole("button", { name: "Create link" }).click();
+  return dialog
+    .getByLabel("Share link. Anyone with this link can view")
+    .inputValue();
+}
+
+export async function openAsGuest(
+  page: Page,
+  link: string,
+  name: string,
+): Promise<void> {
+  await page.goto(link);
+  await page.getByLabel("Your name").fill(name);
+  await page.getByRole("button", { name: "Open page" }).click();
+  await page.locator(".page-view:not([hidden]) .conotes-prose").waitFor();
+}

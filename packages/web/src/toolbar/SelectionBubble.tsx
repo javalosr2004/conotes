@@ -15,7 +15,11 @@ function toolbarButtons(bar: HTMLElement | null): HTMLElement[] {
   return [...(bar?.querySelectorAll<HTMLElement>("button") ?? [])];
 }
 
-export function SelectionBubble(): ReactElement | null {
+export function SelectionBubble({
+  commentOnly,
+}: {
+  commentOnly: boolean;
+}): ReactElement | null {
   const { session, editor, pane, dock } = usePageEditor();
   const workspace = useWorkspace();
   const snapshot = usePageState((state) => state.snapshot);
@@ -87,27 +91,35 @@ export function SelectionBubble(): ReactElement | null {
         }
       }}
     >
-      <BlockMenuButton placement="bottom-start" onOpenChange={setMenuOpen} />
-      <span className="tool-separator" />
-      {markItems.map((item) => (
-        <button
-          key={item.mark}
-          type="button"
-          className="button icon tool-button"
-          aria-label={item.label}
-          title={item.label}
-          aria-pressed={snapshot.marks.includes(item.mark)}
-          onMouseDown={(event) => {
-            event.preventDefault();
-          }}
-          onClick={() => {
-            editor.run(item.mark);
-          }}
-        >
-          <Icon name={item.icon} />
-        </button>
-      ))}
-      <span className="tool-separator" />
+      {!commentOnly && (
+        <>
+          <BlockMenuButton
+            placement="bottom-start"
+            onOpenChange={setMenuOpen}
+          />
+          <span className="tool-separator" />
+        </>
+      )}
+      {!commentOnly &&
+        markItems.map((item) => (
+          <button
+            key={item.mark}
+            type="button"
+            className="button icon tool-button"
+            aria-label={item.label}
+            title={item.label}
+            aria-pressed={snapshot.marks.includes(item.mark)}
+            onMouseDown={(event) => {
+              event.preventDefault();
+            }}
+            onClick={() => {
+              editor.run(item.mark);
+            }}
+          >
+            <Icon name={item.icon} />
+          </button>
+        ))}
+      {!commentOnly && <span className="tool-separator" />}
       <button
         type="button"
         className="button icon tool-button"

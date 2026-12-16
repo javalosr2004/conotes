@@ -1,5 +1,6 @@
 import "./page.css";
 import { useEffect, useState } from "react";
+import { canCommentAs, canEditAs } from "@conotes/core";
 import type { ReactElement } from "react";
 import { OutlineRail } from "../outline/OutlineRail";
 import { OutlineSelect } from "../outline/OutlineSelect";
@@ -11,7 +12,9 @@ import {
   useEntryById,
   useUi,
   useWorkspace,
+  useWorkspaceState,
 } from "../workspace/WorkspaceContext";
+import { roleOn } from "../workspace/workspaceState";
 import { BlockBox } from "./BlockBox";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { PageEditorContext } from "./PageEditorContext";
@@ -28,6 +31,7 @@ export function PageView({
   const workspace = useWorkspace();
   const entry = useEntryById(session.pageId);
   const editor = useStore(session.state, (state) => state.editor);
+  const role = useWorkspaceState((state) => roleOn(state, session.pageId));
   const conflicts = useStore(session.state, (state) => state.conflicts);
   const focusTitle = useUi((ui) => ui.focusTitle === session.pageId);
   const [pane, setPane] = useState<HTMLElement | null>(null);
@@ -68,12 +72,20 @@ export function PageView({
         </div>
         {active && context !== null && (
           <>
-            {pane !== null && <BlockBox pane={pane} editor={context.editor} />}
-            <div ref={setDock} className="toolbar-dock">
-              <BottomToolbar />
-            </div>
-            <SelectionBubble />
-            <SlashMenu />
+            {canEditAs(role) && (
+              <>
+                {pane !== null && (
+                  <BlockBox pane={pane} editor={context.editor} />
+                )}
+                <div ref={setDock} className="toolbar-dock">
+                  <BottomToolbar />
+                </div>
+                <SlashMenu />
+              </>
+            )}
+            {canCommentAs(role) && (
+              <SelectionBubble commentOnly={!canEditAs(role)} />
+            )}
           </>
         )}
       </div>

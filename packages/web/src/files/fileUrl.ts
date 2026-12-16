@@ -1,5 +1,5 @@
-export function workspaceFileUrl(path: string): string {
-  return "/files/" + path.split("/").map(encodeURIComponent).join("/");
+export function workspaceFileUrl(filesRoot: string, path: string): string {
+  return filesRoot + path.split("/").map(encodeURIComponent).join("/");
 }
 
 export function linkedPath(folder: string, href: string): string | null {
@@ -19,7 +19,11 @@ export function linkedPath(folder: string, href: string): string | null {
   return parts.length === 0 ? null : parts.join("/");
 }
 
-export function linkedFileUrl(folder: string, href: string): string {
+export function linkedFileUrl(
+  filesRoot: string,
+  folder: string,
+  href: string,
+): string {
   const path = linkedPath(folder, href);
-  return path === null ? href : workspaceFileUrl(path);
+  return path === null ? href : workspaceFileUrl(filesRoot, path);
 }

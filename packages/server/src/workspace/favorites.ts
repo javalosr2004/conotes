@@ -2,7 +2,7 @@ import { favoritesFileSchema } from "@conotes/protocol";
 import type { FavoritesFile } from "@conotes/protocol";
 import { readTextOrNull } from "../disk/files";
 import type { StateFiles } from "../disk/stateFiles";
-import { persistPage } from "../pages/pageOperations";
+import { persistPageById } from "../pages/pageOperations";
 import type { OperationsContext } from "../pages/pageOperations";
 import { RequestError } from "./requestError";
 import { statePath } from "./workspaceFolder";
@@ -35,8 +35,9 @@ export async function markFavorite(
   pageId: string,
   favorite: boolean,
 ): Promise<FavoritesFile> {
-  const item = context.tree().byId.get(pageId);
-  if (item === undefined) throw new RequestError("not-found", "No such page");
-  if (favorite) await persistPage(context, item, undefined);
+  if (favorite) await persistPageById(context, pageId);
+  else if (!context.tree().byId.has(pageId)) {
+    throw new RequestError("not-found", "No such page");
+  }
   return setFavorite(context.state, pageId, favorite);
 }

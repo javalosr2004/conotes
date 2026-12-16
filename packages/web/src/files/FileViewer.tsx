@@ -30,7 +30,7 @@ export function FileViewer({ path }: { path: string }): ReactElement {
   const title = useWorkspaceState(
     (state) => state.entries.get(path)?.title ?? path,
   );
-  const url = workspaceFileUrl(path);
+  const url = workspaceFileUrl(workspace.place.filesRoot, path);
   const kind = viewerKind(path);
   const close = (): void => {
     openDialog(workspace, null);

@@ -161,24 +161,27 @@ export class Sharing {
     pageId: string;
     role: PageRole;
     createdBy: string;
-  }): { id: string; token: string } {
+  }): LinkRecord {
     const id = randomUUID();
-    const token = newToken();
     this.db
       .prepare(
-        `INSERT INTO links (id, token_hash, workspace_id, page_id, role, created_by, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO links (id, workspace_id, page_id, role, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
-        hashToken(token),
         link.workspaceId,
         link.pageId,
         link.role,
         link.createdBy,
         this.now(),
       );
-    return { id, token };
+    return {
+      id,
+      workspaceId: link.workspaceId,
+      pageId: link.pageId,
+      role: link.role,
+    };
   }
 
   links(workspaceId: string): LinkRecord[] {
@@ -190,12 +193,10 @@ export class Sharing {
       .map(linkFrom);
   }
 
-  link(token: string): LinkRecord | null {
+  link(id: string): LinkRecord | null {
     const row = this.db
-      .prepare(
-        "SELECT id, workspace_id, page_id, role FROM links WHERE token_hash = ?",
-      )
-      .get(hashToken(token));
+      .prepare("SELECT id, workspace_id, page_id, role FROM links WHERE id = ?")
+      .get(id);
     return row === undefined ? null : linkFrom(row);
   }
 

@@ -25,6 +25,7 @@ export interface PageLinks {
   openLink: (pageId: string, href: string) => void;
   describeTurn: (turnId: string) => TurnLabel | null;
   showThread: (pageId: string, threadId: string) => void;
+  readOnly: (pageId: string) => boolean;
 }
 
 const shortTitleLength = 24;
@@ -47,6 +48,7 @@ export interface PageSession {
   receive: (message: ServerMessage) => void;
   subscribe: () => void;
   showTitle: (title: string) => void;
+  refreshAccess: () => void;
   destroy: () => void;
 }
 
@@ -77,6 +79,7 @@ export function createPageSession(
   place.className = "page-editor";
   const state = createStore(emptyPage);
   let editor: EditorHandle | null = null;
+  let readOnly = links.readOnly(pageId);
   let peers: readonly Peer[] = [];
   let agentPeers: PresenceMessage["peers"] = [];
   let catchingUp = false;
@@ -107,9 +110,11 @@ export function createPageSession(
   };
 
   const open = (doc: DocJson, version: number): void => {
+    readOnly = links.readOnly(pageId);
     const created = mount(place, {
       doc,
       version,
+      readOnly,
       clientId: transport.clientId,
       title: links.titleOf(pageId),
       onSteps: (batch) => {
@@ -250,6 +255,13 @@ export function createPageSession(
     },
     showTitle: (title) => {
       editor?.setTitle(title);
+    },
+    refreshAccess: () => {
+      if (editor === null || links.readOnly(pageId) === readOnly) return;
+      editor.destroy();
+      editor = null;
+      state.update((page) => ({ ...page, editor: null }));
+      if (transport.isOpen()) subscribe();
     },
     destroy: () => {
       if (presenceTimer !== null) clearTimeout(presenceTimer);

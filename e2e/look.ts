@@ -1,11 +1,14 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import { agentStates } from "./support/agentStates";
 import { fileSlug, newRunFolder } from "./support/evidence";
 import { screenFor, screens } from "./support/screens";
+import AxeBuilder from "@axe-core/playwright";
 import { startApp } from "./support/startApp";
+import { startTeam } from "./support/startTeam";
+import { openContextPage, teamLooks } from "./support/teamLooks";
 import { now } from "./support/times";
 
 const usage =
@@ -105,10 +108,9 @@ function readArgs(args: string[]): {
   if (widths.some((width) => !Number.isInteger(width) || width < 200)) {
     throw new Error(`${usage}\nA width is a whole number of at least 200`);
   }
-  if (stateName !== null && !(stateName in states)) {
-    throw new Error(
-      `${usage}\nKnown states: ${Object.keys(states).join(", ")}`,
-    );
+  const known = [...Object.keys(states), ...Object.keys(teamLooks)];
+  if (stateName !== null && !known.includes(stateName)) {
+    throw new Error(`${usage}\nKnown states: ${known.join(", ")}`);
   }
   return { path, widths, stateName, fixture: values.fixture };
 }
@@ -128,12 +130,47 @@ async function capture(
   if (applyState) await applyState(page);
 }
 
+async function lookAtTeam(
+  browser: Browser,
+  stateName: string,
+  width: number,
+  folder: string,
+): Promise<void> {
+  const drive = teamLooks[stateName];
+  if (drive === undefined) return;
+  const team = await startTeam();
+  const owner = await openContextPage(browser, screenFor(width));
+  try {
+    const shown = await drive(owner, team, browser);
+    await shown.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    const file = join(folder, `${stateName}-${width}.png`);
+    await shown.screenshot({ path: file, animations: "disabled" });
+    const axe = await new AxeBuilder({ page: shown }).analyze();
+    for (const violation of axe.violations) {
+      console.error(
+        `axe ${violation.impact ?? ""} ${violation.id} at ${width}`,
+      );
+    }
+    console.log(file);
+    if (shown !== owner) await shown.context().close();
+  } finally {
+    await owner.context().close();
+    await team.close();
+  }
+}
+
 async function look(args: string[]): Promise<void> {
   const { path, widths, stateName, fixture } = readArgs(args);
   const folder = newRunFolder("look");
   const browser = await chromium.launch();
   try {
     for (const width of widths) {
+      if (stateName !== null && stateName in teamLooks) {
+        await lookAtTeam(browser, stateName, width, folder);
+        continue;
+      }
       const app = await startApp(fixture);
       const page = await browser.newPage({
         viewport: screenFor(width),

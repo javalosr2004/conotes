@@ -15,11 +15,13 @@ import { useWorkspace } from "../workspace/WorkspaceContext";
 import { ConnectionStatus } from "./ConnectionStatus";
 import { Dialogs } from "./Dialogs";
 import { Notices } from "./Notices";
+import { GuestBadge, ShareButton } from "../team/ShareButton";
 import { SidebarDrawer } from "./SidebarDrawer";
 import { useNarrowScreen } from "./useNarrowScreen";
 
 export function Shell(): ReactElement {
   const workspace = useWorkspace();
+  const guest = workspace.account?.session.kind === "guest";
   const narrow = useNarrowScreen();
   const side = useSide((panel) => panel.open);
   const working = useAgents((state) =>
@@ -31,7 +33,8 @@ export function Shell(): ReactElement {
     narrow: boolean;
     open: boolean;
   } | null>(null);
-  const sidebarOpen = choice?.narrow === narrow ? choice.open : !narrow;
+  const sidebarOpen =
+    !guest && (choice?.narrow === narrow ? choice.open : !narrow);
   const setSidebarOpen = (open: boolean): void => {
     setChoice({ narrow, open });
   };
@@ -58,7 +61,7 @@ export function Shell(): ReactElement {
 
   return (
     <div className="shell">
-      {narrow ? (
+      {guest ? null : narrow ? (
         <SidebarDrawer
           open={sidebarOpen}
           onClose={() => {
@@ -84,21 +87,26 @@ export function Shell(): ReactElement {
       )}
       <div className="workspace">
         <header className="topbar">
-          <button
-            type="button"
-            className="button icon"
-            aria-label="Sidebar"
-            title="Sidebar"
-            aria-expanded={sidebarOpen}
-            aria-controls="sidebar"
-            onClick={() => {
-              setSidebarOpen(!sidebarOpen);
-            }}
-          >
-            <Icon name="sidebar" />
-          </button>
+          {guest ? (
+            <GuestBadge />
+          ) : (
+            <button
+              type="button"
+              className="button icon"
+              aria-label="Sidebar"
+              title="Sidebar"
+              aria-expanded={sidebarOpen}
+              aria-controls="sidebar"
+              onClick={() => {
+                setSidebarOpen(!sidebarOpen);
+              }}
+            >
+              <Icon name="sidebar" />
+            </button>
+          )}
           <TabBar />
           <ConnectionStatus />
+          <ShareButton />
           <button
             type="button"
             className="button icon panel-toggle"

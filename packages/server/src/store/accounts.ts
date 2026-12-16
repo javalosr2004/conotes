@@ -130,15 +130,15 @@ export class Accounts {
   }
 
   startGuestSession(
-    linkToken: string,
+    linkId: string,
     name: string,
   ): { token: string; link: LinkRecord } | null {
     return inTransaction(this.db, () => {
       const row = this.db
         .prepare(
-          "SELECT id, workspace_id, page_id, role FROM links WHERE token_hash = ?",
+          "SELECT id, workspace_id, page_id, role FROM links WHERE id = ?",
         )
-        .get(hashToken(linkToken));
+        .get(linkId);
       if (row === undefined) return null;
       const link = linkFrom(row);
       return { token: this.insertSession(null, link.id, name), link };

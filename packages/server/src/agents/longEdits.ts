@@ -10,7 +10,7 @@ import { readTextOrNull } from "../disk/files";
 import { writableFile } from "../disk/realTarget";
 import { now } from "../chats/chatBook";
 import type { Subscriber } from "../sync/livePages";
-import { turnAuthor, writeRefusal } from "./agentContext";
+import { turnAuthor, turnRoleAt, writeRefusal } from "./agentContext";
 import type { AgentContext, PageRef, RunningTurn } from "./agentContext";
 import type { AgentWrites } from "./agentWrites";
 import { findText } from "./docText";
@@ -134,7 +134,10 @@ export class LongEdits {
     turn: RunningTurn,
     message: Of<"edit.start">,
   ): Promise<string | null> {
-    const refused = writeRefusal(turn.role, message.path);
+    const refused = writeRefusal(
+      turnRoleAt(this.context, turn, message.path),
+      message.path,
+    );
     if (refused !== null) return refused;
     await writableFile(this.context.folder, message.path);
     const error = locationProblem(
@@ -154,7 +157,10 @@ export class LongEdits {
     );
     if (
       text === false ||
-      writeRefusal(turn.role, message.path) !== null ||
+      writeRefusal(
+        turnRoleAt(this.context, turn, message.path),
+        message.path,
+      ) !== null ||
       locationProblem(text, message.find, message.path) !== null
     ) {
       return;

@@ -14,8 +14,14 @@ import {
   localPerson,
   readOrCreateKey,
   startServer,
+  startTeamServer,
 } from "@conotes/server";
-import type { HostOptions, RunningServer } from "@conotes/server";
+import type {
+  HostOptions,
+  RunningServer,
+  RunningTeamServer,
+  TeamServerOptions,
+} from "@conotes/server";
 
 const builtWebApp = fileURLToPath(new URL("../../web/dist", import.meta.url));
 
@@ -25,6 +31,22 @@ async function statOrNull(path: string): Promise<Stats | null> {
   } catch {
     return null;
   }
+}
+
+async function requireWebApp(webAppFolder: string): Promise<void> {
+  if (!(await statOrNull(join(webAppFolder, "index.html")))?.isFile()) {
+    throw new Error(
+      "The web app is not built. Run: pnpm --filter @conotes/web build",
+    );
+  }
+}
+
+export async function serveTeam(
+  options: Omit<TeamServerOptions, "webAppFolder"> & { webAppFolder?: string },
+): Promise<RunningTeamServer> {
+  const webAppFolder = options.webAppFolder ?? builtWebApp;
+  await requireWebApp(webAppFolder);
+  return startTeamServer({ ...options, webAppFolder });
 }
 
 export async function serve(options: {
@@ -42,11 +64,7 @@ export async function serve(options: {
   }
   const host = await WorkspaceHost.open(options.folder, options.hostOptions);
   try {
-    if (!(await statOrNull(join(webAppFolder, "index.html")))?.isFile()) {
-      throw new Error(
-        "The web app is not built. Run: pnpm --filter @conotes/web build",
-      );
-    }
+    await requireWebApp(webAppFolder);
     const early: ServerToRuntimeMessage[] = [];
     let runtime: Runtime | null = null;
     const link = host.attachRuntime(localPerson, {

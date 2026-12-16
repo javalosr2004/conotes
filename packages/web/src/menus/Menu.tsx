@@ -22,6 +22,7 @@ export interface MenuItem {
   disabled?: boolean;
   checked?: boolean;
   danger?: boolean;
+  section?: string;
   onSelect: () => void;
 }
 
@@ -142,7 +143,17 @@ export function Menu({
       onKeyDown={onKeyDown}
     >
       <div className="menu-highlight" style={highlight} aria-hidden="true" />
-      {items.map((item, index) => (
+      {items.map((item, index) => [
+        item.section !== undefined &&
+          item.section !== items[index - 1]?.section && (
+            <div
+              key={`section-${item.section}`}
+              className="menu-section"
+              role="presentation"
+            >
+              {item.section}
+            </div>
+          ),
         <button
           key={item.id}
           type="button"
@@ -163,8 +174,8 @@ export function Menu({
           {item.icon && <Icon name={item.icon} />}
           <span className="menu-label">{item.label}</span>
           {item.checked === true && <Icon name="check" />}
-        </button>
-      ))}
+        </button>,
+      ])}
     </div>
   );
 }

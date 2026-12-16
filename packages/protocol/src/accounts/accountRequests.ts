@@ -59,9 +59,19 @@ export const linkPreviewSchema = z.strictObject({
   role: pageRoleSchema,
 });
 
-export const joinLinkRequestSchema = z.strictObject({
+export const tokenRequestSchema = z.strictObject({ token: secretTokenSchema });
+
+export const linkTokenSchema = z.strictObject({
+  linkId: z.uuid(),
   token: secretTokenSchema,
+});
+
+export const joinLinkRequestSchema = linkTokenSchema.extend({
   name: personNameSchema,
+});
+
+export const workspaceRefSchema = z.strictObject({
+  workspaceId: workspaceIdSchema,
 });
 
 export const createWorkspaceRequestSchema = z.strictObject({
@@ -91,8 +101,11 @@ export type AcceptInvitationRequest = z.infer<
   typeof acceptInvitationRequestSchema
 >;
 export type LinkPreview = z.infer<typeof linkPreviewSchema>;
+export type TokenRequest = z.infer<typeof tokenRequestSchema>;
+export type LinkToken = z.infer<typeof linkTokenSchema>;
 export type JoinLinkRequest = z.infer<typeof joinLinkRequestSchema>;
 export type CreateWorkspaceRequest = z.infer<
   typeof createWorkspaceRequestSchema
 >;
+export type WorkspaceRef = z.infer<typeof workspaceRefSchema>;
 export type ApiError = z.infer<typeof apiErrorSchema>;

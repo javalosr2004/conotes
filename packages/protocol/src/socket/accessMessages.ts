@@ -78,7 +78,9 @@ export const accessServerMessageSchemas = [
         expiresAt: timestampSchema,
       }),
     ),
-    links: z.array(pageGrantSchema.extend({ id: z.uuid() })),
+    links: z.array(
+      pageGrantSchema.extend({ id: z.uuid(), token: secretTokenSchema }),
+    ),
     grants: z.array(pageGrantSchema.extend({ userId: userIdSchema })),
   }),
   z.strictObject({

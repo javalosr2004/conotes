@@ -14,7 +14,10 @@ const roles = new Map<string, Role>([
 const options = {
   saveDelayMs: 600_000,
   snapshotDelayMs: 600_000,
-  roleOf: (userId: string): Role => roles.get(userId) ?? "viewer",
+  accessOf: (userId: string) => ({
+    role: roles.get(userId) ?? "viewer",
+    pages: [],
+  }),
 };
 const alice = { userId: "alice", name: "Alice" };
 const bob = { userId: "bob", name: "Bob" };

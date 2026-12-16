@@ -1,7 +1,8 @@
-import { isStatePath } from "@conotes/core";
+import { isStatePath, lowerRole } from "@conotes/core";
 import { stateRefusal } from "../disk/realTarget";
 import type {
   AgentChoice,
+  Role,
   RuntimeTurnEvent,
   ServerMessage,
   StepKind,
@@ -14,7 +15,7 @@ import type { LivePages, Subscriber } from "../sync/livePages";
 import type { Presence } from "../workspace/presence";
 import type { Person, Runtimes } from "./runtimes";
 
-export type Role = "owner" | "editor" | "commenter" | "viewer";
+export type { Role };
 
 export interface PageRef {
   pageId: string;
@@ -32,6 +33,8 @@ export interface AgentContext {
   pageAt: (path: string) => PageRef | null;
   pathOf: (pageId: string) => string | null;
   roleOf: (userId: string) => Role;
+  roleAt: (userId: string, path: string) => Role | null;
+  isMember: (userId: string) => boolean;
   nameOf: (userId: string) => string;
   tabs: () => Iterable<Subscriber>;
   broadcast: (message: ServerMessage) => void;
@@ -105,7 +108,16 @@ export function canComment(role: Role): boolean {
   return role !== "viewer";
 }
 
-export function writeRefusal(role: Role, path: string): string | null {
+export function turnRoleAt(
+  context: Pick<AgentContext, "roleAt">,
+  turn: RunningTurn,
+  path: string,
+): Role | null {
+  return lowerRole(turn.role, context.roleAt(turn.startedBy.userId, path));
+}
+
+export function writeRefusal(role: Role | null, path: string): string | null {
+  if (role === null) return "This agent cannot open that page";
   if (!canEdit(role)) return `A ${role}'s agent cannot edit`;
   return isStatePath(path) ? stateRefusal : null;
 }

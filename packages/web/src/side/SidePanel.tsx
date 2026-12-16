@@ -69,7 +69,10 @@ const tabs: { tab: SideTab; label: string }[] = [
 export function SidePanel(): ReactElement | null {
   const workspace = useWorkspace();
   const narrow = useNarrowScreen();
-  const open = useSide((panel) => panel.open);
+  const guest = workspace.account?.session.kind === "guest";
+  const chosen = useSide((panel) => panel.open);
+  const open = guest && chosen !== null ? "comments" : chosen;
+  const shownTabs = guest ? tabs.filter(({ tab }) => tab === "comments") : tabs;
   const active = useTabs((tabs) => tabs.active);
   const threads = useOpenThreads();
   const shownPage = useRef(active);
@@ -89,6 +92,7 @@ export function SidePanel(): ReactElement | null {
   };
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    if (guest) return;
     event.preventDefault();
     const next = open === "chat" ? "comments" : "chat";
     choose(next);
@@ -106,7 +110,7 @@ export function SidePanel(): ReactElement | null {
           aria-label="Side panel"
           onKeyDown={onTabKey}
         >
-          {tabs.map(({ tab, label }) => (
+          {shownTabs.map(({ tab, label }) => (
             <button
               key={tab}
               id={`side-tab-${tab}`}
