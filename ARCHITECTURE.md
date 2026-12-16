@@ -244,7 +244,7 @@ The same screen works from a phone.
 
 ### What agents get
 
-The working directory is the mirror. Files are the main interface. CoNotes adds five tools through an MCP server the runtime provides to every session, for what files cannot express:
+The working directory is the mirror. Files are the main interface. CoNotes adds five tools, for what files cannot express, through an MCP server the runtime serves on 127.0.0.1 over streamable HTTP. Each ACP session gets its own address holding a secret, and opening a new session for the chat revokes the old one. A call acts in that chat's running turn and is refused when none is running. Agents that do not support MCP over HTTP get no CoNotes tools:
 
 | Tool      | For                                                                    |
 | --------- | ---------------------------------------------------------------------- |

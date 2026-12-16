@@ -202,7 +202,8 @@ These are in the old code. Catch them in review and in design. They describe pro
 ## Status (2026-12-16)
 
 - Phases 0 and 1 are done: `pnpm check` and all `pnpm e2e` journeys pass against the real `conotes serve`, and the phase 1 review findings are fixed.
-- Phase 2 is built and its review findings are fixed. One step is left: the CoNotes MCP server, which `edit_start` streaming needs. The long-edit journey is marked `fixme` until it lands.
+- Phase 2 is done: its review findings are fixed, the CoNotes tools reach agents through the runtime's MCP server, and every journey runs, including the long edit.
+- Phase 3 is next.
 
 ## Next step: phase 2
 
