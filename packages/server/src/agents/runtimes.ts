@@ -27,7 +27,7 @@ export class Runtimes {
   private readonly records = new Map<string, RuntimeRecord>();
 
   constructor(
-    private readonly broadcast: (message: ServerMessage) => void,
+    private readonly tell: (userId: string, message: ServerMessage) => void,
     private readonly working: (runtimeId: string) => number,
   ) {}
 
@@ -36,7 +36,11 @@ export class Runtimes {
     owner: Person,
     link: RuntimeLink,
     status: RuntimeStatus,
-  ): RuntimeRecord {
+  ): RuntimeRecord | null {
+    const known = this.records.get(runtimeId);
+    if (known !== undefined && known.owner.userId !== owner.userId) {
+      return null;
+    }
     const record = { id: runtimeId, owner, link, status };
     this.records.set(runtimeId, record);
     this.changed(record);
@@ -48,7 +52,8 @@ export class Runtimes {
     this.changed(record);
   }
 
-  disconnect(record: RuntimeRecord): void {
+  disconnect(record: RuntimeRecord, link: RuntimeLink): void {
+    if (record.link !== link) return;
     record.link = null;
     this.changed(record);
   }
@@ -73,8 +78,24 @@ export class Runtimes {
     for (const record of this.records.values()) record.link?.send(message);
   }
 
-  summaries(): RuntimeSummary[] {
-    return [...this.records.values()].map((record) => this.summary(record));
+  summaries(userId: string): RuntimeSummary[] {
+    return [...this.records.values()].flatMap((record) =>
+      record.owner.userId === userId ? [this.summary(record)] : [],
+    );
+  }
+
+  mayUse(userId: string, runtimeId: string): RuntimeRecord {
+    const record = this.records.get(runtimeId);
+    if (record === undefined) {
+      throw new RequestError("not-found", "No such computer");
+    }
+    if (record.owner.userId !== userId) {
+      throw new RequestError(
+        "forbidden",
+        "Only the computer's owner can use its agents",
+      );
+    }
+    return record;
   }
 
   configure(userId: string, runtimeId: string, change: RuntimeChange): void {
@@ -110,7 +131,7 @@ export class Runtimes {
   }
 
   private changed(record: RuntimeRecord): void {
-    this.broadcast({
+    this.tell(record.owner.userId, {
       v: 1,
       type: "runtime.changed",
       runtime: this.summary(record),

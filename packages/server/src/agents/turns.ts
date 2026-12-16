@@ -236,6 +236,7 @@ export class Turns {
       if (turn === undefined) continue;
       const runtime = this.context.runtimes.online(turn.agent.runtimeId);
       if (runtime === null) continue;
+      if (runtime.owner.userId !== turn.startedBy) continue;
       if (this.onRuntime(runtime.id).length >= runtime.status.maxTurns) {
         continue;
       }

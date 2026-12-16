@@ -331,10 +331,11 @@ for (const restart of [false, true]) {
 
 test("two chats writing a page at the same moment each undo only their own edits", async () => {
   const place = await makePlace({ [roadmap]: blocks });
-  const atOnce = (word: string): FakeAgent => ({
+  const atOnce = (word: string, lag: number): FakeAgent => ({
     directWrites: true,
     scenario: {
       steps: [
+        { type: "pause", ms: lag },
         ...editOf(`${word}-1`, `${word}.`, `${word}2.`),
         { type: "pause", ms: 400 },
         ...editOf(`${word}-2`, `${word}2.`, `${word}2.+`),
@@ -342,8 +343,8 @@ test("two chats writing a page at the same moment each undo only their own edits
     },
   });
   const server = await serveAgents(place, {
-    alpha: atOnce("Alpha"),
-    charlie: atOnce("Charlie"),
+    alpha: atOnce("Alpha", 0),
+    charlie: atOnce("Charlie", 15),
   });
   const tab = await Tab.open(server);
   await tab.subscribe(roadmap);

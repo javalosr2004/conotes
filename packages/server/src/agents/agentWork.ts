@@ -84,7 +84,11 @@ export class AgentWork {
       [...base.tabs()].filter((tab) => tab.userId === userId),
     );
     this.runtimes = new Runtimes(
-      base.broadcast,
+      (userId, message) => {
+        for (const tab of base.tabs()) {
+          if (tab.userId === userId) tab.send(message);
+        }
+      },
       (runtimeId) => this.turns.onRuntime(runtimeId).length,
     );
     const context = { ...base, chats: this.chats, runtimes: this.runtimes };
@@ -128,7 +132,7 @@ export class AgentWork {
     listener.send({
       v: 1,
       type: "runtimes.listed",
-      runtimes: this.runtimes.summaries(),
+      runtimes: this.runtimes.summaries(listener.userId),
     });
     listener.send({
       v: 1,
@@ -191,7 +195,7 @@ export class AgentWork {
       receive: (message) =>
         inOrder(async () => {
           if (message.type !== "runtime.hello") {
-            await this.fromRuntime(record, message);
+            if (record !== null) await this.fromRuntime(record, message);
             return;
           }
           record = this.runtimes.hello(
@@ -200,12 +204,18 @@ export class AgentWork {
             link,
             message.status,
           );
+          if (record === null) {
+            console.error(
+              `Refused a computer claiming ${message.runtimeId}, which someone else owns`,
+            );
+            return;
+          }
           await this.turns.kick();
         }),
       detach: () =>
         inOrder(async () => {
           if (record === null) return;
-          this.runtimes.disconnect(record);
+          this.runtimes.disconnect(record, link);
           await this.turns.disconnected(record.id);
         }),
     };
@@ -255,6 +265,7 @@ export class AgentWork {
         return;
       case "chat.setAgent":
         this.chats.ownedBy(message.chatId, listener.userId);
+        this.runtimes.mayUse(listener.userId, message.agent.runtimeId);
         await this.chats.append(message.chatId, {
           type: "chat.agentChosen",
           at: now(),
@@ -310,7 +321,7 @@ export class AgentWork {
   }
 
   private async fromRuntime(
-    record: RuntimeRecord | null,
+    record: RuntimeRecord,
     message: RuntimeToServerMessage,
   ): Promise<void> {
     switch (message.type) {
@@ -318,15 +329,16 @@ export class AgentWork {
       case "mirror.since":
         return;
       case "runtime.status":
-        if (record === null) return;
         this.runtimes.update(record, message.status);
         await this.turns.kick();
         return;
       case "file.changed": {
         const by = message.by;
+        const writer =
+          by === undefined ? null : this.turns.of(by.chatId, by.turnId);
         await this.writes.fileChanged(
-          record === null ? [] : this.turns.onRuntime(record.id),
-          by === undefined ? null : this.turns.of(by.chatId, by.turnId),
+          this.turns.onRuntime(record.id),
+          writer?.runtimeId === record.id ? writer : null,
           message,
         );
         return;
@@ -344,7 +356,7 @@ export class AgentWork {
       case "edit.end":
       case "comment.act": {
         const turn = this.turns.of(message.chatId, message.turnId);
-        if (turn === null || turn.runtimeId !== record?.id) return;
+        if (turn?.runtimeId !== record.id) return;
         await this.forTurn(turn, message);
       }
     }
@@ -439,6 +451,7 @@ export class AgentWork {
       this.chats.ownedBy(chatId, listener.userId);
       return;
     }
+    this.runtimes.mayUse(listener.userId, agent.runtimeId);
     await this.chats.create(
       chatId,
       {
@@ -456,6 +469,8 @@ export class AgentWork {
     this.mayStartTurns(listener.userId);
     if (target.kind === "chat" || this.chats.state(target.chatId) !== null) {
       this.chats.ownedBy(target.chatId, listener.userId);
+    } else {
+      this.runtimes.mayUse(listener.userId, target.agent.runtimeId);
     }
   }
 

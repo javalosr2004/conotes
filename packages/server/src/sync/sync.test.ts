@@ -7,8 +7,8 @@ import {
   eventually,
   makeWorkspace,
   readText,
-  reportFile,
 } from "../testing/workspaceFolder";
+import { reportFile } from "../testing/fakeRuntime";
 import { WorkspaceHost } from "../workspace/workspaceHost";
 
 const fast = { saveDelayMs: 20, snapshotDelayMs: 60_000 };

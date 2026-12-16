@@ -8,8 +8,8 @@ import {
   eventually,
   makeWorkspace,
   readText,
-  reportFile,
 } from "../testing/workspaceFolder";
+import { reportFile } from "../testing/fakeRuntime";
 import { listTrash } from "../pages/trash";
 import { statePath } from "../workspace/workspaceFolder";
 import { WorkspaceHost } from "../workspace/workspaceHost";

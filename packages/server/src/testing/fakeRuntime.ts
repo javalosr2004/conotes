@@ -82,3 +82,15 @@ export class FakeRuntime {
     );
   }
 }
+
+export async function reportFile(
+  host: WorkspaceHost,
+  message: RuntimeToServerMessage,
+): Promise<void> {
+  const runtime = await FakeRuntime.attach(
+    host,
+    { userId: "local", name: "You" },
+    "disk-reporter",
+  );
+  await runtime.receive(message);
+}
