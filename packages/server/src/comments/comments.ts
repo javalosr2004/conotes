@@ -7,13 +7,16 @@ import type {
   TurnInput,
 } from "@conotes/protocol";
 import { randomUUID } from "node:crypto";
-import type { Node } from "prosemirror-model";
+import { Mapping } from "prosemirror-transform";
+import type { Step } from "prosemirror-transform";
 import { now } from "../chats/chatBook";
+import type { LivePage } from "../sync/livePage";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
 import { canComment } from "../agents/agentContext";
 import type { AgentContext, RunningTurn } from "../agents/agentContext";
 import { anchorAt, findAnchor, findText } from "../agents/docText";
+import type { Range } from "../agents/docText";
 import { readThreads, threadPageIds, writeThreads } from "./threadFiles";
 
 type Of<T extends ClientMessage["type"]> = Extract<ClientMessage, { type: T }>;
@@ -36,15 +39,9 @@ export interface AgentInbox {
   ) => Promise<void>;
 }
 
-function viewOf(thread: Thread, doc: Node | null): ThreadView {
-  return {
-    ...thread,
-    range: doc === null ? null : findAnchor(doc, thread.anchor),
-  };
-}
-
 export class Comments {
   private queue: Promise<unknown> = Promise.resolve();
+  private readonly ranges = new WeakMap<LivePage, Map<string, Range | null>>();
 
   constructor(
     private readonly context: AgentContext,
@@ -53,28 +50,74 @@ export class Comments {
 
   async listed(listener: Subscriber, pageId: string): Promise<void> {
     const threads = await readThreads(this.context.folder, pageId);
-    const doc = this.context.pages.liveDoc(pageId);
-    listener.send({
-      v: 1,
-      type: "threads.listed",
-      pageId,
-      version: this.context.pages.liveVersion(pageId) ?? 0,
-      threads: threads.map((thread) => viewOf(thread, doc)),
+    await this.context.pages.withPage(pageId, (page) => {
+      listener.send({
+        v: 1,
+        type: "threads.listed",
+        pageId,
+        version: page.version,
+        threads: threads.map((thread) => this.viewOf(page, thread)),
+      });
+      return Promise.resolve();
     });
+  }
+
+  async idle(): Promise<void> {
+    await this.queue.catch(() => undefined);
+  }
+
+  mapThrough(page: LivePage, steps: readonly Step[]): void {
+    const known = this.ranges.get(page);
+    if (known === undefined) return;
+    const mapping = new Mapping(steps.map((step) => step.getMap()));
+    for (const [threadId, range] of known) {
+      if (range === null) continue;
+      const from = mapping.map(range.from, 1);
+      const to = mapping.map(range.to, -1);
+      known.set(threadId, from < to ? { from, to } : null);
+    }
+  }
+
+  settled(page: LivePage): void {
+    const anchors = new Map(
+      [...(this.ranges.get(page) ?? [])].flatMap(([threadId, range]) =>
+        range === null ? [] : [[threadId, anchorAt(page.doc, range)] as const],
+      ),
+    );
+    if (anchors.size === 0) return;
+    this.queue = this.queue
+      .then(async () => {
+        const threads = await readThreads(this.context.folder, page.id);
+        const stale = threads.filter((thread) => {
+          const anchor = anchors.get(thread.id);
+          if (anchor === undefined) return false;
+          const changed =
+            JSON.stringify(anchor) !== JSON.stringify(thread.anchor);
+          thread.anchor = anchor;
+          return changed;
+        });
+        if (stale.length > 0) {
+          await writeThreads(this.context.folder, page.id, threads);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("Could not keep comment anchors", error);
+      });
   }
 
   async create(
     listener: Subscriber,
     message: Of<"comment.create">,
   ): Promise<void> {
-    await this.add(listener, message, (threads, doc, comment) => {
+    await this.add(listener, message, (threads, page, comment) => {
       if (threads.some((thread) => thread.id === message.threadId)) {
         throw new RequestError("bad-message", "That thread already exists");
       }
-      const range = findAnchor(doc, message.anchor);
+      const range = findAnchor(page.doc, message.anchor);
+      this.known(page).set(message.threadId, range);
       const thread: Thread = {
         id: message.threadId,
-        anchor: range === null ? message.anchor : anchorAt(doc, range),
+        anchor: range === null ? message.anchor : anchorAt(page.doc, range),
         resolved: false,
         comments: [comment],
       };
@@ -153,17 +196,18 @@ export class Comments {
         throw new RequestError("not-found", `${action.path} is not a page`);
       }
       const threadId = randomUUID();
-      await this.change(page.pageId, (threads, doc) => {
-        const range = findText(doc, action.find);
+      await this.change(page.pageId, (threads, live) => {
+        const range = findText(live.doc, action.find);
         if (range === null) {
           throw new RequestError(
             "not-found",
             `find must match exactly one place in ${action.path}`,
           );
         }
+        this.known(live).set(threadId, range);
         const thread: Thread = {
           id: threadId,
-          anchor: anchorAt(doc, range),
+          anchor: anchorAt(live.doc, range),
           resolved: false,
           comments: [comment(action.body)],
         };
@@ -206,7 +250,7 @@ export class Comments {
   private async add(
     listener: Subscriber,
     message: Of<"comment.create"> | Of<"comment.reply">,
-    place: (threads: Thread[], doc: Node, comment: Comment) => Thread,
+    place: (threads: Thread[], page: LivePage, comment: Comment) => Thread,
   ): Promise<void> {
     this.mayComment(listener.userId, message.toAgent);
     if (message.toAgent !== null) this.inbox.check(listener, message.toAgent);
@@ -225,13 +269,13 @@ export class Comments {
         : { sentTo: { chatId: message.toAgent.chatId, turnId } }),
     };
     const outcome = { added: false };
-    await this.change(message.pageId, (threads, doc) => {
+    await this.change(message.pageId, (threads, page) => {
       const known = threads.find((thread) =>
         thread.comments.some((item) => item.id === message.commentId),
       );
       if (known !== undefined) return Promise.resolve(known);
       outcome.added = true;
-      return Promise.resolve(place(threads, doc, comment));
+      return Promise.resolve(place(threads, page, comment));
     });
     if (!outcome.added || message.toAgent === null) return;
     await this.inbox.send(listener, message.toAgent, {
@@ -260,18 +304,18 @@ export class Comments {
 
   private change(
     pageId: string,
-    work: (threads: Thread[], doc: Node) => Promise<Thread | null>,
+    work: (threads: Thread[], page: LivePage) => Promise<Thread | null>,
   ): Promise<void> {
     const result = this.queue.then(() =>
       this.context.pages.withPage(pageId, async (page) => {
         const threads = await readThreads(this.context.folder, pageId);
         const before = JSON.stringify(threads);
-        const thread = await work(threads, page.doc);
+        const thread = await work(threads, page);
         if (thread === null) return;
         if (JSON.stringify(threads) !== before) {
           await writeThreads(this.context.folder, pageId, threads);
         }
-        const view = viewOf(thread, page.doc);
+        const view = this.viewOf(page, thread);
         for (const tab of this.context.pages.subscribers(pageId)) {
           tab.send({
             v: 1,
@@ -285,5 +329,22 @@ export class Comments {
     );
     this.queue = result.catch(() => undefined);
     return result;
+  }
+
+  private known(page: LivePage): Map<string, Range | null> {
+    const existing = this.ranges.get(page);
+    if (existing !== undefined) return existing;
+    const created = new Map<string, Range | null>();
+    this.ranges.set(page, created);
+    return created;
+  }
+
+  private viewOf(page: LivePage, thread: Thread): ThreadView {
+    const known = this.known(page);
+    const range = known.has(thread.id)
+      ? (known.get(thread.id) ?? null)
+      : findAnchor(page.doc, thread.anchor);
+    known.set(thread.id, range);
+    return { ...thread, range };
   }
 }

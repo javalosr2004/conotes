@@ -112,6 +112,9 @@ export class WorkspaceHost {
       saved: (page, created) => {
         this.afterSave(page, created);
       },
+      settled: (page) => {
+        this.agents.settled(page);
+      },
       applied: (page, steps, before, author) => {
         this.agents.applied(page, steps, before, author);
       },
@@ -380,6 +383,7 @@ export class WorkspaceHost {
     await this.ops.catch(() => undefined);
     this.agents.close();
     await this.pages.closeAll();
+    await this.agents.idle();
     await this.releaseLock();
   }
 

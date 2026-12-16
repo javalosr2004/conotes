@@ -39,6 +39,7 @@ export interface LivePagesContext {
   filePathOf: (pageId: string) => string | null;
   announce: (message: ServerMessage) => void;
   saved: (page: LivePage, created: boolean) => void;
+  settled: (page: LivePage) => void;
   applied: AppliedListener;
   saveDelayMs: number;
   snapshotDelayMs: number;
@@ -396,6 +397,7 @@ export class LivePages {
     if (session !== undefined) session.saveBy = null;
     if (session !== undefined) this.deliver(session, outcome.tookIn);
     if (outcome.wrote) this.context.saved(page, created);
+    this.context.settled(page);
   }
 
   async snapshotNow(

@@ -148,6 +148,14 @@ export class AgentWork {
     this.chats.left(listener);
   }
 
+  settled(page: LivePage): void {
+    this.comments.settled(page);
+  }
+
+  idle(): Promise<void> {
+    return this.comments.idle();
+  }
+
   applied(
     page: LivePage,
     steps: readonly Step[],
@@ -155,6 +163,7 @@ export class AgentWork {
     author: Author,
   ): void {
     this.longEdits.mapThrough(page.id, steps);
+    this.comments.mapThrough(page, steps);
     if (author.turnId === undefined) return;
     const running = this.turns.running.get(author.turnId);
     if (running !== undefined && !running.touched.has(page.id)) {
