@@ -10,7 +10,12 @@ import type {
 import { readTextOrNull, writeAtomically } from "../disk/files";
 import { diskAuthor } from "../sync/pageFiles";
 import { statePath } from "../workspace/workspaceFolder";
-import { caretPeer, turnAuthor, writeRefusal } from "./agentContext";
+import {
+  caretPeer,
+  mayHaveWritten,
+  turnAuthor,
+  writeRefusal,
+} from "./agentContext";
 import type { AgentContext, PageRef, RunningTurn } from "./agentContext";
 import { now } from "../chats/chatBook";
 import { findText } from "./docText";
@@ -118,7 +123,7 @@ export class AgentWrites {
       .map((turn) => writeRefusal(turn.role, message.path))
       .find((reason) => reason !== null);
     const only = turns.length === 1 ? turns[0] : undefined;
-    if (only !== undefined) {
+    if (only !== undefined && mayHaveWritten(only, message.path)) {
       await this.write(
         only,
         { chatId: only.chatId, turnId: only.turnId, editId: randomUUID() },
@@ -196,6 +201,9 @@ export class AgentWrites {
     message: Of<"file.changed">,
   ): Promise<void> {
     const editId = by.editId ?? randomUUID();
+    if (turn.writingSteps.get(editId)?.kind === "edit") {
+      turn.writingSteps.delete(editId);
+    }
     const refusal = writeRefusal(turn.role, message.path);
     if (refusal !== null) {
       await this.restore(turn, message.path);

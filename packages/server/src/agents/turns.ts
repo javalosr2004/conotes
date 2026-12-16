@@ -270,6 +270,7 @@ export class Turns {
       startedBy,
       role,
       edits: new Set(),
+      writingSteps: new Map(),
       holds: new Map(),
       fileBefore: new Map(),
       touched: new Set(),

@@ -1,4 +1,9 @@
-import type { AgentChoice, ServerMessage } from "@conotes/protocol";
+import type {
+  AgentChoice,
+  RuntimeTurnEvent,
+  ServerMessage,
+  StepKind,
+} from "@conotes/protocol";
 import type { ChatBook } from "../chats/chatBook";
 import type { PageHistory } from "../history/pageHistory";
 import type { Author } from "../sync/livePage";
@@ -30,6 +35,11 @@ export interface AgentContext {
   rescan: () => Promise<void>;
 }
 
+export interface WritingStep {
+  kind: StepKind;
+  paths: readonly string[];
+}
+
 export interface RunningTurn {
   chatId: string;
   turnId: string;
@@ -39,10 +49,46 @@ export interface RunningTurn {
   startedBy: Person;
   role: Role;
   edits: Set<string>;
+  writingSteps: Map<string, WritingStep>;
   holds: Map<string, Promise<() => Promise<void>>>;
   fileBefore: Map<string, string | null>;
   touched: Set<string>;
   stopTimer: NodeJS.Timeout | null;
+}
+
+const writingKinds = new Set<StepKind>([
+  "edit",
+  "delete",
+  "move",
+  "execute",
+  "other",
+]);
+
+export function stepMayWrite(kind: StepKind): boolean {
+  return writingKinds.has(kind);
+}
+
+export function mayHaveWritten(turn: RunningTurn, path: string): boolean {
+  return [...turn.writingSteps.values()].some((step) =>
+    step.paths.includes(path),
+  );
+}
+
+export function noteWritingStep(
+  turn: RunningTurn,
+  event: RuntimeTurnEvent,
+): void {
+  if (event.type === "step.started" && stepMayWrite(event.kind)) {
+    turn.writingSteps.set(event.stepId, {
+      kind: event.kind,
+      paths: event.paths,
+    });
+  } else if (event.type === "step.updated") {
+    const known = turn.writingSteps.get(event.stepId);
+    if (known !== undefined) {
+      turn.writingSteps.set(event.stepId, { ...known, paths: event.paths });
+    }
+  }
 }
 
 export function canEdit(role: Role): boolean {

@@ -10,7 +10,7 @@ import type { CommentToAgent } from "../comments/comments";
 import type { Author, LivePage } from "../sync/livePage";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
-import { canEdit } from "./agentContext";
+import { canEdit, noteWritingStep } from "./agentContext";
 import type { AgentContext, RunningTurn } from "./agentContext";
 import { AgentWrites } from "./agentWrites";
 import { LongEdits } from "./longEdits";
@@ -367,6 +367,7 @@ export class AgentWork {
         });
         return;
       case "turn.event":
+        noteWritingStep(turn, message.event);
         if (message.event.type === "text.delta") {
           await this.chats.live(turn.chatId, {
             ...message.event,
