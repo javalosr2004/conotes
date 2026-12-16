@@ -187,18 +187,12 @@ test("rows and columns are added and arranged from clear controls", async ({
   });
 
   await step("the file is a valid table with every change", async () => {
-    await expect.poll(() => gfmRows(app.folder)).toHaveLength(6);
+    await expect
+      .poll(async () => (await gfmRows(app.folder)).map((row) => row[0]))
+      .toEqual(["Bed", "---", "A", "B", "A2", "C"]);
     const rows = await gfmRows(app.folder);
     expect(rows.every((row) => row.length === 4)).toBe(true);
     expect(rows[0]?.[3]).toBe("Fall");
-    expect(rows.map((row) => row[0])).toEqual([
-      "Bed",
-      rows[1]?.[0],
-      "A",
-      "B",
-      "A2",
-      "C",
-    ]);
   });
 
   await second.context().close();
