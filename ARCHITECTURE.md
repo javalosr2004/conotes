@@ -386,6 +386,8 @@ Files named `*.hot.ts` are performance-sensitive and each has a benchmark in `be
 
 ## The web app
 
+Every UI detail in this section and in the feature lists is a starting point. Whoever builds the UI decides the design, and does what is more intuitive.
+
 - Plain ProseMirror, no Tiptap. Commands from `prosemirror-commands`, `prosemirror-schema-list` and `prosemirror-tables`. Floating UI positions the selection bubble and slash menu. Small plugins of our own: block ids, placeholder, comment highlights, carets, toggle block.
 - **Embedded blocks:**
   - `chart`, with JSON data;
@@ -416,7 +418,7 @@ SVG and HTML artifacts draw while the agent writes them, the same way replies st
 
 ### Simpler UI
 
-The look and feel stay. These parts get simpler:
+The feel stays. These are the simplifications known so far; find more:
 
 | Today                                                                 | v1                                                                       |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------ |

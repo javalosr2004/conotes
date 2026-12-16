@@ -20,7 +20,7 @@ Better ideas are welcome. This file holds three kinds of rules:
 Rebuild CoNotes from scratch, as an exercise in how simple and fast it can be when the boundaries are right from the start.
 
 - **Simple and minimal.** Every feature and every screen should feel intentional. Prefer deleting to adding, the boring solution to the clever one, and a built-in to a dependency. If something feels useless, cut it.
-- **Same feel.** The owner loves the old UI: the dark color scheme, the fonts, the chat history, the streaming. It is "creamy smooth". The rebuild keeps that feel. Layout, spacing, components, flows, motion and timing are not copied: study the old UI closely, keep what works, and make it simpler and clearer wherever a better way exists. The goal is a seamless, clean experience, not a replica.
+- **Same feel.** The owner loves the old UI: the dark color scheme, the fonts, the chat history, the streaming. It is "creamy smooth". The rebuild keeps that feel. Everything else about the UI belongs to whoever builds it: layout, structure, components, flows, motion and timing. Study the old UI closely and keep what works, but where something else is more intuitive, simpler or clearer, do that instead, with no need to ask. The goal is a seamless, clean experience, not a replica.
 - **Do not copy old code.** Read it for ideas and behavior, then write it fresh against the new boundaries.
 - **Built for agentic development.**
   - packages with enforced boundaries, so work runs in parallel;
@@ -79,7 +79,7 @@ For anything not listed, the old CSS is a reference, not a spec. Improve on it w
 
 ## Behaviors to reproduce
 
-Rebuild these from the description and the new tests, not from old code. The old implementations are tangled with Tiptap, Yjs and the old bridge, and their shape should not carry over.
+What each behavior achieves for the person must hold, such as streaming that never jumps or menus that work from the keyboard. How it looks and works is the builder's call. Rebuild them from the description and the new tests, not from old code. The old implementations are tangled with Tiptap, Yjs and the old bridge, and their shape should not carry over.
 
 - **Smooth chat streaming.**
   - While a reply streams, close any open Markdown at the edge, such as an unfinished list, fence or bold.
