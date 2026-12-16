@@ -5,18 +5,23 @@ import { listMarker, sameListKind, serializeBlock } from "./serialize.hot";
 import { normalizeBlock } from "./normalize";
 
 export interface PageSource {
+  byteOrderMark: string;
   frontmatter: string;
   markdown: MarkdownSource;
 }
 
+const byteOrderMark = "\ufeff";
 const frontmatterPattern =
   /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/;
 
 export function readPage(file: string): PageSource {
-  const frontmatter = frontmatterPattern.exec(file)?.[0] ?? "";
+  const mark = file.startsWith(byteOrderMark) ? byteOrderMark : "";
+  const content = file.slice(mark.length);
+  const frontmatter = frontmatterPattern.exec(content)?.[0] ?? "";
   return {
+    byteOrderMark: mark,
     frontmatter,
-    markdown: parseMarkdown(file.slice(frontmatter.length)),
+    markdown: parseMarkdown(content.slice(frontmatter.length)),
   };
 }
 
@@ -115,7 +120,11 @@ function keepApart(first: Piece, second: Piece): void {
 }
 
 export function writePage(source: PageSource, doc: Node): string {
-  return source.frontmatter + writeMarkdown(source.markdown, doc);
+  return (
+    source.byteOrderMark +
+    source.frontmatter +
+    writeMarkdown(source.markdown, doc)
+  );
 }
 
 export function serializeDoc(doc: Node): string {

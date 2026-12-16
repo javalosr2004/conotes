@@ -39,3 +39,12 @@ test("two indented lists stay apart when the block between them goes", () => {
     assert.equal(readPage(written).markdown.doc.childCount, 2, written);
   }
 });
+
+test("a byte order mark before frontmatter keeps the frontmatter", () => {
+  const file = "﻿---\nid: p1\n---\nhi\n";
+  const page = readPage(file);
+  assert.equal(page.frontmatter, "---\nid: p1\n---\n");
+  assert.equal(page.markdown.doc.textContent, "hi");
+  assert.equal(rewritten(file), file);
+  assert.equal(withoutBlock(`${file}\nbye\n`, 1), file);
+});

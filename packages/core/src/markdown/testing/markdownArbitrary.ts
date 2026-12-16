@@ -110,6 +110,7 @@ const specialLines = [
   '```svg\n<svg viewBox="0 0 1 1"></svg>\n```',
   "foo\\\nbar\n===",
   "---\nid: 4\n---",
+  "\ufeff---\nid: 4\n---",
 ];
 
 const line = fc.oneof(
