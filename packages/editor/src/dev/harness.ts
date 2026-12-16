@@ -82,8 +82,13 @@ function broadcast(steps: StepJson[], clientId: string): void {
 for (const person of people) {
   const page = document.createElement("section");
   page.className = "page";
+  const name = document.createElement("header");
+  name.className = "pane-name";
+  name.textContent = person.name;
+  name.style.setProperty("--person", person.color);
   const column = document.createElement("div");
-  page.append(column);
+  column.className = "pane-column";
+  page.append(name, column);
   root?.append(page);
   const editor = createEditor(column, {
     doc,
