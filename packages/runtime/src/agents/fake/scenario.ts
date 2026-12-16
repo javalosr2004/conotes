@@ -91,6 +91,7 @@ const actionStepSchema = z.discriminatedUnion("type", [
 
 export const scenarioSchema = z.strictObject({
   steps: z.array(z.union([updateStepSchema, actionStepSchema])),
+  updateDelayMs: z.number().int().min(0).max(10_000).exactOptional(),
 });
 
 export const sessionRecordSchema = z.strictObject({

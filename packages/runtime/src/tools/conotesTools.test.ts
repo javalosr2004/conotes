@@ -73,6 +73,16 @@ function conotesCall(
   return { type: "callTool", toolCallId: id, server: "conotes", tool, input };
 }
 
+function notice(id: string, tool: string): Scenario["steps"][number] {
+  return {
+    type: "toolCall",
+    toolCallId: id,
+    title: `conotes: ${tool}`,
+    kind: "other",
+    name: `mcp__conotes__${tool}`,
+  };
+}
+
 async function fakeSession(harness: RuntimeHarness, sessionId: string) {
   const record = z
     .object({
@@ -129,6 +139,67 @@ test("a forgotten edit_end is closed by the next tool call and by the end of the
   ]);
 });
 
+async function delayedTurn(steps: Scenario["steps"]): Promise<string[]> {
+  const harness = await RuntimeHarness.start({
+    fake: { scenario: { steps, updateDelayMs: 300 } },
+  });
+  harness.answer = (message) => {
+    if (message.type === "edit.start") {
+      return { ...message, type: "edit.opened" };
+    }
+    if (message.type === "edit.end") {
+      return {
+        v: 1,
+        type: "file.result",
+        path: "Roadmap.md",
+        by: { ...message, editId: message.editId },
+        result: { kind: "applied", version: 3 },
+      };
+    }
+    return null;
+  };
+  const turnId = harness.startTurn(randomUUID(), "fake");
+  await harness.wait("turn.ended");
+  return trail(harness, turnId);
+}
+
+test("an edit_end that overtakes the last chunks still closes after them", async () => {
+  assert.deepEqual(
+    await delayedTurn([
+      conotesCall("start-1", "edit_start", { path: "Roadmap.md" }),
+      { type: "text", text: "One" },
+      { type: "text", text: "Two" },
+      conotesCall("end-1", "edit_end", {}),
+      { type: "text", text: "Done" },
+    ]),
+    [
+      "start Roadmap.md",
+      "chunk One",
+      "chunk Two",
+      "end edit_end",
+      "text Done",
+      "ended",
+    ],
+  );
+});
+
+test("an edit_start that overtakes the narration before it opens after it", async () => {
+  assert.deepEqual(
+    await delayedTurn([
+      { type: "text", text: "Adding a section." },
+      conotesCall("start-1", "edit_start", { path: "Roadmap.md" }),
+      { type: "text", text: "Body" },
+    ]),
+    [
+      "text Adding a section.",
+      "start Roadmap.md",
+      "chunk Body",
+      "end turn_end",
+      "ended",
+    ],
+  );
+});
+
 test("a session's tools are refused once its turn has ended", async () => {
   const harness = await RuntimeHarness.start({
     fake: {
@@ -167,7 +238,11 @@ test("a session's tools are refused once its turn has ended", async () => {
 });
 
 test("a refused edit_start and an edit_end with no open edit return errors", async () => {
-  const { harness, passGate, call } = await gatedTurn([gate("gate-1")]);
+  const { harness, passGate, call } = await gatedTurn([
+    notice("start-1", "edit_start"),
+    notice("end-1", "edit_end"),
+    gate("gate-1"),
+  ]);
   harness.answer = (message) =>
     message.type === "edit.start"
       ? {
@@ -322,6 +397,7 @@ test("a rejected write the agent made itself is told in the next tool result", a
 test("cancelling answers a waiting permission and question and closes the open edit", async () => {
   const { harness, chatId, turnId, reached, call } = await gatedTurn([
     { type: "text", text: "Writing" },
+    notice("start-1", "edit_start"),
     gate("gate-1"),
   ]);
   harness.answer = (message) =>

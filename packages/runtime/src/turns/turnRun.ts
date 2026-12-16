@@ -26,6 +26,7 @@ import {
 } from "./toolCalls";
 import type { TextDiff, ToolState } from "./toolCalls";
 import { writesState } from "./stateWrites";
+import { EditNotices } from "./editNotices";
 
 type Message<T extends ServerToRuntimeMessage["type"]> = Extract<
   ServerToRuntimeMessage,
@@ -73,6 +74,7 @@ export class TurnRun {
     string,
     (result: Message<"comment.acted">["result"]) => void
   >();
+  private readonly notices = new EditNotices(2000);
   private latestEdit: string | null = null;
   openEdit: { editId: string; path: string } | null = null;
   cancelled = false;
@@ -143,7 +145,10 @@ export class TurnRun {
     }
     const state = startTool(this.context.folder, call);
     this.tools.set(state.id, state);
-    if (state.conotes === "edit_start" || state.conotes === "edit_end") return;
+    if (state.conotes === "edit_start" || state.conotes === "edit_end") {
+      this.notices.noticed(state.id, state.conotes);
+      return;
+    }
     this.closeEdit("tool");
     this.event({
       type: "step.started",
@@ -164,11 +169,13 @@ export class TurnRun {
       updateTool(this.context.folder, known, update),
       update,
     );
-    if (known.conotes === "edit_start" || known.conotes === "edit_end") return;
     const status = update.status;
-    if (status === "completed" || status === "failed") {
-      this.event({ type: "step.finished", stepId: known.id, status });
+    if (status !== "completed" && status !== "failed") return;
+    if (known.conotes === "edit_start" || known.conotes === "edit_end") {
+      this.notices.finished(known.id);
+      return;
     }
+    this.event({ type: "step.finished", stepId: known.id, status });
   }
 
   unclaimedEdits(
@@ -296,20 +303,26 @@ export class TurnRun {
     find: string | undefined,
     mode: "replace" | "after",
   ): Promise<string | null> {
-    this.closeEdit("edit_start");
     const editId = randomUUID();
-    const opened = new Promise<string | null>((resolve) => {
-      this.openings.set(editId, resolve);
-    });
-    this.context.send({
-      ...this.address(),
-      type: "edit.start",
-      editId,
-      path,
-      ...(find === undefined ? {} : { find }),
-      mode,
-    });
-    const error = await opened;
+    const error = await this.notices.reached(
+      "edit_start",
+      () => {
+        this.closeEdit("edit_start");
+        const opened = new Promise<string | null>((resolve) => {
+          this.openings.set(editId, resolve);
+        });
+        this.context.send({
+          ...this.address(),
+          type: "edit.start",
+          editId,
+          path,
+          ...(find === undefined ? {} : { find }),
+          mode,
+        });
+        return opened;
+      },
+      Promise.resolve("The turn ended"),
+    );
     if (error === null) this.openEdit = { editId, path };
     return error;
   }
@@ -319,7 +332,7 @@ export class TurnRun {
     this.openings.delete(editId);
   }
 
-  closeEdit(closedBy: EditEnd["closedBy"]): void {
+  private closeEdit(closedBy: EditEnd["closedBy"]): void {
     const open = this.openEdit;
     if (open === null) return;
     this.openEdit = null;
@@ -331,12 +344,18 @@ export class TurnRun {
     });
   }
 
-  endEdit(): { path: string; result: Promise<FileResult> } | null {
-    const open = this.openEdit;
-    if (open === null) return null;
-    const result = this.resultOf(open.path, open.editId);
-    this.closeEdit("edit_end");
-    return { path: open.path, result };
+  endEdit(): Promise<{ path: string; result: Promise<FileResult> } | null> {
+    return this.notices.reached(
+      "edit_end",
+      () => {
+        const open = this.openEdit;
+        if (open === null) return null;
+        const result = this.resultOf(open.path, open.editId);
+        this.closeEdit("edit_end");
+        return { path: open.path, result };
+      },
+      null,
+    );
   }
 
   fileResult(message: Message<"file.result">): void {
@@ -364,6 +383,11 @@ export class TurnRun {
     this.questions.clear();
     for (const resolve of this.openings.values()) resolve("The turn ended");
     this.openings.clear();
+    this.finish();
+  }
+
+  finish(): void {
+    this.notices.release();
     this.closeEdit("turn_end");
   }
 

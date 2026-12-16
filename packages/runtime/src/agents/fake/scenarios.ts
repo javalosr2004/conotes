@@ -131,6 +131,7 @@ export const fakeScenarios = {
       },
       { type: "text", text: "Added a Q2 section." },
     ],
+    updateDelayMs: 150,
   },
   longEditArtifact: {
     steps: [

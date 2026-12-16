@@ -412,7 +412,7 @@ export class Runtime {
               turn.takeNotes() +
               promptText(message.input),
           );
-      turn.closeEdit("turn_end");
+      turn.finish();
       await this.settled();
       this.options.send({
         ...turn.address(),
@@ -420,7 +420,7 @@ export class Runtime {
         result: { kind: "finished", stopReason },
       });
     } catch (error) {
-      turn.closeEdit("turn_end");
+      turn.finish();
       await this.settled().catch(() => undefined);
       if (isAuthRequired(error)) {
         this.setProblem(message.agent.agent, {

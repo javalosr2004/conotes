@@ -27,6 +27,7 @@ import {
 interface Session extends SessionRecord {
   turn: AbortController | undefined;
   mcpServers: McpServer[];
+  updateDelayMs: number;
 }
 
 interface FakeAgentOptions {
@@ -112,6 +113,7 @@ export function fakeAgent({
 }: FakeAgentOptions): AgentApp {
   const sessions = new Map<string, Session>();
   let clientCapabilities: ClientCapabilities = {};
+  let delivered = Promise.resolve();
 
   const recordPath = (sessionId: string): string | undefined =>
     stateDir === undefined || !sessionIdPattern.test(sessionId)
@@ -136,7 +138,7 @@ export function fakeAgent({
     const text = await readFile(path, "utf8").catch(() => undefined);
     if (text === undefined) return undefined;
     const record = sessionRecordSchema.parse(JSON.parse(text));
-    return { ...record, turn: undefined, mcpServers: [] };
+    return { ...record, turn: undefined, mcpServers: [], updateDelayMs: 0 };
   };
 
   const send = async (
@@ -145,10 +147,14 @@ export function fakeAgent({
     session: Session,
     step: UpdateStep,
   ): Promise<void> => {
-    await client.notify(methods.client.session.update, {
-      sessionId,
-      update: sessionUpdateFor(step, session.cwd),
+    const due = Date.now() + session.updateDelayMs;
+    const update = sessionUpdateFor(step, session.cwd);
+    const sent = delivered.then(async () => {
+      if (due > Date.now()) await sleep(due - Date.now());
+      await client.notify(methods.client.session.update, { sessionId, update });
     });
+    delivered = sent.catch(() => undefined);
+    if (session.updateDelayMs === 0) await sent;
   };
 
   const readText = async (
@@ -299,6 +305,7 @@ export function fakeAgent({
         history: [],
         turn: undefined,
         mcpServers: params.mcpServers,
+        updateDelayMs: 0,
       };
       sessions.set(sessionId, session);
       await save(sessionId, session);
@@ -316,6 +323,7 @@ export function fakeAgent({
       for (const step of session.history) {
         await send(client, params.sessionId, session, step);
       }
+      await delivered;
       return {};
     })
     .onRequest(methods.agent.session.prompt, async ({ params, client }) => {
@@ -332,8 +340,10 @@ export function fakeAgent({
         .flatMap((block) => (block.type === "text" ? [block.text] : []))
         .join("");
       session.history.push({ type: "userText", text });
+      const scenario = scenarioFor(text);
+      session.updateDelayMs = scenario.updateDelayMs ?? 0;
       try {
-        for (const step of scenarioFor(text).steps) {
+        for (const step of scenario.steps) {
           if (turn.signal.aborted) return { stopReason: "cancelled" };
           const stopReason = await runStep(
             client,
@@ -346,6 +356,7 @@ export function fakeAgent({
         }
         return { stopReason: turn.signal.aborted ? "cancelled" : "end_turn" };
       } finally {
+        await delivered;
         session.turn = undefined;
         await save(params.sessionId, session);
       }

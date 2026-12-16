@@ -95,7 +95,7 @@ async function run(
     }
     case "edit_end": {
       conotesToolList.edit_end.input.parse(input);
-      const ended = turn.endEdit();
+      const ended = await turn.endEdit();
       if (ended === null)
         return failed("No edit is open. Call edit_start first.");
       const result = await ended.result;
