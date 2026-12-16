@@ -34,7 +34,7 @@ export function listMarker(text: string): string | null {
   return ordered?.[1] ?? null;
 }
 
-export function sameListKind(a: Node | null, b: Node): boolean {
+function sameListKind(a: Node | null, b: Node): boolean {
   return (
     a !== null &&
     a.type === b.type &&

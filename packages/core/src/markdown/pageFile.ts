@@ -1,7 +1,7 @@
 import type { Node } from "prosemirror-model";
 import { parseMarkdown } from "./parse.hot";
 import type { MarkdownSource, SourceBlock } from "./parse.hot";
-import { listMarker, sameListKind, serializeBlock } from "./serialize.hot";
+import { listMarker, serializeBlock } from "./serialize.hot";
 import { normalizeBlock } from "./normalize";
 
 export interface PageSource {
@@ -83,8 +83,14 @@ function originalIndexes(
   return indexes;
 }
 
+function gapAfter(text: string): string {
+  return /\n[ \t]*$/.test(text) ? "\n" : "\n\n";
+}
+
 function staysApart(first: Block, second: Block): boolean {
-  const doc = parseMarkdown(`${first.text}\n\n${second.text}`).doc;
+  const doc = parseMarkdown(
+    `${first.text}${gapAfter(first.text)}${second.text}`,
+  ).doc;
   return (
     doc.childCount === 2 &&
     doc.child(0).eq(first.node) &&
@@ -105,11 +111,13 @@ function fittingText(
   node: Node,
   next: Block | undefined,
 ): string {
-  const avoid =
-    previous !== undefined && sameListKind(previous.node, node)
-      ? listMarker(previous.text)
-      : null;
-  const forms = indentedForms(node, canonicalBlock(node, avoid));
+  const neighbours = [previous, next].flatMap((block) =>
+    block === undefined ? [] : [listMarker(block.text)],
+  );
+  const avoids = new Set(neighbours.length === 0 ? [null] : neighbours);
+  const forms = [...avoids].flatMap((avoid) =>
+    indentedForms(node, canonicalBlock(node, avoid)),
+  );
   const afterPrevious = forms.filter(
     (text) => previous === undefined || staysApart(previous, { node, text }),
   );
@@ -147,18 +155,28 @@ export function writeMarkdown(
     kept(piece) &&
     previous?.index != null &&
     piece.index === previous.index + 1;
+  const settled = (piece: Piece | undefined): Block | undefined => {
+    if (piece === undefined || kept(piece)) return piece;
+    return piece.node.type.name === "raw"
+      ? { node: piece.node, text: piece.node.textContent }
+      : undefined;
+  };
   pieces.forEach((piece, position) => {
     const previous = pieces[position - 1];
-    if (kept(piece)) {
-      if (previous === undefined || fromSource(previous, piece)) return;
-      if (staysApart(previous, piece)) return;
-    }
     const next = pieces[position + 1];
-    piece.text = fittingText(
-      previous,
-      piece.node,
-      kept(next) ? next : undefined,
-    );
+    const rawNext =
+      next?.node.type.name === "raw" && !fromSource(piece, next)
+        ? settled(next)
+        : undefined;
+    if (kept(piece)) {
+      const fitsBefore =
+        previous === undefined ||
+        fromSource(previous, piece) ||
+        staysApart(previous, piece);
+      const fitsAfter = rawNext === undefined || staysApart(piece, rawNext);
+      if (fitsBefore && fitsAfter) return;
+    }
+    piece.text = fittingText(previous, piece.node, settled(next));
   });
   const last = pieces.at(-1);
   if (last === undefined) return "";
@@ -168,7 +186,7 @@ export function writeMarkdown(
       return (piece.index === 0 ? (source?.leading ?? "") : "") + piece.text;
     const gap = fromSource(previous, piece)
       ? (source?.gaps[previous.index ?? 0] ?? "\n\n")
-      : "\n\n";
+      : gapAfter(previous.text);
     return gap + piece.text;
   });
   const keepsTrailing = last.index !== null && last.index === blocks.length - 1;

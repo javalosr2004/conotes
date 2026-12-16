@@ -203,6 +203,8 @@ test("known tricky inputs round-trip and never throw", () => {
     "[a](<x y\\\\&b>)",
     "> <!-- c\n>\n> \n",
     "a\v\\\n\vb",
+    "  2) \n 1. <em></em><kbd>",
+    "1. &#32;</div>\n3) ",
   ];
   for (const file of files) {
     const page = readPage(file);
@@ -229,6 +231,11 @@ test("known tricky inputs round-trip and never throw", () => {
     emptyNestedList,
   );
   assertDeletingReadsBack("1. ```\n\n\n\n<!-- c", 1);
+  assertDeletingReadsBack(
+    " 1. ````\n\n- [ ] \n<details>\n<summary>More</summary>\n\nInside\n\n</details>",
+    1,
+  );
+  assertDeletingReadsBack("+ word\n\nfoo\\\nbar\n===\n  &#32;", 1);
   assert.equal(
     writeMarkdown(
       null,
