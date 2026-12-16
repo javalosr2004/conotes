@@ -79,6 +79,14 @@ const actionStepSchema = z.discriminatedUnion("type", [
     type: z.literal("pause"),
     ms: z.number().int().min(0).max(60_000),
   }),
+  z.strictObject({
+    type: z.literal("callTool"),
+    toolCallId: toolCallIdSchema,
+    server: z.string().min(1),
+    tool: z.string().min(1),
+    input: z.record(z.string(), z.unknown()),
+  }),
+  z.strictObject({ type: z.literal("fail"), message: z.string().min(1) }),
 ]);
 
 export const scenarioSchema = z.strictObject({

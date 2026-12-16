@@ -1,143 +1,25 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Readable, Writable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import { test } from "node:test";
 import {
-  client,
   methods,
-  ndJsonStream,
-  PROTOCOL_VERSION,
-  type ClientContext,
-  type RequestPermissionRequest,
   type RequestPermissionResponse,
 } from "@agentclientprotocol/sdk";
-import { fakeAgentCommand } from "./fakeAgentCommand";
 import type { Scenario } from "./scenario";
-import { fakeScenarios, fakeWorkspaceFiles } from "./scenarios";
-
-interface Message {
-  method: string;
-  params: unknown;
-}
-
-interface AgentOptions {
-  fs?: boolean;
-  stateDir?: string;
-  answer?: (
-    request: RequestPermissionRequest,
-    agent: ClientContext,
-  ) => Promise<RequestPermissionResponse>;
-}
-
-interface Workspace {
-  cwd: string;
-  roadmap: string;
-}
-
-const originalRoadmap = fakeWorkspaceFiles["Roadmap.md"];
-const editedRoadmap = originalRoadmap.replace(
-  "Ship the editor.",
-  "Ship the editor and the chat.",
-);
-
-async function workspace(): Promise<Workspace> {
-  const cwd = await mkdtemp(join(tmpdir(), "conotes-fake-agent-"));
-  const roadmap = join(cwd, "Roadmap.md");
-  await writeFile(roadmap, originalRoadmap);
-  return { cwd, roadmap };
-}
-
-async function withAgent<T>(
-  scenario: Scenario,
-  options: AgentOptions,
-  op: (agent: ClientContext, messages: Message[]) => Promise<T>,
-): Promise<{ result: T; messages: Message[]; files: Map<string, string> }> {
-  const { command, args, env } = fakeAgentCommand(scenario, options.stateDir);
-  const child = spawn(command, args, {
-    env: { ...process.env, ...env },
-    stdio: ["pipe", "pipe", "inherit"],
-  });
-  const exited = once(child, "exit");
-  const messages: Message[] = [];
-  const files = new Map<string, string>();
-  const app = client({ name: "fake-agent-test" })
-    .onNotification(methods.client.session.update, ({ params }) => {
-      messages.push({ method: methods.client.session.update, params });
-    })
-    .onRequest(
-      methods.client.session.requestPermission,
-      async ({ params, agent }) => {
-        messages.push({
-          method: methods.client.session.requestPermission,
-          params,
-        });
-        assert.ok(options.answer, "unexpected permission request");
-        return options.answer(params, agent);
-      },
-    )
-    .onRequest(methods.client.fs.readTextFile, async ({ params }) => {
-      messages.push({ method: methods.client.fs.readTextFile, params });
-      return {
-        content:
-          files.get(params.path) ?? (await readFile(params.path, "utf8")),
-      };
-    })
-    .onRequest(methods.client.fs.writeTextFile, ({ params }) => {
-      messages.push({ method: methods.client.fs.writeTextFile, params });
-      files.set(params.path, params.content);
-      return {};
-    });
-  const result = await app.connectWith(
-    ndJsonStream(Writable.toWeb(child.stdin), Readable.toWeb(child.stdout)),
-    async (agent) => {
-      const fs = options.fs === true;
-      const initialized = await agent.request(methods.agent.initialize, {
-        protocolVersion: PROTOCOL_VERSION,
-        clientCapabilities: { fs: { readTextFile: fs, writeTextFile: fs } },
-      });
-      assert.equal(initialized.agentCapabilities?.loadSession, true);
-      return op(agent, messages);
-    },
-  );
-  child.stdin.end();
-  await exited;
-  return { result, messages, files };
-}
-
-async function promptOnce(
-  agent: ClientContext,
-  cwd: string,
-  text = "Go",
-): Promise<{ sessionId: string; stopReason: string }> {
-  const { sessionId } = await agent.request(methods.agent.session.new, {
-    cwd,
-    mcpServers: [],
-  });
-  const { stopReason } = await agent.request(methods.agent.session.prompt, {
-    sessionId,
-    prompt: [{ type: "text", text }],
-  });
-  return { sessionId, stopReason };
-}
-
-function updates(sessionId: string, list: unknown[]): Message[] {
-  return list.map((update) => ({
-    method: "session/update",
-    params: { sessionId, update },
-  }));
-}
-
-function text(value: string): unknown {
-  return {
-    sessionUpdate: "agent_message_chunk",
-    content: { type: "text", text: value },
-  };
-}
+import { fakeScenarios } from "./scenarios";
+import {
+  editedRoadmap,
+  originalRoadmap,
+  promptOnce,
+  text,
+  updates,
+  withAgent,
+  workspace,
+  type AgentOptions,
+  type Message,
+} from "./testing/fakeAgentHarness";
 
 function editDiff(path: string): unknown {
   return {
@@ -345,65 +227,6 @@ test("stops with cancelled when the turn is cancelled during a permission prompt
   assert.equal(run.stopReason, "cancelled");
   assert.deepEqual(run.messages, run.asked);
   assert.equal(await run.roadmapText(), originalRoadmap);
-});
-
-test("streams a long edit between edit_start and edit_end", async () => {
-  const { cwd } = await workspace();
-  const { result, messages } = await withAgent(
-    fakeScenarios.longEdit,
-    {},
-    (agent) => promptOnce(agent, cwd),
-  );
-  assert.deepEqual(
-    messages,
-    updates(result.sessionId, [
-      {
-        sessionUpdate: "tool_call",
-        toolCallId: "edit-start-1",
-        title: "conotes: edit_start",
-        kind: "other",
-        status: "pending",
-        name: "mcp__conotes__edit_start",
-        rawInput: {
-          path: "Roadmap.md",
-          find: "Ship the editor.",
-          mode: "after",
-        },
-      },
-      {
-        sessionUpdate: "tool_call_update",
-        toolCallId: "edit-start-1",
-        status: "completed",
-        content: [
-          {
-            type: "content",
-            content: {
-              type: "text",
-              text: "Everything you write now goes into Roadmap.md until edit_end. Write only the content.",
-            },
-          },
-        ],
-      },
-      text("\n## Q2\n\n"),
-      text("- Ship comments\n"),
-      text("- Ship history\n"),
-      {
-        sessionUpdate: "tool_call",
-        toolCallId: "edit-end-1",
-        title: "conotes: edit_end",
-        kind: "other",
-        status: "pending",
-        name: "mcp__conotes__edit_end",
-        rawInput: {},
-      },
-      {
-        sessionUpdate: "tool_call_update",
-        toolCallId: "edit-end-1",
-        status: "completed",
-      },
-      text("Added a Q2 section."),
-    ]),
-  );
 });
 
 test("reads and writes through the client when it advertises fs", async () => {

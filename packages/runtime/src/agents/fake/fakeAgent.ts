@@ -10,10 +10,12 @@ import {
   type AgentApp,
   type AgentContext,
   type ClientCapabilities,
+  type McpServer,
   type SessionUpdate,
   type StopReason,
   type ToolCallContent,
 } from "@agentclientprotocol/sdk";
+import { callMcpTool, type ToolResult } from "./mcpCall";
 import {
   sessionRecordSchema,
   type Scenario,
@@ -24,6 +26,7 @@ import {
 
 interface Session extends SessionRecord {
   turn: AbortController | undefined;
+  mcpServers: McpServer[];
 }
 
 interface FakeAgentOptions {
@@ -83,6 +86,24 @@ function sessionUpdateFor(step: UpdateStep, cwd: string): SessionUpdate {
   }
 }
 
+async function callTool(
+  session: Session,
+  step: Extract<ScenarioStep, { type: "callTool" }>,
+): Promise<ToolResult> {
+  const server = session.mcpServers.find((item) => item.name === step.server);
+  if (server === undefined) {
+    return { isError: true, text: `No MCP server named ${step.server}` };
+  }
+  try {
+    return await callMcpTool(server, step.tool, step.input);
+  } catch (error) {
+    return {
+      isError: true,
+      text: error instanceof Error ? error.message : "The tool call failed",
+    };
+  }
+}
+
 export function fakeAgent({ scenario, stateDir }: FakeAgentOptions): AgentApp {
   const sessions = new Map<string, Session>();
   let clientCapabilities: ClientCapabilities = {};
@@ -109,7 +130,7 @@ export function fakeAgent({ scenario, stateDir }: FakeAgentOptions): AgentApp {
     const text = await readFile(path, "utf8").catch(() => undefined);
     if (text === undefined) return undefined;
     const record = sessionRecordSchema.parse(JSON.parse(text));
-    return { ...record, turn: undefined };
+    return { ...record, turn: undefined, mcpServers: [] };
   };
 
   const send = async (
@@ -223,6 +244,32 @@ export function fakeAgent({ scenario, stateDir }: FakeAgentOptions): AgentApp {
       case "pause":
         await sleep(step.ms, undefined, { signal }).catch(() => undefined);
         return undefined;
+      case "callTool": {
+        const called: UpdateStep = {
+          type: "toolCall",
+          toolCallId: step.toolCallId,
+          title: `${step.server}: ${step.tool}`,
+          kind: "other",
+          name: `mcp__${step.server}__${step.tool}`,
+          rawInput: step.input,
+        };
+        session.history.push(called);
+        await send(client, sessionId, session, called);
+        const result = await callTool(session, step);
+        const answered: UpdateStep = {
+          type: "toolCallUpdate",
+          toolCallId: step.toolCallId,
+          status: result.isError ? "failed" : "completed",
+          content: [
+            { type: "content", content: { type: "text", text: result.text } },
+          ],
+        };
+        session.history.push(answered);
+        await send(client, sessionId, session, answered);
+        return undefined;
+      }
+      case "fail":
+        throw RequestError.internalError(undefined, step.message);
     }
   };
 
@@ -231,7 +278,10 @@ export function fakeAgent({ scenario, stateDir }: FakeAgentOptions): AgentApp {
       clientCapabilities = params.clientCapabilities ?? {};
       return {
         protocolVersion: PROTOCOL_VERSION,
-        agentCapabilities: { loadSession: true },
+        agentCapabilities: {
+          loadSession: true,
+          mcpCapabilities: { http: true, sse: false },
+        },
         authMethods: [],
         agentInfo: { name: "conotes-fake-agent", version: "0.0.0" },
       };
@@ -242,6 +292,7 @@ export function fakeAgent({ scenario, stateDir }: FakeAgentOptions): AgentApp {
         cwd: params.cwd,
         history: [],
         turn: undefined,
+        mcpServers: params.mcpServers,
       };
       sessions.set(sessionId, session);
       await save(sessionId, session);
@@ -254,6 +305,7 @@ export function fakeAgent({ scenario, stateDir }: FakeAgentOptions): AgentApp {
         throw RequestError.sessionNotFound(params.sessionId);
       }
       session.cwd = params.cwd;
+      session.mcpServers = params.mcpServers;
       sessions.set(params.sessionId, session);
       for (const step of session.history) {
         await send(client, params.sessionId, session, step);

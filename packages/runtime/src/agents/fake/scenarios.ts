@@ -15,6 +15,8 @@ const editDiff = {
   newText: newLine,
 } as const;
 const notes = "Notes.md";
+const chart = "Roadmap/chart.svg";
+const source = "https://example.com/report";
 const notesText = "# Notes\n\nWritten by the agent.\n";
 
 export const fakeWorkspaceFiles = {
@@ -109,41 +111,126 @@ export const fakeScenarios = {
   },
   longEdit: {
     steps: [
+      { type: "text", text: "Adding a Q2 section." },
       {
-        type: "toolCall",
+        type: "callTool",
         toolCallId: "edit-start-1",
-        title: "conotes: edit_start",
-        kind: "other",
-        name: "mcp__conotes__edit_start",
-        rawInput: { path: roadmap, find: oldLine, mode: "after" },
-      },
-      {
-        type: "toolCallUpdate",
-        toolCallId: "edit-start-1",
-        status: "completed",
-        content: [
-          {
-            type: "content",
-            content: {
-              type: "text",
-              text: `Everything you write now goes into ${roadmap} until edit_end. Write only the content.`,
-            },
-          },
-        ],
+        server: "conotes",
+        tool: "edit_start",
+        input: { path: roadmap, find: oldLine, mode: "after" },
       },
       { type: "text", text: "\n## Q2\n\n" },
       { type: "text", text: "- Ship comments\n" },
       { type: "text", text: "- Ship history\n" },
       {
-        type: "toolCall",
+        type: "callTool",
         toolCallId: "edit-end-1",
-        title: "conotes: edit_end",
-        kind: "other",
-        name: "mcp__conotes__edit_end",
-        rawInput: {},
+        server: "conotes",
+        tool: "edit_end",
+        input: {},
       },
-      { type: "toolCallUpdate", toolCallId: "edit-end-1", status: "completed" },
       { type: "text", text: "Added a Q2 section." },
+    ],
+  },
+  longEditArtifact: {
+    steps: [
+      {
+        type: "callTool",
+        toolCallId: "edit-start-1",
+        server: "conotes",
+        tool: "edit_start",
+        input: { path: chart },
+      },
+      { type: "text", text: '<svg xmlns="http://www.w3.org/2000/svg" ' },
+      { type: "text", text: 'viewBox="0 0 100 40">' },
+      { type: "text", text: '<rect width="40" height="30" fill="#5b82a6"/>' },
+      { type: "text", text: "</svg>\n" },
+      {
+        type: "callTool",
+        toolCallId: "edit-end-1",
+        server: "conotes",
+        tool: "edit_end",
+        input: {},
+      },
+      {
+        type: "callTool",
+        toolCallId: "show-1",
+        server: "conotes",
+        tool: "show",
+        input: { path: chart },
+      },
+      { type: "text", text: "Drew the chart." },
+    ],
+  },
+  conotesTools: {
+    steps: [
+      {
+        type: "callTool",
+        toolCallId: "ask-1",
+        server: "conotes",
+        tool: "ask",
+        input: { question: "Which quarter?", choices: ["Q1", "Q2"] },
+      },
+      {
+        type: "callTool",
+        toolCallId: "comment-1",
+        server: "conotes",
+        tool: "comment",
+        input: {
+          action: "open",
+          path: roadmap,
+          find: oldLine,
+          body: "This date moved.",
+        },
+      },
+      { type: "text", text: "Left a comment." },
+    ],
+  },
+  toolCalls: {
+    steps: [
+      {
+        type: "toolCall",
+        toolCallId: "read-1",
+        title: `Read ${roadmap}`,
+        kind: "read",
+        name: "Read",
+        rawInput: { file_path: roadmap },
+        locations: [{ path: roadmap }],
+      },
+      { type: "toolCallUpdate", toolCallId: "read-1", status: "completed" },
+      {
+        type: "toolCall",
+        toolCallId: "fetch-1",
+        title: `Fetch ${source}`,
+        kind: "fetch",
+        name: "WebFetch",
+        rawInput: { url: source, prompt: "Summarize" },
+      },
+      {
+        type: "toolCallUpdate",
+        toolCallId: "fetch-1",
+        status: "completed",
+        content: [
+          {
+            type: "content",
+            content: { type: "text", text: "The report says March." },
+          },
+        ],
+      },
+      { type: "text", text: "The report says March." },
+    ],
+  },
+  error: {
+    steps: [
+      { type: "text", text: "Starting." },
+      { type: "fail", message: "The agent crashed" },
+    ],
+  },
+  slow: {
+    steps: [
+      { type: "text", text: "Thinking" },
+      { type: "pause", ms: 30_000 },
+      { type: "text", text: " for a long time." },
     ],
   },
   write: {
