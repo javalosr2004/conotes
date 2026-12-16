@@ -471,6 +471,35 @@ test("an agent's edit to a plain file undoes, even when it lands before its step
   await eventually(async () => (await dataText()) === data, "the file undone");
 });
 
+test("an agent's edit to a plain file too large to keep is shown, but its undo is refused as too large", async () => {
+  const data = `one\ntwo\nthree\n${"x".repeat(2 * 1024 * 1024)}\n`;
+  const place = await makePlace({ [roadmap]: blocks, "export.csv": data });
+  const server = await serveAgents(place, {
+    claude: {
+      directWrites: true,
+      scenario: {
+        steps: editOf("edit-1", "two", "TWO", "before", "export.csv"),
+      },
+    },
+  });
+  const tab = await Tab.open(server);
+  const chatId = await newChat(tab, server, "claude");
+  const turnId = sendMessage(tab, chatId);
+  assert.equal((await turnEnded(tab, chatId, turnId)).status, "finished");
+  assert.equal(appliedCount(tab, chatId, turnId), 1);
+  const edited = data.replace("two", "TWO");
+  const dataText = () => readFile(join(place.folder, "export.csv"), "utf8");
+  assert.equal(await dataText(), edited);
+  tab.send({ type: "chat.undo", chatId, turnId, editId: null });
+  const refused = await tab.wait("undo.refused");
+  assert.deepEqual(
+    [refused.reason, refused.paths],
+    ["too-large", ["export.csv"]],
+  );
+  assert.equal(await dataText(), edited);
+  await server.close();
+});
+
 test("an agent's deletion while another chat runs is credited to it and undone with its turn", async () => {
   const place = await makePlace({ [roadmap]: blocks });
   const server = await serveAgents(place, {

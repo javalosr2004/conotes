@@ -26,6 +26,7 @@ import {
 } from "./toolCalls";
 import type { TextDiff, ToolState } from "./toolCalls";
 import { writesState } from "./stateWrites";
+import type { FolderWatcher } from "../watch/watchFolder";
 import { editLanded } from "../watch/writeAttribution";
 import { LongEdit } from "./longEdit";
 import { ToolDrafts } from "./toolDrafts";
@@ -40,10 +41,7 @@ export interface TurnContext {
   folder: string;
   send: (message: RuntimeToServerMessage) => void;
   permissionDefault: () => PermissionDefault;
-  runtimeWrote: (
-    path: string,
-    content: string,
-  ) => { version: number | null; before: string | null };
+  runtimeWrote: FolderWatcher["runtimeWrote"];
   notes: string[];
 }
 
@@ -53,7 +51,7 @@ const stateRefusal =
   "CoNotes keeps its own files in .conotes; write somewhere else";
 
 export function rejectionNote(path: string, reason: string): string {
-  return `Your change to ${path} was rejected: ${reason}. The file was restored.`;
+  return `Your change to ${path} was rejected: ${reason}.`;
 }
 
 export class TurnRun {
@@ -192,7 +190,7 @@ export class TurnRun {
   unclaimedEdits(write: {
     path: string;
     content: string;
-    before?: string | undefined;
+    before?: string | null | undefined;
   }): { editId: string; diffs: TextDiff[] }[] {
     return [...this.tools.values()]
       .filter(
@@ -386,15 +384,15 @@ export class TurnRun {
     const editId = this.latestEdit;
     const result = this.resultOf(inside, editId);
     await mkdir(dirname(this.absolute(inside)), { recursive: true });
-    const known = this.context.runtimeWrote(inside, content);
+    const { version, ...before } = this.context.runtimeWrote(inside, content);
     await writeFile(this.absolute(inside), content);
     this.context.send({
       v: 1,
       type: "file.changed",
       path: inside,
-      baseVersion: known.version,
+      baseVersion: version,
       content,
-      ...(known.before === null ? {} : { before: known.before }),
+      ...before,
       by: { chatId: this.chatId, turnId: this.turnId, editId },
     });
     const settled = await result;

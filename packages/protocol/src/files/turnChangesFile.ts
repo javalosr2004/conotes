@@ -18,6 +18,7 @@ const fileChangeSchema = z.strictObject({
 const changeSetSchema = z.strictObject({
   pages: z.array(pageChangeSchema),
   files: z.array(fileChangeSchema),
+  tooLarge: z.array(workspacePathSchema).default([]),
 });
 
 export const turnChangesFileSchema = changeSetSchema.extend({

@@ -22,19 +22,25 @@ const refusalText: Record<UndoRefusal["reason"], string> = {
   "nothing-to-undo":
     "Nothing to undo: none of these changes are still on the page.",
   "later-edits": "Later edits changed the same parts",
+  "too-large": "CoNotes kept no copy",
+};
+
+const refusalNext: Partial<Record<UndoRefusal["reason"], string>> = {
+  "later-edits": ". Undo those first, or change it by hand.",
+  "too-large":
+    " from before the change, as it keeps copies only of pages and smaller files. Change it by hand.",
 };
 
 export function refusalMessage(refusal: UndoRefusal): string {
   const lead =
     refusal.request === "edit.moveToChat" ? "Could not move the text. " : "";
-  if (refusal.reason !== "later-edits") {
-    return lead + refusalText[refusal.reason];
-  }
+  const next = refusalNext[refusal.reason];
+  if (next === undefined) return lead + refusalText[refusal.reason];
   const where =
     refusal.paths.length === 0
       ? ""
       : ` of ${refusal.paths.map(fileTitle).join(", ")}`;
-  return `${lead}${refusalText["later-edits"]}${where}. Undo those first, or change it by hand.`;
+  return `${lead}${refusalText[refusal.reason]}${where}${next}`;
 }
 
 const stopNotes: Partial<Record<string, string>> = {

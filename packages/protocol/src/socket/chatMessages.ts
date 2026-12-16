@@ -86,6 +86,7 @@ export const chatServerMessageSchemas = [
       "already-undone",
       "turn-running",
       "nothing-to-undo",
+      "too-large",
     ]),
     paths: z.array(workspacePathSchema),
   }),

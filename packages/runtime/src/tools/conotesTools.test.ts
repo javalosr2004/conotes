@@ -545,11 +545,14 @@ test("a rejected write the agent made itself is told in the next tool result", a
     type: "file.result",
     path: "Roadmap.md",
     by: { chatId, turnId, editId: "edit-1" },
-    result: { kind: "rejected", reason: "A viewer's agent cannot edit" },
+    result: {
+      kind: "rejected",
+      reason: "A viewer's agent cannot edit. The change was undone",
+    },
   });
   assert.deepEqual(await call("show", { path: "Roadmap.md" }), {
     isError: false,
-    text: "Your change to Roadmap.md was rejected: A viewer's agent cannot edit. The file was restored.\n\nShowing Roadmap.md.",
+    text: "Your change to Roadmap.md was rejected: A viewer's agent cannot edit. The change was undone.\n\nShowing Roadmap.md.",
   });
   assert.equal(
     (await call("show", { path: "Roadmap.md" })).text,

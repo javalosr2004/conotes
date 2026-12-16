@@ -200,6 +200,14 @@ export const agentServerMessages = [
     paths: ["Roadmap.md"],
   },
   {
+    ...turn,
+    type: "undo.refused",
+    editId: null,
+    request: "chat.undo",
+    reason: "too-large",
+    paths: ["export.csv"],
+  },
+  {
     v: 1,
     type: "threads.listed",
     pageId: ids.page,

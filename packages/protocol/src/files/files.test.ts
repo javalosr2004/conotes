@@ -195,6 +195,12 @@ testExamples("turn changes", turnChangesFileSchema, {
         },
       ],
     },
+    {
+      pages: [],
+      files: [],
+      tooLarge: ["export.csv"],
+      edits: [{ editId: "edit-1", pages: [], files: [], text: null }],
+    },
   ],
   rejects: [
     { pages: [], files: [] },
@@ -208,6 +214,7 @@ testExamples("turn changes", turnChangesFileSchema, {
       files: [{ path: "../out", before: null, after: "" }],
       edits: [],
     },
+    { pages: [], files: [], tooLarge: ["../out"], edits: [] },
   ],
 });
 

@@ -28,6 +28,14 @@ export const runtimeToServerMessages = [
     baseVersion: null,
     content: "",
   },
+  {
+    v: 1,
+    type: "file.changed",
+    path: "new.txt",
+    baseVersion: null,
+    content: "new\n",
+    before: null,
+  },
   { v: 1, type: "file.removed", path: "notes.txt" },
   { v: 1, type: "state.changed", path: ".conotes/order.json" },
   {
