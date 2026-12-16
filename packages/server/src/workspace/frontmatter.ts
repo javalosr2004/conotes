@@ -38,7 +38,7 @@ export function withFrontmatterField(
   const line = value === null ? null : `${key}: ${quoteIfNeeded(value)}`;
   const pattern = fieldLine(key);
   if (pattern.test(frontmatter)) {
-    if (line !== null) return frontmatter.replace(pattern, line);
+    if (line !== null) return frontmatter.replace(pattern, () => line);
     const removed = frontmatter.replace(
       new RegExp(`^${key}:.*(?:\\r?\\n)`, "m"),
       "",
