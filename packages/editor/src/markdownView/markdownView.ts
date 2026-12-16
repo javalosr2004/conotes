@@ -1,0 +1,129 @@
+import { parseMarkdown } from "@conotes/core";
+import { chartSpecSchema } from "@conotes/protocol";
+import { createChart } from "../nodes/chart/chartView";
+import { createSvgFrame } from "../nodes/svg/svgView";
+import { clipboardSerializer } from "../schema/domSpecs";
+import {
+  closeOpenSyntax,
+  lastBlock,
+  noBlocks,
+  splitReply,
+} from "./replyBlocks";
+
+export interface MarkdownView {
+  readonly element: HTMLElement;
+  show(text: string, streaming: boolean): void;
+  destroy(): void;
+}
+
+export interface MarkdownViewOptions {
+  className: string;
+  openLink(href: string): void;
+}
+
+interface RenderedBlock {
+  source: string;
+  nodes: ChildNode[];
+  destroy: (() => void)[];
+}
+
+const external = /^(?:https?:|mailto:)/i;
+
+function enhance(doc: Document, root: ParentNode): (() => void)[] {
+  const destroy: (() => void)[] = [];
+  for (const holder of root.querySelectorAll("[data-chart]")) {
+    const parsed = chartSpecSchema.safeParse(
+      JSON.parse(holder.getAttribute("data-chart") ?? "null"),
+    );
+    if (!parsed.success) continue;
+    const chart = createChart(doc, parsed.data, false);
+    holder.replaceWith(chart.dom);
+    destroy.push(() => {
+      chart.destroy();
+    });
+  }
+  for (const holder of root.querySelectorAll("pre[data-svg]")) {
+    const box = doc.createElement("div");
+    box.className = "svg-preview";
+    const { frame, show } = createSvgFrame(doc);
+    box.append(frame);
+    show(holder.textContent);
+    holder.replaceWith(box);
+  }
+  for (const link of root.querySelectorAll("a[href]")) {
+    if (external.test(link.getAttribute("href") ?? "")) {
+      link.setAttribute("target", "_blank");
+    }
+  }
+  return destroy;
+}
+
+function render(doc: Document, source: string): RenderedBlock {
+  const parsed = parseMarkdown(source).doc;
+  const fragment = clipboardSerializer.serializeFragment(parsed.content, {
+    document: doc,
+  });
+  const destroy = enhance(doc, fragment);
+  return { source, nodes: [...fragment.childNodes], destroy };
+}
+
+export function createMarkdownView(
+  doc: Document,
+  options: MarkdownViewOptions,
+): MarkdownView {
+  const element = doc.createElement("div");
+  element.className = options.className;
+  let split = noBlocks;
+  let blocks: RenderedBlock[] = [];
+
+  element.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const href = target.closest("a[href]")?.getAttribute("href");
+    if (href == null || external.test(href)) return;
+    event.preventDefault();
+    options.openLink(href);
+  });
+
+  const drop = (block: RenderedBlock): void => {
+    for (const node of block.nodes) node.remove();
+    for (const stop of block.destroy) stop();
+  };
+
+  const place = (index: number, source: string): void => {
+    const next = render(doc, source);
+    const old = blocks[index];
+    if (old === undefined) {
+      for (const node of next.nodes) {
+        if (node instanceof Element) node.classList.add("block-in");
+        element.append(node);
+      }
+    } else {
+      const anchor = old.nodes[0] ?? null;
+      for (const node of next.nodes) element.insertBefore(node, anchor);
+      drop(old);
+    }
+    blocks[index] = next;
+  };
+
+  return {
+    element,
+    show(text, streaming) {
+      split = splitReply(text, split);
+      const last = lastBlock(split);
+      const sources = [...split.done];
+      if (last.trim() !== "") {
+        sources.push(streaming ? closeOpenSyntax(last) : last.trimEnd());
+      }
+      for (const [index, source] of sources.entries()) {
+        if (blocks[index]?.source !== source) place(index, source);
+      }
+      for (const extra of blocks.splice(sources.length)) drop(extra);
+    },
+    destroy() {
+      for (const block of blocks) drop(block);
+      blocks = [];
+      element.remove();
+    },
+  };
+}

@@ -1,0 +1,12 @@
+@keyframes markdown-block-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .block-in {
+    animation: markdown-block-in var(--fade-time, 350ms)
+      cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}

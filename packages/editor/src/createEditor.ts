@@ -1,5 +1,5 @@
 import { parseMarkdown, schema } from "@conotes/core";
-import type { StepJson } from "@conotes/protocol";
+import type { CommentAnchor, StepJson } from "@conotes/protocol";
 import { dropCursor } from "prosemirror-dropcursor";
 import { gapCursor } from "prosemirror-gapcursor";
 import { history } from "prosemirror-history";
@@ -9,12 +9,13 @@ import type { Plugin, Transaction } from "prosemirror-state";
 import { tableEditing } from "prosemirror-tables";
 import { EditorView } from "prosemirror-view";
 import { getVersion, sendableSteps } from "prosemirror-collab";
+import { createAgentEdits } from "./agentEdits";
+import type { PreviewStart, StepOrigin } from "./agentEdits";
 import {
   applySteps,
   collabPlugin,
   createOutbox,
   rebaseLocalSteps,
-  remoteTransaction,
   stepsOf,
 } from "./collab/collabClient";
 import type { StepBatch } from "./collab/collabClient";
@@ -37,8 +38,14 @@ import { tableCaretPlugin } from "./nodes/table/tableView";
 import { blockSelectionPlugin, blocksInBox } from "./plugins/blockSelection";
 import type { Box } from "./plugins/blockSelection";
 import { togglePlugin } from "./nodes/toggle/toggle";
-import { arrivalPlugin, markRemote } from "./plugins/arrival";
+import { arrivalPlugin } from "./plugins/arrival";
 import { blockIdsPlugin } from "./plugins/blockIds";
+import {
+  commentHighlightsPlugin,
+  setActiveHighlight,
+  setHighlights,
+} from "./plugins/commentHighlights";
+import type { HighlightRange } from "./plugins/commentHighlights";
 import { pageFollower } from "./plugins/following";
 import { placeholderPlugin } from "./plugins/placeholder";
 import {
@@ -48,6 +55,9 @@ import {
   setPeers,
 } from "./plugins/presence";
 import type { Peer } from "./plugins/presence";
+import { previewPlugin } from "./plugins/preview";
+import { revealPlugin } from "./plugins/reveal";
+import { selectionAnchor } from "./plugins/selectionAnchor";
 import { closeSlash, slashPlugin, slashTrigger } from "./plugins/slashTrigger";
 import { clipboardSerializer } from "./schema/domSpecs";
 import { domParser } from "./schema/domParser";
@@ -64,6 +74,7 @@ export interface EditorOptions {
   onOpenLink?: (href: string) => void;
   onFollowChange?: (clientId: string | null) => void;
   onKeyDown?: (event: KeyboardEvent) => boolean;
+  onThreadClick?: (threadId: string) => void;
   fileUrl?: (href: string) => string;
   readOnly?: boolean;
 }
@@ -80,12 +91,22 @@ export interface Rect {
 }
 
 export interface EditorHandle {
-  receiveSteps(steps: readonly StepJson[], clientId: string): void;
+  receiveSteps(
+    steps: readonly StepJson[],
+    clientId: string,
+    origin?: StepOrigin,
+  ): void;
   resendSteps(): void;
   version(): number;
   hasPending(): boolean;
   rebase(doc: unknown, version: number): void;
   setPeers(peers: readonly Peer[]): void;
+  setThreads(ranges: readonly HighlightRange[]): void;
+  setActiveThread(threadId: string | null): void;
+  selectionAnchor(): CommentAnchor | null;
+  startPreview(preview: PreviewStart): void;
+  previewText(editId: string, delta: string): void;
+  endPreview(editId: string): void;
   setTitle(title: string): void;
   focusTitle(): void;
   follow(clientId: string | null): void;
@@ -102,7 +123,11 @@ export interface EditorHandle {
   destroy(): void;
 }
 
-export function editorPlugins(version: number, clientId: string): Plugin[] {
+export function editorPlugins(
+  version: number,
+  clientId: string,
+  onThreadClick: (threadId: string) => void = () => undefined,
+): Plugin[] {
   return [
     slashPlugin,
     markdownInputRules(),
@@ -120,6 +145,9 @@ export function editorPlugins(version: number, clientId: string): Plugin[] {
     svgEditing,
     tableCaretPlugin,
     blockSelectionPlugin,
+    commentHighlightsPlugin(onThreadClick),
+    previewPlugin,
+    revealPlugin,
   ];
 }
 
@@ -182,6 +210,9 @@ export function createEditor(
   let followedHead: number | null = null;
   let confirmed = schema.nodeFromJSON(options.doc);
   let peers: readonly Peer[] = [];
+  const threadClick = (threadId: string): void => {
+    options.onThreadClick?.(threadId);
+  };
 
   const keepFollowing = (): void => {
     const followed = follower.followed;
@@ -206,7 +237,7 @@ export function createEditor(
     {
       state: EditorState.create({
         doc: confirmed,
-        plugins: editorPlugins(options.version, options.clientId),
+        plugins: editorPlugins(options.version, options.clientId, threadClick),
       }),
       editable: () => editable,
       attributes: editable
@@ -254,6 +285,7 @@ export function createEditor(
     },
   );
   publish(null);
+  const agentEdits = createAgentEdits(view);
 
   const run = (command: EditorCommand): boolean =>
     editorCommands[command](
@@ -265,10 +297,10 @@ export function createEditor(
     );
 
   return {
-    receiveSteps(json, clientId) {
+    receiveSteps(json, clientId, origin = {}) {
       const steps = stepsOf(json);
       confirmed = applySteps(confirmed, steps);
-      view.dispatch(markRemote(remoteTransaction(view.state, steps, clientId)));
+      view.dispatch(agentEdits.remote(view.state, steps, clientId, origin));
     },
     resendSteps() {
       outbox.resend(view.state);
@@ -288,13 +320,14 @@ export function createEditor(
       let state = EditorState.create({
         doc: target,
         selection: Selection.near(target.resolve(head)),
-        plugins: editorPlugins(version, options.clientId),
+        plugins: editorPlugins(version, options.clientId, threadClick),
       });
       if (rebased.length > 0) {
         const tr = state.tr;
         for (const step of rebased) tr.step(step);
         state = state.apply(tr);
       }
+      agentEdits.forget();
       view.updateState(state.apply(setPeers(state.tr, peers)));
       outbox.resend(view.state);
       publish(null);
@@ -302,6 +335,24 @@ export function createEditor(
     setPeers(next) {
       peers = next;
       view.dispatch(setPeers(view.state.tr, next));
+    },
+    setThreads(ranges) {
+      view.dispatch(setHighlights(view.state, ranges));
+    },
+    setActiveThread(threadId) {
+      view.dispatch(setActiveHighlight(view.state, threadId));
+    },
+    selectionAnchor() {
+      return selectionAnchor(view.state);
+    },
+    startPreview(preview) {
+      agentEdits.start(preview);
+    },
+    previewText(editId, delta) {
+      agentEdits.write(editId, delta);
+    },
+    endPreview(editId) {
+      agentEdits.end(editId);
     },
     setTitle(value) {
       title.set(value);
@@ -384,6 +435,7 @@ export function createEditor(
       view.focus();
     },
     destroy() {
+      agentEdits.forget();
       follower.destroy();
       view.destroy();
       root.remove();

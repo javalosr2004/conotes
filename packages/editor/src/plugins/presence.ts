@@ -137,3 +137,11 @@ export function hasPeer(state: EditorState, clientId: string): boolean {
       ?.peers.some((peer) => peer.clientId === clientId) ?? false
   );
 }
+
+export function peerColor(state: EditorState, clientId: string): string | null {
+  return (
+    presenceKey
+      .getState(state)
+      ?.peers.find((peer) => peer.clientId === clientId)?.color ?? null
+  );
+}

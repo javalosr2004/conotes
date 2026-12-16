@@ -1,0 +1,14 @@
+.comment-highlight {
+  border-bottom: 2px solid rgb(217 203 184 / 45%);
+  background: rgb(217 203 184 / 12%);
+  cursor: pointer;
+  transition:
+    background-color var(--hover-time, 120ms),
+    border-color var(--hover-time, 120ms);
+}
+
+.comment-highlight:hover,
+.comment-highlight.is-active {
+  border-bottom-color: var(--accent, #d9cbb8);
+  background: rgb(217 203 184 / 24%);
+}
