@@ -9,6 +9,7 @@ import {
   isWithin,
   parentOf,
   pageChildren,
+  sortedChildren,
 } from "../workspace/pageTree";
 import type { TreeSource } from "../workspace/pageTree";
 import { useTree, useWorkspace } from "../workspace/WorkspaceContext";
@@ -52,12 +53,12 @@ export function MoveDialog({ path }: { path: string }): ReactElement | null {
   const moveTo = (parent: TreeEntry | null): void => {
     const folder = parent === null ? "" : childFolderOf(parent);
     if (folder === null) return;
-    const siblings = pageChildren(tree, folder).filter(
+    const siblings = sortedChildren(tree, folder).filter(
       (entry) => entry.path !== path,
     );
     movePage(workspace, {
       path,
-      parentPath: parent?.path ?? null,
+      parent: parent?.path ?? null,
       index: siblings.length,
     });
     close();

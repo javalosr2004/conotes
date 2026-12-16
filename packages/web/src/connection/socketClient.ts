@@ -1,7 +1,8 @@
+import type { ServerMessage } from "@conotes/protocol";
 import { createStore } from "../state/store";
 import type { Store } from "../state/store";
 import { encodeOutgoing, parseIncoming } from "./messages";
-import type { IncomingMessage, OutgoingMessage } from "./messages";
+import type { OutgoingMessage } from "./messages";
 
 export type ConnectionStatus = "connecting" | "open" | "offline";
 
@@ -27,7 +28,7 @@ export interface SocketClient {
   workspaces: Store<readonly WorkspaceSummary[] | null>;
   send: (message: OutgoingMessage) => void;
   isOpen: () => boolean;
-  onMessage: (listener: (message: IncomingMessage) => void) => () => void;
+  onMessage: (listener: (message: ServerMessage) => void) => () => void;
   onOpen: (listener: () => void) => () => void;
   close: () => void;
 }
@@ -62,7 +63,7 @@ function listenerSet<Args extends unknown[]>(): {
 export function connectSocket(options: SocketOptions): SocketClient {
   const status = createStore<ConnectionStatus>("connecting");
   const workspaces = createStore<readonly WorkspaceSummary[] | null>(null);
-  const messageListeners = listenerSet<[IncomingMessage]>();
+  const messageListeners = listenerSet<[ServerMessage]>();
   const openListeners = listenerSet<[]>();
   const outbox: OutgoingMessage[] = [];
   let socket: SocketLike | null = null;

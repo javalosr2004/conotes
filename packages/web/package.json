@@ -11,6 +11,7 @@
     "dev": "vite"
   },
   "dependencies": {
+    "@conotes/editor": "workspace:*",
     "@conotes/protocol": "workspace:*",
     "@floating-ui/react-dom": "2.1.9",
     "@fontsource/inter": "5.3.1",
@@ -23,6 +24,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "happy-dom": "21.0.4",
     "vite": "8.4.2"
   }
 }

@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
+import { useStore } from "../state/store";
 import { Icon } from "../ui/icons";
 import { createPage } from "../workspace/actions";
-import { useStore } from "../state/store";
 import { useTabs, useWorkspace } from "../workspace/WorkspaceContext";
 import { PageView } from "./PageView";
 
@@ -34,14 +34,9 @@ export function OpenPages(): ReactElement {
   return (
     <>
       {open.map((pageId) => {
-        const store = sessions.get(pageId);
-        return store === undefined ? null : (
-          <PageView
-            key={pageId}
-            pageId={pageId}
-            store={store}
-            active={pageId === active}
-          />
+        const session = sessions.get(pageId);
+        return session === undefined ? null : (
+          <PageView key={pageId} session={session} active={pageId === active} />
         );
       })}
     </>

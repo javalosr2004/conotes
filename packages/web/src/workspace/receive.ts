@@ -1,4 +1,4 @@
-import type { IncomingMessage } from "../connection/messages";
+import type { ServerMessage } from "@conotes/protocol";
 import { forgetTabs, openTab } from "../tabs/tabsState";
 import { entryById, entryByUrl, firstPage, urlFor } from "./pageTree";
 import type { Workspace } from "./workspace";
@@ -18,19 +18,12 @@ function closeRemovedPages(
   before: WorkspaceState,
   after: WorkspaceState,
 ): void {
-  const known = pageIds(after);
-  const removed = new Set([...pageIds(before)].filter((id) => !known.has(id)));
+  const present = pageIds(after);
+  const removed = new Set(
+    [...pageIds(before)].filter((id) => !present.has(id)),
+  );
   if (removed.size === 0) return;
   workspace.tabs.update((tabs) => forgetTabs(tabs, (id) => !removed.has(id)));
-}
-
-function openPendingPage(workspace: Workspace): void {
-  const path = workspace.ui.get().pendingOpen;
-  if (path === null) return;
-  const id = workspace.state.get().entries.get(path)?.id ?? null;
-  if (id === null) return;
-  workspace.ui.update((ui) => ({ ...ui, pendingOpen: null }));
-  workspace.tabs.update((tabs) => openTab(tabs, id));
 }
 
 function openFirstPage(workspace: Workspace, urlPath: string): void {
@@ -43,16 +36,20 @@ function openFirstPage(workspace: Workspace, urlPath: string): void {
 
 export function receiveMessage(
   workspace: Workspace,
-  message: IncomingMessage,
+  message: ServerMessage,
   urlPath: string,
 ): void {
+  if (message.type === "error") {
+    console.warn(`CoNotes: ${message.message}`);
+    return;
+  }
   const before = workspace.state.get();
   workspace.state.update((state) => reduceWorkspace(state, message));
   const after = workspace.state.get();
   workspace.pages.receive(message);
   if (before === after) return;
   closeRemovedPages(workspace, before, after);
-  openPendingPage(workspace);
+  if (before.entries !== after.entries) workspace.pages.showTitles();
   if (message.type === "workspace.joined") openFirstPage(workspace, urlPath);
 }
 

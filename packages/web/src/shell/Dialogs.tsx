@@ -16,10 +16,8 @@ export function Dialogs(): ReactElement | null {
     case "find":
       return <QuickFind />;
     case "history": {
-      const store = sessions.get(dialog.pageId);
-      return store === undefined ? null : (
-        <HistoryDialog pageId={dialog.pageId} store={store} />
-      );
+      const session = sessions.get(dialog.pageId);
+      return session === undefined ? null : <HistoryDialog session={session} />;
     }
     case "move":
       return <MoveDialog path={dialog.path} />;

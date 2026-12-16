@@ -1,4 +1,4 @@
-import type { HistoryEntry } from "../connection/localMessages";
+import type { HistoryEntry } from "@conotes/protocol";
 
 export function versionTime(entry: HistoryEntry, now: Date): string {
   const at = new Date(entry.at);
@@ -16,8 +16,6 @@ export function versionTime(entry: HistoryEntry, now: Date): string {
   return `${date}, ${time}`;
 }
 
-export function versionAuthor(entry: HistoryEntry): string {
-  return entry.kind === "turn"
-    ? `Agent turn by ${entry.by}`
-    : `Edited by ${entry.by}`;
+export function versionNote(entry: HistoryEntry): string {
+  return entry.kind === "turn" ? "After an agent turn" : "Saved version";
 }

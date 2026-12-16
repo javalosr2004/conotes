@@ -1,10 +1,9 @@
 import type { ReactElement } from "react";
 import type { Placement } from "@floating-ui/react-dom";
 import { MenuButton } from "../menus/MenuButton";
-import { usePageEditor } from "../page/PageEditorContext";
-import { useStore } from "../state/store";
+import { usePageEditor, usePageState } from "../page/PageEditorContext";
 import { Icon } from "../ui/icons";
-import { blockItems, blockLabel } from "./commands";
+import { blockLabel, turnIntoItems } from "./commands";
 
 export function BlockMenuButton({
   placement,
@@ -13,11 +12,8 @@ export function BlockMenuButton({
   placement: Placement;
   onOpenChange?: (open: boolean) => void;
 }): ReactElement {
-  const { editor, view } = usePageEditor();
-  const block = useStore(
-    view,
-    (state) => state.selection?.block ?? "paragraph",
-  );
+  const { editor } = usePageEditor();
+  const block = usePageState((state) => state.snapshot?.block ?? null);
   return (
     <MenuButton
       label="Turn into"
@@ -26,13 +22,13 @@ export function BlockMenuButton({
       showLabel
       placement={placement}
       {...(onOpenChange === undefined ? {} : { onOpenChange })}
-      items={blockItems.map((item) => ({
+      items={turnIntoItems.map((item) => ({
         id: item.id,
         label: item.label,
         icon: item.icon,
         checked: item.id === block,
         onSelect: () => {
-          editor?.run(item.command);
+          editor.run(item.id);
         },
       }))}
     >

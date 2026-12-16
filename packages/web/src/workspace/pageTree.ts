@@ -1,8 +1,10 @@
-import type { OrderFile, TreeEntry } from "@conotes/protocol";
+import type { TreeEntry } from "@conotes/protocol";
+
+export type FolderOrder = Readonly<Record<string, readonly string[]>>;
 
 export interface TreeSource {
   entries: ReadonlyMap<string, TreeEntry>;
-  order: OrderFile;
+  order: FolderOrder;
 }
 
 export function nameOf(path: string): string {

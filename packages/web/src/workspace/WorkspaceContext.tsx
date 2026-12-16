@@ -1,8 +1,7 @@
 import { createContext, useContext } from "react";
 import type { TreeEntry } from "@conotes/protocol";
-import type { PageState } from "../page/pageState";
+import type { PageSession } from "../page/pageSession";
 import { useStore } from "../state/store";
-import type { Store } from "../state/store";
 import type { TabsState } from "../tabs/tabsState";
 import type { Workspace } from "./workspace";
 import type { WorkspaceState } from "./workspaceState";
@@ -45,7 +44,7 @@ export function useEntryById(id: string | null): TreeEntry | undefined {
   return undefined;
 }
 
-export function usePageStore(pageId: string): Store<PageState> | undefined {
+export function usePageSession(pageId: string): PageSession | undefined {
   const workspace = useWorkspace();
   return useStore(workspace.pages.sessions, (sessions) => sessions.get(pageId));
 }

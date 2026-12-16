@@ -5,6 +5,7 @@ import {
   isWithin,
   parentOf,
   sidebarChildren,
+  sortedChildren,
 } from "../workspace/pageTree";
 import type { TreeSource } from "../workspace/pageTree";
 
@@ -66,6 +67,16 @@ export function placementAt(
   return "inside";
 }
 
+function folderSiblings(
+  tree: TreeSource,
+  parent: TreeEntry | null,
+  without: string,
+): readonly TreeEntry[] {
+  const folder = parent === null ? "" : childFolderOf(parent);
+  if (folder === null) return [];
+  return sortedChildren(tree, folder).filter((entry) => entry.path !== without);
+}
+
 export function planMove(
   tree: TreeSource,
   draggedPath: string,
@@ -78,23 +89,17 @@ export function planMove(
   if (isWithin(target.path, dragged)) return null;
   if (placement === "inside") {
     if (childFolderOf(target) === null) return null;
-    const siblings = childrenOf(tree, target).filter(
-      (entry) => entry.path !== draggedPath,
-    );
     return {
       path: draggedPath,
-      parentPath: target.path,
-      index: siblings.length,
+      parent: target.path,
+      index: folderSiblings(tree, target, draggedPath).length,
     };
   }
   const parent = parentOf(tree, target.path);
-  const siblings = (
-    parent === null ? sidebarChildren(tree, "") : childrenOf(tree, parent)
-  ).filter((entry) => entry.path !== draggedPath);
-  const at = siblings.findIndex((entry) => entry.path === target.path);
+  const at = folderSiblings(tree, parent, draggedPath).indexOf(target);
   return {
     path: draggedPath,
-    parentPath: parent?.path ?? null,
+    parent: parent?.path ?? null,
     index: placement === "before" ? at : at + 1,
   };
 }
@@ -105,10 +110,15 @@ export function siblingMove(
   direction: -1 | 1,
 ): PageMove | null {
   const parent = parentOf(tree, path);
-  const siblings =
+  const visible =
     parent === null ? sidebarChildren(tree, "") : childrenOf(tree, parent);
-  const at = siblings.findIndex((entry) => entry.path === path);
-  const index = at + direction;
-  if (at === -1 || index < 0 || index >= siblings.length) return null;
-  return { path, parentPath: parent?.path ?? null, index };
+  const at = visible.findIndex((entry) => entry.path === path);
+  const neighbor = at === -1 ? undefined : visible[at + direction];
+  if (neighbor === undefined) return null;
+  const index = folderSiblings(tree, parent, path).indexOf(neighbor);
+  return {
+    path,
+    parent: parent?.path ?? null,
+    index: direction === -1 ? index : index + 1,
+  };
 }

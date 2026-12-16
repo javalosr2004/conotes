@@ -18,16 +18,31 @@ export function highlightParts(
   return parts;
 }
 
+export function matchRanges(text: string, query: string): [number, number][] {
+  const lower = text.toLowerCase();
+  const ranges: [number, number][] = [];
+  for (const word of query.toLowerCase().split(/\s+/).filter(Boolean)) {
+    for (
+      let at = lower.indexOf(word);
+      at !== -1;
+      at = lower.indexOf(word, at + word.length)
+    ) {
+      ranges.push([at, at + word.length]);
+    }
+  }
+  return ranges;
+}
+
 export function Highlighted({
   text,
-  matches,
+  query,
 }: {
   text: string;
-  matches: readonly (readonly [number, number])[];
+  query: string;
 }): ReactElement {
   return (
     <>
-      {highlightParts(text, matches).map((part, index) =>
+      {highlightParts(text, matchRanges(text, query)).map((part, index) =>
         part.marked ? (
           <mark key={index}>{part.text}</mark>
         ) : (

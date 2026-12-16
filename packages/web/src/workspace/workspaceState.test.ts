@@ -9,43 +9,50 @@ const welcome = {
   title: "Welcome",
   kind: "page" as const,
 };
+const research = {
+  path: "Research",
+  id: "00000000-0000-4000-8000-000000000003",
+  title: "Research",
+  kind: "page" as const,
+};
+const sources = {
+  path: "Research/Sources.md",
+  id: "00000000-0000-4000-8000-000000000004",
+  title: "Sources",
+  kind: "page" as const,
+};
 
-test("joining replaces the tree, and tree changes upsert and remove entries", () => {
+test("joining takes the tree and its order, and tree changes update both", () => {
   let state = reduceWorkspace(emptyWorkspace, {
     v: 1,
     type: "workspace.joined",
     workspaceId,
     name: "Notes",
     seq: 1,
-    tree: [welcome, { path: "Old.md", id: null, title: "Old", kind: "page" }],
+    tree: [research, sources, welcome],
   });
   assert.equal(state.joined, true);
+  assert.deepEqual(state.order, {
+    "": ["Research", "Welcome.md"],
+    Research: ["Sources.md"],
+  });
   state = reduceWorkspace(state, {
     v: 1,
     type: "tree.changed",
     seq: 2,
     changes: [
-      { kind: "removed", path: "Old.md" },
+      { kind: "removed", path: "Research/Sources.md" },
       { kind: "upserted", entry: { ...welcome, title: "Hello" } },
+      { kind: "ordered", folder: "", names: ["Welcome.md", "Research"] },
     ],
   });
-  assert.deepEqual([...state.entries.keys()], ["Welcome.md"]);
+  assert.deepEqual([...state.entries.keys()], ["Research", "Welcome.md"]);
   assert.equal(state.entries.get("Welcome.md")?.title, "Hello");
+  assert.deepEqual(state.order[""], ["Welcome.md", "Research"]);
 });
 
-test("order changes merge per folder, and favorites and trash replace", () => {
+test("favorites and trash replace what was there", () => {
   let state = reduceWorkspace(emptyWorkspace, {
-    v: 1,
-    type: "order.changed",
-    order: { "": ["A.md"], B: ["c.md"] },
-  });
-  state = reduceWorkspace(state, {
-    v: 1,
-    type: "order.changed",
-    order: { B: ["d.md", "c.md"] },
-  });
-  assert.deepEqual(state.order, { "": ["A.md"], B: ["d.md", "c.md"] });
-  state = reduceWorkspace(state, {
     v: 1,
     type: "favorites.changed",
     pageIds: [welcome.id],

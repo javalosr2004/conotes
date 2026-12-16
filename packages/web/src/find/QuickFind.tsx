@@ -2,7 +2,6 @@ import "./find.css";
 import "../menus/menu.css";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactElement } from "react";
-import type { FindResult } from "../connection/localMessages";
 import { stepIndex } from "../menus/menuNavigation";
 import { useSlidingHighlight } from "../menus/useSlidingHighlight";
 import { useStore } from "../state/store";
@@ -13,60 +12,55 @@ import { entryById, pageChildren } from "../workspace/pageTree";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { Highlighted } from "./Highlighted";
 import { suggestions } from "./suggestions";
+import type { FindItem } from "./suggestions";
 
 export function QuickFind(): ReactElement {
   const workspace = useWorkspace();
   const tree = useStore(workspace.state, (state) => state);
   const recent = useStore(workspace.tabs, (tabs) => tabs.recent);
   const [query, setQuery] = useState("");
-  const [request, setRequest] = useState({ id: 0, text: "" });
   const [found, setFound] = useState<{
-    id: number;
-    results: readonly FindResult[];
+    query: string;
+    results: readonly FindItem[];
   } | null>(null);
   const [active, setActive] = useState(0);
   const list = useRef<HTMLUListElement>(null);
   const listId = useId();
 
-  useEffect(() => {
-    return workspace.client.onMessage((message) => {
-      if (
-        message.type === "find.results" &&
-        message.requestId === String(request.id)
-      ) {
-        setFound({ id: request.id, results: message.results });
-      }
-    });
-  }, [workspace, request.id]);
+  const wanted = query.trim();
 
   useEffect(() => {
-    if (request.text === "") return;
+    return workspace.client.onMessage((message) => {
+      if (message.type === "search.results") {
+        setFound({ query: message.query, results: message.results });
+      }
+    });
+  }, [workspace]);
+
+  useEffect(() => {
+    if (wanted === "") return;
     const timer = setTimeout(() => {
-      workspace.client.send({
-        type: "find.query",
-        requestId: String(request.id),
-        text: request.text,
-      });
+      workspace.client.send({ type: "search.query", query: wanted });
     }, 80);
     return () => {
       clearTimeout(timer);
     };
-  }, [workspace, request]);
+  }, [workspace, wanted]);
 
-  const results: readonly FindResult[] =
-    query.trim() === ""
+  const results: readonly FindItem[] =
+    wanted === ""
       ? suggestions(tree, recent, pageChildren(tree, ""))
-      : found?.id === request.id
+      : found?.query === wanted
         ? found.results
         : [];
-  const searching = query.trim() !== "" && found?.id !== request.id;
+  const searching = wanted !== "" && found?.query !== wanted;
   const current = Math.min(active, results.length - 1);
   const highlight = useSlidingHighlight(list, current, "[role='option']");
 
   const close = (): void => {
     openDialog(workspace, null);
   };
-  const choose = (result: FindResult | undefined): void => {
+  const choose = (result: FindItem | undefined): void => {
     if (result === undefined) return;
     const entry =
       (result.pageId === null ? undefined : entryById(tree, result.pageId)) ??
@@ -98,7 +92,6 @@ export function QuickFind(): ReactElement {
           onChange={(event) => {
             setQuery(event.target.value);
             setActive(0);
-            setRequest({ id: request.id + 1, text: event.target.value.trim() });
           }}
           onKeyDown={(event) => {
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -119,7 +112,7 @@ export function QuickFind(): ReactElement {
       </div>
       <div className="modal-body">
         <p className="find-status" aria-live="polite">
-          {query.trim() === ""
+          {wanted === ""
             ? "Recent"
             : searching
               ? "Searching…"
@@ -157,12 +150,9 @@ export function QuickFind(): ReactElement {
               <Icon name="page" />
               <span>
                 <strong>{result.title}</strong>
-                {result.excerpt !== "" && (
+                {result.snippet !== "" && (
                   <small>
-                    <Highlighted
-                      text={result.excerpt}
-                      matches={result.matches}
-                    />
+                    <Highlighted text={result.snippet} query={wanted} />
                   </small>
                 )}
               </span>

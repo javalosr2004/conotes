@@ -1,12 +1,17 @@
-import type { OrderFile, TreeEntry } from "@conotes/protocol";
-import type { TrashItem } from "../connection/localMessages";
-import type { IncomingMessage } from "../connection/messages";
+import type { ServerMessage, TreeEntry } from "@conotes/protocol";
+import { folderOf, nameOf } from "./pageTree";
+import type { FolderOrder } from "./pageTree";
+
+export type TrashItem = Extract<
+  ServerMessage,
+  { type: "trash.listed" }
+>["items"][number];
 
 export interface WorkspaceState {
   name: string;
   joined: boolean;
   entries: ReadonlyMap<string, TreeEntry>;
-  order: OrderFile;
+  order: FolderOrder;
   favorites: readonly string[];
   trash: readonly TrashItem[] | null;
 }
@@ -20,32 +25,45 @@ export const emptyWorkspace: WorkspaceState = {
   trash: null,
 };
 
-function entriesByPath(entries: readonly TreeEntry[]): Map<string, TreeEntry> {
-  return new Map(entries.map((entry) => [entry.path, entry]));
+function orderOf(tree: readonly TreeEntry[]): FolderOrder {
+  const order: Record<string, string[]> = {};
+  for (const entry of tree) {
+    const folder = folderOf(entry.path);
+    (order[folder] ??= []).push(nameOf(entry.path));
+  }
+  return order;
+}
+
+function withChanges(
+  state: WorkspaceState,
+  changes: Extract<ServerMessage, { type: "tree.changed" }>["changes"],
+): WorkspaceState {
+  const entries = new Map(state.entries);
+  const order = { ...state.order };
+  for (const change of changes) {
+    if (change.kind === "removed") entries.delete(change.path);
+    else if (change.kind === "upserted") {
+      entries.set(change.entry.path, change.entry);
+    } else order[change.folder] = change.names;
+  }
+  return { ...state, entries, order };
 }
 
 export function reduceWorkspace(
   state: WorkspaceState,
-  message: IncomingMessage,
+  message: ServerMessage,
 ): WorkspaceState {
   if (message.type === "workspace.joined") {
     return {
       ...state,
       name: message.name,
       joined: true,
-      entries: entriesByPath(message.tree),
+      entries: new Map(message.tree.map((entry) => [entry.path, entry])),
+      order: orderOf(message.tree),
     };
   }
   if (message.type === "tree.changed") {
-    const entries = new Map(state.entries);
-    for (const change of message.changes) {
-      if (change.kind === "removed") entries.delete(change.path);
-      else entries.set(change.entry.path, change.entry);
-    }
-    return { ...state, entries };
-  }
-  if (message.type === "order.changed") {
-    return { ...state, order: { ...state.order, ...message.order } };
+    return withChanges(state, message.changes);
   }
   if (message.type === "favorites.changed") {
     return { ...state, favorites: message.pageIds };

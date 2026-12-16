@@ -1,62 +1,45 @@
-import type { StepJson } from "@conotes/protocol";
-import type { IncomingMessage, OutgoingMessage } from "../connection/messages";
+import type { ServerMessage } from "@conotes/protocol";
 import { createStore } from "../state/store";
 import type { Store } from "../state/store";
-import { emptyPage, pageIdOf, recordSent, reducePage } from "./pageState";
-import type { PageState } from "./pageState";
-
-export interface PageSessionsTransport {
-  clientId: string;
-  send: (message: OutgoingMessage) => void;
-  isOpen: () => boolean;
-}
+import type { MountEditor } from "./editorBoundary";
+import { createPageSession } from "./pageSession";
+import type { PageLinks, PageSession, PageTransport } from "./pageSession";
+import { pageIdOf } from "./pageState";
 
 export interface PageSessions {
-  sessions: Store<ReadonlyMap<string, Store<PageState>>>;
+  sessions: Store<ReadonlyMap<string, PageSession>>;
   retain: (pageIds: readonly string[]) => void;
-  receive: (message: IncomingMessage) => void;
+  receive: (message: ServerMessage) => void;
   resubscribe: () => void;
-  sendSteps: (pageId: string, steps: readonly StepJson[]) => void;
+  showTitles: () => void;
 }
 
 export function createPageSessions(
-  transport: PageSessionsTransport,
+  transport: PageTransport,
+  links: PageLinks,
+  mount: MountEditor,
   warmLimit: number,
 ): PageSessions {
-  const sessions = createStore<ReadonlyMap<string, Store<PageState>>>(
-    new Map(),
-  );
-
-  const subscribe = (pageId: string, page: PageState): void => {
-    transport.send({ type: "page.subscribe", pageId });
-    if (page.unconfirmed.length > 0) {
-      transport.send({
-        type: "page.steps",
-        pageId,
-        version: page.version,
-        clientId: transport.clientId,
-        steps: [...page.unconfirmed],
-      });
-    }
-  };
+  const sessions = createStore<ReadonlyMap<string, PageSession>>(new Map());
 
   return {
     sessions,
     retain: (pageIds) => {
       const warm = new Set(pageIds.slice(0, warmLimit));
       const current = sessions.get();
-      const next = new Map<string, Store<PageState>>();
-      for (const [pageId, store] of current) {
-        if (warm.has(pageId) || store.get().unconfirmed.length > 0) {
-          next.set(pageId, store);
-        } else if (transport.isOpen()) {
-          transport.send({ type: "page.unsubscribe", pageId });
+      const next = new Map<string, PageSession>();
+      for (const [pageId, session] of current) {
+        if (warm.has(pageId) || session.state.get().editor?.hasPending()) {
+          next.set(pageId, session);
+        } else {
+          session.destroy();
         }
       }
       for (const pageId of warm) {
         if (next.has(pageId)) continue;
-        next.set(pageId, createStore(emptyPage));
-        if (transport.isOpen()) subscribe(pageId, emptyPage);
+        const session = createPageSession(pageId, transport, links, mount);
+        next.set(pageId, session);
+        if (transport.isOpen()) session.subscribe();
       }
       const changed =
         next.size !== current.size ||
@@ -65,30 +48,15 @@ export function createPageSessions(
     },
     receive: (message) => {
       const pageId = pageIdOf(message);
-      if (pageId === null) return;
-      sessions
-        .get()
-        .get(pageId)
-        ?.update((page) => reducePage(page, message, transport.clientId));
+      if (pageId !== null) sessions.get().get(pageId)?.receive(message);
     },
     resubscribe: () => {
-      for (const [pageId, store] of sessions.get()) {
-        subscribe(pageId, store.get());
-      }
+      for (const session of sessions.get().values()) session.subscribe();
     },
-    sendSteps: (pageId, steps) => {
-      const store = sessions.get().get(pageId);
-      if (store === undefined || steps.length === 0) return;
-      const before = store.get();
-      store.update((page) => recordSent(page, steps));
-      if (!transport.isOpen()) return;
-      transport.send({
-        type: "page.steps",
-        pageId,
-        version: before.version + before.unconfirmed.length,
-        clientId: transport.clientId,
-        steps: [...steps],
-      });
+    showTitles: () => {
+      for (const session of sessions.get().values()) {
+        session.showTitle(links.titleOf(session.pageId));
+      }
     },
   };
 }

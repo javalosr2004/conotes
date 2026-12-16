@@ -1,8 +1,14 @@
 import type { ReactElement } from "react";
 import { Icon } from "../ui/icons";
+import type { IconName } from "../ui/icons";
 import { Modal } from "../ui/Modal";
 import { openDialog, restoreFromTrash } from "../workspace/actions";
 import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";
+
+function trashIcon(path: string): IconName {
+  if (/\.(html?|svg)$/i.test(path)) return "artifact";
+  return /\.md$/i.test(path) || !/\.[^/]+$/.test(path) ? "page" : "file";
+}
 
 export function TrashDialog(): ReactElement {
   const workspace = useWorkspace();
@@ -29,8 +35,8 @@ export function TrashDialog(): ReactElement {
         )}
         <ul className="trash-list" aria-label="Deleted pages and files">
           {(items ?? []).map((item) => (
-            <li key={item.trashId} className="trash-item">
-              <Icon name={item.kind === "page" ? "page" : item.kind} />
+            <li key={item.id} className="trash-item">
+              <Icon name={trashIcon(item.path)} />
               <span className="trash-name">
                 <span>{item.title}</span>
                 <small>{item.path}</small>
@@ -39,7 +45,7 @@ export function TrashDialog(): ReactElement {
                 type="button"
                 className="button"
                 onClick={() => {
-                  restoreFromTrash(workspace, item.trashId);
+                  restoreFromTrash(workspace, item.id);
                 }}
               >
                 Restore

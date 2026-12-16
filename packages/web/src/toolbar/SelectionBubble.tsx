@@ -1,33 +1,87 @@
 import "./toolbar.css";
-import { useState } from "react";
-import type { ReactElement } from "react";
-import { usePageEditor } from "../page/PageEditorContext";
-import { useStore } from "../state/store";
+import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent, ReactElement } from "react";
+import { usePageEditor, usePageState } from "../page/PageEditorContext";
 import { Icon } from "../ui/icons";
 import { BlockMenuButton } from "./BlockMenuButton";
 import { markItems } from "./commands";
 import { useEditorFloating } from "./useEditorFloating";
 
+const focusShortcut = "Alt+F10";
+
+function toolbarButtons(bar: HTMLElement | null): HTMLElement[] {
+  return [...(bar?.querySelectorAll<HTMLElement>("button") ?? [])];
+}
+
 export function SelectionBubble(): ReactElement | null {
-  const { editor, view, pane } = usePageEditor();
-  const selection = useStore(view, (state) => state.selection);
+  const { session, editor, dock } = usePageEditor();
+  const snapshot = usePageState((state) => state.snapshot);
+  const proseFocused = usePageState((state) => state.proseFocused);
   const [menuOpen, setMenuOpen] = useState(false);
-  const visible =
-    selection !== null && !selection.empty && (selection.focused || menuOpen);
-  const { setFloating, style } = useEditorFloating(
-    visible ? (editor?.selectionRect ?? null) : null,
-    pane,
-    "top",
-    selection,
-  );
-  if (!visible || editor === null) return null;
+  const [inside, setInside] = useState(false);
+  const bar = useRef<HTMLDivElement | null>(null);
+  const hasSelection = snapshot !== null && !snapshot.empty;
+  const visible = hasSelection && (proseFocused || inside || menuOpen);
+  const { setFloating, style } = useEditorFloating({
+    rect: visible ? () => editor.selectionRect() : null,
+    placement: "top",
+    fallback: "bottom",
+    boundary: session.place.querySelector(".conotes-prose"),
+    avoid: dock,
+    limitHeight: null,
+    revision: snapshot?.selection,
+  });
+
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent): void => {
+      if (!(event.altKey && event.key === "F10") || !hasSelection) return;
+      event.preventDefault();
+      event.stopPropagation();
+      toolbarButtons(bar.current)[0]?.focus();
+    };
+    session.place.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      session.place.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [session, hasSelection]);
+
+  if (!visible) return null;
+
+  const moveFocus = (event: KeyboardEvent<HTMLDivElement>): void => {
+    const buttons = toolbarButtons(bar.current);
+    const at = buttons.findIndex((button) => button === document.activeElement);
+    if (event.key === "Escape") {
+      event.preventDefault();
+      editor.focus();
+      return;
+    }
+    const step =
+      event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (step === 0 || at === -1) return;
+    event.preventDefault();
+    buttons[(at + step + buttons.length) % buttons.length]?.focus();
+  };
+
   return (
     <div
-      ref={setFloating}
+      ref={(element) => {
+        bar.current = element;
+        setFloating(element);
+      }}
       className="bubble"
       role="toolbar"
       aria-label="Selection"
+      aria-keyshortcuts={focusShortcut}
       style={style}
+      onKeyDown={moveFocus}
+      onFocus={() => {
+        setInside(true);
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setInside(false);
+        }
+      }}
     >
       <BlockMenuButton placement="bottom-start" onOpenChange={setMenuOpen} />
       <span className="tool-separator" />
@@ -38,12 +92,12 @@ export function SelectionBubble(): ReactElement | null {
           className="button icon tool-button"
           aria-label={item.label}
           title={item.label}
-          aria-pressed={selection.marks.includes(item.mark)}
+          aria-pressed={snapshot.marks.includes(item.mark)}
           onMouseDown={(event) => {
             event.preventDefault();
           }}
           onClick={() => {
-            editor.run({ kind: "mark", mark: item.mark });
+            editor.run(item.mark);
           }}
         >
           <Icon name={item.icon} />

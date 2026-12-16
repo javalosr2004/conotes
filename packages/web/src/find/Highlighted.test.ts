@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { highlightParts } from "./Highlighted";
+import { highlightParts, matchRanges } from "./Highlighted";
 
 test("matches become marked parts, in order and without overlap", () => {
   assert.deepEqual(highlightParts("grow tomatoes", [[5, 9]]), [
@@ -20,4 +20,13 @@ test("matches become marked parts, in order and without overlap", () => {
     text: "c",
     marked: true,
   });
+});
+
+test("every word of the query is found wherever it appears, ignoring case", () => {
+  assert.deepEqual(matchRanges("Seed library, seed swap", "seed lib"), [
+    [0, 4],
+    [14, 18],
+    [5, 8],
+  ]);
+  assert.deepEqual(matchRanges("Tomatoes", ""), []);
 });

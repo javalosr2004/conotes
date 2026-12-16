@@ -235,6 +235,9 @@ importers:
 
   packages/web:
     dependencies:
+      '@conotes/editor':
+        specifier: workspace:*
+        version: link:../editor
       '@conotes/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -266,6 +269,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: 6.3.1
         version: 6.3.1(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15))
+      happy-dom:
+        specifier: 21.0.4
+        version: 21.0.4
       vite:
         specifier: 8.4.2
         version: 8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15)

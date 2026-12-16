@@ -1,69 +1,75 @@
 import "./page.css";
-import "./prose.css";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { OutlineRail } from "../outline/OutlineRail";
 import { OutlineSelect } from "../outline/OutlineSelect";
-import { createStore, useStore } from "../state/store";
-import type { Store } from "../state/store";
+import { useStore } from "../state/store";
 import { BottomToolbar } from "../toolbar/BottomToolbar";
 import { SelectionBubble } from "../toolbar/SelectionBubble";
 import { SlashMenu } from "../toolbar/SlashMenu";
-import { useEntryById } from "../workspace/WorkspaceContext";
+import {
+  useEntryById,
+  useUi,
+  useWorkspace,
+} from "../workspace/WorkspaceContext";
 import { Breadcrumbs } from "./Breadcrumbs";
-import type { EditorInstance } from "./editorBoundary";
-import { emptyEditorView } from "./editorView";
-import { PageEditor } from "./PageEditor";
 import { PageEditorContext } from "./PageEditorContext";
 import { PageFiles } from "./PageFiles";
-import type { PageState } from "./pageState";
-import { PageTitle } from "./PageTitle";
+import type { PageSession } from "./pageSession";
 
 export function PageView({
-  pageId,
-  store,
+  session,
   active,
 }: {
-  pageId: string;
-  store: Store<PageState>;
+  session: PageSession;
   active: boolean;
 }): ReactElement {
-  const page = useStore(store, (state) => state);
-  const entry = useEntryById(pageId);
-  const [editor, setEditor] = useState<EditorInstance | null>(null);
-  const [view] = useState(() => createStore(emptyEditorView));
+  const workspace = useWorkspace();
+  const entry = useEntryById(session.pageId);
+  const editor = useStore(session.state, (state) => state.editor);
+  const conflicts = useStore(session.state, (state) => state.conflicts);
+  const focusTitle = useUi((ui) => ui.focusTitle === session.pageId);
   const [pane, setPane] = useState<HTMLElement | null>(null);
+  const [dock, setDock] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!focusTitle || !active || editor === null) return;
+    editor.focusTitle();
+    workspace.ui.update((ui) => ({ ...ui, focusTitle: null }));
+  }, [focusTitle, active, editor, workspace]);
+
+  const context = editor === null ? null : { session, editor, pane, dock };
 
   return (
-    <PageEditorContext value={{ editor, view, pane }}>
+    <PageEditorContext value={context}>
       <div className="page-view" hidden={!active}>
-        <OutlineSelect />
-        <OutlineRail />
+        {context !== null && <OutlineSelect />}
+        {context !== null && <OutlineRail />}
         <div ref={setPane} className="page-pane">
           <article className="page" aria-label={entry?.title ?? "Untitled"}>
             {entry && <Breadcrumbs entry={entry} />}
-            <PageTitle
-              pageId={pageId}
-              entry={entry}
-              onDone={() => {
-                editor?.focus();
+            {conflicts > 0 && (
+              <p className="page-conflicts" role="status">
+                A change made outside CoNotes overlapped with an edit here. Both
+                versions are kept on the page.
+              </p>
+            )}
+            <div
+              className="page-editor-host"
+              ref={(host) => {
+                if (host !== null && session.place.parentElement !== host) {
+                  host.append(session.place);
+                }
               }}
             />
-            {page.doc !== null && (
-              <PageEditor
-                key={page.snapshotCount}
-                pageId={pageId}
-                doc={page.doc}
-                view={view}
-                onEditor={setEditor}
-              />
-            )}
             {entry && <PageFiles entry={entry} />}
           </article>
         </div>
-        {active && editor !== null && (
+        {active && context !== null && (
           <>
-            <BottomToolbar pageId={pageId} />
+            <div ref={setDock} className="toolbar-dock">
+              <BottomToolbar />
+            </div>
             <SelectionBubble />
             <SlashMenu />
           </>

@@ -19,7 +19,11 @@ export function WorkspaceProvider({
   useEffect(() => {
     const startUrl = window.location.pathname;
     const join = (): void => {
-      client.send({ type: "workspace.join", workspaceId });
+      client.send({
+        type: "workspace.join",
+        workspaceId,
+        clientId: client.clientId,
+      });
       workspace.pages.resubscribe();
     };
     const stopMessages = client.onMessage((message) => {

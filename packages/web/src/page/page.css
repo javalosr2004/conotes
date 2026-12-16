@@ -50,25 +50,18 @@
   content: "/";
 }
 
-.page-title {
-  display: block;
-  width: 100%;
+.page-conflicts {
   margin: 0 0 20px;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  color: var(--ink);
-  background: none;
-  font: 400 36px/1.22 var(--serif);
-  letter-spacing: -0.015em;
-  resize: none;
-  field-sizing: content;
-  overflow-wrap: anywhere;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--soft);
+  background: var(--shell);
+  font-size: 13.5px;
 }
 
-.page-title:focus,
-.page-title:focus-visible {
-  outline: none;
+.page-editor-host {
+  min-height: 40vh;
 }
 
 .page-files {
@@ -111,8 +104,8 @@
   white-space: nowrap;
 }
 
-.doc-preview .prose {
-  pointer-events: none;
+.doc-preview .conotes-prose {
+  min-height: 0;
 }
 
 @media (max-width: 1099px) {
@@ -132,9 +125,5 @@
 
   .breadcrumbs {
     margin-top: -6px;
-  }
-
-  .page-title {
-    font-size: 30px;
   }
 }

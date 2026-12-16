@@ -2,12 +2,24 @@ export function workspaceFileUrl(path: string): string {
   return "/files/" + path.split("/").map(encodeURIComponent).join("/");
 }
 
-export function linkedFileUrl(folder: string, src: string): string {
-  if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith("/")) return src;
+export function linkedPath(folder: string, href: string): string | null {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("/")) return null;
+  if (href.startsWith("#")) return null;
   const parts = folder === "" ? [] : folder.split("/");
-  for (const part of decodeURI(src).split("/")) {
+  let target: string;
+  try {
+    target = decodeURIComponent(href.split(/[?#]/)[0] ?? "");
+  } catch {
+    return null;
+  }
+  for (const part of target.split("/")) {
     if (part === "..") parts.pop();
     else if (part !== "." && part !== "") parts.push(part);
   }
-  return workspaceFileUrl(parts.join("/"));
+  return parts.length === 0 ? null : parts.join("/");
+}
+
+export function linkedFileUrl(folder: string, href: string): string {
+  const path = linkedPath(folder, href);
+  return path === null ? href : workspaceFileUrl(path);
 }

@@ -1,84 +1,97 @@
 import "./toolbar.css";
 import type { ReactElement } from "react";
 import { MenuButton } from "../menus/MenuButton";
-import { usePageEditor } from "../page/PageEditorContext";
+import { usePageEditor, usePageState } from "../page/PageEditorContext";
 import { Icon } from "../ui/icons";
+import type { IconName } from "../ui/icons";
 import { openDialog } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { BlockMenuButton } from "./BlockMenuButton";
-import { blockItems, dividerItem } from "./commands";
-import type { CommandItem } from "./commands";
+import { insertItems } from "./commands";
 
-const insertItems: readonly CommandItem[] = [
-  ...blockItems.filter((item) => item.id !== "paragraph"),
-  dividerItem,
-];
-
-export function BottomToolbar({ pageId }: { pageId: string }): ReactElement {
-  const workspace = useWorkspace();
-  const { editor } = usePageEditor();
+function HistoryStep({
+  label,
+  icon,
+  enabled,
+  onRun,
+}: {
+  label: string;
+  icon: IconName;
+  enabled: boolean;
+  onRun: () => void;
+}): ReactElement {
   return (
-    <div className="toolbar-dock">
-      <div className="toolbar" role="toolbar" aria-label="Formatting">
-        <button
-          type="button"
-          className="button icon tool-button"
-          aria-label="Undo"
-          title="Undo"
-          onMouseDown={(event) => {
-            event.preventDefault();
-          }}
-          onClick={() => {
-            editor?.run({ kind: "undo" });
-          }}
-        >
-          <Icon name="undo" />
-        </button>
-        <button
-          type="button"
-          className="button icon tool-button"
-          aria-label="Redo"
-          title="Redo"
-          onMouseDown={(event) => {
-            event.preventDefault();
-          }}
-          onClick={() => {
-            editor?.run({ kind: "redo" });
-          }}
-        >
-          <Icon name="redo" />
-        </button>
-        <span className="tool-separator" />
-        <BlockMenuButton placement="top-start" />
-        <MenuButton
-          label="Insert"
-          className="button icon tool-button"
-          keepFocus
-          placement="top"
-          items={insertItems.map((item) => ({
-            id: item.id,
-            label: item.label,
-            icon: item.icon,
-            onSelect: () => {
-              editor?.run(item.command);
-            },
-          }))}
-        >
-          <Icon name="plus" />
-        </MenuButton>
-        <span className="tool-separator" />
-        <button
-          type="button"
-          className="button icon tool-button"
-          aria-label="Version history"
-          title="Version history"
-          onClick={() => {
-            openDialog(workspace, { kind: "history", pageId });
-          }}
-        >
-          <Icon name="history" />
-        </button>
-      </div>
+    <button
+      type="button"
+      className="button icon tool-button"
+      aria-label={label}
+      title={label}
+      aria-disabled={!enabled}
+      onMouseDown={(event) => {
+        event.preventDefault();
+      }}
+      onClick={() => {
+        if (enabled) onRun();
+      }}
+    >
+      <Icon name={icon} />
+    </button>
+  );
+}
+
+export function BottomToolbar(): ReactElement {
+  const workspace = useWorkspace();
+  const { session, editor } = usePageEditor();
+  const canUndo = usePageState((state) => state.snapshot?.canUndo ?? false);
+  const canRedo = usePageState((state) => state.snapshot?.canRedo ?? false);
+  return (
+    <div className="toolbar" role="toolbar" aria-label="Formatting">
+      <HistoryStep
+        label="Undo"
+        icon="undo"
+        enabled={canUndo}
+        onRun={() => {
+          editor.run("undo");
+        }}
+      />
+      <HistoryStep
+        label="Redo"
+        icon="redo"
+        enabled={canRedo}
+        onRun={() => {
+          editor.run("redo");
+        }}
+      />
+      <span className="tool-separator" />
+      <BlockMenuButton placement="top-start" />
+      <MenuButton
+        label="Insert"
+        className="button icon tool-button"
+        keepFocus
+        placement="top"
+        items={insertItems.map((item) => ({
+          id: item.id,
+          label: item.label,
+          icon: item.icon,
+          onSelect: () => {
+            editor.run(item.id);
+          },
+        }))}
+      >
+        <Icon name="plus" />
+      </MenuButton>
+      <span className="tool-separator" />
+      <button
+        type="button"
+        className="button icon tool-button"
+        aria-label="Version history"
+        title="Version history"
+        onClick={() => {
+          openDialog(workspace, { kind: "history", pageId: session.pageId });
+        }}
+      >
+        <Icon name="history" />
+      </button>
     </div>
   );
 }

@@ -2,16 +2,13 @@ import "./outline.css";
 import type { ReactElement } from "react";
 import { MenuButton } from "../menus/MenuButton";
 import { Icon } from "../ui/icons";
-import {
-  useActiveHeading,
-  useOutline,
-  useRevealHeading,
-} from "./useActiveHeading";
+import { usePageEditor } from "../page/PageEditorContext";
+import { useActiveHeading, useOutline } from "./useActiveHeading";
 
 export function OutlineSelect(): ReactElement | null {
   const outline = useOutline();
-  const active = useActiveHeading(outline.length);
-  const reveal = useRevealHeading();
+  const active = useActiveHeading(outline);
+  const { editor } = usePageEditor();
   if (outline.length < 2) return null;
   const current = outline[active]?.text ?? "Outline";
   return (
@@ -25,7 +22,7 @@ export function OutlineSelect(): ReactElement | null {
           label: heading.text || "Untitled heading",
           checked: index === active,
           onSelect: () => {
-            reveal(index);
+            editor.scrollToBlock(heading.id);
           },
         }))}
       >

@@ -7,7 +7,7 @@ import type { Dialog } from "./workspaceUi";
 
 export interface PageMove {
   path: string;
-  parentPath: string | null;
+  parent: string | null;
   index: number;
 }
 
@@ -36,13 +36,10 @@ export function openPageById(workspace: Workspace, pageId: string): void {
 }
 
 export function openEntry(workspace: Workspace, entry: TreeEntry): void {
-  if (entry.kind !== "page") {
-    openDialog(workspace, { kind: "file", path: entry.path });
-  } else if (entry.id === null) {
-    workspace.ui.update((ui) => ({ ...ui, pendingOpen: entry.path }));
-    workspace.client.send({ type: "page.identify", path: entry.path });
-  } else {
+  if (entry.kind === "page" && entry.id !== null) {
     openPageById(workspace, entry.id);
+  } else {
+    openDialog(workspace, { kind: "file", path: entry.path });
   }
 }
 
@@ -54,16 +51,16 @@ export function createPage(
   workspace: Workspace,
   parent: TreeEntry | null,
 ): void {
-  const id = crypto.randomUUID();
+  const pageId = crypto.randomUUID();
   workspace.client.send({
     type: "page.create",
-    id,
-    parentPath: parent?.path ?? null,
+    pageId,
+    parent: parent?.path ?? null,
     title: "Untitled",
   });
   if (parent !== null) setExpanded(workspace, parent.path, true);
-  workspace.ui.update((ui) => ({ ...ui, focusTitle: id }));
-  openPageById(workspace, id);
+  workspace.ui.update((ui) => ({ ...ui, focusTitle: pageId }));
+  openPageById(workspace, pageId);
 }
 
 export function renamePage(
@@ -71,8 +68,8 @@ export function renamePage(
   entry: TreeEntry,
   title: string,
 ): void {
-  const trimmed = title.trim();
-  if (trimmed === "" || trimmed === entry.title) return;
+  const trimmed = title.trim() || "Untitled";
+  if (trimmed === entry.title) return;
   workspace.client.send({
     type: "page.rename",
     path: entry.path,
@@ -86,7 +83,7 @@ export function setRenaming(workspace: Workspace, path: string | null): void {
 
 export function movePage(workspace: Workspace, move: PageMove): void {
   workspace.client.send({ type: "page.move", ...move });
-  if (move.parentPath !== null) setExpanded(workspace, move.parentPath, true);
+  if (move.parent !== null) setExpanded(workspace, move.parent, true);
 }
 
 export function trashPage(workspace: Workspace, entry: TreeEntry): void {
@@ -98,7 +95,8 @@ export function setFavorite(
   entry: TreeEntry,
   favorite: boolean,
 ): void {
-  workspace.client.send({ type: "favorite.set", path: entry.path, favorite });
+  if (entry.id === null) return;
+  workspace.client.send({ type: "favorite.set", pageId: entry.id, favorite });
 }
 
 export function showTrash(workspace: Workspace): void {

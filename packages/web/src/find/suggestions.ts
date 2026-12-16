@@ -1,7 +1,13 @@
 import type { TreeEntry } from "@conotes/protocol";
-import type { FindResult } from "../connection/localMessages";
 import { entryById } from "../workspace/pageTree";
 import type { TreeSource } from "../workspace/pageTree";
+
+export interface FindItem {
+  path: string;
+  pageId: string | null;
+  title: string;
+  snippet: string;
+}
 
 const limit = 8;
 
@@ -9,7 +15,7 @@ export function suggestions(
   tree: TreeSource,
   recent: readonly string[],
   rootPages: readonly TreeEntry[],
-): FindResult[] {
+): FindItem[] {
   const recentEntries = recent.flatMap((id) => entryById(tree, id) ?? []);
   const seen = new Set<string>();
   return [...recentEntries, ...rootPages]
@@ -23,7 +29,6 @@ export function suggestions(
       path: entry.path,
       pageId: entry.id,
       title: entry.title,
-      excerpt: "",
-      matches: [],
+      snippet: "",
     }));
 }

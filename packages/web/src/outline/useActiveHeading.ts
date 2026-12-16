@@ -1,29 +1,31 @@
 import { useEffect, useState } from "react";
-import { usePageEditor } from "../page/PageEditorContext";
-import type { OutlineHeading } from "../page/editorBoundary";
-import { useStore } from "../state/store";
+import type { Heading } from "@conotes/editor";
+import { usePageEditor, usePageState } from "../page/PageEditorContext";
 
 const readingLine = 96;
+const noHeadings: readonly Heading[] = [];
 
-export function useOutline(): readonly OutlineHeading[] {
-  return useStore(usePageEditor().view, (view) => view.outline);
+export function useOutline(): readonly Heading[] {
+  return usePageState((state) => state.snapshot?.headings ?? noHeadings);
 }
 
-export function useActiveHeading(count: number): number {
+export function useActiveHeading(headings: readonly Heading[]): number {
   const { editor, pane } = usePageEditor();
   const [active, setActive] = useState(-1);
 
   useEffect(() => {
-    if (pane === null || editor === null) return;
+    if (pane === null) return;
     let frame = 0;
     const measure = (): void => {
       frame = 0;
       const line = pane.getBoundingClientRect().top + readingLine;
-      let current = count > 0 ? 0 : -1;
-      for (let index = 0; index < count; index += 1) {
-        const top = editor.headingElement(index)?.getBoundingClientRect().top;
+      let current = headings.length > 0 ? 0 : -1;
+      headings.forEach((heading, index) => {
+        const top = editor
+          .blockElement(heading.id)
+          ?.getBoundingClientRect().top;
         if (top !== undefined && top <= line) current = index;
-      }
+      });
       setActive(current);
     };
     const schedule = (): void => {
@@ -35,20 +37,7 @@ export function useActiveHeading(count: number): number {
       pane.removeEventListener("scroll", schedule);
       cancelAnimationFrame(frame);
     };
-  }, [editor, pane, count]);
+  }, [editor, pane, headings]);
 
   return active;
-}
-
-export function useRevealHeading(): (index: number) => void {
-  const { editor } = usePageEditor();
-  return (index) => {
-    const heading = editor?.headingElement(index);
-    if (heading === null || heading === undefined) return;
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    heading.scrollIntoView({
-      block: "start",
-      behavior: still ? "auto" : "smooth",
-    });
-  };
 }

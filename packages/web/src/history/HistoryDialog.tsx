@@ -2,43 +2,37 @@ import "./history.css";
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { DocPreview } from "../page/DocPreview";
-import type { PageState } from "../page/pageState";
+import type { PageSession } from "../page/pageSession";
 import { useStore } from "../state/store";
-import type { Store } from "../state/store";
 import { Icon } from "../ui/icons";
 import { Modal } from "../ui/Modal";
 import { openDialog } from "../workspace/actions";
 import { folderOf } from "../workspace/pageTree";
 import { useEntryById, useWorkspace } from "../workspace/WorkspaceContext";
-import { versionAuthor, versionTime } from "./versionLabel";
+import { versionNote, versionTime } from "./versionLabel";
 
 export function HistoryDialog({
-  pageId,
-  store,
+  session,
 }: {
-  pageId: string;
-  store: Store<PageState>;
+  session: PageSession;
 }): ReactElement {
   const workspace = useWorkspace();
+  const { pageId } = session;
   const entry = useEntryById(pageId);
-  const page = useStore(store, (state) => state);
+  const history = useStore(session.state, (state) => state.history);
+  const shown = useStore(session.state, (state) => state.preview);
   const [chosen, setChosen] = useState<string | null>(null);
-  const versions = page.history ?? [];
+  const versions = history ?? [];
   const selected = chosen ?? versions[0]?.id ?? null;
-  const preview = page.preview?.versionId === selected ? page.preview : null;
+  const preview = shown?.entryId === selected ? shown : null;
 
   useEffect(() => {
     workspace.client.send({ type: "history.list", pageId });
   }, [workspace, pageId]);
 
   useEffect(() => {
-    if (selected !== null) {
-      workspace.client.send({
-        type: "history.preview",
-        pageId,
-        versionId: selected,
-      });
-    }
+    if (selected === null) return;
+    workspace.client.send({ type: "history.read", pageId, entryId: selected });
   }, [workspace, pageId, selected]);
 
   const close = (): void => {
@@ -61,8 +55,10 @@ export function HistoryDialog({
       </div>
       <div className="history-body">
         <div className="history-list-wrap">
-          {page.history !== null && versions.length === 0 && (
-            <p className="modal-empty">No saved versions yet.</p>
+          {history !== null && versions.length === 0 && (
+            <p className="modal-empty">
+              No versions yet. One is kept after a few quiet minutes.
+            </p>
           )}
           <ol className="history-list" aria-label="Versions">
             {versions.map((version) => (
@@ -78,9 +74,7 @@ export function HistoryDialog({
                   <span className="history-time">
                     {versionTime(version, now)}
                   </span>
-                  <span className="history-author">
-                    {versionAuthor(version)}
-                  </span>
+                  <span className="history-author">{versionNote(version)}</span>
                 </button>
               </li>
             ))}
@@ -89,18 +83,14 @@ export function HistoryDialog({
         <section
           className="history-preview"
           aria-label="Preview"
-          aria-busy={preview === null}
+          aria-busy={selected !== null && preview === null}
         >
           {preview !== null && (
-            <>
-              <h3 className="history-preview-title">
-                {entry?.title ?? "Untitled"}
-              </h3>
-              <DocPreview
-                doc={preview.doc}
-                folder={folderOf(entry?.path ?? "")}
-              />
-            </>
+            <DocPreview
+              doc={preview.doc}
+              title={entry?.title ?? "Untitled"}
+              folder={folderOf(entry?.path ?? "")}
+            />
           )}
         </section>
       </div>
@@ -117,7 +107,7 @@ export function HistoryDialog({
             workspace.client.send({
               type: "history.restore",
               pageId,
-              versionId: selected,
+              entryId: selected,
             });
             close();
           }}

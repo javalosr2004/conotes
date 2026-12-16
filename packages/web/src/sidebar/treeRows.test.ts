@@ -65,29 +65,29 @@ test("the drop placement depends on where the pointer is on the row", () => {
   assert.equal(placementAt(16, 32, false), "after");
 });
 
-test("dropping before or after a page counts its siblings without the dragged one", () => {
+test("a move counts every sibling in the folder's order, hidden files too", () => {
   assert.deepEqual(planMove(tree, "Welcome.md", "Reading.md", "after"), {
     path: "Welcome.md",
-    parentPath: null,
+    parent: null,
     index: 2,
   });
   assert.deepEqual(planMove(tree, "Reading.md", "Welcome.md", "before"), {
     path: "Reading.md",
-    parentPath: null,
+    parent: null,
     index: 0,
   });
   assert.deepEqual(planMove(tree, "Welcome.md", "Garden/Log.md", "before"), {
     path: "Welcome.md",
-    parentPath: "Garden.md",
-    index: 2,
+    parent: "Garden.md",
+    index: 3,
   });
 });
 
 test("dropping inside a page puts it last among its children", () => {
   assert.deepEqual(planMove(tree, "Reading.md", "Garden.md", "inside"), {
     path: "Reading.md",
-    parentPath: "Garden.md",
-    index: 3,
+    parent: "Garden.md",
+    index: 4,
   });
 });
 
@@ -100,13 +100,21 @@ test("a page cannot move into itself, its children or an artifact", () => {
 test("the keyboard moves a page one place among its siblings", () => {
   assert.deepEqual(siblingMove(tree, "Garden.md", 1), {
     path: "Garden.md",
-    parentPath: null,
+    parent: null,
     index: 2,
   });
   assert.deepEqual(siblingMove(tree, "Garden.md", -1), {
     path: "Garden.md",
-    parentPath: null,
+    parent: null,
     index: 0,
   });
   assert.equal(siblingMove(tree, "Welcome.md", -1), null);
+});
+
+test("the keyboard steps over files the sidebar hides", () => {
+  assert.deepEqual(siblingMove(tree, "Garden/Log.md", -1), {
+    path: "Garden/Log.md",
+    parent: "Garden.md",
+    index: 1,
+  });
 });

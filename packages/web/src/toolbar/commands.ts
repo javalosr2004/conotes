@@ -1,52 +1,84 @@
-import type {
-  BlockKind,
-  EditorCommand,
-  MarkKind,
-} from "../page/editorBoundary";
+import type { BlockKind, EditorCommand, MarkKind } from "@conotes/editor";
 import type { IconName } from "../ui/icons";
 
 export interface CommandItem {
-  id: string;
+  id: EditorCommand;
   label: string;
   icon: IconName;
-  command: EditorCommand;
   keywords: string;
 }
 
-function block(
-  block: BlockKind,
-  label: string,
-  icon: IconName,
-  keywords: string,
-): CommandItem {
-  return {
-    id: block,
-    label,
-    icon,
-    command: { kind: "block", block },
-    keywords,
-  };
-}
-
-export const blockItems: readonly CommandItem[] = [
-  block("paragraph", "Text", "text", "paragraph plain"),
-  block("heading1", "Heading 1", "heading1", "title h1"),
-  block("heading2", "Heading 2", "heading2", "subtitle h2"),
-  block("heading3", "Heading 3", "heading3", "h3"),
-  block("bulletList", "Bulleted list", "bullets", "unordered ul"),
-  block("orderedList", "Numbered list", "numbers", "ordered ol"),
-  block("taskList", "Task list", "tasks", "todo checkbox"),
-  block("quote", "Quote", "quote", "blockquote"),
-  block("codeBlock", "Code block", "code", "pre fence"),
+export const blockItems: readonly (CommandItem & { id: BlockKind })[] = [
+  { id: "paragraph", label: "Text", icon: "text", keywords: "paragraph plain" },
+  {
+    id: "heading1",
+    label: "Heading 1",
+    icon: "heading1",
+    keywords: "title h1",
+  },
+  { id: "heading2", label: "Heading 2", icon: "heading2", keywords: "h2" },
+  { id: "heading3", label: "Heading 3", icon: "heading3", keywords: "h3" },
+  {
+    id: "bulletList",
+    label: "Bulleted list",
+    icon: "bullets",
+    keywords: "unordered ul",
+  },
+  {
+    id: "orderedList",
+    label: "Numbered list",
+    icon: "numbers",
+    keywords: "ordered ol",
+  },
+  { id: "taskList", label: "Task list", icon: "tasks", keywords: "todo check" },
+  { id: "quote", label: "Quote", icon: "quote", keywords: "blockquote" },
+  {
+    id: "callout",
+    label: "Callout",
+    icon: "callout",
+    keywords: "note tip warning alert",
+  },
+  { id: "codeBlock", label: "Code block", icon: "code", keywords: "pre fence" },
 ];
 
-export const dividerItem: CommandItem = {
-  id: "divider",
-  label: "Divider",
-  icon: "divider",
-  command: { kind: "divider" },
-  keywords: "rule line hr separator",
-};
+const turnIntoKinds: ReadonlySet<BlockKind> = new Set([
+  "paragraph",
+  "heading1",
+  "heading2",
+  "heading3",
+  "bulletList",
+  "orderedList",
+  "taskList",
+  "quote",
+  "codeBlock",
+]);
+
+export const turnIntoItems = blockItems.filter((item) =>
+  turnIntoKinds.has(item.id),
+);
+
+const extraItems: readonly CommandItem[] = [
+  {
+    id: "toggle",
+    label: "Toggle",
+    icon: "toggle",
+    keywords: "details collapse fold",
+  },
+  { id: "table", label: "Table", icon: "table", keywords: "grid rows columns" },
+  {
+    id: "divider",
+    label: "Divider",
+    icon: "divider",
+    keywords: "rule line hr separator",
+  },
+];
+
+export const insertItems: readonly CommandItem[] = [
+  ...blockItems.filter((item) => item.id !== "paragraph"),
+  ...extraItems,
+];
+
+const slashList: readonly CommandItem[] = [...blockItems, ...extraItems];
 
 export const markItems: readonly {
   mark: MarkKind;
@@ -61,12 +93,12 @@ export const markItems: readonly {
 
 export function slashItems(query: string): readonly CommandItem[] {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return [...blockItems, dividerItem].filter((item) => {
+  return slashList.filter((item) => {
     const haystack = `${item.label} ${item.keywords}`.toLowerCase();
     return words.every((word) => haystack.includes(word));
   });
 }
 
-export function blockLabel(kind: BlockKind): string {
+export function blockLabel(kind: BlockKind | null): string {
   return blockItems.find((item) => item.id === kind)?.label ?? "Text";
 }

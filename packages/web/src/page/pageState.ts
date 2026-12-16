@@ -1,89 +1,54 @@
-import type { StepJson } from "@conotes/protocol";
-import type { HistoryEntry } from "../connection/localMessages";
-import type { IncomingMessage } from "../connection/messages";
+import type { EditorHandle, EditorSnapshot } from "@conotes/editor";
+import type { HistoryEntry, ServerMessage } from "@conotes/protocol";
 
-export interface DocJson {
-  type: "doc";
-  [key: string]: unknown;
-}
+export type DocJson = Extract<ServerMessage, { type: "page.snapshot" }>["doc"];
 
 export interface PageState {
-  doc: DocJson | null;
-  snapshotCount: number;
-  version: number;
-  unconfirmed: readonly StepJson[];
+  editor: EditorHandle | null;
+  snapshot: EditorSnapshot | null;
+  proseFocused: boolean;
+  conflicts: number;
   history: readonly HistoryEntry[] | null;
-  preview: { versionId: string; doc: DocJson } | null;
+  preview: { entryId: string; doc: DocJson } | null;
 }
 
 export const emptyPage: PageState = {
-  doc: null,
-  snapshotCount: 0,
-  version: 0,
-  unconfirmed: [],
+  editor: null,
+  snapshot: null,
+  proseFocused: false,
+  conflicts: 0,
   history: null,
   preview: null,
 };
 
-const pageMessageTypes = new Set<IncomingMessage["type"]>([
-  "page.snapshot",
-  "page.steps",
-  "history.added",
-  "history.listed",
-  "history.previewed",
-]);
-
-export function pageIdOf(message: IncomingMessage): string | null {
-  if (!pageMessageTypes.has(message.type) || !("pageId" in message))
-    return null;
-  return message.pageId;
-}
-
-export function recordSent(
-  state: PageState,
-  steps: readonly StepJson[],
-): PageState {
-  return { ...state, unconfirmed: [...state.unconfirmed, ...steps] };
+function newestFirst(entries: readonly HistoryEntry[]): HistoryEntry[] {
+  return entries.toSorted((a, b) => b.at.localeCompare(a.at));
 }
 
 export function reducePage(
   state: PageState,
-  message: IncomingMessage,
-  clientId: string,
+  message: ServerMessage,
 ): PageState {
-  if (message.type === "page.snapshot") {
-    if (state.doc !== null && message.version === state.version) return state;
-    return {
-      ...state,
-      doc: message.doc,
-      version: message.version,
-      snapshotCount: state.snapshotCount + 1,
-    };
-  }
-  if (message.type === "page.steps") {
-    const version = message.version + message.steps.length;
-    if (message.clientId !== clientId) return { ...state, version };
-    return {
-      ...state,
-      version,
-      unconfirmed: state.unconfirmed.slice(message.steps.length),
-    };
+  if (message.type === "page.conflicts") {
+    return { ...state, conflicts: message.conflicts.length };
   }
   if (message.type === "history.listed") {
-    return { ...state, history: message.entries };
+    return { ...state, history: newestFirst(message.entries) };
   }
   if (message.type === "history.added") {
-    const history = state.history;
-    return {
-      ...state,
-      history: history === null ? null : [message.entry, ...history],
-    };
+    return state.history === null
+      ? state
+      : { ...state, history: newestFirst([message.entry, ...state.history]) };
   }
-  if (message.type === "history.previewed") {
+  if (message.type === "history.version") {
     return {
       ...state,
-      preview: { versionId: message.versionId, doc: message.doc },
+      preview: { entryId: message.entryId, doc: message.doc },
     };
   }
   return state;
+}
+
+export function pageIdOf(message: ServerMessage): string | null {
+  return "pageId" in message ? message.pageId : null;
 }
