@@ -1,4 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { watch } from "node:fs";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ignoreFileNames } from "@conotes/core";
 import type {
   RuntimeToServerMessage,
@@ -15,29 +18,43 @@ import type { KnownFile, ReadFile } from "./folderState";
 
 export interface FolderWatcher {
   serverWrote: (message: ServerToRuntimeMessage) => void;
+  runtimeWrote: (path: string, content: string) => void;
   settled: () => Promise<void>;
   close: () => void;
 }
 
+type FileReport = Extract<
+  RuntimeToServerMessage,
+  { type: "file.changed" | "file.moved" | "file.removed" }
+>;
+
+interface Leaving {
+  path: string;
+  file: KnownFile;
+  timer: NodeJS.Timeout;
+  gone: Promise<void>;
+  finish: () => void;
+}
+
+const markerFolder = ".conotes/tmp";
+const markerRetryMs = 100;
+
+function isOwnState(path: string): boolean {
+  return path.split("/").some((part) => part === ".conotes" || part === ".git");
+}
+
 export async function watchFolder(
   folder: string,
-  send: (message: RuntimeToServerMessage) => void,
+  send: (message: FileReport) => void,
   settleMs = 50,
 ): Promise<FolderWatcher> {
   let ignored = await loadIgnored(folder);
   const known = new Map<string, KnownFile>();
-  for (const path of await filesUnder(folder, "", ignored)) {
-    const file = await readForSync(folder, path);
-    if (file !== null && file !== "folder") {
-      known.set(path, { hash: file.hash, version: null, id: file.id });
-    }
-  }
   const pending = new Set<string>();
+  const markers = new Map<string, () => void>();
   const graceMs = Math.max(250, settleMs * 5);
-  const leaving = new Map<
-    string,
-    { path: string; file: KnownFile; timer: NodeJS.Timeout }
-  >();
+  const leaving = new Map<string, Leaving>();
+  let listening = false;
   let timer: NodeJS.Timeout | null = null;
   let work: Promise<void> = Promise.resolve();
 
@@ -57,6 +74,40 @@ export async function watchFolder(
       baseVersion: before?.version ?? null,
       content: file.text,
     });
+  };
+
+  const movedFrom = async (
+    path: string,
+    id: string | null,
+  ): Promise<{ from: string; file: KnownFile } | null> => {
+    if (id === null || known.has(path)) return null;
+    const left = leaving.get(id);
+    if (left !== undefined) {
+      clearTimeout(left.timer);
+      leaving.delete(id);
+      left.finish();
+      return { from: left.path, file: left.file };
+    }
+    for (const [from, file] of known) {
+      if (file.id !== id || from === path) continue;
+      if ((await readForSync(folder, from)) !== null) continue;
+      known.delete(from);
+      return { from, file };
+    }
+    return null;
+  };
+
+  const leave = (path: string, file: KnownFile, id: string): void => {
+    let finish = (): void => undefined;
+    const gone = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const timer = setTimeout(() => {
+      leaving.delete(id);
+      send({ v: 1, type: "file.removed", path });
+      finish();
+    }, graceMs);
+    leaving.set(id, { path, file, timer, gone, finish });
   };
 
   const settle = async (paths: string[]): Promise<void> => {
@@ -83,50 +134,78 @@ export async function watchFolder(
     for (const path of removed) {
       const before = known.get(path);
       known.delete(path);
-      if (before?.id) {
-        const id = before.id;
-        const timer = setTimeout(() => {
-          leaving.delete(id);
-          send({ v: 1, type: "file.removed", path });
-        }, graceMs);
-        leaving.set(id, { path, file: before, timer });
-      } else {
-        send({ v: 1, type: "file.removed", path });
-      }
+      if (before?.id) leave(path, before, before.id);
+      else send({ v: 1, type: "file.removed", path });
     }
     for (const [path, file] of appeared) {
-      const left = file.id === null ? undefined : leaving.get(file.id);
-      if (left !== undefined && file.id !== null && !known.has(path)) {
-        clearTimeout(left.timer);
-        leaving.delete(file.id);
-        known.set(path, left.file);
-        send({ v: 1, type: "file.moved", from: left.path, to: path });
-      }
+      const move = await movedFrom(path, file.id);
+      if (move === null) continue;
+      known.set(path, move.file);
+      send({ v: 1, type: "file.moved", from: move.from, to: path });
     }
     for (const [path, file] of appeared) changed(path, file);
   };
 
+  const flushPending = (): void => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    const paths = [...pending];
+    pending.clear();
+    work = work
+      .then(() => settle(paths))
+      .catch((error: unknown) => {
+        console.error("The folder watcher failed", error);
+      });
+  };
+
+  const queue = (path: string): void => {
+    pending.add(path);
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(flushPending, settleMs);
+  };
+
+  await mkdir(join(folder, markerFolder), { recursive: true });
   const watcher = watch(folder, { recursive: true }, (_event, name) => {
     if (name === null) return;
     const path = name.split("\\").join("/");
-    if (
-      path.split("/").some((part) => part === ".conotes" || part === ".git")
-    ) {
+    const marker = markers.get(path);
+    if (marker !== undefined) {
+      markers.delete(path);
+      marker();
       return;
     }
-    pending.add(path);
-    if (timer !== null) clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = null;
-      const paths = [...pending];
-      pending.clear();
-      work = work
-        .then(() => settle(paths))
-        .catch((error: unknown) => {
-          console.error("The folder watcher failed", error);
-        });
-    }, settleMs);
+    if (listening && !isOwnState(path)) queue(path);
   });
+
+  const markerSeen = async (onSeen: () => void = () => undefined) => {
+    const path = `${markerFolder}/watch-${randomUUID()}`;
+    const seen = new Promise<void>((resolve) => {
+      markers.set(path, () => {
+        onSeen();
+        resolve();
+      });
+    });
+    let attempt = 0;
+    while (markers.has(path)) {
+      await writeFile(join(folder, path), String(attempt));
+      attempt += 1;
+      await Promise.race([
+        seen,
+        new Promise((resolve) => setTimeout(resolve, markerRetryMs)),
+      ]);
+    }
+    await rm(join(folder, path), { force: true });
+  };
+
+  await markerSeen(() => {
+    listening = true;
+  });
+  for (const path of await filesUnder(folder, "", ignored)) {
+    const file = await readForSync(folder, path);
+    if (file !== null && file !== "folder") {
+      known.set(path, { hash: file.hash, version: null, id: file.id });
+    }
+  }
 
   return {
     serverWrote: (message) => {
@@ -141,11 +220,21 @@ export async function watchFolder(
         id: idOf(message.path, message.content),
       });
     },
+    runtimeWrote: (path, content) => {
+      known.set(path, {
+        hash: hashText(content),
+        version: known.get(path)?.version ?? null,
+        id: idOf(path, content),
+      });
+    },
     settled: async () => {
-      while (timer !== null || pending.size > 0 || leaving.size > 0) {
-        await new Promise((resolve) => setTimeout(resolve, settleMs));
+      await markerSeen();
+      for (;;) {
+        if (pending.size > 0) flushPending();
+        await work;
+        if (leaving.size === 0) return;
+        await Promise.all([...leaving.values()].map((left) => left.gone));
       }
-      await work;
     },
     close: () => {
       if (timer !== null) clearTimeout(timer);
