@@ -319,7 +319,9 @@ export function createMarkdownTokenizer(): MarkdownParserEngine {
           result.push(
             rawToken(
               state,
-              token.content.replace(/^[ \t]+/, "").replace(/\n$/, ""),
+              token.content
+                .replace(/^[ \t]+/, "")
+                .replace(/(?:\n[ \t]*)*\n$/, ""),
             ),
           );
         }

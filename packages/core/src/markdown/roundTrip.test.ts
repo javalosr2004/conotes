@@ -177,6 +177,8 @@ test("known tricky inputs round-trip and never throw", () => {
     "```chart\nnot json\n```",
     "* a\n\n- b",
     "\v",
+    "<!-- c\n\n\n",
+    "> <!-- c\n>\n> \n",
     "a\v\\\n\vb",
   ];
   for (const file of files) {
