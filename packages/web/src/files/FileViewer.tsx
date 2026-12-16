@@ -59,7 +59,9 @@ export function FileViewer({ path }: { path: string }): ReactElement {
       </div>
       <div className="modal-body file-body" data-kind={kind}>
         {kind === "image" && <img src={url} alt={title} />}
-        {kind === "frame" && <iframe src={url} title={title} sandbox="" />}
+        {kind === "frame" && (
+          <iframe src={url} title={title} sandbox="allow-scripts" />
+        )}
         {kind === "text" && <TextFile url={url} />}
         {kind === "none" && (
           <p className="modal-empty">No preview for this kind of file.</p>

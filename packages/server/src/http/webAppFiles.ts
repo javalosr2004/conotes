@@ -1,8 +1,7 @@
-import { open, stat } from "node:fs/promises";
-import type { FileHandle } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
-import { pipeline } from "node:stream/promises";
+import { notFound, refuseWrites, sendFile } from "./staticFile";
 
 const contentTypes: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -20,14 +19,6 @@ async function isFile(path: string): Promise<boolean> {
     return (await stat(path)).isFile();
   } catch {
     return false;
-  }
-}
-
-async function openOrNull(path: string): Promise<FileHandle | null> {
-  try {
-    return await open(path);
-  } catch {
-    return null;
   }
 }
 
@@ -49,28 +40,17 @@ export async function respondWithWebApp(
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
-  if (request.method !== "GET" && request.method !== "HEAD") {
-    response.writeHead(405, { Allow: "GET, HEAD" }).end();
-    return;
-  }
+  if (refuseWrites(request, response)) return;
   const { pathname } = new URL(request.url ?? "/", "http://localhost");
   const file = await fileForRequest(webAppFolder, pathname);
-  const handle = file === null ? null : await openOrNull(file);
-  if (file === null || handle === null) {
-    response.writeHead(404, { "Content-Type": "text/plain" }).end("Not found");
+  if (file === null) {
+    notFound(response);
     return;
   }
-  response.writeHead(200, {
+  await sendFile(request, response, file, {
     "Content-Type": contentTypes[extname(file)] ?? "application/octet-stream",
     "Cache-Control": file.startsWith(join(webAppFolder, "assets") + sep)
       ? "public, max-age=31536000, immutable"
       : "no-cache",
-    "X-Content-Type-Options": "nosniff",
   });
-  if (request.method === "HEAD") {
-    await handle.close();
-    response.end();
-    return;
-  }
-  await pipeline(handle.createReadStream(), response);
 }

@@ -17,10 +17,13 @@ async function serving(): Promise<{
     "Garden/beds.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>",
     "Garden/photo.png": "png",
     "Garden/notes.py": "print('hi')",
+    "Garden/chart.html": "<script>document.title = 'ran'</script>",
     ".env": "SECRET=1",
   });
   const outside = await makeWorkspace({ "secret.txt": "outside" });
   await symlink(join(outside, "secret.txt"), join(folder, "link.txt"));
+  await symlink(join(folder, ".conotes"), join(folder, "state"));
+  await symlink(join(folder, ".env"), join(folder, "env.txt"));
   await mkdir(join(folder, "web"));
   await writeFile(join(folder, "web", "index.html"), "<!doctype html>");
   const host = await WorkspaceHost.open(folder);
@@ -51,6 +54,11 @@ test("files are served with the key, a type and a sandbox", async () => {
   assert.equal(svg.headers.get("x-content-type-options"), "nosniff");
   const page = await fetch(`${url}/files/Garden.md`, { headers });
   assert.equal(await page.text(), "# Garden\n");
+  const html = await fetch(`${url}/files/Garden/chart.html`, { headers });
+  assert.equal(
+    html.headers.get("content-security-policy"),
+    "sandbox allow-scripts",
+  );
   const script = await fetch(`${url}/files/Garden/notes.py`, { headers });
   assert.equal(script.headers.get("content-type"), "text/plain; charset=utf-8");
 });
@@ -66,6 +74,9 @@ test("files outside the workspace and hidden files are never served", async () =
     "/files/Garden/..%2F..%2F.env",
     "/files/Garden/%2E%2E/.env",
     "/files/link.txt",
+    "/files/state/key",
+    "/files/state/workspace.json",
+    "/files/env.txt",
     "/files/Garden",
     "/files/missing.png",
     "/files/%E0%A4%A",

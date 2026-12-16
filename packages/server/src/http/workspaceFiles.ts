@@ -1,9 +1,8 @@
-import { open, realpath } from "node:fs/promises";
-import type { FileHandle } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { extname, join, sep } from "node:path";
-import { pipeline } from "node:stream/promises";
+import { extname, isAbsolute, join, relative, sep } from "node:path";
 import { workspacePathSchema } from "@conotes/protocol";
+import { notFound, refuseWrites, sendFile } from "./staticFile";
 
 const text = "text/plain; charset=utf-8";
 
@@ -70,22 +69,24 @@ function requestedPath(pathname: string): string | null {
   return path.split("/").some((part) => part.startsWith(".")) ? null : path;
 }
 
-async function openInside(
-  root: string,
-  path: string,
-): Promise<{ handle: FileHandle; size: number } | null> {
+async function fileInside(root: string, path: string): Promise<string | null> {
   try {
     const realRoot = await realpath(root);
     const target = await realpath(join(realRoot, path));
-    if (!target.startsWith(realRoot + sep)) return null;
-    const handle = await open(target);
-    const info = await handle.stat();
-    if (info.isFile()) return { handle, size: info.size };
-    await handle.close();
-    return null;
+    const inside = relative(realRoot, target);
+    if (inside === "" || isAbsolute(inside)) return null;
+    const parts = inside.split(sep);
+    return parts.some((part) => part.startsWith(".")) ? null : target;
   } catch {
     return null;
   }
+}
+
+function sandboxFor(path: string): string {
+  const extension = extname(path).toLowerCase();
+  return extension === ".html" || extension === ".htm"
+    ? "sandbox allow-scripts"
+    : "sandbox";
 }
 
 export async function respondWithWorkspaceFile(
@@ -93,28 +94,17 @@ export async function respondWithWorkspaceFile(
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
-  if (request.method !== "GET" && request.method !== "HEAD") {
-    response.writeHead(405, { Allow: "GET, HEAD" }).end();
-    return;
-  }
+  if (refuseWrites(request, response)) return;
   const { pathname } = new URL(request.url ?? "/", "http://localhost");
   const path = requestedPath(pathname);
-  const file = path === null ? null : await openInside(root, path);
+  const file = path === null ? null : await fileInside(root, path);
   if (path === null || file === null) {
-    response.writeHead(404, { "Content-Type": text }).end("Not found");
+    notFound(response);
     return;
   }
-  response.writeHead(200, {
+  await sendFile(request, response, file, {
     "Content-Type": workspaceContentType(path),
-    "Content-Length": file.size,
     "Cache-Control": "no-cache",
-    "Content-Security-Policy": "sandbox",
-    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": sandboxFor(path),
   });
-  if (request.method === "HEAD") {
-    await file.handle.close();
-    response.end();
-    return;
-  }
-  await pipeline(file.handle.createReadStream(), response);
 }
