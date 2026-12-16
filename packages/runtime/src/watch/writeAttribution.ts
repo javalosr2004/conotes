@@ -24,6 +24,32 @@ function withoutEdit(text: string, diffs: readonly TextDiff[]): string | null {
   return changed ? reverted : null;
 }
 
+export function editLanded(
+  diff: TextDiff,
+  write: { content: string; before?: string | undefined },
+): boolean {
+  if (diff.newText !== "") return write.content.includes(diff.newText);
+  if (diff.oldText === null || write.before === undefined) return false;
+  return (
+    occurrences(write.before, diff.oldText) >
+    occurrences(write.content, diff.oldText)
+  );
+}
+
+function wholeToNewest(
+  report: FileChanged,
+  candidates: readonly WriteCandidate[],
+): FileChanged[] {
+  const { before } = report;
+  const last = candidates.length - 1;
+  return candidates.flatMap((candidate, index) => {
+    if (index === last) return [{ ...report, by: candidate.by }];
+    return before === undefined
+      ? []
+      : [{ ...report, content: before, by: candidate.by }];
+  });
+}
+
 export function attributeWrite(
   report: FileChanged,
   candidates: readonly WriteCandidate[],
@@ -34,7 +60,7 @@ export function attributeWrite(
   for (let index = candidates.length - 1; index > 0; index -= 1) {
     const later = contents[0] ?? "";
     const earlier = withoutEdit(later, candidates[index]?.diffs ?? []);
-    if (earlier === null) return [{ ...report, by: newest.by }];
+    if (earlier === null) return wholeToNewest(report, candidates);
     contents.unshift(earlier);
   }
   return candidates.map((candidate, index) => {

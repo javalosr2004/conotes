@@ -470,3 +470,34 @@ test("an agent's edit to a plain file undoes, even when it lands before its step
   await undoTurn(tab, { chatId, turnId });
   await eventually(async () => (await dataText()) === data, "the file undone");
 });
+
+test("an agent's deletion while another chat runs is credited to it and undone with its turn", async () => {
+  const place = await makePlace({ [roadmap]: blocks });
+  const server = await serveAgents(place, {
+    alpha: {
+      directWrites: true,
+      scenario: { steps: editOf("cut", "Bravo.\n\n", "") },
+    },
+    charlie: { directWrites: true, scenario: { steps: [gate("hold")] } },
+  });
+  const tab = await Tab.open(server);
+  await tab.subscribe(roadmap);
+  const charlie = await newChat(tab, server, "charlie");
+  const charlieTurn = sendMessage(tab, charlie);
+  await tab.wait(
+    "chat.event",
+    (message) => message.event.type === "permission.asked",
+  );
+  const alpha = await newChat(tab, server, "alpha");
+  const alphaTurn = sendMessage(tab, alpha);
+  assert.equal((await turnEnded(tab, alpha, alphaTurn)).status, "finished");
+  assert.equal(appliedCount(tab, alpha, alphaTurn), 1);
+  await passGate(tab, charlie, charlieTurn);
+  await turnEnded(tab, charlie, charlieTurn);
+  assert.equal(await roadmapText(place), "Alpha.\n\nCharlie.\n");
+  await undoTurn(tab, { chatId: alpha, turnId: alphaTurn });
+  await eventually(
+    async () => (await roadmapText(place)) === blocks,
+    "the deletion undone",
+  );
+});

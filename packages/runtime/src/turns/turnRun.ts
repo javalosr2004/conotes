@@ -26,6 +26,7 @@ import {
 } from "./toolCalls";
 import type { TextDiff, ToolState } from "./toolCalls";
 import { writesState } from "./stateWrites";
+import { editLanded } from "../watch/writeAttribution";
 import { LongEdit } from "./longEdit";
 import { ToolDrafts } from "./toolDrafts";
 
@@ -188,17 +189,18 @@ export class TurnRun {
     this.event({ type: "step.finished", stepId: known.id, status });
   }
 
-  unclaimedEdits(
-    path: string,
-    content: string,
-  ): { editId: string; diffs: TextDiff[] }[] {
+  unclaimedEdits(write: {
+    path: string;
+    content: string;
+    before?: string | undefined;
+  }): { editId: string; diffs: TextDiff[] }[] {
     return [...this.tools.values()]
       .filter(
         (item) =>
           item.kind === "edit" &&
           !this.claimed.has(item.id) &&
-          item.paths.includes(path) &&
-          item.diffs.some((diff) => content.includes(diff.newText)),
+          item.paths.includes(write.path) &&
+          item.diffs.some((diff) => editLanded(diff, write)),
       )
       .map((item) => ({ editId: item.id, diffs: item.diffs }));
   }

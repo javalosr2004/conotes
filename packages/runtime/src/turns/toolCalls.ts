@@ -90,17 +90,18 @@ function diffsOf(
   call: ToolCall | ToolCallUpdate,
   input: Record<string, unknown>,
 ): TextDiff[] {
-  const newString = textField(input, "new_string");
+  const oldString = textField(input, "old_string");
+  const newString = input.new_string;
   const content = textField(input, "content");
   return [
     ...(call.content ?? []).flatMap((item) =>
-      item.type === "diff" && item.newText !== ""
+      item.type === "diff" && (item.newText !== "" || !!item.oldText)
         ? [{ oldText: item.oldText ?? null, newText: item.newText }]
         : [],
     ),
-    ...(newString === null
-      ? []
-      : [{ oldText: textField(input, "old_string"), newText: newString }]),
+    ...(typeof newString === "string" && (newString !== "" || oldString)
+      ? [{ oldText: oldString, newText: newString }]
+      : []),
     ...(content === null ? [] : [{ oldText: null, newText: content }]),
   ];
 }

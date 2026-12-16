@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { attributeWrite } from "./writeAttribution";
+import { attributeWrite, editLanded } from "./writeAttribution";
 
 const report = {
   v: 1,
@@ -31,10 +31,21 @@ test("a write holding two edits is split into one report per edit, each with the
   );
 });
 
-test("a write that cannot be taken apart goes to the newest edit", () => {
+test("a write that cannot be taken apart goes to the newest edit, and the others land with no change", () => {
   const reports = attributeWrite(report, [
     { by: byOf("a"), diffs: [{ oldText: "Alpha.", newText: "Alpha2." }] },
     { by: byOf("w"), diffs: [{ oldText: null, newText: report.content }] },
   ]);
-  assert.deepEqual(reports, [{ ...report, by: byOf("w") }]);
+  assert.deepEqual(reports, [
+    { ...report, content: report.before, by: byOf("a") },
+    { ...report, by: byOf("w") },
+  ]);
+});
+
+test("a deletion has landed when its old text is gone from the write", () => {
+  const cut = { oldText: "Bravo.\n\n", newText: "" };
+  const before = "Alpha.\n\nBravo.\n\nCharlie.\n";
+  assert.ok(editLanded(cut, { before, content: "Alpha.\n\nCharlie.\n" }));
+  assert.ok(!editLanded(cut, { before, content: `${before}Delta.\n` }));
+  assert.ok(!editLanded(cut, { content: "Alpha.\n\nCharlie.\n" }));
 });

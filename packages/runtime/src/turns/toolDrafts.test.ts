@@ -81,6 +81,35 @@ test("a Claude Code edit streams its new text into a draft at its old text, then
   );
 });
 
+test("a Claude Code deletion drafts at its old text and its write is credited to the edit", async () => {
+  const { harness, drafted } = await runTurn(
+    claude({
+      steps: nativeCall(
+        {
+          toolCallId: "toolu_cut",
+          tool: "Edit",
+          path: "Roadmap.md",
+          input: {
+            file_path: "Roadmap.md",
+            old_string: "\n\nShip the editor.",
+            new_string: "",
+          },
+          oldText: "\n\nShip the editor.",
+          newText: "",
+        },
+        4,
+      ),
+    }),
+  );
+  assert.equal(drafted[0], "draft toolu_cut Roadmap.md \n\nShip the editor.");
+  const changed = harness.messages.flatMap((message) =>
+    message.type === "file.changed"
+      ? [[message.by?.editId, message.content]]
+      : [],
+  );
+  assert.deepEqual(changed, [["toolu_cut", "## Q1\n"]]);
+});
+
 test("a refused Claude Code edit drops its draft", async () => {
   const { drafted } = await runTurn(
     claude(nativeScenarios.refused),

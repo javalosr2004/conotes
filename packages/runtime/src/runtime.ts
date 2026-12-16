@@ -196,18 +196,17 @@ export class Runtime {
       return [report];
     }
     const candidates = [...this.turns.values()].flatMap((turn) =>
-      turn
-        .unclaimedEdits(report.path, report.content)
-        .map(({ editId, diffs }) => ({
-          claim: () => {
-            turn.claim(editId);
-          },
-          by: { chatId: turn.chatId, turnId: turn.turnId, editId },
-          diffs,
-        })),
+      turn.unclaimedEdits(report).map(({ editId, diffs }) => ({
+        turn,
+        by: { chatId: turn.chatId, turnId: turn.turnId, editId },
+        diffs,
+      })),
     );
-    for (const candidate of candidates) candidate.claim();
-    return attributeWrite(report, candidates);
+    const writes = attributeWrite(report, candidates);
+    for (const { turn, by } of candidates) {
+      if (writes.some((write) => write.by === by)) turn.claim(by.editId);
+    }
+    return writes;
   }
 
   private async refresh(): Promise<void> {
