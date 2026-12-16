@@ -1,0 +1,281 @@
+# CoNotes architecture
+
+CoNotes is a writing app where people and their own agents work on the same pages live. This document is the contract the code is built against. Change it before changing a boundary it describes.
+
+## Principles
+
+1. **The folder is the workspace.** Pages are Markdown files in a normal folder. Agents read and change them with the tools they already have.
+2. **The database only knows who can open what.** Users, sessions, members, links and paired computers. Content never goes in the database.
+3. **One authority per workspace.** One server process owns a workspace at a time. Every edit is ordered there. Everything is keyed by workspace id, and nothing is shared between workspaces in memory. This is what lets the same design run on a laptop and later across many machines.
+4. **Agents run on computers their owners operate.** Credentials stay on the machine that runs the agent. The server relays, it never holds a sign-in.
+5. **One path, every setup.** Local mode is the server and a runtime in one process, talking the same protocol as a remote runtime.
+6. **Invariants live at the authority.** The server checks every message. The web app only reflects what the server allows.
+
+## The pieces
+
+```
+        browsers and phones (web app)
+                    │  one WebSocket per tab
+                    ▼
+        ┌──────────────────────────┐
+        │  CoNotes server          │  conotes serve
+        │  workspaces on disk      │
+        │  live editing, history   │
+        │  accounts, links         │
+        └──────────────────────────┘
+             ▲                ▲
+             │ outbound WS    │ outbound WS
+     ┌───────────────┐  ┌───────────────┐
+     │ runtime       │  │ runtime       │  conotes connect
+     │ mirror+agents │  │ mirror+agents │
+     │ your laptop   │  │ teammate, box │
+     └───────────────┘  └───────────────┘
+```
+
+| Piece   | Does                                                                                     | Never does                       |
+| ------- | ---------------------------------------------------------------------------------------- | -------------------------------- |
+| Server  | Serves the web app, owns workspaces, orders edits, saves files, checks access, relays     | Runs agents, stores credentials  |
+| Runtime | Keeps a mirror of a workspace, runs agents with ACP, provides CoNotes tools, holds secrets | Serves users, decides access     |
+| Web app | Edits pages, shows chat, comments, history and settings                                  | Enforces anything                |
+
+### Setups
+
+| Setup            | Server runs on               | Runtime runs on                                  |
+| ---------------- | ---------------------------- | ------------------------------------------------ |
+| Local, solo      | Your laptop (`npx conotes`)  | Same process, working on the real folder         |
+| Team, self-host  | Fly.io, a VPS, a home server | Each member's laptop, optionally one beside the server for always-on agents and jobs |
+| Managed (later)  | Us                           | Still the user's own runtime                     |
+
+Phones only run the web app. They use whatever runtimes the workspace has shared.
+
+## A workspace on disk
+
+```
+Team notes/
+  Welcome.md
+  Roadmap.md
+  Roadmap/                 children and attachments of Roadmap.md
+    Q1 plan.md
+    diagram.png
+  Research/                a folder with no page of the same name
+    Sources.md
+  report.html              any .html or .svg file is an artifact
+  AGENTS.md                instructions, also allowed in any folder
+  .conotes/
+    workspace.json         id, name, format version
+    log/<page-id>.jsonl    edits not yet in the .md file
+    history/<page-id>/     snapshots and an index
+    chats/<chat-id>.jsonl  append-only chat events
+    threads/<page-id>.json comments and their anchors
+    jobs/<name>.md         scheduled agent work, schedule in frontmatter
+```
+
+Rules:
+
+- **One tree.** A page `X.md` holds its children and attachments in `X/`. A directory without a matching page is a folder. There is no separate parent field or folder table.
+- **Identity.** Each page has `id: <uuid>` in frontmatter. The editor hides it. If an agent removes it, the server restores it on the next read. Links, tabs, comments and chats point at ids, so renames and moves never break them.
+- **Titles.** The file name is the title. If the title has characters a file name cannot hold, the exact title is kept in frontmatter as `title:`. Renaming a title renames the file.
+- **Attachments** are plain files in the page's folder, linked with relative paths, so the Markdown stays readable anywhere.
+- **Artifacts** are `.html` and `.svg` files. They are revised in place, and their versions come from history like pages.
+- **Instructions** are `AGENTS.md` files. Agents already read them, so a folder's instructions apply to everything inside it without CoNotes code.
+- **`.conotes/` is not shown** in the sidebar. Agents may read it. Only the server writes `log/` and `history/`.
+
+## Live editing and saving
+
+The live page is a ProseMirror document in server memory. The `.md` file is what it saves.
+
+```
+keystroke ─► client applies step locally
+          ─► server: apply if based on the current version, else reject and the client rebases
+          ─► append step to .conotes/log/<id>.jsonl, flushed before confirming
+          ─► broadcast to everyone on the page
+idle 1 s, agent turn ends, or page closes
+          ─► write X.md through a temp file and rename
+          ─► clear the log up to that version
+```
+
+- **Sync** uses `prosemirror-collab`: a version number and a list of steps. No CRDT. The server confirms an edit only after it is in the log, so a crash loses nothing that was confirmed.
+- **Edits made outside the app.** A file watcher sees `X.md` change. If the content equals what the server last wrote, nothing happens. Otherwise the server compares the file with that last written version block by block and applies the difference as normal steps, so everyone sees it arrive. If the same block also changed live, both versions are kept and the block is marked for the person to choose.
+- **Markdown.** `prosemirror-markdown` with `markdown-it` parses. Our own serializer writes one canonical form, so `write(read(file)) === file` for anything CoNotes wrote. Property tests guard this round trip.
+- **Block ids** are assigned when a page opens and kept in memory and in the log. They are not written to Markdown.
+- **Comment anchors** store the quoted text, its block id and offsets. When the block is gone, the quote is searched again, and only if that fails is the comment shown as detached.
+- **History.** A snapshot is saved after 2 minutes without edits, when a page closes, and at the end of each agent turn. Version history lists snapshots. Undoing an agent turn merges the page from before and after the turn into the current page block by block, and refuses when later edits touch the same blocks.
+- **Limits.** Page size, file size, connections per workspace and agent sessions per runtime have hard caps. A busy workspace cannot slow down another.
+
+## Events and the web app's connection
+
+Each tab opens one WebSocket to the server and joins one workspace.
+
+- The workspace stream carries the tree, presence, chats, comments, runtimes and history entries. It does not change when the open page changes.
+- Pages are subscriptions on the same socket. The app keeps the last few open pages subscribed, so switching tabs or creating a page never reloads the app or drops chat state.
+- Every message is a zod schema from `protocol` with a version field.
+
+## Chats
+
+A chat is an append-only file of events, `.conotes/chats/<id>.jsonl`:
+
+`turn.started`, `text.delta`, `step.started`, `step.finished`, `edit.applied`, `artifact.written`, `permission.asked`, `permission.answered`, `source.found`, `turn.finished`, `turn.failed`.
+
+- The server forwards each event as it happens. Nothing republishes a whole chat.
+- The web app reduces events into turns with the same reducer the server uses to answer "what is in this chat", which lives in `core`.
+- The reply renderer splits streamed Markdown into blocks, closes open syntax at the edge, keeps blocks that did not change, and fades in new ones. Only the last block is parsed again on each delta.
+- Agents can read their own chats because they are files.
+
+## Agents
+
+### Runtime
+
+`conotes connect <server>` pairs once, then:
+
+- **Mirror.** Keeps a copy of the workspace in `~/CoNotes/<workspace>`. Each file carries the workspace sequence number of its last change. After a restart it asks for changes since its last number. Markdown, text and artifacts always sync. Large binaries sync up to a size limit and are fetched on demand after that. A runtime may mirror only one folder. In local mode the runtime works on the real folder, and there is no mirror.
+- **Agent hosts.** One ACP process per agent kind, such as Claude Code through `claude-agent-acp` or Codex through `codex-acp`, with many sessions. Each chat keeps its ACP session id in its log and resumes it with `session/load` when the agent supports that.
+- **Queue.** Turns queue per chat. A runtime runs several chats at once up to its limit. Research in one chat never blocks another.
+- **Install.** The runtime installs supported agents into `~/.conotes/agents` when its owner asks from the web app.
+- **Connectors.** MCP servers are configured on the runtime and passed to sessions. Their secrets stay there.
+
+### What agents get
+
+The working directory is the mirror. Files are the main interface. CoNotes adds four tools through an MCP server the runtime provides to every session, for what files cannot express:
+
+| Tool        | For                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------- |
+| `edit_live` | Stream Markdown into a page at a block, visible as it is written, with the agent's caret |
+| `comment`   | Reply to, open or resolve a comment thread                                             |
+| `ask`       | Ask the person who started the turn a question and wait for the answer                |
+| `show`      | Open an artifact beside the chat or bring a page into view                             |
+
+Writing a file directly also works. It arrives through the watcher as one change instead of streaming.
+
+The system prompt is short: page and folder conventions, the four tools, and that `AGENTS.md` files hold the instructions.
+
+### Turns start from events
+
+Every way an agent starts working is one shape: an event with a payload starts a turn in a chat.
+
+| Event              | Chat                                       |
+| ------------------ | ------------------------------------------ |
+| Message in chat    | That chat                                  |
+| Comment sent to agent | The chosen chat, or a new one created then |
+| Job schedule       | The job's chat                             |
+| Webhook            | The job's chat, payload included           |
+
+If no runtime with that agent is online, the turn waits and the thread or chat says which computer it is waiting for. Sending a comment never fails because a session did not exist yet.
+
+### Permissions
+
+ACP `session/request_permission` goes to the person who started the turn, inline in the chat, and can be answered from any device. Each runtime owner chooses a default: ask every time, allow changes inside the workspace, or allow everything.
+
+### Pairing and sign-in
+
+- **Pairing** works like a device login. The runtime prints a link with a short code. Someone signed in to the server opens it and approves. The runtime creates a key pair, and the server stores its public key and its owner.
+- **Ownership.** Only the owner can install agents, change settings or sign in on a runtime. The owner can share a runtime's agents with a workspace. Members can then start turns on it, but they cannot change it.
+- **Sign-in from the web.** The runtime reports each agent's ACP `authMethods`. Browser sign-ins open their link on the person's device. The code they get back, and any API key typed in the web app, is encrypted in the browser to the runtime's public key, so the server relays only ciphertext.
+- **Subscription sign-ins only on runtimes the user operates.** Runtimes we would run for managed hosting use API keys or cloud provider credentials. Per the Claude Agent SDK documentation, products may not offer claude.ai sign-in without Anthropic's approval.
+
+## Accounts and access
+
+| Mode  | Sign-in                                                                    |
+| ----- | -------------------------------------------------------------------------- |
+| Local | None. The server listens on localhost and the owner opens a link with a key once per browser |
+| Team  | Email and password, hashed with `node:crypto` scrypt, and an HTTP-only session cookie. SMTP is optional. Without it, invitations and password resets are links an owner copies |
+
+- **Roles** are owner, editor, commenter and viewer, per workspace member.
+- **Share links** grant a role on one page and everything under it, and can be revoked. Guests choose a display name.
+- **Checks.** Every message is checked on the server against the user, the workspace and the page path. Runtimes authenticate with their key.
+- **Storage.** Tables: `users`, `sessions`, `workspaces`, `members`, `invitations`, `links`, `runtimes`, `preferences`. One `Store` interface with two drivers, `node:sqlite` by default and `postgres.js` for any Postgres. Both drivers pass the same contract tests. SQL stays in the subset both support.
+
+## Packages
+
+```
+packages/
+  protocol/   zod schemas for every message and file format. Depends on zod only
+  core/       pure logic: Markdown to document and back, block diff and merge,
+              tree rules, roles, chat reducer
+  editor/     ProseMirror schema, plugins and node views. Browser only
+  server/     HTTP, WebSockets, workspace host, sync authority, history, store drivers, auth
+  runtime/    pairing, mirror, ACP hosts, CoNotes MCP tools
+  web/        React app and design system
+  cli/        the conotes command: serve, connect. Local mode wires server and runtime here
+e2e/          browser journeys, run against local and team setups
+```
+
+Dependency direction, enforced by `package.json` dependencies and lint rules:
+
+```
+protocol ◄── core ◄── editor ◄── web
+                 ◄── server ◄─┐
+                 ◄── runtime ◄┴── cli
+```
+
+`server` and `runtime` never import each other. They only share `protocol`.
+
+### Hot paths
+
+Files named `*.hot.ts` are performance-sensitive and get a stricter lint profile and a benchmark in `bench/`. There are at most five:
+
+- Markdown parse and serialize
+- block diff and merge
+- step apply and log append
+- chat event reduce
+- streamed reply block splitting
+
+## The web app
+
+- Plain ProseMirror, no Tiptap. Commands from `prosemirror-commands`, `prosemirror-schema-list` and `prosemirror-tables`. Floating UI positions the selection bubble and slash menu. Small plugins of our own: block ids, placeholder, comment highlights, carets, toggle block.
+- **Embedded blocks:**
+  - `chart`, with JSON data;
+  - `artifact`, which points at an `.html` or `.svg` file and runs it in a sandboxed iframe. Its `window.conotes` API: read files, write files when the viewer can edit, insert into the page, ask an agent.
+- **Design system:**
+  - the existing theme tokens and fonts, Source Serif 4 and Inter;
+  - one pressable style;
+  - tabs that hover as one unit, with their own close button state;
+  - menus with one highlight that slides between items;
+  - keyboard: Tab indents list items and table cells, and moves focus everywhere else.
+
+## Testing
+
+| Level        | What                                                                      |
+| ------------ | ------------------------------------------------------------------------- |
+| `core`       | Unit and property tests: Markdown round trip, diff and merge, tree rules   |
+| `protocol`   | Every schema accepts its examples and rejects malformed input              |
+| `server`     | In-process integration with a fake runtime: sync, saving, watcher, access  |
+| `runtime`    | A fake ACP agent: queueing, permissions, sign-in relay, mirror catch-up    |
+| `e2e`        | Playwright journeys in both local and team setups                          |
+
+`pnpm check` runs format, lint, typecheck and tests, and fails on any error. Implementation files stay at or under 500 lines, and tests and CSS at or under 800.
+
+## Build order
+
+Phase 0, contracts: `protocol` schemas and `core` with its round-trip and merge tests.
+
+Then five tracks in parallel, each against the contracts and fakes:
+
+1. **Editor:** schema, Markdown, plugins, node views
+2. **Web shell and design system:** layout, sidebar, tabs, chat UI, comments UI
+3. **Server:** workspace host, sync, saving, watcher, history
+4. **Runtime:** ACP hosts, CoNotes tools, queue, permissions
+5. **Accounts:** store drivers, auth, members, links, pairing
+
+Milestones:
+
+1. Local, one person: edit pages that are `.md` files live, with history.
+2. Local agents: chat, live edits, comments sent to agents, permissions.
+3. Team: accounts, share links, remote runtimes with mirrors, sign-in from the web.
+4. Jobs and webhooks as turn events.
+
+## Not in v1
+
+- Databases
+- Separate block types for flows, widgets and diagrams, which become artifacts
+- Page restriction that overrides workspace access
+- Metering beyond hard limits
+- Managed hosting and our own sandboxes
+- Object storage
+- The space reservation landing page
+- Import from the old app, which may come later as a one-time script
+
+## Open questions
+
+- Manual page order in the sidebar, or sorted by title with favorites per person.
+- Whether history should become a hidden git repository so agents get `log` and `diff`, once plain snapshots prove too limited.
+- The size limit for syncing binaries to mirrors.
