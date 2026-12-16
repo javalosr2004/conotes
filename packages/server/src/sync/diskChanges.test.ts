@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { renameSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -199,34 +199,46 @@ test("a trailing space is left out of the file but kept while typing", async () 
   await host.close();
 });
 
-test("a save gives way to a write that lands in the file just before it replaces it", async () => {
-  const original = "# Notes\n\nKeep me\n";
-  const folder = await makeWorkspace({ "Notes.md": original });
-  const host = await WorkspaceHost.open(folder, never);
-  const ana = new TestClient(host, "ana");
-  await ana.open(pageIdAt(host, "Notes.md"));
-  let agentWrote = false;
-  const computer = host.attachRuntime(
-    { userId: "local", name: "You" },
-    {
-      send: (message) => {
-        if (message.type !== "file.update" || agentWrote) return;
-        agentWrote = true;
-        writeFileSync(join(folder, "Notes.md"), `${original}\nAgent line\n`);
+const midSaveWriters: Record<string, (path: string, text: string) => void> = {
+  "in place": (path, text) => {
+    writeFileSync(path, text);
+  },
+  "by renaming a new file over it": (path, text) => {
+    writeFileSync(`${path}.tmp`, text);
+    renameSync(`${path}.tmp`, path);
+  },
+};
+
+for (const [how, writeMidSave] of Object.entries(midSaveWriters)) {
+  test(`a save gives way to a write that lands ${how} just before it replaces the file`, async () => {
+    const original = "# Notes\n\nKeep me\n";
+    const folder = await makeWorkspace({ "Notes.md": original });
+    const host = await WorkspaceHost.open(folder, never);
+    const ana = new TestClient(host, "ana");
+    await ana.open(pageIdAt(host, "Notes.md"));
+    let agentWrote = false;
+    const computer = host.attachRuntime(
+      { userId: "local", name: "You" },
+      {
+        send: (message) => {
+          if (message.type !== "file.update" || agentWrote) return;
+          agentWrote = true;
+          writeMidSave(join(folder, "Notes.md"), `${original}\nAgent line\n`);
+        },
       },
-    },
-  );
-  await computer.receive({
-    v: 1,
-    type: "runtime.hello",
-    runtimeId: "test-computer",
-    status: fakeRuntimeStatus,
+    );
+    await computer.receive({
+      v: 1,
+      type: "runtime.hello",
+      runtimeId: "test-computer",
+      status: fakeRuntimeStatus,
+    });
+    ana.type(" live");
+    await ana.pushUntilConfirmed();
+    await host.close();
+    assert.ok(agentWrote);
+    const saved = await readText(folder, "Notes.md");
+    assert.match(saved, /Keep me live/);
+    assert.match(saved, /Agent line/);
   });
-  ana.type(" live");
-  await ana.pushUntilConfirmed();
-  await host.close();
-  assert.ok(agentWrote);
-  const saved = await readText(folder, "Notes.md");
-  assert.match(saved, /Keep me live/);
-  assert.match(saved, /Agent line/);
-});
+}
