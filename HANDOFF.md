@@ -206,7 +206,7 @@ These are in the old code. Catch them in review and in design. They describe pro
 - Phase 3 steps 1 (protocol and store), 2 (accounts) and 3 (remote runtimes) are done. Step 4, hosting, is next.
 - The accounts security review's findings are fixed and verified: one rule decides every delivery, write, comment and undo by the actor's current role on each page it touches.
 - Phase 3 step 3 (remote runtimes: pairing, mirrors, roles for remote agents, Settings → Computers) is merged. Open: sign-in from the web for agents (keys encrypted in the browser to the computer's P-256 key and relayed by the server, never stored); nothing yet triggers fetching a file over 20 MB; hand edits in a mirror are attributed to the runtime, not the owner; non-text uploads cannot be undone; sharing a computer is refused.
-- `pnpm e2e` fails intermittently on one different journey per full run since accounts and remote runtimes merged (editing bubble, table row width, a team page title); each passes alone. Being fixed at the cause.
+- The full `pnpm e2e` passes 10 runs in a row after fixing caret mapping, the runtime's own writes being read back by its watcher, and mirrors briefly seeing new pages as gone.
 
 ## Next step: phase 3
 

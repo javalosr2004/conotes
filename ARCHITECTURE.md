@@ -133,8 +133,9 @@ idle 1 s (at most 5 s while edits keep coming), agent turn ends, or page closes
 ```
 
 - **Sync** uses `prosemirror-collab`: a version number and a list of steps. No CRDT. The server confirms an edit only after it is in the log, so a crash loses nothing that was confirmed.
+- **Carets** carry the version they were counted at. A tab sends its caret only when it has no unconfirmed steps; the server maps it to its current version in the page's queue and keeps every stored caret mapped as steps land; each tab maps carets past its own unconfirmed steps. A caret that lands inside a block's structure, such as between table cells, is drawn at the nearest text.
 - **Edits made outside the app.**
-  - Only runtimes watch files. In local mode the runtime watches the real folder. A remote runtime watches its mirror. The server never watches its own disk, because nothing else writes it.
+  - Only runtimes watch files. In local mode the runtime watches the real folder. A remote runtime watches its mirror. The server never watches its own disk, because nothing else writes it. The runtime's own writes into a watched folder, mirror updates and agent writes, go through the watcher's queue, so they are never reported as local changes.
   - A changed `X.md` goes to the server with the version it was based on: the version recorded when that copy of the file was last written.
   - If the content equals what that version holds, nothing happens. Otherwise the server compares the file with that version block by block and merges the difference into the live page as normal steps, so everyone sees it arrive.
   - If the same block also changed live, both versions are kept and the block is marked for the person to choose.
