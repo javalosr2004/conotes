@@ -1,0 +1,124 @@
+import type { Node } from "prosemirror-model";
+import { parseMarkdown } from "./parse.hot";
+import type { MarkdownSource } from "./parse.hot";
+import { listMarker, sameListKind, serializeBlock } from "./serialize.hot";
+import { normalizeBlock } from "./normalize";
+
+export interface PageSource {
+  frontmatter: string;
+  markdown: MarkdownSource;
+}
+
+const frontmatterPattern =
+  /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/;
+
+export function readPage(file: string): PageSource {
+  const frontmatter = frontmatterPattern.exec(file)?.[0] ?? "";
+  return {
+    frontmatter,
+    markdown: parseMarkdown(file.slice(frontmatter.length)),
+  };
+}
+
+function roundTrips(text: string, node: Node): boolean {
+  const doc = parseMarkdown(text).doc;
+  return doc.childCount === 1 && doc.firstChild?.eq(node) === true;
+}
+
+export function canonicalBlock(node: Node, avoidMarker: string | null): string {
+  const text = serializeBlock(node, avoidMarker, false);
+  if (roundTrips(text, node)) return text;
+  return serializeBlock(node, avoidMarker, true);
+}
+
+interface Piece {
+  node: Node;
+  text: string;
+  index: number | null;
+}
+
+function collidesWithPrevious(
+  previous: Piece | undefined,
+  node: Node,
+  text: string,
+): boolean {
+  if (previous === undefined || !sameListKind(previous.node, node))
+    return false;
+  return listMarker(previous.text) === listMarker(text);
+}
+
+export function writeMarkdown(
+  source: MarkdownSource | null,
+  doc: Node,
+): string {
+  const originals = new Map<Node, number>();
+  source?.blocks.forEach((block, index) => {
+    if (!originals.has(block.node)) originals.set(block.node, index);
+  });
+  const pieces: Piece[] = [];
+  doc.forEach((child) => {
+    const previous = pieces.at(-1);
+    const index = originals.get(child);
+    const original = index === undefined ? undefined : source?.blocks[index];
+    const adjacent = index !== undefined && previous?.index === index - 1;
+    if (index !== undefined && original !== undefined) {
+      if (adjacent || !collidesWithPrevious(previous, child, original.text)) {
+        pieces.push({ node: child, text: original.text, index });
+        return;
+      }
+    }
+    const node = normalizeBlock(child);
+    if (node === null) return;
+    const avoid =
+      previous !== undefined && sameListKind(previous.node, node)
+        ? listMarker(previous.text)
+        : null;
+    pieces.push({ node, text: canonicalBlock(node, avoid), index: null });
+  });
+  const separators = pieces.map((piece, position) => {
+    const previous = pieces[position - 1];
+    if (previous === undefined)
+      return piece.index === 0 ? (source?.leading ?? "") : "";
+    if (previous.index !== null && piece.index === previous.index + 1) {
+      return source?.gaps[previous.index] ?? "\n\n";
+    }
+    keepApart(previous, piece);
+    return "\n\n";
+  });
+  const last = pieces.at(-1);
+  if (last === undefined) return "";
+  const blockCount = source?.blocks.length ?? 0;
+  const keepsTrailing = last.index !== null && last.index === blockCount - 1;
+  const body = pieces.map(
+    (piece, position) => (separators[position] ?? "") + piece.text,
+  );
+  return body.join("") + (keepsTrailing ? (source?.trailing ?? "") : "\n");
+}
+
+function staysApart(first: Piece, second: Piece): boolean {
+  const doc = parseMarkdown(`${first.text}\n\n${second.text}`).doc;
+  return (
+    doc.childCount === 2 &&
+    doc.child(0).eq(first.node) &&
+    doc.child(1).eq(second.node)
+  );
+}
+
+function keepApart(first: Piece, second: Piece): void {
+  if (staysApart(first, second)) return;
+  if (first.index !== null) first.text = canonicalBlock(first.node, null);
+  if (staysApart(first, second)) return;
+  if (second.index === null) return;
+  const avoid = sameListKind(first.node, second.node)
+    ? listMarker(first.text)
+    : null;
+  second.text = canonicalBlock(second.node, avoid);
+}
+
+export function writePage(source: PageSource, doc: Node): string {
+  return source.frontmatter + writeMarkdown(source.markdown, doc);
+}
+
+export function serializeDoc(doc: Node): string {
+  return writeMarkdown(null, doc);
+}

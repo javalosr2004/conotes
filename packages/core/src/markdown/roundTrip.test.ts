@@ -1,0 +1,173 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import fc from "fast-check";
+import type { Node } from "prosemirror-model";
+import { schema } from "../schema/schema";
+import { readPage, serializeDoc, writeMarkdown, writePage } from "./pageFile";
+import { parseMarkdown } from "./parse.hot";
+import { normalizeBlock, normalizeDoc } from "./normalize";
+import { blockArbitrary, docArbitrary, typesIn } from "./testing/docArbitrary";
+import { markdownArbitrary } from "./testing/markdownArbitrary";
+
+const runs = { numRuns: 400 };
+
+function describe(doc: Node): string {
+  return JSON.stringify(doc.toJSON());
+}
+
+test("writing a file that was read gives back the same bytes", () => {
+  fc.assert(
+    fc.property(markdownArbitrary, (file) => {
+      const page = readPage(file);
+      assert.equal(writePage(page, page.markdown.doc), file);
+    }),
+    runs,
+  );
+});
+
+test("every block of a read file maps to one source range", () => {
+  fc.assert(
+    fc.property(markdownArbitrary, (body) => {
+      const source = parseMarkdown(body);
+      assert.equal(source.blocks.length, source.doc.childCount);
+      const rebuilt =
+        source.leading +
+        source.blocks
+          .map(
+            (block, index) =>
+              (index > 0 ? (source.gaps[index - 1] ?? "") : "") + block.text,
+          )
+          .join("") +
+        source.trailing;
+      assert.equal(rebuilt, body);
+    }),
+    runs,
+  );
+});
+
+test("the parser produces normalized documents", () => {
+  fc.assert(
+    fc.property(markdownArbitrary, (body) => {
+      const doc = parseMarkdown(body).doc;
+      assert.ok(normalizeDoc(doc).eq(doc), describe(doc));
+    }),
+    runs,
+  );
+});
+
+test("every normalized document survives serialize then parse", () => {
+  fc.assert(
+    fc.property(docArbitrary, (generated) => {
+      const doc = normalizeDoc(generated);
+      const markdown = serializeDoc(doc);
+      const reread = parseMarkdown(markdown).doc;
+      assert.ok(
+        reread.eq(doc),
+        `${markdown}\n${describe(doc)}\n${describe(reread)}`,
+      );
+    }),
+    { numRuns: 1500 },
+  );
+});
+
+test("normalizing twice changes nothing", () => {
+  fc.assert(
+    fc.property(docArbitrary, (generated) => {
+      const once = normalizeDoc(generated);
+      assert.ok(normalizeDoc(once).eq(once));
+    }),
+    runs,
+  );
+});
+
+test("the canonical form of any file reads back as the same document", () => {
+  fc.assert(
+    fc.property(markdownArbitrary, (body) => {
+      const doc = parseMarkdown(body).doc;
+      const markdown = serializeDoc(doc);
+      assert.ok(
+        parseMarkdown(markdown).doc.eq(doc),
+        `${JSON.stringify(body)}\n${JSON.stringify(markdown)}`,
+      );
+    }),
+    runs,
+  );
+});
+
+test("replacing one block keeps every block before it byte for byte", () => {
+  fc.assert(
+    fc.property(
+      markdownArbitrary,
+      blockArbitrary(2),
+      fc.nat(),
+      (body, replacement, at) => {
+        fc.pre(!body.includes("]:"));
+        const source = parseMarkdown(body);
+        const index = at % source.doc.childCount;
+        const block = normalizeBlock(replacement);
+        if (block === null) return;
+        const doc = source.doc.copy(
+          source.doc.content.replaceChild(index, block),
+        );
+        const written = writeMarkdown(source, doc);
+        const reread = parseMarkdown(written).doc;
+        assert.ok(
+          reread.eq(doc),
+          `${JSON.stringify(body)}\n${JSON.stringify(written)}`,
+        );
+        let prefix = source.leading;
+        for (let i = 0; i < index; i += 1) {
+          prefix +=
+            (i > 0 ? (source.gaps[i - 1] ?? "") : "") +
+            (source.blocks[i]?.text ?? "");
+        }
+        assert.ok(
+          written.startsWith(index === 0 ? "" : prefix),
+          JSON.stringify({ body, written }),
+        );
+      },
+    ),
+    runs,
+  );
+});
+
+test("the generator covers every node and mark in the schema", () => {
+  const nodes = new Set<string>();
+  const marks = new Set<string>();
+  for (const doc of fc.sample(docArbitrary, { numRuns: 2000, seed: 7 })) {
+    const found = typesIn(doc);
+    for (const name of found.nodes) nodes.add(name);
+    for (const name of found.marks) marks.add(name);
+  }
+  assert.deepEqual([...nodes].sort(), Object.keys(schema.nodes).sort());
+  assert.deepEqual([...marks].sort(), Object.keys(schema.marks).sort());
+});
+
+test("known tricky inputs round-trip and never throw", () => {
+  const files = [
+    "",
+    "   \n\n",
+    "foo\\\nbar\n===",
+    "<details>\n<summary></summary>\n\n</details>",
+    "- \n-\n",
+    "> [!NOTE]\n",
+    "| a |\n| - |\n| 1 | 2 |",
+    "```chart\nnot json\n```",
+    "* a\n\n- b",
+  ];
+  for (const file of files) {
+    const page = readPage(file);
+    assert.equal(writePage(page, page.markdown.doc), file);
+    assert.ok(
+      parseMarkdown(serializeDoc(page.markdown.doc)).doc.eq(page.markdown.doc),
+      file,
+    );
+  }
+  assert.equal(
+    writeMarkdown(
+      null,
+      schema.topNodeType.create(null, schema.nodes.paragraph.create()),
+    ),
+    "",
+  );
+});
