@@ -1,3 +1,4 @@
+import { isMarkdownName } from "@conotes/core";
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, posix } from "node:path";
@@ -117,7 +118,7 @@ export async function restoreTrash(
   const taken = await takenNames(context.root, folder);
   const files = statePath(context.root, "trash", id, "files");
   const stored = await readdir(files).catch((): string[] => []);
-  const isFile = stored.includes(name) && !name.endsWith(".md");
+  const isFile = stored.includes(name) && !isMarkdownName(name);
   const stem = isFile ? "" : freeStem(childrenFolder(name), taken);
   await mkdir(join(context.root, folder), { recursive: true });
   if (isFile) {

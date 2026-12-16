@@ -1,5 +1,9 @@
 import { readdir } from "node:fs/promises";
-import { readPage } from "@conotes/core";
+import {
+  isMarkdownName,
+  readPage,
+  withoutMarkdownExtension,
+} from "@conotes/core";
 import type {
   ClientMessage,
   RuntimeToServerMessage,
@@ -348,9 +352,9 @@ export class WorkspaceHost {
       case "file.changed": {
         const item =
           this.tree.byPath.get(message.path) ??
-          this.tree.byPath.get(message.path.replace(/\.md$/, ""));
+          this.tree.byPath.get(withoutMarkdownExtension(message.path));
         const pageId = item?.entry.id ?? null;
-        if (pageId !== null && message.path.endsWith(".md")) {
+        if (pageId !== null && isMarkdownName(message.path)) {
           await this.operate(() =>
             this.pages.takeIn(
               pageId,

@@ -6,5 +6,9 @@
     "types": ["vite/client", "node"]
   },
   "include": ["src", "vite.config.ts"],
-  "references": [{ "path": "../protocol" }, { "path": "../editor" }]
+  "references": [
+    { "path": "../core" },
+    { "path": "../protocol" },
+    { "path": "../editor" }
+  ]
 }

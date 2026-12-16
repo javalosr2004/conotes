@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { ignoreFileNames, ignoreRule } from "@conotes/core";
+import { ignoreFileNames, ignoreRule, isMarkdownName } from "@conotes/core";
 import type { IgnoreRule } from "@conotes/core";
 
 export const maxSyncedBytes = 20 * 1024 * 1024;
@@ -26,7 +26,7 @@ export function hashText(text: string): string {
 }
 
 export function idOf(path: string, text: string): string | null {
-  if (!path.toLowerCase().endsWith(".md")) return null;
+  if (!isMarkdownName(path)) return null;
   return idLine.exec(text)?.[1]?.toLowerCase() ?? null;
 }
 

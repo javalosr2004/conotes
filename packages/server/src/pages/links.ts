@@ -1,3 +1,4 @@
+import { isMarkdownName, withoutMarkdownExtension } from "@conotes/core";
 import { posix } from "node:path";
 import type { Mark, Node } from "prosemirror-model";
 import { Transform } from "prosemirror-transform";
@@ -110,11 +111,11 @@ export function folderPagesLinkedFrom(
 ): string[] {
   const ids: string[] = [];
   for (const target of hrefTargets(doc, file)) {
-    const item = tree.byPath.get(target.replace(/\.md$/, ""));
+    const item = tree.byPath.get(withoutMarkdownExtension(target));
     if (
-      target.endsWith(".md") &&
+      isMarkdownName(target) &&
       item?.entry.kind === "page" &&
-      !item.entry.path.endsWith(".md") &&
+      !isMarkdownName(item.entry.path) &&
       item.entry.id !== null
     ) {
       ids.push(item.entry.id);

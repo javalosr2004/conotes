@@ -11,6 +11,7 @@
     "dev": "vite"
   },
   "dependencies": {
+    "@conotes/core": "workspace:*",
     "@conotes/editor": "workspace:*",
     "@conotes/protocol": "workspace:*",
     "@floating-ui/react-dom": "2.1.9",

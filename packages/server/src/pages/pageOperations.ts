@@ -1,3 +1,4 @@
+import { isMarkdownName } from "@conotes/core";
 import { mkdir, readdir, rename, writeFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 import type { OrderFile } from "@conotes/protocol";
@@ -208,7 +209,7 @@ export async function relocate(
     const inside = `${childrenFolder(from)}/`;
     for (const child of tree.items) {
       const path = child.entry.path;
-      if (!path.endsWith(".md") || !path.startsWith(inside)) continue;
+      if (!isMarkdownName(path) || !path.startsWith(inside)) continue;
       await persistPage(context, child, undefined);
     }
   }

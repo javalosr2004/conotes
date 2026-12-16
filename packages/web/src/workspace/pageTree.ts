@@ -1,3 +1,4 @@
+import { isMarkdownName, withoutMarkdownExtension } from "@conotes/core";
 import type { TreeEntry } from "@conotes/protocol";
 
 export type FolderOrder = Readonly<Record<string, readonly string[]>>;
@@ -18,7 +19,7 @@ export function folderOf(path: string): string {
 
 export function childFolderOf(entry: TreeEntry): string | null {
   if (entry.kind !== "page") return null;
-  return entry.path.endsWith(".md") ? entry.path.slice(0, -3) : entry.path;
+  return withoutMarkdownExtension(entry.path);
 }
 
 export function isWithin(path: string, ancestor: TreeEntry): boolean {
@@ -71,7 +72,16 @@ export function fileChildren(
 export function parentOf(tree: TreeSource, path: string): TreeEntry | null {
   const folder = folderOf(path);
   if (folder === "") return null;
-  return tree.entries.get(`${folder}.md`) ?? tree.entries.get(folder) ?? null;
+  return (
+    tree.entries.get(`${folder}.md`) ??
+    tree.entries.get(folder) ??
+    [...tree.entries.values()].find(
+      (entry) =>
+        isMarkdownName(entry.path) &&
+        withoutMarkdownExtension(entry.path) === folder,
+    ) ??
+    null
+  );
 }
 
 export function ancestorsOf(tree: TreeSource, path: string): TreeEntry[] {
@@ -96,9 +106,7 @@ export function entryByUrl(
 }
 
 export function urlFor(entry: TreeEntry): string {
-  const path = entry.path.endsWith(".md")
-    ? entry.path.slice(0, -3)
-    : entry.path;
+  const path = withoutMarkdownExtension(entry.path);
   return "/" + path.split("/").map(encodeURIComponent).join("/");
 }
 

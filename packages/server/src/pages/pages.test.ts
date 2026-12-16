@@ -415,3 +415,31 @@ test("names that differ only by case or accent form get their own file", async (
   assert.ok((await filesIn(folder)).includes("NOTES 2.md"));
   await host.close();
 });
+
+test("a page whose extension is upper case saves to its own file", async () => {
+  const folder = await makeWorkspace({
+    "Upper.MD": "Upper\n",
+    "Mixed.Md": "Mixed\n",
+    "Mixed/Child.md": "Child\n",
+  });
+  const host = await WorkspaceHost.open(folder, quick);
+  assert.deepEqual(
+    host.entries().map((item) => item.entry.path),
+    ["Mixed.Md", "Mixed/Child.md", "Upper.MD"],
+  );
+  for (const path of ["Upper.MD", "Mixed.Md"]) {
+    const ana = new TestClient(host, path);
+    await ana.open(pageIdAt(host, path));
+    ana.type(" edited");
+    await ana.pushUntilConfirmed();
+  }
+  await host.close();
+  assert.deepEqual(await filesIn(folder), [
+    "Mixed",
+    "Mixed.Md",
+    "Mixed/Child.md",
+    "Upper.MD",
+  ]);
+  assert.match(await readText(folder, "Upper.MD"), /Upper edited/);
+  assert.match(await readText(folder, "Mixed.Md"), /Mixed edited/);
+});

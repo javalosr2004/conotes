@@ -2,6 +2,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { TreeEntry } from "@conotes/protocol";
 import { frontmatterField, frontmatterOf } from "./frontmatter";
+import { isMarkdownName, withoutMarkdownExtension } from "@conotes/core";
 import type { IgnoreRule } from "@conotes/core";
 import { orderedNames, readOrder } from "./order";
 import { derivedPageId, frontmatterPageId } from "./pageIds";
@@ -40,16 +41,16 @@ export function joinPath(folder: string, name: string): string {
 }
 
 export function childrenFolder(entryPath: string): string {
-  return entryPath.endsWith(".md") ? entryPath.slice(0, -3) : entryPath;
+  return withoutMarkdownExtension(entryPath);
 }
 
 export function pageFilePath(entryPath: string): string {
-  return entryPath.endsWith(".md") ? entryPath : `${entryPath}.md`;
+  return isMarkdownName(entryPath) ? entryPath : `${entryPath}.md`;
 }
 
 function fileKind(name: string): TreeEntry["kind"] {
+  if (isMarkdownName(name)) return "page";
   const lower = name.toLowerCase();
-  if (lower.endsWith(".md")) return "page";
   return lower.endsWith(".html") || lower.endsWith(".svg")
     ? "artifact"
     : "file";
@@ -99,9 +100,12 @@ async function scanFolder(context: ScanContext, folder: string): Promise<void> {
   const folderNames = new Set(
     visible.filter((dirent) => dirent.isDirectory()).map((d) => d.name),
   );
+  const pageStems = new Set(
+    [...fileNames].filter(isMarkdownName).map(withoutMarkdownExtension),
+  );
   const names = [
     ...fileNames,
-    ...[...folderNames].filter((name) => !fileNames.has(`${name}.md`)),
+    ...[...folderNames].filter((name) => !pageStems.has(name)),
   ];
   const ordered = orderedNames(names, context.manualOrder[folder]);
   context.order.set(folder, ordered);
@@ -118,7 +122,7 @@ async function scanFolder(context: ScanContext, folder: string): Promise<void> {
     let claimedId: string | null = null;
     let birthtimeMs = 0;
     if (kind === "page") {
-      item.entry.title = isFolder ? name : name.slice(0, -3);
+      item.entry.title = withoutMarkdownExtension(name);
       if (!isFolder) {
         context.seenFiles.add(path);
         const file = await cachedText(context.root, path, context.cache);

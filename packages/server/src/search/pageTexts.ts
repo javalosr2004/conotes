@@ -1,4 +1,4 @@
-import { readPage } from "@conotes/core";
+import { isMarkdownName, readPage } from "@conotes/core";
 import type { Node } from "prosemirror-model";
 import { cachedText } from "../workspace/scanTree";
 import type { FileCache, Tree } from "../workspace/scanTree";
@@ -23,7 +23,7 @@ export class PageTexts {
       let text = "";
       if (live !== null) {
         text = live.textBetween(0, live.content.size, "\n", " ");
-      } else if (path.endsWith(".md")) {
+      } else if (isMarkdownName(path)) {
         const file = await cachedText(this.folder, path, this.cache).catch(
           () => null,
         );
