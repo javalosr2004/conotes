@@ -25,19 +25,37 @@
   animation: caret-label-out 2.4s ease forwards;
 }
 
-.remote-caret:hover .remote-caret-label,
-.remote-caret.is-agent .remote-caret-label {
+.remote-caret:hover .remote-caret-label {
   animation: none;
   opacity: 1;
 }
 
+.remote-caret.is-agent::before {
+  position: absolute;
+  top: -2px;
+  left: -3.5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--caret-color, var(--agent, #f97316));
+  content: "";
+}
+
 .remote-caret.is-agent .remote-caret-label {
-  max-width: min(60vw, 360px);
+  top: 50%;
+  bottom: auto;
+  left: 5px;
+  max-width: min(60vw, 240px);
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: 4px;
   color: #0c0c0c;
   text-overflow: ellipsis;
-  font: 500 10.5px/1.45 var(--mono);
+  transform: translateY(-50%);
+  animation-duration: 3.2s;
+}
+
+.conotes-prose:has(.reveal-caret) .remote-caret.is-agent {
+  visibility: hidden;
 }
 
 .remote-selection {

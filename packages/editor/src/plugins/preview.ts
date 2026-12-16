@@ -35,26 +35,37 @@ function blockEnd(doc: Node, pos: number): number {
   return resolved.depth >= 1 ? resolved.after(1) : pos;
 }
 
-function decorate(doc: Node, previews: readonly PreviewPlace[]): DecorationSet {
-  const decorations = previews.flatMap((preview) => {
-    const widget = Decoration.widget(
-      blockEnd(doc, preview.to),
-      preview.element,
-      {
-        key: preview.editId,
-        side: 1,
-        ignoreSelection: true,
-        stopEvent: () => true,
-      },
-    );
-    if (preview.from >= preview.to) return [widget];
-    return [
-      Decoration.inline(preview.from, preview.to, {
-        class: "preview-replaced",
-      }),
-      widget,
-    ];
+function replaced(doc: Node, from: number, to: number): Decoration[] {
+  const hidden: Decoration[] = [];
+  const attrs = { class: "preview-replaced" };
+  doc.nodesBetween(from, to, (node, pos) => {
+    const end = pos + node.nodeSize;
+    const inner = node.isTextblock ? 1 : 0;
+    if (pos + inner >= from && end - inner <= to) {
+      hidden.push(Decoration.node(pos, end, attrs));
+      return false;
+    }
+    if (!node.isTextblock) return true;
+    const start = Math.max(from, pos + 1);
+    const stop = Math.min(to, end - 1);
+    if (start < stop) hidden.push(Decoration.inline(start, stop, attrs));
+    return false;
   });
+  return hidden;
+}
+
+function decorate(doc: Node, previews: readonly PreviewPlace[]): DecorationSet {
+  const decorations = previews.flatMap((preview) => [
+    ...(preview.from < preview.to
+      ? replaced(doc, preview.from, preview.to)
+      : []),
+    Decoration.widget(blockEnd(doc, preview.to), preview.element, {
+      key: preview.editId,
+      side: 1,
+      ignoreSelection: true,
+      stopEvent: () => true,
+    }),
+  ]);
   return DecorationSet.create(doc, decorations);
 }
 

@@ -78,7 +78,7 @@ test("text an agent writes is revealed word by word with a caret leading", async
   });
   assert.ok(prose.querySelector(".reveal-pending"));
   assert.ok(prose.querySelector(".reveal-caret"));
-  await wait(revealTickMs * 8);
+  await wait(revealTickMs * 20);
   assert.equal(prose.querySelector(".reveal-pending"), null);
   assert.equal(prose.querySelector(".reveal-caret"), null);
   editor.destroy();
@@ -108,4 +108,28 @@ test("a selection becomes a comment anchor with text around it", () => {
     before: "The quick ",
     after: " fox jumps over the dog.",
   });
+});
+
+test("a preview that rewrites paragraphs stands in their place", () => {
+  const { prose, editor } = mount(
+    "## Q1\n\nShip the editor.\n\nThen the chat.\n",
+  );
+  const paragraphs = [...prose.querySelectorAll(":scope > p")];
+  editor.startPreview({
+    editId: "e2",
+    from: 5,
+    to: 37,
+    label: "Fake agent is writing",
+    color: "#5b82a6",
+  });
+  editor.previewText("e2", "Ship everything.");
+  const replaced = paragraphs.map((paragraph) =>
+    paragraph.classList.contains("preview-replaced"),
+  );
+  assert.deepEqual(replaced, [true, true]);
+  const preview = prose.querySelector(".agent-preview");
+  assert.ok(preview);
+  assert.equal(preview.getAttribute("aria-label"), "Fake agent is writing");
+  assert.equal(preview.textContent, "Ship everything.");
+  editor.destroy();
 });

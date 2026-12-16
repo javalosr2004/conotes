@@ -6,6 +6,7 @@ import { Decoration, DecorationSet } from "prosemirror-view";
 
 export const revealTickMs = 33;
 const revealTicks = 30;
+const slowestWordsPerTick = 1 / 3;
 
 export interface RevealRange {
   from: number;
@@ -15,6 +16,7 @@ export interface RevealRange {
 interface Reveal extends RevealRange {
   shown: number;
   wordsPerTick: number;
+  owed: number;
   color: string;
 }
 
@@ -94,9 +96,13 @@ function decorate(doc: Node, reveals: readonly Reveal[]): DecorationSet {
 }
 
 function advance(doc: Node, reveal: Reveal): Reveal {
+  const owed = reveal.owed + reveal.wordsPerTick;
+  const words = Math.floor(owed);
+  if (words === 0) return { ...reveal, owed };
   return {
     ...reveal,
-    shown: wordEndAfter(doc, reveal.shown, reveal.to, reveal.wordsPerTick),
+    owed: owed - words,
+    shown: wordEndAfter(doc, reveal.shown, reveal.to, words),
   };
 }
 
@@ -121,9 +127,10 @@ function next(tr: Transaction, previous: RevealState): RevealState {
       ...range,
       shown: range.from,
       color: change.color,
+      owed: 0,
       wordsPerTick: Math.max(
-        1,
-        Math.ceil(countWords(tr.doc, range.from, range.to) / revealTicks),
+        slowestWordsPerTick,
+        countWords(tr.doc, range.from, range.to) / revealTicks,
       ),
     }));
     reveals = [...reveals, ...added];

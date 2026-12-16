@@ -53,12 +53,10 @@ function previewElement(
   element.contentEditable = "false";
   element.dataset.editId = preview.editId;
   element.style.setProperty("--caret-color", preview.color);
-  const label = doc.createElement("div");
-  label.className = "agent-preview-label";
-  const text = doc.createElement("span");
-  text.textContent = preview.label;
-  label.append(text);
-  element.append(label, body);
+  element.setAttribute("role", "group");
+  element.setAttribute("aria-label", preview.label);
+  element.title = preview.label;
+  element.append(body);
   return element;
 }
 
