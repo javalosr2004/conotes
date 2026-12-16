@@ -153,7 +153,7 @@ A chat is an append-only file of events, `.conotes/chats/<id>.jsonl`:
 
 `conotes connect <server>` pairs once, then:
 
-- **Mirror.** Keeps a copy of the workspace in `~/CoNotes/<workspace>`. Each file carries the workspace sequence number of its last change. After a restart it asks for changes since its last number. Markdown, text and artifacts always sync. Large binaries sync up to a size limit and are fetched on demand after that. A runtime may mirror only one folder. In local mode the runtime works on the real folder, and there is no mirror.
+- **Mirror.** Keeps a copy of the workspace in `~/CoNotes/<workspace>`. Each file carries the workspace sequence number of its last change. After a restart it asks for changes since its last number. Markdown, text and artifacts always sync. Files up to 20 MB sync. Larger ones are listed and fetched on demand. A runtime may mirror only one folder. In local mode the runtime works on the real folder, and there is no mirror.
 - **Agent hosts.** One ACP process per agent kind, such as Claude Code through `claude-agent-acp` or Codex through `codex-acp`, with many sessions. Each chat keeps its ACP session id in its log and resumes it with `session/load` when the agent supports that.
 - **Queue.** Turns queue per chat. A runtime runs several chats at once up to its limit. Research in one chat never blocks another.
 - **Install.** The runtime installs supported agents into `~/.conotes/agents` when its owner asks from the web app.
@@ -443,7 +443,66 @@ Browser verification uses `@playwright/test`:
 - **Each journey runs in both setups**: local, and team with a remote runtime. Console errors fail the journey.
 - **Accessibility.** Journeys check each screen with axe and fail on serious violations.
 
-Implementation files stay at or under 500 lines, and tests, journeys and CSS at or under 800.
+## Repository conventions
+
+**File size.** Counted in physical lines, including comments and blank lines:
+
+| Files                                   | Limit |
+| --------------------------------------- | ----- |
+| Implementation, `.ts` and `.tsx`        | 500   |
+| Tests, journeys and CSS                 | 800   |
+| Generated files, fixtures, images, docs | None  |
+
+A file near its limit is split by responsibility, not by line count. `scripts/size.mjs` enforces the limits in `pnpm check`.
+
+**TypeScript.**
+
+- One `tsconfig.base.json` that each package extends, built with project references (`tsc -b`).
+- Flags:
+  - `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`;
+  - `noImplicitOverride`, `noFallthroughCasesInSwitch`;
+  - `verbatimModuleSyntax`, `isolatedModules`.
+- External data is validated at runtime with zod. `unknown` is narrowed, never cast.
+
+**ESLint**, a flat config with zero warnings allowed:
+
+- `typescript-eslint` strict and stylistic type-checked presets, including:
+  - no floating or misused promises;
+  - no unsafe assignments, calls or returns;
+  - exhaustive `switch` on unions;
+  - explicit return types on exported functions;
+  - consistent type imports.
+- `react-hooks`, with the rules of hooks and exhaustive dependencies as errors.
+- **Boundaries.**
+  - A package imports another only through its public entry point, and only if its `package.json` lists it.
+  - `server` and `runtime` never import each other.
+  - `core` and `protocol` never touch the DOM, Node APIs or the network.
+- **`*.hot.ts`** adds rules against hidden cost in loops: no spreading or `forEach`, `reduce` or `JSON` work inside loops, and no `delete`. Each hot file must have a benchmark in `bench/`.
+- **Narrow exceptions only.** A rule is disabled for one line, with a comment saying why, never globally.
+
+**Prettier** formats TypeScript, CSS, Markdown and JSON with its defaults.
+
+**Tests.**
+
+- `node:test` through `tsx`, with `fast-check` for property tests. Tests sit beside the file they test as `*.test.ts`.
+- `jscpd` reports copied blocks, so repeated logic is shared instead.
+
+**Layout inside a package.**
+
+- `src/` is grouped by domain, for example `server/src/sync/` and `server/src/access/`, so a newcomer can guess where a file lives.
+- Each package exposes one `index.ts`. There are no barrel files inside.
+- Components are `PascalCase.tsx`. Other files are `camelCase.ts`, named for what they do.
+- CSS is plain and lives beside its component, with the theme tokens in `web/src/tokens.css`.
+
+**Instructions for agents.** `AGENTS.md` at the root holds the rules agents working on this repo follow:
+
+- the checks above;
+- `pnpm verify` before saying a change works, and `pnpm look` before saying UI is done;
+- where evidence is saved.
+
+`CLAUDE.md` only imports it, so every agent reads the same file.
+
+**CI.** GitHub Actions runs `pnpm check`, then `pnpm e2e` in both setups. Team journeys run with SQLite and with Postgres as a service. A failing step blocks merging.
 
 ## Phases
 
@@ -549,7 +608,7 @@ Inside a phase, work splits along packages: editor, web, server, runtime and acc
 
 - Databases
 - Separate block types for flows, widgets and diagrams, which become artifacts
-- Restricting a page so it overrides workspace access, if not confirmed for v1
+- Restricting a page so it overrides workspace access. It comes after v1, as designed under accounts and access
 - Merged table cells
 - Metering beyond hard limits
 - Managed hosting and our own sandboxes
@@ -559,6 +618,4 @@ Inside a phase, work splits along packages: editor, web, server, runtime and acc
 
 ## Open questions
 
-- Restrict in v1 or later. Adding people per page and share links are in v1 either way.
 - Whether history should become a hidden git repository so agents get `log` and `diff`, once plain snapshots prove too limited.
-- The size limit for syncing binaries to mirrors. The proposed default is 20 MB per file.
