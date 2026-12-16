@@ -7,7 +7,13 @@ import { EditorState } from "prosemirror-state";
 import type { Transaction } from "prosemirror-state";
 import { Step } from "prosemirror-transform";
 import { blockIds, blockIdsPlugin } from "../plugins/blockIds";
-import { collabPlugin, createOutbox, remoteTransaction } from "./collabClient";
+import {
+  collabPlugin,
+  createOutbox,
+  rebaseLocalSteps,
+  remoteTransaction,
+  stepsOf,
+} from "./collabClient";
 import type { StepBatch } from "./collabClient";
 
 interface Broadcast {
@@ -67,7 +73,7 @@ function client(
         seen += 1;
         if (entry === undefined) break;
         state = state.apply(
-          remoteTransaction(state, entry.steps, entry.clientId),
+          remoteTransaction(state, stepsOf(entry.steps), entry.clientId),
         );
         outbox.flush(state);
       }
@@ -134,4 +140,33 @@ test("block ids survive a rebase of local edits over remote ones", () => {
   assert.deepEqual(after.slice(1), before);
   ben.pull();
   assert.equal(authority.doc().textContent, "zeroonetwo!");
+});
+
+test("local steps rebase onto a snapshot that only the server saw", () => {
+  const paragraph = (text: string): Node =>
+    schema.nodes.paragraph.create(null, schema.text(text));
+  const confirmed = schema.nodes.doc.create(null, [
+    paragraph("one"),
+    paragraph("two"),
+  ]);
+  const local = EditorState.create({ doc: confirmed })
+    .tr.insertText("!", 9)
+    .insertText("?", 10).steps;
+  const snapshot = schema.nodes.doc.create(null, [
+    paragraph("zero"),
+    paragraph("one"),
+    paragraph("two"),
+  ]);
+  const rebased = rebaseLocalSteps(confirmed, local, snapshot);
+  let doc = snapshot;
+  for (const step of rebased) doc = step.apply(doc).doc ?? doc;
+  assert.deepEqual(
+    [
+      doc.child(0).textContent,
+      doc.child(1).textContent,
+      doc.child(2).textContent,
+    ],
+    ["zero", "one", "two!?"],
+  );
+  assert.deepEqual(rebaseLocalSteps(confirmed, [], snapshot), []);
 });

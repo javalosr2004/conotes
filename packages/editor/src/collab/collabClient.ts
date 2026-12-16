@@ -1,4 +1,4 @@
-import { schema } from "@conotes/core";
+import { schema, stepsBetween } from "@conotes/core";
 import { stepJsonSchema } from "@conotes/protocol";
 import type { StepJson } from "@conotes/protocol";
 import {
@@ -7,8 +7,9 @@ import {
   receiveTransaction,
   sendableSteps,
 } from "prosemirror-collab";
+import type { Node } from "prosemirror-model";
 import type { EditorState, Plugin, Transaction } from "prosemirror-state";
-import { Step } from "prosemirror-transform";
+import { Mapping, Step } from "prosemirror-transform";
 
 export interface StepBatch {
   version: number;
@@ -21,12 +22,12 @@ export function collabPlugin(version: number, clientId: string): Plugin {
 
 export function remoteTransaction(
   state: EditorState,
-  steps: readonly StepJson[],
+  steps: readonly Step[],
   clientId: string,
 ): Transaction {
   return receiveTransaction(
     state,
-    steps.map((json) => Step.fromJSON(schema, json)),
+    steps,
     steps.map(() => clientId),
     { mapSelectionBackward: true },
   );
@@ -57,4 +58,45 @@ export function createOutbox(send: (batch: StepBatch) => void): Outbox {
     },
   };
   return outbox;
+}
+
+export function stepsOf(steps: readonly StepJson[]): Step[] {
+  return steps.map((json) => Step.fromJSON(schema, json));
+}
+
+export function applySteps(doc: Node, steps: readonly Step[]): Node {
+  let current = doc;
+  for (const step of steps) current = step.apply(current).doc ?? current;
+  return current;
+}
+
+export function rebaseLocalSteps(
+  confirmed: Node,
+  local: readonly Step[],
+  target: Node,
+): Step[] {
+  const inverted: Step[] = [];
+  let doc = confirmed;
+  for (const step of local) {
+    inverted.push(step.invert(doc));
+    doc = step.apply(doc).doc ?? doc;
+  }
+  const mapping = new Mapping();
+  for (const step of inverted.toReversed()) mapping.appendMap(step.getMap());
+  for (const step of stepsBetween(confirmed, target)) {
+    mapping.appendMap(step.getMap());
+  }
+  doc = target;
+  const rebased: Step[] = [];
+  let mapFrom = local.length;
+  for (const step of local) {
+    const mapped = step.map(mapping.slice(mapFrom));
+    mapFrom -= 1;
+    const applied = mapped?.apply(doc).doc ?? null;
+    if (mapped === null || applied === null) continue;
+    doc = applied;
+    mapping.appendMap(mapped.getMap(), mapFrom);
+    rebased.push(mapped);
+  }
+  return rebased;
 }

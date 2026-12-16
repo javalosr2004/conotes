@@ -1,4 +1,4 @@
-import { diffBlocks } from "@conotes/core";
+import { diffBlocks } from "./diff.hot";
 import { Fragment, Slice } from "prosemirror-model";
 import type { Node } from "prosemirror-model";
 import { ReplaceStep, Transform } from "prosemirror-transform";

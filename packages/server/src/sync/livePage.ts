@@ -5,7 +5,7 @@ import type { StepJson } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
 import { Mapping, Step } from "prosemirror-transform";
 import { RequestError } from "../workspace/requestError";
-import { stepsBetween } from "./docSteps";
+import { stepsBetween } from "@conotes/core";
 import type { PageLog } from "./pageLog";
 
 export interface StepsBatch {

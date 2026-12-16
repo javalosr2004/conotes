@@ -2,6 +2,7 @@ export interface TitleField {
   dom: HTMLElement;
   set(title: string): void;
   focusEnd(): void;
+  selectAll(): void;
 }
 
 export interface TitleOptions {
@@ -17,12 +18,12 @@ export function createTitleField(
   doc: Document,
   initial: string,
   options: TitleOptions,
+  editable = true,
 ): TitleField {
   const field = doc.createElement("h1");
   field.className = "conotes-title";
-  field.contentEditable = "plaintext-only";
+  field.contentEditable = editable ? "plaintext-only" : "false";
   field.spellcheck = true;
-  field.setAttribute("aria-label", "Title");
   field.dataset.placeholder = "Untitled";
   let committed = clean(initial);
   const showEmpty = (): void => {
@@ -67,6 +68,10 @@ export function createTitleField(
       const selection = doc.getSelection();
       selection?.selectAllChildren(field);
       selection?.collapseToEnd();
+    },
+    selectAll() {
+      field.focus();
+      doc.getSelection()?.selectAllChildren(field);
     },
   };
 }

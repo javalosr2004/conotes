@@ -72,6 +72,43 @@ test("steps from others apply and confirm our own", () => {
   editor.destroy();
 });
 
+test("a snapshot from the server keeps local edits and the editor", () => {
+  const { place, sent, editor } = mount("Hello\n");
+  const prose = place.querySelector(".conotes-prose");
+  editor.run("heading1");
+  assert.equal(editor.hasPending(), true);
+  const snapshot: unknown = parseMarkdown("Before\n\nHello\n").doc.toJSON();
+  editor.rebase(snapshot, 9);
+  assert.equal(place.querySelector(".conotes-prose"), prose);
+  assert.equal(editor.version(), 9);
+  assert.equal(place.querySelector(".conotes-prose p")?.textContent, "Before");
+  assert.equal(place.querySelector(".conotes-prose h1")?.textContent, "Hello");
+  assert.equal(sent.at(-1)?.version, 9);
+  editor.receiveSteps(sent.at(-1)?.steps ?? [], "tab-1");
+  assert.equal(editor.hasPending(), false);
+  editor.destroy();
+});
+
+test("a read-only editor shows the page and cannot be edited", () => {
+  const place = document.createElement("div");
+  const editor = createEditor(place, {
+    doc: parseMarkdown("Hello\n").doc.toJSON(),
+    version: 0,
+    clientId: "preview",
+    title: "Plan",
+    onSteps: () => undefined,
+    readOnly: true,
+  });
+  const prose = place.querySelector(".conotes-prose");
+  assert.equal(prose?.getAttribute("contenteditable"), "false");
+  assert.equal(prose.getAttribute("role"), null);
+  assert.equal(
+    place.querySelector(".conotes-title")?.getAttribute("contenteditable"),
+    "false",
+  );
+  editor.destroy();
+});
+
 test("a slash choice without a typed query still runs its command", () => {
   const { place, editor } = mount("Hello\n");
   assert.equal(editor.chooseSlash("toggle"), true);

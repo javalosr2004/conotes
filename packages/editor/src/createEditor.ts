@@ -8,10 +8,14 @@ import { EditorState, Selection } from "prosemirror-state";
 import type { Plugin, Transaction } from "prosemirror-state";
 import { tableEditing } from "prosemirror-tables";
 import { EditorView } from "prosemirror-view";
+import { getVersion, sendableSteps } from "prosemirror-collab";
 import {
+  applySteps,
   collabPlugin,
   createOutbox,
+  rebaseLocalSteps,
   remoteTransaction,
+  stepsOf,
 } from "./collab/collabClient";
 import type { StepBatch } from "./collab/collabClient";
 import {
@@ -58,6 +62,7 @@ export interface EditorOptions {
   onFollowChange?: (clientId: string | null) => void;
   onKeyDown?: (event: KeyboardEvent) => boolean;
   fileUrl?: (href: string) => string;
+  readOnly?: boolean;
 }
 
 export interface Rect {
@@ -74,8 +79,12 @@ export interface Rect {
 export interface EditorHandle {
   receiveSteps(steps: readonly StepJson[], clientId: string): void;
   resendSteps(): void;
+  version(): number;
+  hasPending(): boolean;
+  rebase(doc: unknown, version: number): void;
   setPeers(peers: readonly Peer[]): void;
   setTitle(title: string): void;
+  focusTitle(): void;
   follow(clientId: string | null): void;
   run(command: EditorCommand): boolean;
   can(command: EditorCommand): boolean;
@@ -83,6 +92,7 @@ export interface EditorHandle {
   setLink(href: string | null): boolean;
   insertImage(src: string, alt: string): boolean;
   selectionRect(): Rect | null;
+  blockElement(id: string): HTMLElement | null;
   scrollToBlock(id: string): void;
   focus(): void;
   destroy(): void;
@@ -141,15 +151,21 @@ export function createEditor(
     fileUrl: options.fileUrl ?? ((href: string) => href),
     openLink: (href: string) => options.onOpenLink?.(href),
   };
-  const title = createTitleField(doc, options.title, {
-    onCommit: (value) => options.onTitleChange?.(value),
-    onLeave: () => {
-      view.dispatch(
-        view.state.tr.setSelection(Selection.atStart(view.state.doc)),
-      );
-      view.focus();
+  const editable = options.readOnly !== true;
+  const title = createTitleField(
+    doc,
+    options.title,
+    {
+      onCommit: (value) => options.onTitleChange?.(value),
+      onLeave: () => {
+        view.dispatch(
+          view.state.tr.setSelection(Selection.atStart(view.state.doc)),
+        );
+        view.focus();
+      },
     },
-  });
+    editable,
+  );
   root.append(title.dom);
   place.append(root);
   const outbox = createOutbox(options.onSteps);
@@ -158,6 +174,8 @@ export function createEditor(
   );
   let headings: Heading[] = [];
   let followedHead: number | null = null;
+  let confirmed = schema.nodeFromJSON(options.doc);
+  let peers: readonly Peer[] = [];
 
   const keepFollowing = (): void => {
     const followed = follower.followed;
@@ -181,10 +199,19 @@ export function createEditor(
     { mount: root.appendChild(doc.createElement("div")) },
     {
       state: EditorState.create({
-        doc: schema.nodeFromJSON(options.doc),
+        doc: confirmed,
         plugins: editorPlugins(options.version, options.clientId),
       }),
-      attributes: { class: "conotes-prose", spellcheck: "true" },
+      editable: () => editable,
+      attributes: editable
+        ? {
+            class: "conotes-prose",
+            spellcheck: "true",
+            role: "textbox",
+            "aria-multiline": "true",
+            "aria-label": "Page content",
+          }
+        : { class: "conotes-prose", "aria-label": "Page content" },
       nodeViews: createNodeViews(links),
       markViews: createMarkViews(),
       clipboardSerializer,
@@ -232,17 +259,49 @@ export function createEditor(
     );
 
   return {
-    receiveSteps(steps, clientId) {
+    receiveSteps(json, clientId) {
+      const steps = stepsOf(json);
+      confirmed = applySteps(confirmed, steps);
       view.dispatch(markRemote(remoteTransaction(view.state, steps, clientId)));
     },
     resendSteps() {
       outbox.resend(view.state);
     },
-    setPeers(peers) {
-      view.dispatch(setPeers(view.state.tr, peers));
+    version() {
+      return getVersion(view.state);
+    },
+    hasPending() {
+      return sendableSteps(view.state) !== null;
+    },
+    rebase(json, version) {
+      const target = schema.nodeFromJSON(json);
+      const local = sendableSteps(view.state)?.steps ?? [];
+      const rebased = rebaseLocalSteps(confirmed, local, target);
+      confirmed = target;
+      const head = Math.min(view.state.selection.head, target.content.size);
+      let state = EditorState.create({
+        doc: target,
+        selection: Selection.near(target.resolve(head)),
+        plugins: editorPlugins(version, options.clientId),
+      });
+      if (rebased.length > 0) {
+        const tr = state.tr;
+        for (const step of rebased) tr.step(step);
+        state = state.apply(tr);
+      }
+      view.updateState(state.apply(setPeers(state.tr, peers)));
+      outbox.resend(view.state);
+      publish(null);
+    },
+    setPeers(next) {
+      peers = next;
+      view.dispatch(setPeers(view.state.tr, next));
     },
     setTitle(value) {
       title.set(value);
+    },
+    focusTitle() {
+      title.selectAll();
     },
     follow(clientId) {
       followedHead = null;
@@ -292,6 +351,10 @@ export function createEditor(
       } catch {
         return null;
       }
+    },
+    blockElement(id) {
+      const block = view.dom.querySelector(`[data-block-id="${id}"]`);
+      return block instanceof HTMLElement ? block : null;
     },
     scrollToBlock(id) {
       const block = view.dom.querySelector(`[data-block-id="${id}"]`);
