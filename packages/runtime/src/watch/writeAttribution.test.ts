@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { attributeWrite } from "./writeAttribution";
+
+const report = {
+  v: 1,
+  type: "file.changed",
+  path: "Roadmap.md",
+  baseVersion: 3,
+  content: "Alpha2.\n\nBravo.\n\nCharlie2.\n",
+} as const;
+
+const byOf = (editId: string) => ({ chatId: "c", turnId: "t", editId });
+
+test("a write nobody announced stays unattributed", () => {
+  assert.deepEqual(attributeWrite(report, []), [report]);
+});
+
+test("a write holding two edits is split into one report per edit", () => {
+  const reports = attributeWrite(report, [
+    { by: byOf("a"), diffs: [{ oldText: "Alpha.", newText: "Alpha2." }] },
+    { by: byOf("c"), diffs: [{ oldText: "Charlie.", newText: "Charlie2." }] },
+  ]);
+  assert.deepEqual(
+    reports.map((item) => [item.by?.editId, item.content]),
+    [
+      ["a", "Alpha2.\n\nBravo.\n\nCharlie.\n"],
+      ["c", "Alpha2.\n\nBravo.\n\nCharlie2.\n"],
+    ],
+  );
+});
+
+test("a write that cannot be taken apart goes to the newest edit", () => {
+  const reports = attributeWrite(report, [
+    { by: byOf("a"), diffs: [{ oldText: "Alpha.", newText: "Alpha2." }] },
+    { by: byOf("w"), diffs: [{ oldText: null, newText: report.content }] },
+  ]);
+  assert.deepEqual(reports, [{ ...report, by: byOf("w") }]);
+});

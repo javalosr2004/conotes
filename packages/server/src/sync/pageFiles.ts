@@ -130,12 +130,14 @@ function readHashOrNull(path: string): string | null {
 export interface SaveOutcome {
   tookIn: StepsBatch | null;
   wrote: boolean;
+  unreported: boolean;
 }
 
 export async function savePage(
   context: PageFilesContext,
   page: LivePage,
   editFrontmatter: ((frontmatter: string) => string) | null = null,
+  takeInUnreported = true,
 ): Promise<SaveOutcome> {
   const filePath = join(context.folder, page.path);
   let tookIn: StepsBatch | null = null;
@@ -143,8 +145,9 @@ export async function savePage(
     const disk = await readTextOrNull(filePath);
     const diskHash = disk === null ? null : sha256(disk);
     if (disk === null && page.disk.hash !== null)
-      return { tookIn, wrote: false };
+      return { tookIn, wrote: false, unreported: false };
     if (disk !== null && diskHash !== page.disk.hash) {
+      if (!takeInUnreported) return { tookIn, wrote: false, unreported: true };
       tookIn =
         (await takeInFile(
           page,
@@ -158,7 +161,7 @@ export async function savePage(
     const edited =
       editFrontmatter !== null && frontmatter !== page.source.frontmatter;
     if (page.version === page.savedVersion && !edited) {
-      return { tookIn, wrote: false };
+      return { tookIn, wrote: false, unreported: false };
     }
     const content = writePage({ ...page.source, frontmatter }, page.doc);
     const hash = sha256(content);
@@ -178,7 +181,7 @@ export async function savePage(
       if (!renamed) continue;
     }
     await recordWrite(context, page, content);
-    return { tookIn, wrote: hash !== diskHash };
+    return { tookIn, wrote: hash !== diskHash, unreported: false };
   }
   throw new Error(`The file ${page.path} keeps changing; save skipped`);
 }

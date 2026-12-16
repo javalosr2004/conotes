@@ -24,7 +24,7 @@ import {
   updateTool,
   workspacePath,
 } from "./toolCalls";
-import type { ToolState } from "./toolCalls";
+import type { TextDiff, ToolState } from "./toolCalls";
 
 type Message<T extends ServerToRuntimeMessage["type"]> = Extract<
   ServerToRuntimeMessage,
@@ -51,6 +51,7 @@ export class TurnRun {
   private readonly tools = new Map<string, ToolState>();
   private readonly targets = new Map<string, string>();
   private readonly sources = new Set<string>();
+  private readonly claimed = new Set<string>();
   private readonly permissions = new Map<
     string,
     (response: RequestPermissionResponse) => void
@@ -163,10 +164,23 @@ export class TurnRun {
     }
   }
 
-  editTargets(path: string): { editId: string; newTexts: string[] }[] {
+  unclaimedEdits(
+    path: string,
+    content: string,
+  ): { editId: string; diffs: TextDiff[] }[] {
     return [...this.tools.values()]
-      .filter((tool) => tool.kind === "edit" && tool.paths.includes(path))
-      .map((tool) => ({ editId: tool.id, newTexts: tool.newTexts }));
+      .filter(
+        (item) =>
+          item.kind === "edit" &&
+          !this.claimed.has(item.id) &&
+          item.paths.includes(path) &&
+          item.diffs.some((diff) => content.includes(diff.newText)),
+      )
+      .map((item) => ({ editId: item.id, diffs: item.diffs }));
+  }
+
+  claim(editId: string): void {
+    this.claimed.add(editId);
   }
 
   async permission(

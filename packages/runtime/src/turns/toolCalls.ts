@@ -3,6 +3,11 @@ import type { ToolCall, ToolCallUpdate } from "@agentclientprotocol/sdk";
 import { stepKindSchema } from "@conotes/protocol";
 import type { RuntimeTurnEvent, StepKind } from "@conotes/protocol";
 
+export interface TextDiff {
+  oldText: string | null;
+  newText: string;
+}
+
 export type ConotesTool =
   "edit_start" | "edit_end" | "ask" | "comment" | "show";
 
@@ -12,7 +17,7 @@ export interface ToolState {
   kind: StepKind;
   paths: string[];
   rawInput: Record<string, unknown>;
-  newTexts: string[];
+  diffs: TextDiff[];
   conotes: ConotesTool | null;
   outside: boolean;
 }
@@ -81,17 +86,22 @@ function pathsOf(
   };
 }
 
-function newTextsOf(
+function diffsOf(
   call: ToolCall | ToolCallUpdate,
   input: Record<string, unknown>,
-): string[] {
+): TextDiff[] {
+  const newString = textField(input, "new_string");
+  const content = textField(input, "content");
   return [
     ...(call.content ?? []).flatMap((item) =>
-      item.type === "diff" && item.newText !== "" ? [item.newText] : [],
+      item.type === "diff" && item.newText !== ""
+        ? [{ oldText: item.oldText ?? null, newText: item.newText }]
+        : [],
     ),
-    ...["new_string", "content"].flatMap(
-      (name) => textField(input, name) ?? [],
-    ),
+    ...(newString === null
+      ? []
+      : [{ oldText: textField(input, "old_string"), newText: newString }]),
+    ...(content === null ? [] : [{ oldText: null, newText: content }]),
   ];
 }
 
@@ -108,7 +118,7 @@ export function startTool(folder: string, call: ToolCall): ToolState {
     kind: stepKindSchema.catch("other").parse(call.kind ?? "other"),
     ...pathsOf(folder, call, rawInput),
     rawInput,
-    newTexts: newTextsOf(call, rawInput),
+    diffs: diffsOf(call, rawInput),
     conotes: conotesToolOf(call),
   };
 }
@@ -132,7 +142,7 @@ export function updateTool(
         : stepKindSchema.catch("other").parse(update.kind),
     paths: [...new Set([...state.paths, ...paths])].slice(0, 100),
     rawInput,
-    newTexts: [...state.newTexts, ...newTextsOf(update, rawInput)],
+    diffs: [...state.diffs, ...diffsOf(update, rawInput)],
     conotes: state.conotes ?? conotesToolOf(update),
     outside: state.outside || outside,
   };

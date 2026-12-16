@@ -31,7 +31,10 @@ interface Session {
   users: number;
   saveBy: number | null;
   snapshotBy: number | null;
+  unreportedSince: number | null;
 }
+
+const reportGraceMs = 500;
 
 export interface LivePagesContext {
   files: PageFilesContext;
@@ -139,14 +142,14 @@ export class LivePages {
     content: string,
     baseVersion: number | null,
     author: Author,
-    load = false,
+    fromAgent = false,
   ): Promise<number | null> {
     const session = this.loaded.get(pageId);
-    if (session === undefined && !load) return null;
+    if (session === undefined && !fromAgent) return null;
     const work = async (page: LivePage): Promise<number> => {
-      const onDisk = await readTextOrNull(
-        join(this.context.files.folder, page.path),
-      );
+      const onDisk = fromAgent
+        ? content
+        : await readTextOrNull(join(this.context.files.folder, page.path));
       if (onDisk !== content || sha256(content) === page.disk.hash) {
         return page.version;
       }
@@ -323,6 +326,7 @@ export class LivePages {
         users: 0,
         saveBy: null,
         snapshotBy: null,
+        unreportedSince: null,
       };
       this.loaded.set(pageId, session);
       return session;
@@ -390,12 +394,38 @@ export class LivePages {
   private async save(
     page: LivePage,
     editFrontmatter: ((frontmatter: string) => string) | null = null,
+    closing = false,
   ): Promise<void> {
     const created = page.disk.hash === null;
-    const outcome = await savePage(this.context.files, page, editFrontmatter);
     const session = this.loaded.get(page.id);
-    if (session !== undefined) session.saveBy = null;
+    const started = session?.unreportedSince ?? Date.now();
+    const waited = Date.now() - started;
+    const outcome = await savePage(
+      this.context.files,
+      page,
+      editFrontmatter,
+      closing ||
+        session === undefined ||
+        editFrontmatter !== null ||
+        waited >= reportGraceMs,
+    );
     if (session !== undefined) this.deliver(session, outcome.tookIn);
+    if (session !== undefined && outcome.unreported) {
+      session.unreportedSince = started;
+      session.timers.push(
+        setTimeout(
+          () => {
+            this.run(session, (live) => this.save(live)).catch(() => undefined);
+          },
+          Math.max(0, reportGraceMs - waited),
+        ).unref(),
+      );
+      return;
+    }
+    if (session !== undefined) {
+      session.unreportedSince = null;
+      session.saveBy = null;
+    }
     if (outcome.wrote) this.context.saved(page, created);
     this.context.settled(page);
   }
@@ -440,7 +470,7 @@ export class LivePages {
   private async close(session: Session, snapshot: boolean): Promise<void> {
     if (this.loaded.get(session.page.id) !== session) return;
     await this.run(session, async (page) => {
-      await this.save(page);
+      await this.save(page, null, true);
       if (snapshot) await this.snapshot(page);
       if (session.subscribers.size === 0 && session.users === 0) {
         this.forget(session);

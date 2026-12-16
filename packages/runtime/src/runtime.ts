@@ -22,6 +22,7 @@ import type { ToolResult } from "./tools/conotesTools";
 import { promptText, systemPrompt } from "./turns/turnPrompt";
 import { rejectionNote, TurnRun } from "./turns/turnRun";
 import { watchFolder } from "./watch/watchFolder";
+import { attributeWrite } from "./watch/writeAttribution";
 import type { FileReport, FolderWatcher } from "./watch/watchFolder";
 
 type TurnStart = Extract<ServerToRuntimeMessage, { type: "turn.start" }>;
@@ -62,7 +63,9 @@ export class Runtime {
       options.catalog ?? defaultCatalog,
     );
     runtime.watcher = await watchFolder(options.folder, (report) => {
-      runtime.options.send(runtime.attributed(report));
+      for (const message of runtime.attributed(report)) {
+        runtime.options.send(message);
+      }
     });
     await runtime.refresh();
     options.send({
@@ -176,25 +179,23 @@ export class Runtime {
     return created;
   }
 
-  private attributed(report: FileReport): FileReport {
+  private attributed(report: FileReport): FileReport[] {
     if (report.type !== "file.changed" || report.by !== undefined) {
-      return report;
+      return [report];
     }
-    for (const turn of [...this.turns.values()].reverse()) {
-      const edit = turn
-        .editTargets(report.path)
-        .reverse()
-        .find(({ newTexts }) =>
-          newTexts.some((text) => report.content.includes(text)),
-        );
-      if (edit !== undefined) {
-        return {
-          ...report,
-          by: { chatId: turn.chatId, turnId: turn.turnId, editId: edit.editId },
-        };
-      }
-    }
-    return report;
+    const candidates = [...this.turns.values()].flatMap((turn) =>
+      turn
+        .unclaimedEdits(report.path, report.content)
+        .map(({ editId, diffs }) => ({
+          claim: () => {
+            turn.claim(editId);
+          },
+          by: { chatId: turn.chatId, turnId: turn.turnId, editId },
+          diffs,
+        })),
+    );
+    for (const candidate of candidates) candidate.claim();
+    return attributeWrite(report, candidates);
   }
 
   private async refresh(): Promise<void> {
