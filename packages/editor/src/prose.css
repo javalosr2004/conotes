@@ -216,6 +216,18 @@
   .conotes-editor {
     --prose-size: 17px;
   }
+
+  .conotes-prose h1 {
+    font-size: 26px;
+  }
+
+  .conotes-prose h2 {
+    font-size: 22px;
+  }
+
+  .conotes-prose h3 {
+    font-size: 19px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
