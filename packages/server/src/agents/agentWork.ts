@@ -1,9 +1,5 @@
 import { chatTitleFrom } from "@conotes/core";
-import type {
-  AgentTarget,
-  ClientMessage,
-  RuntimeToServerMessage,
-} from "@conotes/protocol";
+import type { AgentTarget, ClientMessage } from "@conotes/protocol";
 import type { Step } from "prosemirror-transform";
 import { ChatBook, now, untitledChat } from "../chats/chatBook";
 import { Comments } from "../comments/comments";
@@ -11,12 +7,14 @@ import type { CommentToAgent } from "../comments/comments";
 import type { Author, LivePage } from "../sync/livePage";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
-import { canEdit, noteWritingStep } from "./agentContext";
-import type { AgentContext, RunningTurn } from "./agentContext";
+import { canEdit } from "./agentContext";
+import type { AgentContext } from "./agentContext";
 import { AgentWrites } from "./agentWrites";
 import { LongEdits } from "./longEdits";
+import { RuntimeInbox } from "./runtimeInbox";
+import type { RuntimeConnection } from "./runtimeInbox";
 import { Runtimes } from "./runtimes";
-import type { Person, RuntimeLink, RuntimeRecord } from "./runtimes";
+import type { Person, RuntimeLink } from "./runtimes";
 import { TurnChanges } from "./turnChanges";
 import { answerTurn } from "./turnAnswers";
 import { snapshotBeforeTurn } from "./turnHistory";
@@ -24,11 +22,6 @@ import { Turns } from "./turns";
 import { TurnUndo } from "./undoTurn";
 
 type Of<T extends ClientMessage["type"]> = Extract<ClientMessage, { type: T }>;
-type FromRuntime<T extends RuntimeToServerMessage["type"]> = Extract<
-  RuntimeToServerMessage,
-  { type: T }
->;
-type TurnMessage = Extract<RuntimeToServerMessage, { turnId: string }>;
 
 export type AgentRequest = Extract<
   ClientMessage,
@@ -44,11 +37,6 @@ export type AgentRequest = Extract<
       | "runtime.configure";
   }
 >;
-
-export interface RuntimeConnection {
-  receive: (message: RuntimeToServerMessage) => Promise<void>;
-  detach: () => Promise<void>;
-}
 
 const agentRequestTypes = new Set<string>([
   "edit.moveToChat",
@@ -76,6 +64,7 @@ export class AgentWork {
   private readonly turns: Turns;
   private readonly undo: TurnUndo;
   private readonly comments: Comments;
+  private readonly inbox: RuntimeInbox;
 
   private readonly context: AgentContext;
   private readonly chats: ChatBook;
@@ -122,6 +111,12 @@ export class AgentWork {
           ),
     );
     this.undo = new TurnUndo(context);
+    this.inbox = new RuntimeInbox(context, {
+      turns: this.turns,
+      writes: this.writes,
+      longEdits: this.longEdits,
+      comments: this.comments,
+    });
   }
 
   async load(): Promise<void> {
@@ -185,41 +180,7 @@ export class AgentWork {
   }
 
   attach(owner: Person, link: RuntimeLink): RuntimeConnection {
-    let record: RuntimeRecord | null = null;
-    let queue: Promise<unknown> = Promise.resolve();
-    const inOrder = (work: () => Promise<void>): Promise<void> => {
-      const result = queue.then(work);
-      queue = result.catch(() => undefined);
-      return result;
-    };
-    return {
-      receive: (message) =>
-        inOrder(async () => {
-          if (message.type !== "runtime.hello") {
-            if (record !== null) await this.fromRuntime(record, message);
-            return;
-          }
-          record = this.runtimes.hello(
-            message.runtimeId,
-            owner,
-            link,
-            message.status,
-          );
-          if (record === null) {
-            console.error(
-              `Refused a computer claiming ${message.runtimeId}, which someone else owns`,
-            );
-            return;
-          }
-          await this.turns.kick();
-        }),
-      detach: () =>
-        inOrder(async () => {
-          if (record === null) return;
-          this.runtimes.disconnect(record, link);
-          await this.turns.disconnected(record.id);
-        }),
-    };
+    return this.inbox.attach(owner, link);
   }
 
   async handle(listener: Subscriber, message: AgentRequest): Promise<void> {
@@ -319,125 +280,6 @@ export class AgentWork {
     for (const turn of this.turns.running.values()) {
       if (turn.stopTimer !== null) clearTimeout(turn.stopTimer);
     }
-  }
-
-  private async fromRuntime(
-    record: RuntimeRecord,
-    message: RuntimeToServerMessage,
-  ): Promise<void> {
-    switch (message.type) {
-      case "runtime.hello":
-      case "mirror.since":
-        return;
-      case "runtime.status":
-        this.runtimes.update(record, message.status);
-        await this.turns.kick();
-        return;
-      case "file.changed": {
-        const by = message.by;
-        const writer =
-          by === undefined ? null : this.turns.of(by.chatId, by.turnId);
-        await this.writes.fileChanged(
-          this.turns.onRuntime(record.id),
-          writer?.runtimeId === record.id ? writer : null,
-          message,
-        );
-        return;
-      }
-      case "file.moved":
-      case "file.removed":
-        await this.context.rescan();
-        return;
-      case "session.ready":
-      case "turn.event":
-      case "turn.ended":
-      case "edit.target":
-      case "edit.start":
-      case "edit.chunk":
-      case "edit.end":
-      case "comment.act": {
-        const turn = this.turns.of(message.chatId, message.turnId);
-        if (turn?.runtimeId !== record.id) return;
-        await this.forTurn(turn, message);
-      }
-    }
-  }
-
-  private async forTurn(
-    turn: RunningTurn,
-    message: TurnMessage,
-  ): Promise<void> {
-    switch (message.type) {
-      case "session.ready":
-        await this.chats.append(turn.chatId, {
-          type: "session.started",
-          turnId: turn.turnId,
-          at: now(),
-          runtimeId: turn.runtimeId,
-          agent: turn.agent.agent,
-          sessionId: message.sessionId,
-          resumed: message.resumed,
-        });
-        return;
-      case "turn.event":
-        for (const path of noteWritingStep(turn, message.event)) {
-          await this.writes.hold(turn, path);
-        }
-        if (message.event.type === "text.delta") {
-          await this.chats.live(turn.chatId, {
-            ...message.event,
-            turnId: turn.turnId,
-            at: now(),
-          });
-        } else {
-          await this.chats.append(turn.chatId, {
-            ...message.event,
-            turnId: turn.turnId,
-            at: now(),
-          });
-        }
-        return;
-      case "turn.ended":
-        await this.turns.end(turn, message.result);
-        return;
-      case "edit.target":
-        await this.writes.target(turn, message);
-        return;
-      case "edit.start":
-        await this.longEdits.start(turn, message);
-        return;
-      case "edit.chunk":
-        await this.longEdits.chunk(turn, message);
-        return;
-      case "edit.end":
-        await this.longEdits.end(turn, message.editId);
-        return;
-      case "comment.act":
-        await this.commentAct(turn, message);
-        return;
-    }
-  }
-
-  private async commentAct(
-    turn: RunningTurn,
-    message: FromRuntime<"comment.act">,
-  ): Promise<void> {
-    const result = await this.comments.act(turn, message.action).then(
-      (threadId) => ({ kind: "done" as const, threadId }),
-      (error: unknown) => ({
-        kind: "refused" as const,
-        error:
-          error instanceof RequestError ? error.message : "Could not comment",
-      }),
-    );
-    this.runtimes.send(turn.runtimeId, {
-      v: 1,
-      type: "comment.acted",
-      chatId: turn.chatId,
-      turnId: turn.turnId,
-      requestId: message.requestId,
-      result,
-    });
   }
 
   private async createChat(

@@ -3,7 +3,7 @@ import type {
   RuntimeToServerMessage,
   ServerToRuntimeMessage,
 } from "@conotes/protocol";
-import type { RuntimeConnection } from "../agents/agentWork";
+import type { RuntimeConnection } from "../agents/runtimeInbox";
 import type { Person } from "../agents/runtimes";
 import type { WorkspaceHost } from "../workspace/workspaceHost";
 import { eventually } from "./workspaceFolder";

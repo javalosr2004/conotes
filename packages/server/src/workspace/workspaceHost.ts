@@ -2,20 +2,15 @@ import { readdir } from "node:fs/promises";
 import { withoutMarkdownExtension } from "@conotes/core";
 import type { ClientMessage, ServerMessage } from "@conotes/protocol";
 import { AgentWork, isAgentRequest } from "../agents/agentWork";
-import type { RuntimeConnection } from "../agents/agentWork";
+import type { RuntimeConnection } from "../agents/runtimeInbox";
 import type { Role } from "../agents/agentContext";
 import type { Person, RuntimeLink } from "../agents/runtimes";
 import { answerHistory } from "../history/historyRequests";
 import { PageHistory } from "../history/pageHistory";
 import { folderPagesLinkedFrom } from "../pages/links";
-import { createPage, moveItem, renameItem } from "../pages/pageOperations";
 import type { OperationsContext } from "../pages/pageOperations";
-import {
-  listTrash,
-  restoreTrash,
-  trashContent,
-  trashItem,
-} from "../pages/trash";
+import { trashContent } from "../pages/trash";
+import { answerTreeRequest } from "../pages/treeRequests";
 import { searchPages } from "../search/searchPages";
 import { PageTexts } from "../search/pageTexts";
 import type { LivePage } from "../sync/livePage";
@@ -286,44 +281,17 @@ export class WorkspaceHost {
         );
         return;
       case "page.create":
-        await this.operate(() =>
-          createPage(
-            this.operations,
-            message.pageId,
-            message.parent,
-            message.title,
-          ),
-        );
-        return;
       case "page.rename":
-        await this.operate(() =>
-          renameItem(this.operations, message.path, message.title),
-        );
-        return;
       case "page.move":
-        await this.operate(() =>
-          moveItem(
-            this.operations,
-            message.path,
-            message.parent,
-            message.index,
-          ),
-        );
-        return;
       case "page.trash":
-        await this.operate(() => trashItem(this.operations, message.path));
-        return;
       case "trash.restore":
-        await this.operate(() =>
-          restoreTrash(this.operations, message.trashId),
-        );
-        return;
       case "trash.list":
-        listener.send({
-          v: 1,
-          type: "trash.listed",
-          items: await listTrash(this.folder),
-        });
+        await answerTreeRequest(
+          this.operations,
+          (work) => this.operate(work),
+          listener,
+          message,
+        );
         return;
       case "favorite.set":
         this.favorites = await this.operate(() =>
