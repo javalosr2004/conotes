@@ -138,6 +138,7 @@ idle 1 s (at most 5 s while edits keep coming), agent turn ends, or page closes
   - A changed `X.md` goes to the server with the version it was based on: the version recorded when that copy of the file was last written.
   - If the content equals what that version holds, nothing happens. Otherwise the server compares the file with that version block by block and merges the difference into the live page as normal steps, so everyone sees it arrive.
   - If the same block also changed live, both versions are kept and the block is marked for the person to choose.
+- **A save never replaces a write it has not seen.** A write that lands in the file while a page is saving stays on disk and arrives through the watcher's report. A save takes a disk change in as the runtime's own only after half a second, counted from the last report, without its report arriving.
 - **A file that disappears** while its page is live keeps the session and the log and is not saved while missing. If it comes back at the same path, it is the same page. After a grace period, unsaved content goes to the trash and subscribers get `page.gone`.
 - **Recovery.** On start, the server replays each page's log onto its `.base` content, then takes in any change on disk the same way. The base is kept beside the log because an agent may have changed the file while the server was down.
 - **Markdown.**
