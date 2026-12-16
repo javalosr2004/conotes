@@ -76,9 +76,10 @@ export function runtimeLinks(
       });
     };
     socket.on("message", (data) => {
+      if (!Buffer.isBuffer(data)) return;
       inOrder(async () => {
         const parsed = runtimeToServerMessageSchema.safeParse(
-          JSON.parse(String(data)),
+          JSON.parse(data.toString()),
         );
         if (!parsed.success) return;
         const message = parsed.data;

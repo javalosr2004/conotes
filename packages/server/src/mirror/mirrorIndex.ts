@@ -90,7 +90,7 @@ export class MirrorIndex {
     for (const path of paths) {
       const info = await stat(join(this.folder, path)).catch(() => null);
       const known = this.files.get(path);
-      if (info === null || !info.isFile()) {
+      if (!info?.isFile()) {
         if (known !== undefined) {
           this.files.delete(path);
           this.next();

@@ -1,0 +1,223 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after } from "node:test";
+import { sessionSchema } from "@conotes/protocol";
+import type { Role, RuntimeSummary } from "@conotes/protocol";
+import { fakeCatalog, sourceToolBridge } from "@conotes/runtime";
+import type { FakeAgent, PairingPrompt } from "@conotes/runtime";
+import type { RunningTeamServer } from "@conotes/server";
+import type { WebSocket } from "ws";
+import { connect } from "../connect";
+import type { ConnectedRuntime } from "../connect";
+import { serveTeam } from "../serve";
+import { Tab } from "./agentTabs";
+
+export interface Reply {
+  status: number;
+  body: Record<string, unknown>;
+  cookie: string | null;
+}
+
+export interface RemoteTeam {
+  url: string;
+  root: string;
+  server: RunningTeamServer;
+  clock: { time: number };
+  ownerCookie: string;
+  workspaceId: string;
+  folder: string;
+  sockets: Set<WebSocket>;
+  call: (path: string, body?: unknown, cookie?: string | null) => Promise<Reply>;
+}
+
+export interface Computer extends ConnectedRuntime {
+  home: string;
+  mirrorRoot: string;
+}
+
+function objectOf(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null
+    ? Object.fromEntries(Object.entries(value))
+    : {};
+}
+
+export async function eventually(
+  check: () => Promise<boolean> | boolean,
+  what: string,
+  timeoutMs = 10_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await check())) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+export async function writeFiles(
+  folder: string,
+  files: Record<string, string | Buffer>,
+): Promise<void> {
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(folder, path)), { recursive: true });
+    await writeFile(join(folder, path), content);
+  }
+}
+
+export async function startRemoteTeam(
+  files: Record<string, string | Buffer>,
+): Promise<RemoteTeam> {
+  const root = await mkdtemp(join(tmpdir(), "conotes-remote-"));
+  const web = join(root, "web");
+  await mkdir(web);
+  await writeFile(join(web, "index.html"), "<!doctype html>");
+  const clock = { time: Date.now() };
+  const server = await serveTeam({
+    dataFolder: join(root, "data"),
+    webAppFolder: web,
+    host: "127.0.0.1",
+    port: 0,
+    setupCode: "remote-runtime-setup",
+    now: () => clock.time,
+    hostOptions: { saveDelayMs: 20, snapshotDelayMs: 600_000 },
+  });
+  const sockets = new Set<WebSocket>();
+  after(async () => {
+    for (const socket of sockets) socket.terminate();
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  const call = async (
+    path: string,
+    body?: unknown,
+    cookie: string | null = null,
+  ): Promise<Reply> => {
+    const response = await fetch(`${server.url}${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: {
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(cookie === null ? {} : { Cookie: cookie }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const text = await response.text();
+    return {
+      status: response.status,
+      body: text === "" ? {} : objectOf(JSON.parse(text)),
+      cookie: response.headers.get("set-cookie")?.split(";")[0] ?? null,
+    };
+  };
+  const setup = await call("/api/setup", {
+    name: "Ana",
+    email: "ana@example.com",
+    password: "correct horse battery",
+    code: "remote-runtime-setup",
+  });
+  const ownerCookie = setup.cookie ?? "";
+  const created = await call(
+    "/api/workspaces",
+    { name: "Team notes" },
+    ownerCookie,
+  );
+  const workspaceId = String(created.body.workspaceId);
+  const folder = join(root, "data", "workspaces", workspaceId);
+  await writeFiles(folder, files);
+  return {
+    url: server.url,
+    root,
+    server,
+    clock,
+    ownerCookie,
+    workspaceId,
+    folder,
+    sockets,
+    call,
+  };
+}
+
+export async function teamTab(team: RemoteTeam, cookie: string): Promise<Tab> {
+  const tab = Tab.connect(team.url, cookie, team.sockets);
+  await tab.wait("workspaces.listed");
+  await tab.join(team.workspaceId);
+  return tab;
+}
+
+export function runtimeSeen(
+  tab: Tab,
+  runtimeId: string,
+): RuntimeSummary | null {
+  let seen: RuntimeSummary | null = null;
+  for (const message of tab.messages) {
+    if (message.type === "runtimes.listed") {
+      seen = message.runtimes.find((runtime) => runtime.id === runtimeId) ?? null;
+    } else if (
+      message.type === "runtime.changed" &&
+      message.runtime.id === runtimeId
+    ) {
+      seen = message.runtime;
+    }
+  }
+  return seen;
+}
+
+export async function member(
+  team: RemoteTeam,
+  role: Role,
+  name: string,
+): Promise<{ cookie: string; userId: string }> {
+  const owner = await teamTab(team, team.ownerCookie);
+  owner.send({ type: "invitation.create", role, email: null });
+  const { token } = await owner.wait("invitation.created");
+  const reply = await team.call("/api/invitations/accept", {
+    token,
+    account: {
+      name,
+      email: `${name.toLowerCase()}@example.com`,
+      password: "a long password",
+    },
+  });
+  const session = sessionSchema.parse(
+    (await team.call("/api/session", undefined, reply.cookie)).body,
+  );
+  if (session.kind !== "user") throw new Error("The invitation failed");
+  return { cookie: reply.cookie ?? "", userId: session.user.id };
+}
+
+export async function approve(
+  team: RemoteTeam,
+  cookie: string,
+  prompt: { code: string },
+): Promise<Reply> {
+  return team.call(
+    "/api/pairing/approve",
+    { code: prompt.code, workspaceId: team.workspaceId },
+    cookie,
+  );
+}
+
+export async function pairComputer(
+  team: RemoteTeam,
+  options: {
+    cookie?: string;
+    agents?: Record<string, FakeAgent>;
+    home?: string;
+  } = {},
+): Promise<Computer> {
+  const home = options.home ?? (await mkdtemp(join(team.root, "home-")));
+  const mirrorRoot = join(home, "CoNotes");
+  const connected = await connect({
+    server: team.url,
+    home,
+    mirrorRoot,
+    toolBridge: sourceToolBridge(),
+    catalog: fakeCatalog(options.agents ?? {}, join(home, "agent-state")),
+    pollMs: 20,
+    settleMs: 30,
+    showPairing: (prompt) => {
+      void approve(team, options.cookie ?? team.ownerCookie, prompt);
+    },
+  });
+  after(() => connected.close());
+  await connected.mirror.ready();
+  return { ...connected, home, mirrorRoot };
+}

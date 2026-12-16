@@ -66,7 +66,7 @@ export class Mirror implements FolderWatcher {
   }
 
   connected(): void {
-    this.enqueue(async () => {
+    void this.enqueue(async () => {
       if (this.watcher !== null) {
         await this.watcher.settled();
         this.watcher.close();
@@ -88,18 +88,12 @@ export class Mirror implements FolderWatcher {
   }
 
   serverWrote(message: ServerToRuntimeMessage): void {
-    switch (message.type) {
-      case "file.update":
-        this.enqueue(() => this.update(message));
-        return;
-      case "file.listed":
-        this.enqueue(() => this.listed(message));
-        return;
-      case "mirror.caughtUp":
-        this.enqueue(() => this.finish(message));
-        return;
-      default:
-        return;
+    if (message.type === "file.update") {
+      void this.enqueue(() => this.update(message));
+    } else if (message.type === "file.listed") {
+      void this.enqueue(() => this.listed(message));
+    } else if (message.type === "mirror.caughtUp") {
+      void this.enqueue(() => this.finish(message));
     }
   }
 

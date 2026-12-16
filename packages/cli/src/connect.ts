@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { Connection, ServerToRuntimeMessage } from "@conotes/protocol";
+import type { Connection, RuntimeToServerMessage } from "@conotes/protocol";
 import {
   Mirror,
   Runtime,
@@ -73,8 +73,9 @@ export async function connect(
     ));
   await saveConnection(options.home, connection);
   let link: ServerLink | null = null;
-  const early: ServerToRuntimeMessage[] = [];
-  let runtime: Runtime | null = null;
+  const send = (message: RuntimeToServerMessage): void => {
+    link?.send(message);
+  };
   const mirror = await Mirror.open({
     folder:
       options.folder ?? join(options.mirrorRoot, connection.workspaceName),
@@ -83,55 +84,48 @@ export async function connect(
       "mirrors",
       connection.runtimeId,
     ),
-    send: (message) => link?.send(message),
+    send,
     fetchFile: (path) => fileRequest(connection, path),
     uploadFile: async (path, bytes) => {
       await fileRequest(connection, path, bytes);
     },
     ...(options.settleMs === undefined ? {} : { settleMs: options.settleMs }),
   });
-  let ended: (reason: "revoked" | "closed") => void = () => undefined;
-  const endedPromise = new Promise<"revoked" | "closed">((resolve) => {
-    ended = resolve;
-  });
-  link = linkToServer({
-    server: connection.server,
-    token: connection.token,
-    opened: () => {
-      runtime?.hello();
-      mirror.connected();
-    },
-    receive: (message) => {
-      if (runtime === null) early.push(message);
-      else runtime.receive(message);
-    },
-    ended: (reason) => {
-      ended(reason);
-    },
-  });
-  const started = await Runtime.start({
+  const runtime = await Runtime.start({
     folder: mirror.folder,
     home: options.home,
-    send: (message) => link.send(message),
+    send,
     toolBridge: options.toolBridge,
     id: connection.runtimeId,
     mirror,
     ...(options.catalog === undefined ? {} : { catalog: options.catalog }),
   });
-  runtime = started;
-  for (const message of early.splice(0)) started.receive(message);
-  void endedPromise.then(async (reason) => {
+  const ended = new Promise<"revoked" | "closed">((resolve) => {
+    link = linkToServer({
+      server: connection.server,
+      token: connection.token,
+      opened: () => {
+        runtime.hello();
+        mirror.connected();
+      },
+      receive: (message) => {
+        runtime.receive(message);
+      },
+      ended: resolve,
+    });
+  });
+  void ended.then(async (reason) => {
     if (reason === "revoked")
       await forgetConnection(options.home, options.server);
   });
   return {
     connection,
-    runtime: started,
+    runtime,
     mirror,
-    ended: endedPromise,
+    ended,
     close: async () => {
-      link.close();
-      await started.close();
+      link?.close();
+      await runtime.close();
     },
   };
 }
