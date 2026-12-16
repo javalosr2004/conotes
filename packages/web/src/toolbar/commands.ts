@@ -30,9 +30,9 @@ function block(
 
 export const blockItems: readonly CommandItem[] = [
   block("paragraph", "Text", "text", "paragraph plain"),
-  block("heading1", "Heading 1", "heading", "title h1"),
-  block("heading2", "Heading 2", "heading", "subtitle h2"),
-  block("heading3", "Heading 3", "heading", "h3"),
+  block("heading1", "Heading 1", "heading1", "title h1"),
+  block("heading2", "Heading 2", "heading2", "subtitle h2"),
+  block("heading3", "Heading 3", "heading3", "h3"),
   block("bulletList", "Bulleted list", "bullets", "unordered ul"),
   block("orderedList", "Numbered list", "numbers", "ordered ol"),
   block("taskList", "Task list", "tasks", "todo checkbox"),

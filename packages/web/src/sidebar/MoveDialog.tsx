@@ -68,7 +68,7 @@ export function MoveDialog({ path }: { path: string }): ReactElement | null {
       <div className="find-input">
         <Icon name="search" />
         <input
-          type="search"
+          type="text"
           aria-label="Find a destination"
           placeholder={`Move “${moving.title}” to…`}
           value={filter}

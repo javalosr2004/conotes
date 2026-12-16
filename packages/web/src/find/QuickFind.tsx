@@ -82,7 +82,7 @@ export function QuickFind(): ReactElement {
       <div className="find-input">
         <Icon name="search" />
         <input
-          type="search"
+          type="text"
           role="combobox"
           aria-label="Search pages"
           aria-expanded="true"

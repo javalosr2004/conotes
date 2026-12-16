@@ -1,7 +1,7 @@
 .outline-rail {
   position: absolute;
   top: 76px;
-  left: 14px;
+  left: max(14px, calc(50% - 392px));
   z-index: 10;
   display: flex;
   align-items: flex-start;

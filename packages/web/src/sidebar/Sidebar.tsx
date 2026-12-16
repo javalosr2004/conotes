@@ -63,12 +63,10 @@ export function Sidebar({
       </div>
       <nav className="sidebar-scroll" aria-label="Workspace">
         <Favorites onNavigate={onNavigate} />
-        <section className="sidebar-section" aria-labelledby="pages-label">
-          <h2 id="pages-label" className="sidebar-label">
-            Pages
-          </h2>
+        <div className="sidebar-section">
+          <h2 className="sidebar-label">Pages</h2>
           <PageTree onNavigate={onNavigate} />
-        </section>
+        </div>
       </nav>
       <div className="sidebar-bottom">
         <button

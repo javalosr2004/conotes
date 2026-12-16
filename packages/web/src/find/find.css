@@ -30,10 +30,6 @@
   color: var(--muted);
 }
 
-.find-input input::-webkit-search-cancel-button {
-  display: none;
-}
-
 .find-status {
   padding: 10px 18px 4px;
   color: var(--muted);
@@ -59,7 +55,6 @@
   border-radius: 6px;
   color: var(--soft);
   cursor: pointer;
-  transition: color var(--hover-time);
 }
 
 .find-result[aria-selected="true"] {

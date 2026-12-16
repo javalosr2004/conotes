@@ -46,7 +46,7 @@ export function useRowMenuItems(entry: TreeEntry | null): readonly MenuItem[] {
     {
       id: "move",
       label: "Move to…",
-      icon: "chevron",
+      icon: "move",
       onSelect: () => {
         openDialog(workspace, { kind: "move", path: entry.path });
       },

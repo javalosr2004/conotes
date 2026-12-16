@@ -52,6 +52,7 @@ export function reducePage(
   clientId: string,
 ): PageState {
   if (message.type === "page.snapshot") {
+    if (state.doc !== null && message.version === state.version) return state;
     return {
       ...state,
       doc: message.doc,

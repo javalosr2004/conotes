@@ -144,3 +144,33 @@ test("history messages fill the page's versions and preview", () => {
     [["v2", "v1"], "v1"],
   );
 });
+
+test("a snapshot at the version we already have keeps the page as it is", () => {
+  const { pages } = harness();
+  pages.retain([pageA]);
+  const doc = { type: "doc" as const };
+  pages.receive({
+    v: 1,
+    type: "page.snapshot",
+    pageId: pageA,
+    version: 3,
+    doc,
+  });
+  const before = pages.sessions.get().get(pageA)?.get();
+  pages.receive({
+    v: 1,
+    type: "page.snapshot",
+    pageId: pageA,
+    version: 3,
+    doc: { type: "doc" },
+  });
+  assert.equal(pages.sessions.get().get(pageA)?.get(), before);
+  pages.receive({
+    v: 1,
+    type: "page.snapshot",
+    pageId: pageA,
+    version: 5,
+    doc,
+  });
+  assert.equal(pages.sessions.get().get(pageA)?.get().snapshotCount, 2);
+});

@@ -1,7 +1,7 @@
 export type ViewerKind = "image" | "frame" | "text" | "none";
 
-const images = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif"]);
-const frames = new Set(["svg", "html", "htm"]);
+const images = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "svg"]);
+const frames = new Set(["html", "htm"]);
 const texts = new Set([
   "md",
   "txt",
