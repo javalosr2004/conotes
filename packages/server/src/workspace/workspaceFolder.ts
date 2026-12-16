@@ -3,9 +3,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { workspaceFileSchema, workspaceFormatVersion } from "@conotes/protocol";
 import type { WorkspaceFile } from "@conotes/protocol";
+import { stateFolderName } from "@conotes/core";
 import { readTextOrNull } from "../disk/files";
-
-export const stateFolderName = ".conotes";
 
 const serverOwned = [
   "log/",

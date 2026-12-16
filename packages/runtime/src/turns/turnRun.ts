@@ -25,6 +25,7 @@ import {
   workspacePath,
 } from "./toolCalls";
 import type { TextDiff, ToolState } from "./toolCalls";
+import { writesState } from "./stateWrites";
 
 type Message<T extends ServerToRuntimeMessage["type"]> = Extract<
   ServerToRuntimeMessage,
@@ -380,6 +381,12 @@ export class TurnRun {
 
   private async writeFile(path: string, content: string): Promise<void> {
     const inside = this.relative(path);
+    if (await writesState(this.context.folder, inside)) {
+      throw RequestError.invalidParams(
+        { path: inside },
+        "CoNotes keeps its own files in .conotes; write somewhere else",
+      );
+    }
     const editId = this.latestEdit;
     const result = this.resultOf(inside, editId);
     await mkdir(dirname(this.absolute(inside)), { recursive: true });

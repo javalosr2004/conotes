@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { watch } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { ignoreFileNames } from "@conotes/core";
+import { ignoreFileNames, isStatePath } from "@conotes/core";
 import type {
   RuntimeToServerMessage,
   ServerToRuntimeMessage,
@@ -40,7 +40,7 @@ const markerFolder = ".conotes/tmp";
 const markerRetryMs = 100;
 
 function isOwnState(path: string): boolean {
-  return path.split("/").some((part) => part === ".conotes" || part === ".git");
+  return path.split("/").some((part) => part === ".git" || isStatePath(part));
 }
 
 export async function watchFolder(

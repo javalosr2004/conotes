@@ -1,3 +1,4 @@
+import { isStatePath } from "@conotes/core";
 import type {
   AgentChoice,
   RuntimeTurnEvent,
@@ -77,18 +78,21 @@ export function mayHaveWritten(turn: RunningTurn, path: string): boolean {
 export function noteWritingStep(
   turn: RunningTurn,
   event: RuntimeTurnEvent,
-): void {
+): readonly string[] {
   if (event.type === "step.started" && stepMayWrite(event.kind)) {
     turn.writingSteps.set(event.stepId, {
       kind: event.kind,
       paths: event.paths,
     });
-  } else if (event.type === "step.updated") {
-    const known = turn.writingSteps.get(event.stepId);
-    if (known !== undefined) {
-      turn.writingSteps.set(event.stepId, { ...known, paths: event.paths });
-    }
+    return event.paths;
   }
+  const known =
+    event.type === "step.updated"
+      ? turn.writingSteps.get(event.stepId)
+      : undefined;
+  if (known === undefined || event.type !== "step.updated") return [];
+  turn.writingSteps.set(event.stepId, { ...known, paths: event.paths });
+  return event.paths;
 }
 
 export function canEdit(role: Role): boolean {
@@ -99,13 +103,9 @@ export function canComment(role: Role): boolean {
   return role !== "viewer";
 }
 
-export function isOwnState(path: string): boolean {
-  return path === ".conotes" || path.startsWith(".conotes/");
-}
-
 export function writeRefusal(role: Role, path: string): string | null {
   if (!canEdit(role)) return `A ${role}'s agent cannot edit`;
-  if (isOwnState(path)) {
+  if (isStatePath(path)) {
     return "CoNotes keeps its own files in .conotes; write somewhere else";
   }
   return null;

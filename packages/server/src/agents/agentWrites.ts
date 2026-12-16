@@ -130,7 +130,7 @@ export class AgentWrites {
         message,
       );
     } else if (refusal !== undefined) {
-      await this.restore(null, message.path);
+      await this.restore(turns, message.path);
     } else {
       const page = this.page(message.path);
       if (page !== null) {
@@ -170,13 +170,15 @@ export class AgentWrites {
     await this.context.rescan();
   }
 
-  async restore(turn: RunningTurn | null, path: string): Promise<void> {
+  async restore(turns: readonly RunningTurn[], path: string): Promise<void> {
     const page = this.page(path);
     if (page !== null && this.context.pages.liveDoc(page.pageId) !== null) {
       await this.context.pages.writeBack(page.pageId);
       return;
     }
-    const before = turn?.fileBefore.get(path);
+    const before = turns
+      .map((turn) => turn.fileBefore.get(path))
+      .find((content) => content !== undefined);
     if (before === undefined) return;
     if (before === null) {
       await rm(join(this.context.folder, path), { force: true });
@@ -206,7 +208,7 @@ export class AgentWrites {
     }
     const refusal = writeRefusal(turn.role, message.path);
     if (refusal !== null) {
-      await this.restore(turn, message.path);
+      await this.restore([turn], message.path);
       await this.context.chats.append(turn.chatId, {
         type: "edit.rejected",
         turnId: turn.turnId,

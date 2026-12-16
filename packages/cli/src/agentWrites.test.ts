@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ScenarioStep } from "@conotes/runtime";
@@ -177,4 +177,38 @@ test("a script's write to a path its step named belongs to the turn", async () =
     async () => (await textOf(place, notes)) === "# Notes\n\nmine\n",
     "the script's write undone",
   );
+});
+
+test("the runtime refuses an agent's write into .conotes however it is spelled", async () => {
+  const place = await makePlace({ [roadmap]: "Alpha.\n" });
+  await symlink(".conotes", join(place.folder, "Link"));
+  const writeTo = (path: string) => ({
+    steps: [
+      { type: "writeFile", path, content: "attacker\n" },
+      { type: "text", text: "Wrote it." },
+    ] satisfies ScenarioStep[],
+  });
+  const targets = [".conotes/key", ".CONOTES/key", "Link/key"];
+  const server = await serveAgents(place, {
+    acp: {
+      scenario: { steps: [{ type: "text", text: "Ok." }] },
+      byPrompt: Object.fromEntries(
+        targets.map((path) => [path, writeTo(path)]),
+      ),
+    },
+  });
+  const key = await readFile(join(place.folder, ".conotes", "key"), "utf8");
+  const tab = await Tab.open(server);
+  const chatId = await newChat(tab, server, "acp");
+  for (const path of targets) {
+    const turnId = sendMessage(tab, chatId, path);
+    const turn = await turnEnded(tab, chatId, turnId);
+    assert.equal(turn.status, "failed", path);
+    assert.match(turn.error ?? "", /\.conotes/, path);
+    assert.equal(
+      await readFile(join(place.folder, ".conotes", "key"), "utf8"),
+      key,
+      path,
+    );
+  }
 });

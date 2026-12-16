@@ -367,7 +367,9 @@ export class AgentWork {
         });
         return;
       case "turn.event":
-        noteWritingStep(turn, message.event);
+        for (const path of noteWritingStep(turn, message.event)) {
+          await this.writes.hold(turn, path);
+        }
         if (message.event.type === "text.delta") {
           await this.chats.live(turn.chatId, {
             ...message.event,
