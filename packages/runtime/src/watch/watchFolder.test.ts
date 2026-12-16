@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -119,3 +126,18 @@ test("a write in .conotes is reported by the time the watcher has settled", asyn
   await watcher.settled();
   assert.ok(messages.some((message) => message.type === "state.changed"));
 });
+
+test(
+  "waiting for the watcher to settle ends when it closes and leaves no marker",
+  { timeout: 10_000 },
+  async () => {
+    const folder = await mkdtemp(join(tmpdir(), "conotes-watch-"));
+    after(() => rm(folder, { recursive: true, force: true }));
+    const watcher = await watchFolder(folder, () => undefined, 20);
+    const settling = watcher.settled();
+    watcher.close();
+    await settling;
+    await watcher.settled();
+    assert.deepEqual(await readdir(join(folder, ".conotes", "tmp")), []);
+  },
+);

@@ -63,6 +63,7 @@ export async function watchFolder(
   const graceMs = Math.max(250, settleMs * 5);
   const leaving = new Map<string, Leaving>();
   let listening = false;
+  let closed = false;
   let timer: NodeJS.Timeout | null = null;
   let work: Promise<void> = Promise.resolve();
 
@@ -253,6 +254,7 @@ export async function watchFolder(
       return { version, before: before?.page ?? null };
     },
     settled: async () => {
+      if (closed) return;
       await markerSeen();
       reportState();
       for (;;) {
@@ -263,9 +265,16 @@ export async function watchFolder(
       }
     },
     close: () => {
+      closed = true;
       if (timer !== null) clearTimeout(timer);
       if (stateTimer !== null) clearTimeout(stateTimer);
-      for (const left of leaving.values()) clearTimeout(left.timer);
+      for (const left of leaving.values()) {
+        clearTimeout(left.timer);
+        left.finish();
+      }
+      leaving.clear();
+      for (const seen of markers.values()) seen();
+      markers.clear();
       watcher.close();
     },
   };
