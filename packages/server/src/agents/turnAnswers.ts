@@ -15,7 +15,7 @@ export async function answerTurn(
   listener: Subscriber,
   message: Answer,
 ): Promise<void> {
-  const state = context.chats.turn(message.chatId, message.turnId);
+  const state = context.chats.liveTurn(message.chatId, message.turnId);
   if (turn === null || state === null) {
     throw new RequestError("not-found", "That turn is not running");
   }

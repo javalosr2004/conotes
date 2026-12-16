@@ -16,6 +16,7 @@ import {
 } from "./chatFiles";
 
 const maxOpenChatsPerTab = 8;
+const recentChatsKept = 16;
 
 export const untitledChat = "New chat";
 
@@ -24,24 +25,37 @@ export function now(): string {
 }
 
 interface Chat {
-  state: ChatState;
+  brief: ChatState;
+  state: ChatState | null;
   named: boolean;
   updatedAt: string;
+  usedAt: number;
+  working: boolean;
   queue: Promise<unknown>;
   openers: Set<Subscriber>;
 }
 
+function briefOf(state: ChatState): ChatState {
+  return { ...state, turns: [] };
+}
+
+function isBusy(state: ChatState | null): boolean {
+  return (state?.turns ?? []).some(
+    (turn) => turn.status === "queued" || turn.status === "running",
+  );
+}
+
 function summaryOf(chat: Chat): ChatSummary | null {
-  const { state } = chat;
-  if (state.owner === null || state.agent === null || state.createdAt === null)
+  const { brief } = chat;
+  if (brief.owner === null || brief.agent === null || brief.createdAt === null)
     return null;
   return {
-    id: state.chatId,
-    title: state.title,
-    owner: state.owner,
-    agent: state.agent,
-    status: chatStatus(state),
-    createdAt: state.createdAt,
+    id: brief.chatId,
+    title: brief.title,
+    owner: brief.owner,
+    agent: brief.agent,
+    status: chat.state === null ? "idle" : chatStatus(chat.state),
+    createdAt: brief.createdAt,
     updatedAt: chat.updatedAt,
   };
 }
@@ -73,7 +87,10 @@ export class ChatBook {
       const state = foldChat(chatId, events);
       if (state.owner === null) continue;
       this.chats.set(chatId, {
-        state,
+        brief: briefOf(state),
+        state: isBusy(state) ? state : null,
+        usedAt: 0,
+        working: false,
         named:
           state.title !== untitledChat ||
           events.some((event) => event.type === "chat.renamed"),
@@ -84,21 +101,31 @@ export class ChatBook {
     }
   }
 
-  state(chatId: string): ChatState | null {
-    return this.chats.get(chatId)?.state ?? null;
+  has(chatId: string): boolean {
+    return this.chats.has(chatId);
   }
 
-  states(): ChatState[] {
-    return [...this.chats.values()].map((chat) => chat.state);
+  async state(chatId: string): Promise<ChatState | null> {
+    return this.chats.has(chatId)
+      ? this.inQueue(chatId, (chat) => Promise.resolve(chat.state))
+      : null;
+  }
+
+  busyStates(): ChatState[] {
+    return [...this.chats.values()].flatMap((chat) =>
+      chat.state !== null && isBusy(chat.state) ? [chat.state] : [],
+    );
   }
 
   named(chatId: string): boolean {
     return this.chats.get(chatId)?.named ?? false;
   }
 
-  turn(chatId: string, turnId: string): TurnState | null {
+  liveTurn(chatId: string, turnId: string): TurnState | null {
     return (
-      this.state(chatId)?.turns.find((turn) => turn.turnId === turnId) ?? null
+      this.chats
+        .get(chatId)
+        ?.state?.turns.find((turn) => turn.turnId === turnId) ?? null
     );
   }
 
@@ -109,13 +136,13 @@ export class ChatBook {
     });
   }
 
-  ownedBy(chatId: string, userId: string): ChatState {
-    const state = this.state(chatId);
-    if (state === null) throw new RequestError("not-found", "No such chat");
-    if (state.owner !== userId) {
+  ownedBy(chatId: string, userId: string): void {
+    const owner = this.chats.get(chatId)?.brief.owner;
+    if (owner === undefined)
+      throw new RequestError("not-found", "No such chat");
+    if (owner !== userId) {
       throw new RequestError("forbidden", "Only the chat's owner can do that");
     }
-    return state;
   }
 
   async create(
@@ -124,8 +151,12 @@ export class ChatBook {
     named: boolean,
   ): Promise<boolean> {
     if (this.chats.has(chatId)) return false;
+    const state = reduceChat(foldChat(chatId, []), created);
     this.chats.set(chatId, {
-      state: reduceChat(foldChat(chatId, []), created),
+      brief: briefOf(state),
+      state,
+      usedAt: Date.now(),
+      working: false,
       named,
       updatedAt: created.at,
       queue: Promise.resolve(),
@@ -150,13 +181,13 @@ export class ChatBook {
   }
 
   async live(chatId: string, event: LiveChatEvent): Promise<void> {
-    await this.inQueue(chatId, async (chat) => {
-      chat.state = reduceChat(chat.state, event);
+    await this.inQueue(chatId, async (chat, state) => {
+      const next = reduceChat(state, event);
+      chat.state = next;
       this.broadcast(chat, chatId, event);
       if (event.type !== "text.delta") return;
       const draft =
-        chat.state.turns.find((turn) => turn.turnId === event.turnId)?.draft ??
-        "";
+        next.turns.find((turn) => turn.turnId === event.turnId)?.draft ?? "";
       const end = paragraphEnd(draft, event.delta);
       if (end > 0) {
         await this.save(chatId, chat, {
@@ -179,13 +210,13 @@ export class ChatBook {
     if (open >= maxOpenChatsPerTab) {
       throw new RequestError("too-large", "This tab has too many chats open");
     }
-    await this.inQueue(chatId, async () => {
+    await this.inQueue(chatId, async (_chat, state) => {
       const saved = await readChatFile(this.folder, chatId);
       listener.send({
         v: 1,
         type: "chat.opened",
         chatId,
-        events: [...saved, ...chatLiveTail(chat.state, now())],
+        events: [...saved, ...chatLiveTail(state, now())],
       });
       chat.openers.add(listener);
     });
@@ -193,16 +224,23 @@ export class ChatBook {
 
   close(listener: Subscriber, chatId: string): void {
     this.chats.get(chatId)?.openers.delete(listener);
+    this.forgetIdle();
   }
 
   left(listener: Subscriber): void {
     for (const chat of this.chats.values()) chat.openers.delete(listener);
+    this.forgetIdle();
+  }
+
+  loadedCount(): number {
+    return [...this.chats.values()].filter((chat) => chat.state !== null)
+      .length;
   }
 
   async remove(chatId: string): Promise<void> {
     const chat = this.chats.get(chatId);
     if (chat === undefined) return;
-    const owner = chat.state.owner;
+    const owner = chat.brief.owner;
     await this.inQueue(chatId, () => deleteChatFile(this.folder, chatId));
     this.chats.delete(chatId);
     if (owner === null) return;
@@ -223,7 +261,7 @@ export class ChatBook {
     const before = shownPart(summaryOf(chat));
     const draft =
       "turnId" in event && event.type !== "text"
-        ? (chat.state.turns.find((turn) => turn.turnId === event.turnId)
+        ? (chat.state?.turns.find((turn) => turn.turnId === event.turnId)
             ?.draft ?? "")
         : "";
     const events: SavedChatEvent[] =
@@ -235,7 +273,10 @@ export class ChatBook {
           ];
     await appendChatEvents(this.folder, chatId, events);
     for (const saved of events) {
-      chat.state = reduceChat(chat.state, saved);
+      if (chat.state === null) throw new Error("A chat changed while unloaded");
+      const state = reduceChat(chat.state, saved);
+      chat.state = state;
+      chat.brief = briefOf(state);
       if (saved.type === "chat.renamed") chat.named = true;
       chat.updatedAt = saved.at;
       this.broadcast(chat, chatId, saved);
@@ -264,14 +305,40 @@ export class ChatBook {
 
   private inQueue<T>(
     chatId: string,
-    work: (chat: Chat) => Promise<T>,
+    work: (chat: Chat, state: ChatState) => Promise<T>,
   ): Promise<T> {
     const chat = this.chats.get(chatId);
     if (chat === undefined) {
       return Promise.reject(new RequestError("not-found", "No such chat"));
     }
-    const result = chat.queue.then(() => work(chat));
+    const result = chat.queue.then(async () => {
+      chat.usedAt = Date.now();
+      chat.working = true;
+      try {
+        chat.state ??= foldChat(
+          chatId,
+          await readChatFile(this.folder, chatId),
+        );
+        return await work(chat, chat.state);
+      } finally {
+        chat.working = false;
+        this.forgetIdle();
+      }
+    });
     chat.queue = result.catch(() => undefined);
     return result;
+  }
+
+  private forgetIdle(): void {
+    const idle = [...this.chats.values()]
+      .filter(
+        (chat) =>
+          chat.state !== null &&
+          !chat.working &&
+          chat.openers.size === 0 &&
+          !isBusy(chat.state),
+      )
+      .sort((a, b) => b.usedAt - a.usedAt);
+    for (const chat of idle.slice(recentChatsKept)) chat.state = null;
   }
 }

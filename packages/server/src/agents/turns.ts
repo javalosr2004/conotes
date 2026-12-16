@@ -53,7 +53,7 @@ export class Turns {
   ) {}
 
   async recover(): Promise<void> {
-    for (const state of this.context.chats.states()) {
+    for (const state of this.context.chats.busyStates()) {
       for (const turn of state.turns) {
         if (turn.status !== "running") continue;
         await this.context.chats.append(state.chatId, {
@@ -83,7 +83,7 @@ export class Turns {
     startedBy: string,
     trigger: TurnTrigger,
   ): Promise<void> {
-    const state = this.context.chats.state(chatId);
+    const state = await this.context.chats.state(chatId);
     if (state?.agent == null) {
       throw new RequestError("not-found", "No such chat");
     }
@@ -112,7 +112,7 @@ export class Turns {
   }
 
   async cancel(chatId: string, turnId: string): Promise<void> {
-    const turn = this.context.chats.turn(chatId, turnId);
+    const turn = this.context.chats.liveTurn(chatId, turnId);
     if (turn?.status === "queued") {
       await this.context.chats.append(chatId, {
         type: "turn.finished",
@@ -137,14 +137,6 @@ export class Turns {
       chatId,
       turnId,
     });
-  }
-
-  async cancelChat(chatId: string): Promise<void> {
-    for (const turn of this.context.chats.state(chatId)?.turns ?? []) {
-      if (turn.status === "queued" || turn.status === "running") {
-        await this.cancel(chatId, turn.turnId);
-      }
-    }
   }
 
   async drop(chatId: string): Promise<void> {
@@ -231,7 +223,7 @@ export class Turns {
   }
 
   private async startReady(): Promise<void> {
-    for (const state of this.context.chats.states()) {
+    for (const state of this.context.chats.busyStates()) {
       if (state.turns.some((turn) => turn.status === "running")) continue;
       const turn = state.turns.find((item) => item.status === "queued");
       if (turn === undefined) continue;

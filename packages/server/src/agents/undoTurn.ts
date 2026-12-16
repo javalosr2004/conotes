@@ -31,7 +31,7 @@ export class TurnUndo {
   constructor(private readonly context: AgentContext) {}
 
   async undo(listener: Subscriber, request: UndoRequest): Promise<void> {
-    const state = this.context.chats.state(request.chatId);
+    const state = await this.context.chats.state(request.chatId);
     const turn = state?.turns.find((item) => item.turnId === request.turnId);
     if (state === null || turn === undefined) {
       throw new RequestError("not-found", "No such turn");

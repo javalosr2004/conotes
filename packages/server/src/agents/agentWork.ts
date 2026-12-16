@@ -446,8 +446,7 @@ export class AgentWork {
     title: string | undefined,
   ): Promise<void> {
     this.mayStartTurns(listener.userId);
-    const existing = this.chats.state(chatId);
-    if (existing !== null) {
+    if (this.chats.has(chatId)) {
       this.chats.ownedBy(chatId, listener.userId);
       return;
     }
@@ -467,7 +466,7 @@ export class AgentWork {
 
   private checkTarget(listener: Subscriber, target: AgentTarget): void {
     this.mayStartTurns(listener.userId);
-    if (target.kind === "chat" || this.chats.state(target.chatId) !== null) {
+    if (target.kind === "chat" || this.chats.has(target.chatId)) {
       this.chats.ownedBy(target.chatId, listener.userId);
     } else {
       this.runtimes.mayUse(listener.userId, target.agent.runtimeId);
