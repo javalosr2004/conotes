@@ -114,10 +114,9 @@ export class AgentWrites {
       await this.write(writer, message.by, message);
       return;
     }
-    const refusals = await Promise.all(
-      turns.map((turn) => this.refusal(turn.role, message.path)),
-    );
-    const refusal = refusals.find((reason) => reason !== null);
+    const refusal = turns
+      .map((turn) => writeRefusal(turn.role, message.path))
+      .find((reason) => reason !== null);
     const only = turns.length === 1 ? turns[0] : undefined;
     if (only !== undefined && mayHaveWritten(only, message.path)) {
       await this.write(

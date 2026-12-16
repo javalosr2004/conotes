@@ -134,14 +134,14 @@ export class LongEdits {
     turn: RunningTurn,
     message: Of<"edit.start">,
   ): Promise<string | null> {
+    const refused = writeRefusal(turn.role, message.path);
+    if (refused !== null) return refused;
     await writableFile(this.context.folder, message.path);
-    const error =
-      writeRefusal(turn.role, message.path) ??
-      locationProblem(
-        await this.currentText(message.path),
-        message.find,
-        message.path,
-      );
+    const error = locationProblem(
+      await this.currentText(message.path),
+      message.find,
+      message.path,
+    );
     if (error === null) {
       await this.openEdit("stream", turn, message, message.mode);
     }
