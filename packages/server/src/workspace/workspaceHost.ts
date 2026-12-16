@@ -21,6 +21,7 @@ import { WrittenStore } from "../sync/writtenStore";
 import { markFavorite, readFavorites } from "./favorites";
 import { loadIgnoreRule } from "./ignoreRules";
 import { takeLock } from "./lockFile";
+import { OpenPages } from "./openPages";
 import { Presence } from "./presence";
 import { Tabs } from "./tabs";
 import type { HostOptions, Listener } from "./tabs";
@@ -32,8 +33,6 @@ import { treeChanges } from "./treeChanges";
 import { prepareWorkspaceFolder, statePath } from "./workspaceFolder";
 
 export type { AccessRequest, HostOptions, Listener } from "./tabs";
-
-const maxPagesPerTab = 32;
 
 export class WorkspaceHost {
   private tree: Tree;
@@ -50,6 +49,7 @@ export class WorkspaceHost {
   private readonly history: PageHistory;
   private readonly operations: OperationsContext;
   private readonly texts: PageTexts;
+  private readonly open: OpenPages;
   readonly access: WorkspaceAccess;
 
   private constructor(
@@ -141,6 +141,17 @@ export class WorkspaceHost {
       },
       rescan: () => this.rescanSoon(),
     });
+    this.open = new OpenPages({
+      tabs: this.tabs,
+      pages: this.pages,
+      presence: this.presence,
+      access: this.access,
+      tree: () => this.tree,
+      opened: (listener, pageId) => this.agents.subscribed(listener, pageId),
+      broadcast: (message) => {
+        this.broadcast(message);
+      },
+    });
     this.operations = {
       root: folder,
       state,
@@ -216,14 +227,8 @@ export class WorkspaceHost {
   }
 
   async leave(listener: Listener): Promise<void> {
-    const pageIds = this.tabs.remove(listener);
     this.agents.left(listener);
-    for (const message of this.presence.remove(listener.clientId)) {
-      this.broadcast(message);
-    }
-    await Promise.all(
-      [...pageIds].map((pageId) => this.pages.unsubscribe(listener, pageId)),
-    );
+    await this.open.leave(listener);
   }
 
   attachRuntime(owner: Person, link: RuntimeLink): RuntimeConnection {
@@ -239,29 +244,11 @@ export class WorkspaceHost {
     switch (message.type) {
       case "workspace.join":
         throw new RequestError("bad-message", "Already joined");
-      case "page.subscribe": {
-        const open = this.tabs.pagesOf(listener);
-        if (
-          open !== undefined &&
-          !open.has(message.pageId) &&
-          open.size >= maxPagesPerTab
-        ) {
-          throw new RequestError(
-            "too-large",
-            "This tab has too many pages open",
-          );
-        }
-        open?.add(message.pageId);
-        await this.pages.subscribe(listener, message.pageId, message.version);
-        if (this.tabs.pagesOf(listener)?.has(message.pageId) !== true) {
-          await this.pages.unsubscribe(listener, message.pageId);
-          return;
-        }
-        await this.agents.subscribed(listener, message.pageId);
+      case "page.subscribe":
+        await this.open.open(listener, message.pageId, message.version);
         return;
-      }
       case "page.unsubscribe":
-        await this.closePage(listener, message.pageId);
+        await this.open.close(listener, message.pageId);
         return;
       case "page.steps":
         if (message.clientId !== listener.clientId) {
@@ -356,39 +343,7 @@ export class WorkspaceHost {
 
   accessChanged(userId: string): void {
     this.tabs.accessChanged(userId);
-    this.dropUnreadable(this.tabs.ofUser(userId), this.tree);
-  }
-
-  private dropUnreadable(listeners: Iterable<Listener>, titles: Tree): void {
-    for (const listener of [...listeners]) {
-      for (const pageId of [...(this.tabs.pagesOf(listener) ?? [])]) {
-        if (
-          !this.tree.byId.has(pageId) ||
-          this.access.roleOn(listener.userId, pageId) !== null
-        ) {
-          continue;
-        }
-        this.closePage(listener, pageId).catch((error: unknown) => {
-          console.error("Could not close a page that is no longer shared", error);
-        });
-        listener.send({
-          v: 1,
-          type: "page.gone",
-          pageId,
-          title: titles.byId.get(pageId)?.entry.title ?? "",
-          reason: "unshared",
-          keptInTrash: false,
-        });
-      }
-    }
-  }
-
-  private async closePage(listener: Listener, pageId: string): Promise<void> {
-    this.tabs.pagesOf(listener)?.delete(pageId);
-    for (const changed of this.presence.remove(listener.clientId, pageId)) {
-      this.broadcast(changed);
-    }
-    await this.pages.unsubscribe(listener, pageId);
+    this.open.dropUnreadable(this.tabs.ofUser(userId), this.tree);
   }
 
   async persistPageId(pageId: string): Promise<void> {
@@ -446,7 +401,7 @@ export class WorkspaceHost {
     if (changes.length > 0) {
       this.seq += 1;
       this.broadcast({ v: 1, type: "tree.changed", seq: this.seq, changes });
-      this.dropUnreadable(this.tabs.all(), before);
+      this.open.dropUnreadable(this.tabs.all(), before);
     }
     this.pages.syncPaths();
   }

@@ -143,7 +143,9 @@ export class WorkspaceAccess {
       requirement.on === "subtree" ? this.pathsBelow(requirement.path) : [];
     if (
       !atLeast(role, requirement.role) ||
-      below.some((path) => !atLeast(this.roleAt(userId, path), requirement.role))
+      below.some(
+        (path) => !atLeast(this.roleAt(userId, path), requirement.role),
+      )
     ) {
       throw new RequestError("forbidden", refusal(requirement.role));
     }
