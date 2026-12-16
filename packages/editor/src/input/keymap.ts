@@ -12,6 +12,7 @@ import { NodeSelection, TextSelection } from "prosemirror-state";
 import type { Command, Plugin } from "prosemirror-state";
 import { goToNextCell } from "prosemirror-tables";
 import { markCommands } from "../commands/marks";
+import { tabInTable } from "../commands/tables";
 import {
   focusCodeLanguage,
   indentCode,
@@ -73,7 +74,7 @@ function toLineEdge(
 }
 
 export const indent: Command = chainCommands(
-  goToNextCell(1),
+  tabInTable,
   sinkListItem(item),
   insideListOrTable,
 );

@@ -8,6 +8,7 @@ import { openDialog } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { BlockMenuButton } from "./BlockMenuButton";
 import { insertItems } from "./commands";
+import { TableMenuButton } from "./TableMenuButton";
 
 function HistoryStep({
   label,
@@ -80,6 +81,7 @@ export function BottomToolbar(): ReactElement {
       >
         <Icon name="plus" />
       </MenuButton>
+      <TableMenuButton />
       <span className="tool-separator" />
       <button
         type="button"

@@ -33,6 +33,7 @@ import { markdownInputRules } from "./input/inputRules";
 import { editorKeymaps } from "./input/keymap";
 import { createMarkViews, createNodeViews } from "./nodes/nodeViews";
 import { svgEditing } from "./nodes/svg/svgView";
+import { tableCaretPlugin } from "./nodes/table/tableView";
 import { togglePlugin } from "./nodes/toggle/toggle";
 import { arrivalPlugin, markRemote } from "./plugins/arrival";
 import { blockIdsPlugin } from "./plugins/blockIds";
@@ -106,6 +107,7 @@ export function editorPlugins(version: number, clientId: string): Plugin[] {
     history(),
     collabPlugin(version, clientId),
     dropCursor({ color: "#767676", width: 2 }),
+    tableEditing(),
     gapCursor(),
     blockIdsPlugin,
     arrivalPlugin,
@@ -113,7 +115,7 @@ export function editorPlugins(version: number, clientId: string): Plugin[] {
     presencePlugin(clientId),
     togglePlugin,
     svgEditing,
-    tableEditing(),
+    tableCaretPlugin,
   ];
 }
 

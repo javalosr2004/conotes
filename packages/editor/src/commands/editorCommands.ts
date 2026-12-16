@@ -1,12 +1,5 @@
 import { redo, redoDepth, undo, undoDepth } from "prosemirror-history";
 import type { Command, EditorState } from "prosemirror-state";
-import {
-  addColumnAfter,
-  addRowAfter,
-  deleteColumn,
-  deleteRow,
-  deleteTable,
-} from "prosemirror-tables";
 import { blockIds } from "../plugins/blockIds";
 import { slashTrigger } from "../plugins/slashTrigger";
 import { numberAttr } from "../schema/attrs";
@@ -14,23 +7,16 @@ import { blockCommands, currentBlock } from "./blocks";
 import type { BlockKind } from "./blocks";
 import { activeMarks, currentLink, markCommands } from "./marks";
 import type { MarkKind } from "./marks";
+import { tableAbilities, tableCommands } from "./tables";
+import type { TableCommand } from "./tables";
 
-export type TableCommand =
-  | "addRowAfter"
-  | "addColumnAfter"
-  | "deleteRow"
-  | "deleteColumn"
-  | "deleteTable";
+export type { TableCommand };
 
 export type EditorCommand =
   BlockKind | MarkKind | TableCommand | "undo" | "redo";
 
 const otherCommands: Record<TableCommand | "undo" | "redo", Command> = {
-  addRowAfter,
-  addColumnAfter,
-  deleteRow,
-  deleteColumn,
-  deleteTable,
+  ...tableCommands,
   undo,
   redo,
 };
@@ -56,6 +42,7 @@ export interface EditorSnapshot {
   slash: { query: string } | null;
   canUndo: boolean;
   canRedo: boolean;
+  table: TableCommand[] | null;
   headings: Heading[];
 }
 
@@ -88,6 +75,7 @@ export function snapshotOf(
     slash: slash === null ? null : { query: slash.query },
     canUndo: undoDepth(state) > 0,
     canRedo: redoDepth(state) > 0,
+    table: tableAbilities(state),
     headings,
   };
 }

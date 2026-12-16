@@ -89,10 +89,12 @@ export const schema = new Schema({
       content: "table_row+",
       tableRole: "table",
       isolating: true,
+      allowGapCursor: false,
     },
     table_row: {
       content: "(table_header | table_cell)+",
       tableRole: "row",
+      allowGapCursor: false,
     },
     table_header: {
       attrs: cellAttrs,

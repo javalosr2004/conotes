@@ -20,8 +20,9 @@ export type {
   EditorCommand,
   EditorSnapshot,
   Heading,
-  TableCommand,
 } from "./commands/editorCommands";
+export { tableCommandNames } from "./commands/tables";
+export type { TableCommand } from "./commands/tables";
 export { blockKinds } from "./commands/blocks";
 export type { BlockKind } from "./commands/blocks";
 export { markKinds } from "./commands/marks";
