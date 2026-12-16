@@ -6,7 +6,7 @@ import type { EditorView, NodeView } from "prosemirror-view";
 const frameDocument = [
   "<!doctype html><html><head>",
   `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">`,
-  "<style>html,body{margin:0;background:transparent;overflow:hidden}svg{display:block;width:100%;height:auto}</style>",
+  "<style>:root{color-scheme:dark}html,body{margin:0;background:transparent;overflow:hidden}svg{display:block;width:100%;height:auto}</style>",
   "</head><body></body></html>",
 ].join("");
 

@@ -20,12 +20,13 @@
   outline: none;
 }
 
-.conotes-prose > * + * {
-  margin-top: 0.75em;
+.conotes-prose
+  :where(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, figure) {
+  margin: 0;
 }
 
-.conotes-prose :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, figure) {
-  margin-block-end: 0;
+.conotes-prose > * + * {
+  margin-top: 0.75em;
 }
 
 .conotes-prose > :first-child {

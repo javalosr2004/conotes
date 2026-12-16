@@ -16,11 +16,12 @@
 
 .conotes-prose .page-chip::before {
   flex: none;
-  width: 12px;
-  height: 15px;
-  border: 1.5px solid var(--muted);
-  border-radius: 2px;
+  width: 16px;
+  height: 16px;
+  background: var(--muted);
   content: "";
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round'%3E%3Cpath d='M4 1.5h5.5L13 5v9.5H4z'/%3E%3Cpath d='M9.5 1.5V5H13M6.5 8.5h4M6.5 11h4'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }
 
 .conotes-prose .page-chip:hover {
