@@ -188,6 +188,9 @@ test("known tricky inputs round-trip and never throw", () => {
     "* a\n\n- b",
     "\v",
     "<!-- c\n\n\n",
+    "[a][ref]\n\n[ref]: https://x.com\\&#32; '&amp;'",
+    "[a b](<x.md?q=\\&amp;>)",
+    "[a](<x y\\\\&b>)",
     "> <!-- c\n>\n> \n",
     "a\v\\\n\vb",
   ];

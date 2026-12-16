@@ -19,13 +19,18 @@ function entity(char: string): string {
   return `&#${char.charCodeAt(0)};`;
 }
 
+const entityStart = /&(?=#?[a-zA-Z0-9]+;)/g;
+
 export function linkDestination(href: string, title: string | null): string {
   const destination =
     href !== "" && /^[^\s<>()\\]*$/.test(href)
-      ? href
-      : `<${href.replace(/[<>\\]/g, "\\$&")}>`;
+      ? href.replace(entityStart, "\\&")
+      : `<${href.replace(/[<>\\]/g, "\\$&").replace(entityStart, "\\&")}>`;
   if (title === null || title === "") return destination;
-  return `${destination} "${title.replace(/["\\]/g, "\\$&")}"`;
+  const escapedTitle = title
+    .replace(/["\\]/g, "\\$&")
+    .replace(entityStart, "\\&");
+  return `${destination} "${escapedTitle}"`;
 }
 
 export function escapeText(text: string): string {
