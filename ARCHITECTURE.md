@@ -184,7 +184,7 @@ A chat is an append-only file of events, `.conotes/chats/<id>.jsonl`:
 `conotes connect <server>` pairs once, then:
 
 - **Mirror.** Keeps a copy of the workspace in `~/CoNotes/<workspace>`. Each file carries the workspace sequence number of its last change. After a restart it asks for changes since its last number. Markdown, text and artifacts always sync. Files up to 20 MB sync. Larger ones are listed and fetched on demand. A runtime may mirror only one folder. In local mode the runtime works on the real folder, and there is no mirror.
-- **File access through ACP.** The runtime advertises `fs.readTextFile` and `fs.writeTextFile`. Agents that use them read open pages from the live document and write through the runtime, which knows the session that wrote.
+- **File access through ACP.** The runtime advertises `fs.readTextFile` and `fs.writeTextFile`. Agents that use them read open pages from the live document and write through the runtime, which knows the session that wrote. Claude Code does not use them: its edits reach disk directly and arrive through the watcher, matched to the turn by the tool call's `diff` report.
 - **Agent hosts.** One ACP process per agent kind, such as Claude Code through `claude-agent-acp` or Codex through `codex-acp`, with many sessions. Each chat keeps its ACP session id in its log and resumes it with `session/load` when the agent supports that.
 - **Queue.** Turns queue per chat. A runtime runs several chats at once up to its limit. Research in one chat never blocks another.
 - **Install.** The runtime installs supported agents into `~/.conotes/agents` when its owner asks from the web app.
@@ -256,9 +256,9 @@ Agents change files with their own tools, such as Edit and Write. They need no C
    - The editor reveals the new text at its place, word by word, over at most about a second, with the agent's caret leading.
    - New SVG elements draw in one after another the same way.
    - Reduced motion shows the change at once.
-4. **Stream it truly when the agent can.**
-   - When an agent's adapter sends partial tool input, as Claude Code's can, the runtime forwards the growing `newText`, and the reveal starts while the agent is still writing.
-   - Both sources feed the same reveal, so the page looks the same with every agent; only how early it starts differs.
+4. **Show where it will land early.**
+   - Claude Code's adapter sends partial tool input one whole field at a time: first the path, then the text to replace, and the new text only when the call is complete.
+   - The runtime uses the path and the text to replace to show the step and place the agent's caret before the edit lands. The new text never streams through a native edit; streaming content is what `edit_start` is for.
 
 The file on disk is always the truth, so an agent can read a file back to check its own edit, exactly as it would anywhere else.
 
