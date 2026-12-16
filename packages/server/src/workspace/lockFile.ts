@@ -1,4 +1,5 @@
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { readFile, rm, stat, writeFile } from "node:fs/promises";
 
 function processAlive(pid: number): boolean {
   try {
@@ -9,15 +10,36 @@ function processAlive(pid: number): boolean {
   }
 }
 
+function startedAt(pid: number): string | null {
+  try {
+    const started = execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    return started === "" ? null : started;
+  } catch {
+    return null;
+  }
+}
+
 async function holder(path: string): Promise<number | null> {
-  const pid = Number((await readFile(path, "utf8")).trim());
-  return Number.isInteger(pid) && pid > 0 && processAlive(pid) ? pid : null;
+  const text = (await readFile(path, "utf8")).trim();
+  const [first = "", ...rest] = text.split(" ");
+  const pid = Number(first);
+  if (!Number.isInteger(pid) || pid <= 0 || !processAlive(pid)) return null;
+  const started = startedAt(pid);
+  if (started === null) return pid;
+  const recorded = rest.join(" ").trim();
+  if (recorded !== "") return recorded === started ? pid : null;
+  const lockedAt = (await stat(path)).mtimeMs;
+  return Date.parse(started) > lockedAt ? null : pid;
 }
 
 export async function takeLock(path: string): Promise<() => Promise<void>> {
+  const content = `${process.pid} ${startedAt(process.pid) ?? ""}`.trimEnd();
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      await writeFile(path, `${process.pid}\n`, { flag: "wx" });
+      await writeFile(path, `${content}\n`, { flag: "wx" });
       return () => rm(path, { force: true });
     } catch (error) {
       if (!(

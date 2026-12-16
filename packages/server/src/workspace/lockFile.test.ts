@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { makeWorkspace } from "../testing/workspaceFolder";
@@ -20,4 +20,14 @@ test("a lock left by a process that is gone is taken over", async () => {
   await host.close();
   await writeFile(join(folder, ".conotes", "lock"), "999999999\n");
   await (await WorkspaceHost.open(folder)).close();
+});
+
+test("a lock naming a live process that started later is taken over", async () => {
+  const folder = await makeWorkspace({
+    ".conotes/lock": "1 Thu Jan  1 00:00:00 1970\n",
+  });
+  const host = await WorkspaceHost.open(folder);
+  const lock = await readFile(join(folder, ".conotes", "lock"), "utf8");
+  assert.match(lock, new RegExp(`^${process.pid} \\S`));
+  await host.close();
 });
