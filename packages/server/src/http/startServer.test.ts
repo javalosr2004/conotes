@@ -60,3 +60,25 @@ test(
     }
   },
 );
+
+test(
+  "the app runs only its own scripts and reaches only its own server",
+  { timeout: 5000 },
+  async () => {
+    const { folder, server } = await webApp();
+    try {
+      const page = await fetch(`${server.url}/`);
+      const policy = page.headers.get("content-security-policy") ?? "";
+      const host = new URL(server.url).host;
+      assert.match(policy, /script-src 'self'(;|$)/);
+      assert.match(policy, /img-src 'self' data: blob:(;|$)/);
+      assert.ok(
+        policy.includes(`connect-src 'self' ws://${host} wss://${host}`),
+        policy,
+      );
+    } finally {
+      await server.close();
+      await rm(folder, { recursive: true, force: true });
+    }
+  },
+);

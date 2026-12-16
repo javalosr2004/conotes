@@ -14,6 +14,25 @@ const contentTypes: Record<string, string> = {
   ".json": "application/json",
 };
 
+function appPolicy(host: string | undefined): string {
+  const socket =
+    host !== undefined && /^[\w.:[\]-]+$/.test(host)
+      ? ` ws://${host} wss://${host}`
+      : "";
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src 'self'${socket}`,
+    "frame-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+}
+
 async function isFile(path: string): Promise<boolean> {
   try {
     return (await stat(path)).isFile();
@@ -52,5 +71,6 @@ export async function respondWithWebApp(
     "Cache-Control": file.startsWith(join(webAppFolder, "assets") + sep)
       ? "public, max-age=31536000, immutable"
       : "no-cache",
+    "Content-Security-Policy": appPolicy(request.headers.host),
   });
 }

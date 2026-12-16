@@ -2,6 +2,7 @@ import { createMarkdownView } from "@conotes/editor";
 import type { MarkdownView } from "@conotes/editor";
 import { useLayoutEffect, useRef } from "react";
 import type { ReactElement } from "react";
+import { linkedPath, workspaceFileUrl } from "../files/fileUrl";
 import { openWorkspacePath } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 
@@ -22,6 +23,10 @@ export function Reply({
       className: "reply",
       openLink: (href) => {
         openWorkspacePath(workspace, href);
+      },
+      workspaceFileUrl: (href) => {
+        const path = linkedPath("", href);
+        return path === null ? null : workspaceFileUrl(path);
       },
     });
     host.current.append(created.element);

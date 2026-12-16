@@ -19,6 +19,7 @@ export interface MarkdownView {
 export interface MarkdownViewOptions {
   className: string;
   openLink(href: string): void;
+  workspaceFileUrl(href: string): string | null;
 }
 
 interface RenderedBlock {
@@ -28,6 +29,26 @@ interface RenderedBlock {
 }
 
 const external = /^(?:https?:|mailto:)/i;
+
+function keepImagesLocal(
+  root: ParentNode,
+  workspaceFileUrl: (href: string) => string | null,
+): void {
+  for (const image of root.querySelectorAll("img")) {
+    const src = image.getAttribute("src") ?? "";
+    const local = /^data:image\//i.test(src) ? src : workspaceFileUrl(src);
+    if (local !== null) {
+      image.setAttribute("src", local);
+      continue;
+    }
+    const link = image.ownerDocument.createElement("a");
+    link.setAttribute("href", src);
+    link.className = "remote-image";
+    const alt = image.getAttribute("alt") ?? "";
+    link.textContent = alt === "" ? src : alt;
+    image.replaceWith(link);
+  }
+}
 
 function enhance(doc: Document, root: ParentNode): (() => void)[] {
   const destroy: (() => void)[] = [];
@@ -58,11 +79,18 @@ function enhance(doc: Document, root: ParentNode): (() => void)[] {
   return destroy;
 }
 
-function render(doc: Document, source: string): RenderedBlock {
+function render(
+  doc: Document,
+  source: string,
+  options: MarkdownViewOptions,
+): RenderedBlock {
   const parsed = parseMarkdown(source).doc;
-  const fragment = clipboardSerializer.serializeFragment(parsed.content, {
-    document: doc,
+  const inert = doc.implementation.createHTMLDocument("");
+  const built = clipboardSerializer.serializeFragment(parsed.content, {
+    document: inert,
   });
+  keepImagesLocal(built, (href) => options.workspaceFileUrl(href));
+  const fragment = doc.adoptNode(built);
   const destroy = enhance(doc, fragment);
   return { source, nodes: [...fragment.childNodes], destroy };
 }
@@ -92,7 +120,7 @@ export function createMarkdownView(
   };
 
   const place = (index: number, source: string, fade: boolean): void => {
-    const next = render(doc, source);
+    const next = render(doc, source, options);
     const old = blocks[index];
     if (old === undefined) {
       for (const node of next.nodes) {

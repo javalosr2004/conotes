@@ -68,5 +68,13 @@ export const fakeAgent: FakeAgent = {
     "Rewrite the Q1 line": liveEdit,
     "Ask before": fakeScenarios.permission,
     "Look something up": fakeScenarios.toolCalls,
+    "Show a picture": {
+      steps: [
+        {
+          type: "text",
+          text: "Here: ![a tracker](http://127.0.0.1:9/pixel.png) and ![the plan](assets/plan.svg).",
+        },
+      ],
+    },
   },
 };

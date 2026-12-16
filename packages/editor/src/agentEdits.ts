@@ -78,6 +78,7 @@ export function createAgentEdits(view: EditorView): AgentEdits {
       const markdown = createMarkdownView(doc, {
         className: "agent-preview-body",
         openLink: () => undefined,
+        workspaceFileUrl: () => null,
       });
       open.set(preview.editId, { view: markdown, text: "" });
       const element = previewElement(doc, preview, markdown.element);

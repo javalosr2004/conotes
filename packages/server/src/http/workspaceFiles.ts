@@ -85,7 +85,7 @@ async function fileInside(root: string, path: string): Promise<string | null> {
 function sandboxFor(path: string): string {
   const extension = extname(path).toLowerCase();
   return extension === ".html" || extension === ".htm"
-    ? "sandbox allow-scripts"
+    ? "sandbox allow-scripts; connect-src 'none'"
     : "sandbox";
 }
 

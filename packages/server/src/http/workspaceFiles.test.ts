@@ -57,7 +57,7 @@ test("files are served with the key, a type and a sandbox", async () => {
   const html = await fetch(`${url}/files/Garden/chart.html`, { headers });
   assert.equal(
     html.headers.get("content-security-policy"),
-    "sandbox allow-scripts",
+    "sandbox allow-scripts; connect-src 'none'",
   );
   const script = await fetch(`${url}/files/Garden/notes.py`, { headers });
   assert.equal(script.headers.get("content-type"), "text/plain; charset=utf-8");

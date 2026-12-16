@@ -237,3 +237,31 @@ test("a turn is undone from the chat", async ({ page, step }) => {
     ).toBeVisible();
   });
 });
+
+test("a reply never loads a picture from elsewhere", async ({ page, step }) => {
+  const outside: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).port === "9") outside.push(request.url());
+  });
+  await openApp(page, "/Roadmap");
+  await openChat(page);
+
+  await step(
+    "a reply with pictures shows the outside one as a link",
+    async () => {
+      await ask(page, "Show a picture");
+      const reply = chatPanel(page).locator(".reply");
+      await expect(
+        reply.getByRole("link", { name: "a tracker" }),
+      ).toHaveAttribute("href", "http://127.0.0.1:9/pixel.png");
+      await expect(
+        reply.getByRole("img", { name: "the plan" }),
+      ).toHaveAttribute("src", "/files/assets/plan.svg");
+    },
+  );
+
+  await step("nothing was fetched from outside", async () => {
+    await page.waitForTimeout(300);
+    expect(outside).toEqual([]);
+  });
+});
