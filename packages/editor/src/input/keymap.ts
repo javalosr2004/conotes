@@ -1,0 +1,88 @@
+import { schema } from "@conotes/core";
+import { baseKeymap, chainCommands, newlineInCode } from "prosemirror-commands";
+import { redo, undo } from "prosemirror-history";
+import { undoInputRule } from "prosemirror-inputrules";
+import { keymap } from "prosemirror-keymap";
+import {
+  liftListItem,
+  sinkListItem,
+  splitListItem,
+} from "prosemirror-schema-list";
+import type { Command, Plugin } from "prosemirror-state";
+import { goToNextCell } from "prosemirror-tables";
+import { markCommands } from "../commands/marks";
+import { backspaceInSummary, enterInSummary } from "../nodes/toggle/toggle";
+import { checkedAttr } from "../schema/attrs";
+
+const item = schema.nodes.list_item;
+
+const splitTaskAware: Command = (state, dispatch, view) => {
+  const { $from } = state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const node = $from.node(depth);
+    if (node.type === item) {
+      const checked = checkedAttr(node.attrs) === null ? null : false;
+      return splitListItem(item, { checked })(state, dispatch, view);
+    }
+  }
+  return false;
+};
+
+const insertHardBreak: Command = chainCommands(
+  newlineInCode,
+  (state, dispatch) => {
+    const { $from } = state.selection;
+    const breakType = schema.nodes.hard_break;
+    if (!$from.parent.canReplaceWith($from.index(), $from.index(), breakType)) {
+      return false;
+    }
+    if (dispatch === undefined) return true;
+    dispatch(
+      state.tr.replaceSelectionWith(breakType.create()).scrollIntoView(),
+    );
+    return true;
+  },
+);
+
+const insideListOrTable: Command = (state) => {
+  const { $from } = state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const role: unknown = $from.node(depth).type.spec.tableRole;
+    if ($from.node(depth).type === item || role === "table") return true;
+  }
+  return false;
+};
+
+export const indent: Command = chainCommands(
+  goToNextCell(1),
+  sinkListItem(item),
+  insideListOrTable,
+);
+
+export const outdent: Command = chainCommands(
+  goToNextCell(-1),
+  liftListItem(item),
+  insideListOrTable,
+);
+
+export function editorKeymaps(): Plugin[] {
+  return [
+    keymap({
+      "Mod-z": undo,
+      "Shift-Mod-z": redo,
+      "Mod-y": redo,
+      "Mod-b": markCommands.bold,
+      "Mod-i": markCommands.italic,
+      "Mod-Shift-s": markCommands.strike,
+      "Mod-e": markCommands.code,
+      Tab: indent,
+      "Shift-Tab": outdent,
+      "Mod-]": sinkListItem(item),
+      "Mod-[": liftListItem(item),
+      Enter: chainCommands(enterInSummary, splitTaskAware),
+      "Shift-Enter": insertHardBreak,
+      Backspace: chainCommands(undoInputRule, backspaceInSummary),
+    }),
+    keymap(baseKeymap),
+  ];
+}

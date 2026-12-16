@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { schema } from "@conotes/core";
+import {
+  docOf,
+  mountView,
+  n,
+  paragraph,
+  pressKey,
+  typeText,
+} from "../testing/dom";
+
+function typed(text: string): ReturnType<typeof mountView> {
+  const view = mountView(docOf(paragraph()), 1);
+  typeText(view, text);
+  return view;
+}
+
+test("hashes and a space make a heading of that level", () => {
+  const view = typed("## Plan");
+  const block = view.state.doc.firstChild;
+  assert.equal(block?.type, n.heading);
+  assert.equal(block.attrs.level, 2);
+  assert.equal(block.textContent, "Plan");
+});
+
+test("list markers wrap the line in a list", () => {
+  assert.equal(typed("- a").state.doc.firstChild?.type, n.bullet_list);
+  const ordered = typed("3. a").state.doc.firstChild;
+  assert.equal(ordered?.type, n.ordered_list);
+  assert.equal(ordered.attrs.order, 3);
+});
+
+test("a box marker makes a task item, checked or not", () => {
+  const open = typed("[ ] milk").state.doc.firstChild;
+  assert.equal(open?.type, n.bullet_list);
+  assert.equal(open.firstChild?.attrs.checked, false);
+  assert.equal(open.textContent, "milk");
+  const done = typed("- [x] eggs").state.doc.firstChild;
+  assert.equal(done?.firstChild?.attrs.checked, true);
+  assert.equal(done.textContent, "eggs");
+});
+
+test("a box marker inside a list item checks that item", () => {
+  const view = typed("- ");
+  typeText(view, "[ ] bread");
+  const list = view.state.doc.firstChild;
+  assert.equal(list?.childCount, 1);
+  assert.equal(list.firstChild?.attrs.checked, false);
+  assert.equal(list.textContent, "bread");
+});
+
+test("a quote marker wraps the line in a quote", () => {
+  assert.equal(typed("> said").state.doc.firstChild?.type, n.blockquote);
+});
+
+test("a code fence makes a code block with its language", () => {
+  const block = typed("```ts ").state.doc.firstChild;
+  assert.equal(block?.type, n.code_block);
+  assert.equal(block.attrs.language, "ts");
+});
+
+test("three dashes make a divider and a fresh line after it", () => {
+  const doc = typed("---").state.doc;
+  assert.equal(doc.child(0).type, n.horizontal_rule);
+  assert.equal(doc.child(1).type, n.paragraph);
+});
+
+test("Markdown emphasis becomes marks without its delimiters", () => {
+  const cases: [string, string, string][] = [
+    ["a **bold**", "strong", "bold"],
+    ["a *it*", "em", "it"],
+    ["a _it_", "em", "it"],
+    ["a ~~gone~~", "strike", "gone"],
+    ["a `x = 1`", "code", "x = 1"],
+  ];
+  for (const [input, mark, text] of cases) {
+    const block = typed(input).state.doc.firstChild;
+    assert.equal(block?.textContent, `a ${text}`, input);
+    const marked = block.lastChild;
+    assert.equal(marked?.text, text, input);
+    assert.ok(schema.marks[mark]?.isInSet(marked.marks), input);
+  }
+});
+
+test("snake_case and a lone star stay plain text", () => {
+  const block = typed("my_var_name and 2 * 3 * 4").state.doc.firstChild;
+  assert.equal(block?.textContent, "my_var_name and 2 * 3 * 4");
+  assert.equal(block.firstChild?.marks.length, 0);
+});
+
+test("typing after a mark rule is not marked", () => {
+  const block = typed("**b** after").state.doc.firstChild;
+  assert.equal(block?.lastChild?.text, " after");
+  assert.equal(block.lastChild.marks.length, 0);
+});
+
+test("Tab indents a list item under its sibling and Shift-Tab brings it back", () => {
+  const list = n.bullet_list.create(null, [
+    n.list_item.create(null, paragraph("one")),
+    n.list_item.create(null, paragraph("two")),
+  ]);
+  const view = mountView(docOf(list), 10);
+  assert.equal(pressKey(view, "Tab"), true);
+  const outer = view.state.doc.firstChild;
+  assert.equal(outer?.childCount, 1);
+  assert.equal(outer.firstChild?.lastChild?.type, n.bullet_list);
+  assert.equal(pressKey(view, "Tab", true), true);
+  assert.equal(view.state.doc.firstChild?.childCount, 2);
+});
+
+test("Tab moves between table cells", () => {
+  const row = (text: string) =>
+    n.table_row.create(null, [
+      n.table_cell.create(null, schema.text(`${text}1`)),
+      n.table_cell.create(null, schema.text(`${text}2`)),
+    ]);
+  const view = mountView(docOf(n.table.create(null, [row("a"), row("b")])), 3);
+  assert.equal(view.state.selection.$from.parent.textContent, "a1");
+  assert.equal(pressKey(view, "Tab"), true);
+  assert.equal(view.state.selection.$from.parent.textContent, "a2");
+  assert.equal(pressKey(view, "Tab", true), true);
+  assert.equal(view.state.selection.$from.parent.textContent, "a1");
+});
+
+test("Tab in plain text is left to the browser to move focus", () => {
+  const view = mountView(docOf(paragraph("text")), 2);
+  assert.equal(pressKey(view, "Tab"), false);
+  assert.equal(view.state.doc.textContent, "text");
+});
+
+test("Enter on a task item starts an unchecked task", () => {
+  const list = n.bullet_list.create(null, [
+    n.list_item.create({ checked: true }, paragraph("done")),
+  ]);
+  const view = mountView(docOf(list), 7);
+  assert.equal(pressKey(view, "Enter"), true);
+  const items = view.state.doc.firstChild;
+  assert.equal(items?.childCount, 2);
+  assert.equal(items.child(1).attrs.checked, false);
+});
