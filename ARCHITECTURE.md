@@ -1,6 +1,6 @@
 # CoNotes architecture
 
-CoNotes is a writing app where people and their own agents work on the same pages live. This document is the contract the code is built against. Change it before changing a boundary it describes.
+CoNotes is a writing app where people and their own agents work on the same pages live. This document is the contract the code is built against. Boundaries, file formats and invariants are the contract: change this file before changing one. Names, numbers and mechanisms are starting points: when code, a test or a measurement shows a better way, take it and update this file.
 
 ## Principles
 
@@ -135,9 +135,12 @@ idle 1 s, agent turn ends, or page closes
   - If the content equals what that version holds, nothing happens. Otherwise the server compares the file with that version block by block and merges the difference into the live page as normal steps, so everyone sees it arrive.
   - If the same block also changed live, both versions are kept and the block is marked for the person to choose.
 - **Recovery.** On start, the server replays each page's log onto the version in `written.json`, then takes in any change on disk the same way.
-- **Markdown.** `prosemirror-markdown` with `markdown-it` parses. Blocks that did not change keep their original source text, and only changed blocks are serialized. Changed blocks use one canonical form. `write(read(file)) === file` for every file, and property tests guard it.
+- **Markdown.**
+  - `write(read(file)) === file` for every file. Blocks that did not change keep their original source text.
+  - The schema allows only documents Markdown can represent, so every document the schema allows reads back unchanged after it is written.
+  - Use `prosemirror-markdown` and `markdown-it` for everything they already do, and write only what they lack.
 - **Block ids** are assigned when a page opens and kept in memory and in the log. They are not written to Markdown.
-- **Comment anchors** store the quoted text with up to 32 characters before and after it. While the page is open, anchors map through every step. When a page opens, the quote is found again using the text around it, and only if that fails is the comment shown as detached.
+- **Comment anchors** store the quoted text with some text before and after it. While the page is open, anchors map through every step. When a page opens, the quote is found again using the text around it, and only if that fails is the comment shown as detached.
 - **History.** A snapshot is saved after 2 minutes without edits, when a page closes, and at the end of each agent turn. Version history lists snapshots. Undoing an agent turn merges the page from before and after the turn into the current page block by block, and refuses when later edits touch the same blocks.
 - **Limits.** Page size, file size, connections per workspace and agent sessions per runtime have hard caps. A busy workspace cannot slow down another.
 
@@ -372,7 +375,7 @@ protocol ◄── core ◄── editor ◄── web
 
 ### Hot paths
 
-Files named `*.hot.ts` are performance-sensitive and get a stricter lint profile and a benchmark in `bench/`. There are at most six:
+Files named `*.hot.ts` are performance-sensitive and each has a benchmark in `bench/`. They are:
 
 - Markdown parse and serialize
 - block diff and merge
@@ -443,7 +446,7 @@ The look and feel stay. These parts get simpler:
 | Command               | Does                                                                                         |
 | --------------------- | -------------------------------------------------------------------------------------------- |
 | `pnpm format`         | Prettier writes. `pnpm format:check` only checks                                             |
-| `pnpm lint`           | ESLint with type-aware rules, zero warnings, package boundaries and the `*.hot.ts` profile    |
+| `pnpm lint`           | ESLint with type-aware rules, zero warnings, package boundaries and the comment ban            |
 | `pnpm typecheck`      | TypeScript with `strict`, `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, no emit |
 | `pnpm test`           | Unit, property and integration tests                                                         |
 | `pnpm check`          | All four plus the file rules in `scripts/rules.mjs`. Required before merging                  |
@@ -478,11 +481,11 @@ Browser verification uses `@playwright/test`:
 
 A file near its limit is split by responsibility, not by line count.
 
-**Comments and documents.** `scripts/rules.mjs` enforces these in `pnpm check`:
+**Comments and documents.**
 
-- No comments in `.ts`, `.tsx`, `.js`, `.mjs`, `.css`, `.html` or `.yml` files, including lint and TypeScript directives. Names, types and tests carry the meaning.
-- The only Markdown files are `ARCHITECTURE.md`, `HANDOFF.md`, and workspace content under `e2e/fixtures/` and `bench/fixtures/`.
-- File size limits, as above.
+- No comments in `.ts`, `.tsx`, `.js`, `.mjs` or `.css` files. Names, types and tests carry the meaning. ESLint enforces it for code, and `scripts/rules.mjs` for CSS.
+- The one allowed comment is a bare `eslint-disable-next-line <rule>`, with no explanation.
+- The only Markdown files are `ARCHITECTURE.md`, `HANDOFF.md`, and workspace content under `e2e/fixtures/` and `bench/fixtures/`. `scripts/rules.mjs` enforces it, with the file size limits.
 
 **TypeScript.**
 
@@ -506,8 +509,7 @@ A file near its limit is split by responsibility, not by line count.
   - A package imports another only through its public entry point, and only if its `package.json` lists it.
   - `server` and `runtime` never import each other.
   - `core` and `protocol` never touch the DOM, Node APIs or the network.
-- **`*.hot.ts`** adds rules against hidden cost in loops: no spreading or `forEach`, `reduce` or `JSON` work inside loops, and no `delete`. Each hot file must have a benchmark in `bench/`.
-- **Exceptions** are overrides for named files in `eslint.config.js`, never inline directives.
+- **Exceptions** are a bare `eslint-disable-next-line <rule>` on the one line that needs it.
 
 **Prettier** formats TypeScript, CSS, Markdown and JSON with its defaults.
 
@@ -534,7 +536,7 @@ Each phase ends when its exit check passes in `pnpm check` and `pnpm e2e`.
 **Phase 0: foundation**
 
 - **Scope:** the pnpm workspace with the seven packages, TypeScript, Prettier, ESLint with the boundary and hot-path rules, `scripts/rules.mjs`, the Playwright setup with reports, baselines and `look`, and the fake ACP agent.
-- **Contracts:** the `protocol` schemas, plus `core` with the Markdown round trip and the block diff and merge.
+- **Contracts:** the `protocol` schemas phase 1 uses, plus `core` with the Markdown round trip and the block diff and merge. Each later phase adds the messages it uses.
 - **Exit:** `pnpm check` passes, `pnpm look` captures an empty app shell, and round-trip property tests pass.
 
 **Phase 1: local writing**

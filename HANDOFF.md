@@ -109,7 +109,7 @@ Read anything else only to answer a specific question, and never as a template.
 
 ## Patterns not to repeat
 
-These are in the old code. Each one is a lint rule, a review check or a design rule in the rebuild.
+These are in the old code. Catch them in review and in design. They describe problems, not words or syntax to ban, so do not turn them into lint rules.
 
 - **Module-level mutable state** (`session.ts` set global `let` flags at startup). Pass configuration explicitly, or provide it once through context.
 - **Side effects on import** (`artifactFrame.ts` registered a global message listener when imported). Start things explicitly.
@@ -163,7 +163,9 @@ These are in the old code. Each one is a lint rule, a review check or a design r
 | Guests cannot start agent turns                                | A shared runtime's mirror holds more than a guest can open              | Guests using shared agents |
 | Mirrors never receive `log/`, `history/`, `trash/` or others' chats | Chats are per person, and the rest is the server's own state       | Mirroring all of `.conotes/` |
 | Writes not reported by ACP need every running turn's permission | Several people's turns can run on one runtime, and a script's write has no owner | Trusting the runtime owner's role |
-| No comments and no other Markdown files, enforced by `scripts/rules.mjs` | Reasoning beside code goes stale. Names, types, tests and these two files carry it | Comments explaining why, `AGENTS.md` and `CLAUDE.md` |
+| No comments and no other Markdown files, enforced by ESLint and `scripts/rules.mjs` | Reasoning beside code goes stale. Names, types, tests and these two files carry it | Comments explaining why, `AGENTS.md` and `CLAUDE.md` |
+| Lint only what is exact: boundaries, types, comments, module-level `let` | Word bans and syntax proxies broke tests and flagged good code | Banned names, a ban on top-level statements, hot-path syntax bans |
+| Inline Markdown through `prosemirror-markdown`'s serializer      | It already handles emphasis edges, mark nesting and escaping; a hand-written one had six round-trip bugs | Our own inline serializer |
 | Runtime combines the mirror and the agents                     | One program and one pairing flow replace the old bridge, relay and online mode | Separate bridge and computer relay |
 | Users run their own runtimes                                   | Subscription sign-ins are allowed only on machines the user operates. The Agent SDK docs forbid offering claude.ai sign-in in our product without approval | Managed sandboxes with subscription sign-in |
 | Agents edit with their own Edit and Write tools, revealed live | They match text reliably and get errors back to retry on                | Custom edit syntax in message text, heading-based targets |
@@ -194,6 +196,7 @@ These are in the old code. Each one is a lint rule, a review check or a design r
 - Run `pnpm look <path>` before saying UI is done, and look at the screenshots at 390, 1024 and 1440 wide.
 - Evidence from every browser run is saved under `.verify/<run>/`.
 - No comments and no new Markdown files. Put reasoning in the commit message.
+- `ARCHITECTURE.md` fixes boundaries, formats and invariants. Its names, numbers and mechanisms are starting points, so question them when the code says otherwise.
 - The agent catalog is `runtime/src/agents/catalog.ts`.
 
 ## Status (2026-12-15)
