@@ -98,7 +98,7 @@ export class AgentWork {
       send: (listener, target, comment) =>
         this.commentToAgent(listener, target, comment),
     });
-    this.turns = new Turns(context, this.longEdits, (trigger) =>
+    this.turns = new Turns(context, this.longEdits, this.changes, (trigger) =>
       trigger.kind === "comment"
         ? this.comments.inputFor(
             trigger.pageId,
@@ -116,7 +116,7 @@ export class AgentWork {
               : trigger,
           ),
     );
-    this.undo = new TurnUndo(context, this.changes);
+    this.undo = new TurnUndo(context);
   }
 
   async load(): Promise<void> {

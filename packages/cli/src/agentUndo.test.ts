@@ -6,13 +6,15 @@ import { fakeScenarios } from "@conotes/runtime";
 import type { FakeAgent, ScenarioStep } from "@conotes/runtime";
 import {
   Tab,
+  gate,
   makePlace,
   newChat,
+  passGate,
   sendMessage,
   serveAgents,
   turnEnded,
 } from "./testing/agentTabs";
-import type { Place } from "./testing/agentTabs";
+import type { Place, Served } from "./testing/agentTabs";
 
 const roadmap = "Roadmap.md";
 const agents = {
@@ -176,4 +178,198 @@ test("after a restart, one of two edits to a page is not undone alone", async ()
     "the whole turn undone",
   );
   await second.close();
+});
+
+const blocks = "Alpha.\n\nBravo.\n\nCharlie.\n";
+
+function twoEdits(
+  name: string,
+  first: [string, string],
+  second: [string, string],
+  gateFirst: boolean,
+): FakeAgent {
+  return {
+    directWrites: true,
+    scenario: {
+      steps: [
+        ...(gateFirst ? [gate(`${name}-gate-0`)] : []),
+        ...editOf(`${name}-1`, ...first),
+        gate(`${name}-gate-1`),
+        ...editOf(`${name}-2`, ...second),
+        { type: "text", text: "Done." },
+      ],
+    },
+  };
+}
+
+const interleaved: Record<string, FakeAgent> = {
+  alpha: twoEdits(
+    "alpha",
+    ["Alpha.", "Alpha2."],
+    ["Alpha2.", "Alpha2.+"],
+    false,
+  ),
+  charlie: twoEdits(
+    "charlie",
+    ["Charlie.", "Charlie2."],
+    ["Charlie2.", "Charlie2.+"],
+    true,
+  ),
+};
+
+function appliedCount(tab: Tab, chatId: string, turnId: string): number {
+  const turn = tab.chat(chatId).turns.find((item) => item.turnId === turnId);
+  return (turn?.parts ?? []).filter(
+    (part) => part.kind === "edit" && part.status === "applied",
+  ).length;
+}
+
+async function runInterleaved(place: Place): Promise<{
+  server: Served;
+  tab: Tab;
+  alpha: { chatId: string; turnId: string };
+  charlie: { chatId: string; turnId: string };
+}> {
+  const server = await serveAgents(place, interleaved);
+  const tab = await Tab.open(server);
+  await tab.subscribe(roadmap);
+  const alphaChat = await newChat(tab, server, "alpha");
+  const charlieChat = await newChat(tab, server, "charlie");
+  const alpha = { chatId: alphaChat, turnId: sendMessage(tab, alphaChat) };
+  const charlie = {
+    chatId: charlieChat,
+    turnId: sendMessage(tab, charlieChat),
+  };
+  const applied = (
+    turn: { chatId: string; turnId: string },
+    count: number,
+  ): Promise<boolean> =>
+    tab.until(
+      () => appliedCount(tab, turn.chatId, turn.turnId) >= count || null,
+      `${String(count)} applied edits`,
+    );
+  await applied(alpha, 1);
+  await passGate(tab, charlie.chatId, charlie.turnId, 1);
+  await applied(charlie, 1);
+  await passGate(tab, alpha.chatId, alpha.turnId, 1);
+  await applied(alpha, 2);
+  await passGate(tab, charlie.chatId, charlie.turnId, 2);
+  await turnEnded(tab, alpha.chatId, alpha.turnId);
+  await turnEnded(tab, charlie.chatId, charlie.turnId);
+  await eventually(
+    async () =>
+      (await roadmapText(place)) === "Alpha2.+\n\nBravo.\n\nCharlie2.+\n",
+    "both turns on disk",
+  );
+  return { server, tab, alpha, charlie };
+}
+
+async function undoTurn(
+  tab: Tab,
+  turn: { chatId: string; turnId: string },
+): Promise<void> {
+  tab.send({ type: "chat.open", chatId: turn.chatId });
+  await tab.wait("chat.opened", (message) => message.chatId === turn.chatId);
+  tab.send({ type: "chat.undo", ...turn, editId: null });
+  await tab.until(
+    () =>
+      tab
+        .of("chat.event")
+        .some(
+          (message) =>
+            message.event.type === "turn.undone" &&
+            message.event.turnId === turn.turnId,
+        ) ||
+      tab.of("undo.refused").find((message) => message.turnId === turn.turnId)
+        ? true
+        : null,
+    "the undo",
+  );
+  const refused = tab
+    .of("undo.refused")
+    .find((message) => message.turnId === turn.turnId);
+  assert.equal(refused, undefined, `undo refused: ${refused?.reason ?? ""}`);
+}
+
+for (const restart of [false, true]) {
+  for (const order of ["alpha first", "charlie first"]) {
+    test(`two chats' interleaved edits undo one turn at a time, ${order}${restart ? ", after a restart" : ""}`, async () => {
+      const place = await makePlace({ [roadmap]: blocks });
+      const run = await runInterleaved(place);
+      let tab = run.tab;
+      if (restart) {
+        await run.tab.until(
+          () =>
+            run.tab.of("history.added").filter((m) => m.entry.kind === "turn")
+              .length >= 2 || null,
+          "both turn snapshots",
+        );
+        await run.server.close();
+        tab = await Tab.open(await serveAgents(place, interleaved));
+      }
+      const [first, second] =
+        order === "alpha first"
+          ? [run.alpha, run.charlie]
+          : [run.charlie, run.alpha];
+      await undoTurn(tab, first);
+      await eventually(
+        async () =>
+          (await roadmapText(place)) ===
+          (order === "alpha first"
+            ? "Alpha.\n\nBravo.\n\nCharlie2.+\n"
+            : "Alpha2.+\n\nBravo.\n\nCharlie.\n"),
+        `${order} undone alone`,
+      );
+      await undoTurn(tab, second);
+      await eventually(
+        async () => (await roadmapText(place)) === blocks,
+        "both undone",
+      );
+    });
+  }
+}
+
+test("two chats writing a page at the same moment each undo only their own edits", async () => {
+  const place = await makePlace({ [roadmap]: blocks });
+  const atOnce = (word: string): FakeAgent => ({
+    directWrites: true,
+    scenario: {
+      steps: [
+        ...editOf(`${word}-1`, `${word}.`, `${word}2.`),
+        { type: "pause", ms: 400 },
+        ...editOf(`${word}-2`, `${word}2.`, `${word}2.+`),
+      ],
+    },
+  });
+  const server = await serveAgents(place, {
+    alpha: atOnce("Alpha"),
+    charlie: atOnce("Charlie"),
+  });
+  const tab = await Tab.open(server);
+  await tab.subscribe(roadmap);
+  const alphaChat = await newChat(tab, server, "alpha");
+  const charlieChat = await newChat(tab, server, "charlie");
+  const alpha = { chatId: alphaChat, turnId: sendMessage(tab, alphaChat) };
+  const charlie = {
+    chatId: charlieChat,
+    turnId: sendMessage(tab, charlieChat),
+  };
+  await turnEnded(tab, alpha.chatId, alpha.turnId);
+  await turnEnded(tab, charlie.chatId, charlie.turnId);
+  await eventually(
+    async () =>
+      (await roadmapText(place)) === "Alpha2.+\n\nBravo.\n\nCharlie2.+\n",
+    "both turns on disk",
+  );
+  await undoTurn(tab, alpha);
+  await eventually(
+    async () =>
+      (await roadmapText(place)) === "Alpha.\n\nBravo.\n\nCharlie2.+\n",
+    "alpha undone alone",
+  );
+  await undoTurn(tab, charlie);
+  await eventually(
+    async () => (await roadmapText(place)) === blocks,
+    "both undone",
+  );
 });

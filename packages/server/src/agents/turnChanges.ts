@@ -1,4 +1,4 @@
-import { mergeBlocks } from "@conotes/core";
+import { mergeDoc } from "@conotes/core";
 import type { Node } from "prosemirror-model";
 
 export interface PageChange {
@@ -6,6 +6,7 @@ export interface PageChange {
   path: string;
   before: Node;
   after: Node;
+  tangled: boolean;
 }
 
 export interface FileChange {
@@ -19,12 +20,21 @@ export interface Changes {
   files: FileChange[];
 }
 
+export interface EditChanges extends Changes {
+  editId: string;
+  text: string | null;
+}
+
+export interface TurnRecord extends Changes {
+  edits: EditChanges[];
+}
+
 interface ChangeSet {
   pages: Map<string, PageChange>;
   files: Map<string, FileChange>;
 }
 
-interface TurnRecord {
+interface RunningRecord {
   whole: ChangeSet;
   edits: Map<string, ChangeSet>;
   texts: Map<string, string>;
@@ -34,38 +44,23 @@ function emptySet(): ChangeSet {
   return { pages: new Map(), files: new Map() };
 }
 
-function childrenOf(doc: Node): Node[] {
-  const children: Node[] = [];
-  doc.forEach((child) => children.push(child));
-  return children;
-}
-
-export function mergeKeepingOurs(base: Node, ours: Node, theirs: Node): Node {
-  const blocks = mergeBlocks(
-    childrenOf(base),
-    childrenOf(ours),
-    childrenOf(theirs),
-    (a, b) => a.eq(b),
-  ).flatMap((chunk) => (chunk.kind === "clean" ? chunk.blocks : chunk.ours));
-  return ours.type.createAndFill(null, blocks) ?? ours;
-}
-
 function addPage(
   set: ChangeSet,
-  pageId: string,
-  path: string,
+  page: { pageId: string; path: string },
   before: Node,
   after: Node,
 ): void {
-  const known = set.pages.get(pageId);
-  set.pages.set(pageId, {
-    pageId,
-    path,
-    before: known?.before ?? before,
-    after:
-      known === undefined
-        ? after
-        : mergeKeepingOurs(before, after, known.after),
+  const known = set.pages.get(page.pageId);
+  if (known === undefined) {
+    set.pages.set(page.pageId, { ...page, before, after, tangled: false });
+    return;
+  }
+  const own = mergeDoc(before, after, known.after);
+  set.pages.set(page.pageId, {
+    ...page,
+    before: known.before,
+    after: own.doc,
+    tangled: known.tangled || own.conflicts.length > 0,
   });
 }
 
@@ -77,8 +72,15 @@ function addFile(set: ChangeSet, change: FileChange): void {
   });
 }
 
+function listed(set: ChangeSet | undefined): Changes {
+  return {
+    pages: [...(set?.pages.values() ?? [])],
+    files: [...(set?.files.values() ?? [])],
+  };
+}
+
 export class TurnChanges {
-  private readonly turns = new Map<string, TurnRecord>();
+  private readonly turns = new Map<string, RunningRecord>();
 
   pageChanged(
     turnId: string,
@@ -88,15 +90,9 @@ export class TurnChanges {
     after: Node,
   ): void {
     const record = this.record(turnId);
-    addPage(record.whole, page.pageId, page.path, before, after);
+    addPage(record.whole, page, before, after);
     if (editId !== null) {
-      addPage(
-        this.editSet(record, editId),
-        page.pageId,
-        page.path,
-        before,
-        after,
-      );
+      addPage(this.editSet(record, editId), page, before, after);
     }
   }
 
@@ -110,23 +106,25 @@ export class TurnChanges {
     this.record(turnId).texts.set(editId, text);
   }
 
-  textOf(turnId: string, editId: string): string | null {
-    return this.turns.get(turnId)?.texts.get(editId) ?? null;
-  }
-
-  changesOf(turnId: string, editId: string | null): Changes {
+  finish(turnId: string): TurnRecord | null {
     const record = this.turns.get(turnId);
-    const set = editId === null ? record?.whole : record?.edits.get(editId);
+    this.turns.delete(turnId);
+    if (record === undefined) return null;
+    const editIds = new Set([...record.edits.keys(), ...record.texts.keys()]);
     return {
-      pages: [...(set?.pages.values() ?? [])],
-      files: [...(set?.files.values() ?? [])],
+      ...listed(record.whole),
+      edits: [...editIds].map((editId) => ({
+        editId,
+        ...listed(record.edits.get(editId)),
+        text: record.texts.get(editId) ?? null,
+      })),
     };
   }
 
-  private record(turnId: string): TurnRecord {
+  private record(turnId: string): RunningRecord {
     const existing = this.turns.get(turnId);
     if (existing !== undefined) return existing;
-    const created: TurnRecord = {
+    const created: RunningRecord = {
       whole: emptySet(),
       edits: new Map(),
       texts: new Map(),
@@ -135,7 +133,7 @@ export class TurnChanges {
     return created;
   }
 
-  private editSet(record: TurnRecord, editId: string): ChangeSet {
+  private editSet(record: RunningRecord, editId: string): ChangeSet {
     const existing = record.edits.get(editId);
     if (existing !== undefined) return existing;
     const created = emptySet();

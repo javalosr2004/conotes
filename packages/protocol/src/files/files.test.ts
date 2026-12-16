@@ -5,6 +5,7 @@ import { threadsFileSchema } from "./threadsFile";
 import { logLineSchema } from "./logLine";
 import { historyIndexSchema } from "./historyIndex";
 import { trashItemSchema } from "./trashItem";
+import { turnChangesFileSchema } from "./turnChangesFile";
 import { favoritesFileSchema } from "./favoritesFile";
 import { runtimeSettingsFileSchema } from "./runtimeSettingsFile";
 import { ids, testExamples } from "../testing/examples";
@@ -168,6 +169,45 @@ testExamples("history index", historyIndexSchema, {
     { entries: [{ id: "h1", at: ids.at, by: "ana", kind: "snapshot" }] },
     { entries: [{ id: "", at: ids.at, by: "ana", kind: "turn", version: 1 }] },
     [],
+  ],
+});
+
+testExamples("turn changes", turnChangesFileSchema, {
+  accepts: [
+    { pages: [], files: [], edits: [] },
+    {
+      pages: [
+        {
+          pageId: ids.page,
+          path: "Roadmap.md",
+          before: "## Q1\n",
+          after: "## Q1\n\nShip.\n",
+          tangled: false,
+        },
+      ],
+      files: [{ path: "chart.svg", before: null, after: "<svg/>" }],
+      edits: [
+        {
+          editId: "edit-1",
+          pages: [],
+          files: [{ path: "chart.svg", before: null, after: "<svg/>" }],
+          text: "<svg/>",
+        },
+      ],
+    },
+  ],
+  rejects: [
+    { pages: [], files: [] },
+    {
+      pages: [{ pageId: "x", path: "a.md", before: "", after: "" }],
+      files: [],
+      edits: [],
+    },
+    {
+      pages: [],
+      files: [{ path: "../out", before: null, after: "" }],
+      edits: [],
+    },
   ],
 });
 

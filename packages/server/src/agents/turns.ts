@@ -12,6 +12,8 @@ import { caretPeer } from "./agentContext";
 import type { AgentContext, RunningTurn } from "./agentContext";
 import type { LongEdits } from "./longEdits";
 import type { Person } from "./runtimes";
+import type { TurnChanges } from "./turnChanges";
+import { saveTurnRecord } from "./turnHistory";
 
 const cancelTimeoutMs = 10_000;
 
@@ -46,6 +48,7 @@ export class Turns {
   constructor(
     private readonly context: AgentContext,
     private readonly longEdits: LongEdits,
+    private readonly changes: TurnChanges,
     private readonly inputOf: InputOf,
   ) {}
 
@@ -148,6 +151,7 @@ export class Turns {
     for (const turn of [...this.running.values()]) {
       if (turn.chatId !== chatId) continue;
       this.running.delete(turn.turnId);
+      this.changes.finish(turn.turnId);
       if (turn.stopTimer !== null) clearTimeout(turn.stopTimer);
       this.context.runtimes.send(turn.runtimeId, {
         v: 1,
@@ -173,6 +177,10 @@ export class Turns {
     this.running.delete(turn.turnId);
     if (turn.stopTimer !== null) clearTimeout(turn.stopTimer);
     await this.longEdits.closeFor(turn);
+    const record = this.changes.finish(turn.turnId);
+    if (record !== null) {
+      await saveTurnRecord(this.context, turn.turnId, record);
+    }
     await this.context.chats.append(
       turn.chatId,
       ending.kind === "finished"

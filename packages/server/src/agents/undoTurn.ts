@@ -10,8 +10,8 @@ import { RequestError } from "../workspace/requestError";
 import { statePath } from "../workspace/workspaceFolder";
 import { canEdit } from "./agentContext";
 import type { AgentContext } from "./agentContext";
-import type { Changes, TurnChanges } from "./turnChanges";
-import { changesFromHistory } from "./turnHistory";
+import type { Changes } from "./turnChanges";
+import { readTurnRecord } from "./turnHistory";
 
 type Refusal = Extract<ServerMessage, { type: "undo.refused" }>;
 
@@ -28,10 +28,7 @@ function undoneDoc(before: Node, after: Node, current: Node): Node | null {
 }
 
 export class TurnUndo {
-  constructor(
-    private readonly context: AgentContext,
-    private readonly changes: TurnChanges,
-  ) {}
+  constructor(private readonly context: AgentContext) {}
 
   async undo(listener: Subscriber, request: UndoRequest): Promise<void> {
     const state = this.context.chats.state(request.chatId);
@@ -39,11 +36,11 @@ export class TurnUndo {
     if (state === null || turn === undefined) {
       throw new RequestError("not-found", "No such turn");
     }
-    const remembered = this.changes.changesOf(request.turnId, request.editId);
-    const { changes, shared } =
-      remembered.pages.length + remembered.files.length > 0
-        ? { changes: remembered, shared: [] }
-        : await changesFromHistory(this.context, turn, request.editId);
+    const { changes, text } = await readTurnRecord(
+      this.context.folder,
+      request.turnId,
+      request.editId,
+    );
     const mayUndo =
       state.owner === listener.userId ||
       (canEdit(this.context.roleOf(listener.userId)) &&
@@ -78,13 +75,16 @@ export class TurnUndo {
       refuse("already-undone");
       return;
     }
-    if (shared.length > 0) {
-      refuse("later-edits", shared);
+    const tangled = changes.pages.flatMap((page) =>
+      page.tangled ? [page.path] : [],
+    );
+    if (tangled.length > 0) {
+      refuse("later-edits", tangled);
       return;
     }
     const moved =
       request.request === "edit.moveToChat" && request.editId !== null
-        ? (this.changes.textOf(request.turnId, request.editId) ?? "")
+        ? (text ?? "")
         : null;
     const blocked = moved === "" ? null : await this.blockedPaths(changes);
     if (blocked === null) {
