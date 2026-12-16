@@ -105,6 +105,31 @@ test("the canonical form of any file reads back as the same document", () => {
   );
 });
 
+function assertReplacingKeepsPrefix(
+  body: string,
+  index: number,
+  block: Node,
+): void {
+  const source = parseMarkdown(body);
+  const doc = source.doc.copy(source.doc.content.replaceChild(index, block));
+  const written = writeMarkdown(source, doc);
+  const reread = parseMarkdown(written).doc;
+  assert.ok(
+    reread.eq(doc),
+    `${JSON.stringify(body)}\n${JSON.stringify(written)}`,
+  );
+  let prefix = source.leading;
+  for (let i = 0; i < index; i += 1) {
+    prefix +=
+      (i > 0 ? (source.gaps[i - 1] ?? "") : "") +
+      (source.blocks[i]?.text ?? "");
+  }
+  assert.ok(
+    written.startsWith(index === 0 ? "" : prefix),
+    JSON.stringify({ body, written }),
+  );
+}
+
 test("replacing one block keeps every block before it byte for byte", () => {
   fc.assert(
     fc.property(
@@ -113,29 +138,10 @@ test("replacing one block keeps every block before it byte for byte", () => {
       fc.nat(),
       (body, replacement, at) => {
         fc.pre(!body.includes("]:"));
-        const source = parseMarkdown(body);
-        const index = at % source.doc.childCount;
         const block = normalizeBlock(replacement);
         if (block === null) return;
-        const doc = source.doc.copy(
-          source.doc.content.replaceChild(index, block),
-        );
-        const written = writeMarkdown(source, doc);
-        const reread = parseMarkdown(written).doc;
-        assert.ok(
-          reread.eq(doc),
-          `${JSON.stringify(body)}\n${JSON.stringify(written)}`,
-        );
-        let prefix = source.leading;
-        for (let i = 0; i < index; i += 1) {
-          prefix +=
-            (i > 0 ? (source.gaps[i - 1] ?? "") : "") +
-            (source.blocks[i]?.text ?? "");
-        }
-        assert.ok(
-          written.startsWith(index === 0 ? "" : prefix),
-          JSON.stringify({ body, written }),
-        );
+        const index = at % parseMarkdown(body).doc.childCount;
+        assertReplacingKeepsPrefix(body, index, block);
       },
     ),
     runs,
@@ -202,6 +208,22 @@ test("known tricky inputs round-trip and never throw", () => {
       file,
     );
   }
+  const { nodes } = schema;
+  const emptyNestedList = nodes.ordered_list.create(
+    null,
+    nodes.list_item.create(
+      null,
+      nodes.bullet_list.create(
+        null,
+        nodes.list_item.create(null, nodes.paragraph.create()),
+      ),
+    ),
+  );
+  assertReplacingKeepsPrefix(
+    "word\n   * word\n\n\n    word",
+    0,
+    emptyNestedList,
+  );
   assert.equal(
     writeMarkdown(
       null,

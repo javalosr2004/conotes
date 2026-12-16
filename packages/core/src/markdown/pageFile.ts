@@ -42,15 +42,7 @@ interface Piece {
   index: number | null;
 }
 
-function collidesWithPrevious(
-  previous: Piece | undefined,
-  node: Node,
-  text: string,
-): boolean {
-  if (previous === undefined || !sameListKind(previous.node, node))
-    return false;
-  return listMarker(previous.text) === listMarker(text);
-}
+type Block = Pick<Piece, "node" | "text">;
 
 function equalBlockFrom(
   blocks: readonly SourceBlock[],
@@ -82,52 +74,7 @@ function originalIndexes(
   return indexes;
 }
 
-export function writeMarkdown(
-  source: MarkdownSource | null,
-  doc: Node,
-): string {
-  const originals = originalIndexes(source, doc);
-  const pieces: Piece[] = [];
-  doc.forEach((child, _offset, position) => {
-    const previous = pieces.at(-1);
-    const index = originals[position];
-    const original = index === undefined ? undefined : source?.blocks[index];
-    const adjacent = index !== undefined && previous?.index === index - 1;
-    if (index !== undefined && original !== undefined) {
-      if (adjacent || !collidesWithPrevious(previous, child, original.text)) {
-        pieces.push({ node: child, text: original.text, index });
-        return;
-      }
-    }
-    const node = normalizeBlock(child);
-    if (node === null) return;
-    const avoid =
-      previous !== undefined && sameListKind(previous.node, node)
-        ? listMarker(previous.text)
-        : null;
-    pieces.push({ node, text: canonicalBlock(node, avoid), index: null });
-  });
-  const separators = pieces.map((piece, position) => {
-    const previous = pieces[position - 1];
-    if (previous === undefined)
-      return piece.index === 0 ? (source?.leading ?? "") : "";
-    if (previous.index !== null && piece.index === previous.index + 1) {
-      return source?.gaps[previous.index] ?? "\n\n";
-    }
-    keepApart(previous, piece);
-    return "\n\n";
-  });
-  const last = pieces.at(-1);
-  if (last === undefined) return "";
-  const blockCount = source?.blocks.length ?? 0;
-  const keepsTrailing = last.index !== null && last.index === blockCount - 1;
-  const body = pieces.map(
-    (piece, position) => (separators[position] ?? "") + piece.text,
-  );
-  return body.join("") + (keepsTrailing ? (source?.trailing ?? "") : "\n");
-}
-
-function staysApart(first: Piece, second: Piece): boolean {
+function staysApart(first: Block, second: Block): boolean {
   const doc = parseMarkdown(`${first.text}\n\n${second.text}`).doc;
   return (
     doc.childCount === 2 &&
@@ -136,14 +83,87 @@ function staysApart(first: Piece, second: Piece): boolean {
   );
 }
 
-function keepApart(first: Piece, second: Piece): void {
-  if (staysApart(first, second)) return;
-  if (first.index !== null) first.text = canonicalBlock(first.node, null);
-  if (staysApart(first, second)) return;
-  const avoid = sameListKind(first.node, second.node)
-    ? listMarker(first.text)
-    : null;
-  second.text = canonicalBlock(second.node, avoid);
+function indentedForms(node: Node, text: string): string[] {
+  if (node.type.name !== "bullet_list" && node.type.name !== "ordered_list")
+    return [text];
+  return [0, 1, 2, 3].map((width) =>
+    text.replace(/^(?=.)/gm, " ".repeat(width)),
+  );
+}
+
+function fittingText(
+  previous: Block | undefined,
+  node: Node,
+  next: Block | undefined,
+): string {
+  const avoid =
+    previous !== undefined && sameListKind(previous.node, node)
+      ? listMarker(previous.text)
+      : null;
+  const forms = indentedForms(node, canonicalBlock(node, avoid));
+  const afterPrevious = forms.filter(
+    (text) => previous === undefined || staysApart(previous, { node, text }),
+  );
+  return (
+    afterPrevious.find(
+      (text) => next === undefined || staysApart({ node, text }, next),
+    ) ??
+    afterPrevious[0] ??
+    forms[0] ??
+    ""
+  );
+}
+
+export function writeMarkdown(
+  source: MarkdownSource | null,
+  doc: Node,
+): string {
+  const blocks = source?.blocks ?? [];
+  const originals = originalIndexes(source, doc);
+  const pieces: Piece[] = [];
+  doc.forEach((child, _offset, position) => {
+    const index = originals[position];
+    const original = index === undefined ? undefined : blocks[index];
+    if (index !== undefined && original !== undefined) {
+      pieces.push({ node: child, text: original.text, index });
+      return;
+    }
+    const node = normalizeBlock(child);
+    if (node !== null) pieces.push({ node, text: "", index: null });
+  });
+  const kept = (piece: Piece | undefined): boolean =>
+    piece?.index != null && piece.text === blocks[piece.index]?.text;
+  const fromSource = (previous: Piece | undefined, piece: Piece): boolean =>
+    kept(previous) &&
+    kept(piece) &&
+    previous?.index != null &&
+    piece.index === previous.index + 1;
+  pieces.forEach((piece, position) => {
+    const previous = pieces[position - 1];
+    if (kept(piece)) {
+      if (previous === undefined || fromSource(previous, piece)) return;
+      if (staysApart(previous, piece)) return;
+    }
+    const next = pieces[position + 1];
+    piece.text = fittingText(
+      previous,
+      piece.node,
+      kept(next) ? next : undefined,
+    );
+  });
+  const last = pieces.at(-1);
+  if (last === undefined) return "";
+  const body = pieces.map((piece, position) => {
+    const previous = pieces[position - 1];
+    if (previous === undefined)
+      return (piece.index === 0 ? (source?.leading ?? "") : "") + piece.text;
+    const gap = fromSource(previous, piece)
+      ? (source?.gaps[previous.index ?? 0] ?? "\n\n")
+      : "\n\n";
+    return gap + piece.text;
+  });
+  const keepsTrailing = last.index !== null && last.index === blocks.length - 1;
+  return body.join("") + (keepsTrailing ? (source?.trailing ?? "") : "\n");
 }
 
 export function writePage(source: PageSource, doc: Node): string {
