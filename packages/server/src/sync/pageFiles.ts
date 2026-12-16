@@ -1,0 +1,190 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { mergeDoc, readPage, writePage } from "@conotes/core";
+import type { Node } from "prosemirror-model";
+import { readTextOrNull, sha256, writeAtomically } from "../disk/files";
+import { withFrontmatterField } from "../workspace/frontmatter";
+import { frontmatterPageId } from "../workspace/pageIds";
+import { statePath } from "../workspace/workspaceFolder";
+import { LivePage, parseSteps } from "./livePage";
+import type { Conflict, StepsBatch } from "./livePage";
+import { PageLog } from "./pageLog";
+import type { WrittenStore } from "./writtenStore";
+
+export interface PageFilesContext {
+  folder: string;
+  written: WrittenStore;
+  wrote: (path: string, content: string, version: number) => void;
+}
+
+const externalClientId = "disk";
+export const serverUserId = "conotes";
+
+function replayLog(
+  base: Node,
+  lines: { version: number; steps: Parameters<typeof parseSteps>[0] }[],
+): { doc: Node; version: number } {
+  let doc = base;
+  let version = lines[0]?.version ?? 0;
+  for (const line of lines) {
+    if (line.version !== version) break;
+    let next: Node | null = doc;
+    for (const step of parseSteps(line.steps)) {
+      next = next === null ? null : step.apply(next).doc;
+    }
+    if (next === null) break;
+    doc = next;
+    version += line.steps.length;
+  }
+  return { doc, version };
+}
+
+export async function loadPage(
+  context: PageFilesContext,
+  id: string,
+  path: string,
+  seenHashes: string[],
+): Promise<LivePage> {
+  const log = new PageLog(statePath(context.folder, "log"), id);
+  const disk = await readTextOrNull(join(context.folder, path));
+  const diskHash = disk === null ? null : sha256(disk);
+  const logged = await log.read();
+  if (logged === null || logged.lines.length === 0) {
+    const source = readPage(disk ?? "");
+    const written = context.written.get(id);
+    const changed = written !== undefined && written.hash !== diskHash;
+    const page = new LivePage(
+      id,
+      path,
+      log,
+      {
+        doc: source.markdown.doc,
+        version: (written?.version ?? 0) + (changed ? 1 : 0),
+        source,
+        disk: { hash: diskHash, doc: source.markdown.doc },
+        logBase: disk ?? "",
+      },
+      seenHashes,
+    );
+    if (written !== undefined && !changed)
+      page.writtenVersion = written.version;
+    page.savedVersion = page.version;
+    return page;
+  }
+  const source = readPage(logged.base);
+  const replayed = replayLog(source.markdown.doc, logged.lines);
+  const page = new LivePage(
+    id,
+    path,
+    log,
+    {
+      ...replayed,
+      source,
+      disk: { hash: sha256(logged.base), doc: source.markdown.doc },
+      logBase: null,
+    },
+    seenHashes,
+  );
+  page.savedVersion = logged.lines[0]?.version ?? page.version;
+  if (disk !== null && diskHash !== page.disk.hash) {
+    await takeInFile(page, disk, page.disk.doc, serverUserId);
+  }
+  return page;
+}
+
+function conflictRanges(
+  doc: Node,
+  conflicts: readonly { from: number; ours: number; theirs: number }[],
+): Conflict[] {
+  const starts: number[] = [];
+  doc.forEach((_block, offset) => starts.push(offset));
+  starts.push(doc.content.size);
+  const at = (index: number): number => starts[index] ?? doc.content.size;
+  return conflicts.map((conflict) => {
+    const middle = conflict.from + conflict.ours;
+    return {
+      ours: { from: at(conflict.from), to: at(middle) },
+      theirs: { from: at(middle), to: at(middle + conflict.theirs) },
+    };
+  });
+}
+
+export async function takeInFile(
+  page: LivePage,
+  content: string,
+  base: Node,
+  userId: string,
+): Promise<StepsBatch | null> {
+  const source = readPage(content);
+  const merged = mergeDoc(base, page.doc, source.markdown.doc);
+  page.tookIn(source, sha256(content));
+  return page.applyDoc(
+    merged.doc,
+    externalClientId,
+    userId,
+    conflictRanges(merged.doc, merged.conflicts),
+  );
+}
+
+function readHashOrNull(path: string): string | null {
+  try {
+    return sha256(readFileSync(path, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+export interface SaveOutcome {
+  tookIn: StepsBatch | null;
+  wrote: boolean;
+}
+
+export async function savePage(
+  context: PageFilesContext,
+  page: LivePage,
+  editFrontmatter: ((frontmatter: string) => string) | null = null,
+): Promise<SaveOutcome> {
+  const filePath = join(context.folder, page.path);
+  let tookIn: StepsBatch | null = null;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const disk = await readTextOrNull(filePath);
+    const diskHash = disk === null ? null : sha256(disk);
+    if (disk === null && page.disk.hash !== null)
+      return { tookIn, wrote: false };
+    if (disk !== null && diskHash !== page.disk.hash) {
+      tookIn =
+        (await takeInFile(page, disk, page.disk.doc, serverUserId)) ?? tookIn;
+    }
+    const withId =
+      frontmatterPageId(page.source.frontmatter) === page.id
+        ? page.source.frontmatter
+        : withFrontmatterField(page.source.frontmatter, "id", page.id);
+    const frontmatter = editFrontmatter?.(withId) ?? withId;
+    const edited =
+      editFrontmatter !== null && frontmatter !== page.source.frontmatter;
+    if (page.version === page.savedVersion && !edited) {
+      return { tookIn, wrote: false };
+    }
+    const content = writePage({ ...page.source, frontmatter }, page.doc);
+    const hash = sha256(content);
+    if (hash === diskHash) {
+      context.wrote(page.path, content, page.version);
+    } else {
+      const renamed = await writeAtomically(
+        statePath(context.folder, "tmp"),
+        filePath,
+        content,
+        () => {
+          if (readHashOrNull(filePath) !== diskHash) return false;
+          context.wrote(page.path, content, page.version);
+          return true;
+        },
+      );
+      if (!renamed) continue;
+    }
+    await context.written.set(page.id, { hash, version: page.version });
+    await page.wrote(readPage(content), hash, content);
+    return { tookIn, wrote: hash !== diskHash };
+  }
+  throw new Error(`The file ${page.path} keeps changing; save skipped`);
+}

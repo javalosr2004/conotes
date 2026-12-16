@@ -1,0 +1,103 @@
+import { posix } from "node:path";
+import type { Mark, Node } from "prosemirror-model";
+import { Transform } from "prosemirror-transform";
+import type { Step } from "prosemirror-transform";
+
+export type PathMove = (path: string) => string | null;
+
+const external = /^(?:[a-z][a-z0-9+.-]*:|#|\/)/i;
+
+function splitHref(href: string): { path: string; suffix: string } {
+  const at = href.search(/[?#]/);
+  return at === -1
+    ? { path: href, suffix: "" }
+    : { path: href.slice(0, at), suffix: href.slice(at) };
+}
+
+function resolveHref(fromFile: string, href: string): string | null {
+  if (href === "" || external.test(href)) return null;
+  const { path } = splitHref(href);
+  if (path === "") return null;
+  let decoded: string;
+  try {
+    decoded = decodeURI(path);
+  } catch {
+    return null;
+  }
+  const resolved = posix.normalize(
+    posix.join(posix.dirname(fromFile), decoded),
+  );
+  return resolved.startsWith("../") || resolved === ".." ? null : resolved;
+}
+
+function encodeHref(path: string): string {
+  return path.split("/").map(encodeURIComponent).join("/");
+}
+
+function movedHref(
+  href: string,
+  oldFile: string,
+  newFile: string,
+  moved: PathMove,
+): string | null {
+  const target = resolveHref(oldFile, href);
+  if (target === null) return null;
+  const newTarget = moved(target) ?? target;
+  if (resolveHref(newFile, href) === newTarget) return null;
+  const relative = posix.relative(posix.dirname(newFile), newTarget);
+  return encodeHref(relative) + splitHref(href).suffix;
+}
+
+export function hrefTargets(doc: Node, file: string): string[] {
+  const targets: string[] = [];
+  const add = (href: unknown): void => {
+    if (typeof href !== "string") return;
+    const target = resolveHref(file, href);
+    if (target !== null) targets.push(target);
+  };
+  doc.descendants((node) => {
+    add(node.attrs.href);
+    add(node.attrs.src);
+    for (const mark of node.marks) add(mark.attrs.href);
+  });
+  return targets;
+}
+
+export function relinkSteps(
+  doc: Node,
+  oldFile: string,
+  newFile: string,
+  moved: PathMove,
+  retitle: (oldTarget: string, title: string) => string,
+): Step[] {
+  const transform = new Transform(doc);
+  doc.descendants((node, position) => {
+    for (const key of ["href", "src"]) {
+      const value: unknown = node.attrs[key];
+      if (typeof value !== "string") continue;
+      const href = movedHref(value, oldFile, newFile, moved);
+      if (href === null) continue;
+      const attrs: Record<string, unknown> = { ...node.attrs, [key]: href };
+      const target = resolveHref(oldFile, value);
+      if (node.type.name === "page_chip" && target !== null) {
+        attrs.title = retitle(target, String(node.attrs.title));
+      }
+      transform.setNodeMarkup(position, undefined, attrs);
+    }
+    const link = node.marks.find((mark: Mark) => mark.type.name === "link");
+    const value: unknown = link?.attrs.href;
+    if (link !== undefined && typeof value === "string") {
+      const href = movedHref(value, oldFile, newFile, moved);
+      if (href !== null) {
+        const end = position + node.nodeSize;
+        transform.removeMark(position, end, link);
+        transform.addMark(
+          position,
+          end,
+          link.type.create({ ...link.attrs, href }),
+        );
+      }
+    }
+  });
+  return transform.steps;
+}
