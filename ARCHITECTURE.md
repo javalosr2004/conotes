@@ -625,6 +625,11 @@ Each phase ends when its exit check passes in `pnpm check` and `pnpm e2e`.
 - **Scope:** jobs on a schedule, webhooks as turn events, and turns that wait for an offline runtime.
 - **Exit:** a scheduled job runs on a shared always-on runtime and its chat shows the run.
 
+**Later: the website**
+
+- **conotes.dev** becomes the project's site once the phases above are solid: a static site on Cloudflare Pages or GitHub Pages, since the domain is on Cloudflare, plus a matching README.
+- Sign-in and managed space may come to the site later. Keep the static site separate from the app so adding them later is a new service, not a rewrite.
+
 Inside a phase, work splits along packages: editor, web, server, runtime and accounts. Each package builds against `protocol` and the fakes, not against each other.
 
 ## Features in v1
