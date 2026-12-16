@@ -7,7 +7,7 @@ import type {
   ServerToRuntimeMessage,
   Writer,
 } from "@conotes/protocol";
-import { readTextOrNull, writeAtomically } from "../disk/files";
+import { writeAtomically } from "../disk/files";
 import type { LivePage } from "../sync/livePage";
 import { diskAuthor } from "../sync/pageFiles";
 import { statePath } from "../workspace/workspaceFolder";
@@ -96,20 +96,13 @@ export class AgentWrites {
 
   async hold(turn: RunningTurn, path: string): Promise<void> {
     const page = this.page(path);
-    if (page !== null) {
-      if (!turn.holds.has(page.pageId)) {
-        const hold = this.context.pages.hold(page.pageId);
-        turn.holds.set(page.pageId, hold);
-        hold.catch(() => turn.holds.delete(page.pageId));
-      }
-      await turn.holds.get(page.pageId)?.catch(() => undefined);
-      return;
+    if (page === null) return;
+    if (!turn.holds.has(page.pageId)) {
+      const hold = this.context.pages.hold(page.pageId);
+      turn.holds.set(page.pageId, hold);
+      hold.catch(() => turn.holds.delete(page.pageId));
     }
-    if (turn.fileBefore.has(path)) return;
-    turn.fileBefore.set(
-      path,
-      await readTextOrNull(join(this.context.folder, path)),
-    );
+    await turn.holds.get(page.pageId)?.catch(() => undefined);
   }
 
   async fileChanged(
@@ -132,7 +125,7 @@ export class AgentWrites {
         message,
       );
     } else if (refusal !== undefined) {
-      await this.restore(turns, message.path);
+      await this.restore(message.path, message.before ?? null);
     } else {
       const page = this.page(message.path);
       if (page !== null) {
@@ -151,10 +144,9 @@ export class AgentWrites {
     turn: RunningTurn,
     editId: string,
     path: string,
+    before: string | null,
     content: string,
   ): Promise<void> {
-    await this.hold(turn, path);
-    const before = turn.fileBefore.get(path) ?? null;
     await writeAtomically(
       statePath(this.context.folder, "tmp"),
       join(this.context.folder, path),
@@ -171,16 +163,12 @@ export class AgentWrites {
     await this.context.rescan();
   }
 
-  async restore(turns: readonly RunningTurn[], path: string): Promise<void> {
+  private async restore(path: string, before: string | null): Promise<void> {
     const page = this.page(path);
     if (page !== null && this.context.pages.liveDoc(page.pageId) !== null) {
       await this.context.pages.writeBack(page.pageId);
       return;
     }
-    const before = turns
-      .map((turn) => turn.fileBefore.get(path))
-      .find((content) => content !== undefined);
-    if (before === undefined) return;
     if (before === null) {
       await rm(join(this.context.folder, path), { force: true });
       this.context.wrote(path, null);
@@ -208,7 +196,7 @@ export class AgentWrites {
     }
     const refusal = writeRefusal(turn.role, message.path);
     if (refusal !== null) {
-      await this.restore([turn], message.path);
+      await this.restore(message.path, message.before ?? null);
       await this.context.chats.append(turn.chatId, {
         type: "edit.rejected",
         turnId: turn.turnId,
@@ -242,14 +230,11 @@ export class AgentWrites {
       );
       turn.touched.add(page.pageId);
     } else {
-      const before = turn.fileBefore.get(message.path);
-      if (before !== undefined) {
-        this.changes.fileChanged(turn.turnId, editId, {
-          path: message.path,
-          before,
-          after: message.content,
-        });
-      }
+      this.changes.fileChanged(turn.turnId, editId, {
+        path: message.path,
+        before: message.before ?? null,
+        after: message.content,
+      });
       await this.context.rescan();
     }
     await this.context.chats.append(turn.chatId, {

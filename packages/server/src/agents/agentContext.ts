@@ -54,7 +54,6 @@ export interface RunningTurn {
   edits: Set<string>;
   writingSteps: Map<string, WritingStep>;
   holds: Map<string, Promise<() => Promise<void>>>;
-  fileBefore: Map<string, string | null>;
   touched: Set<string>;
   stopTimer: NodeJS.Timeout | null;
 }

@@ -362,11 +362,17 @@ export class LongEdits {
           : readPage(spliced).markdown.doc;
       });
     }
-    const text =
-      (await readTextOrNull(join(this.context.folder, edit.path))) ?? "";
+    const before = await readTextOrNull(join(this.context.folder, edit.path));
+    const text = before ?? "";
     const next =
       splice(text, edit.find, edit.mode, edit.content) ?? text + edit.content;
-    await this.writes.writeFile(edit.turn, edit.editId, edit.path, next);
+    await this.writes.writeFile(
+      edit.turn,
+      edit.editId,
+      edit.path,
+      before,
+      next,
+    );
     return null;
   }
 }

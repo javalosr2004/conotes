@@ -113,23 +113,24 @@ function editOf(
   oldText: string,
   newText: string,
   announced: "before" | "after" = "before",
+  path = roadmap,
 ): ScenarioStep[] {
-  const diff = { type: "diff", path: roadmap, oldText, newText } as const;
+  const diff = { type: "diff", path, oldText, newText } as const;
   const details = {
-    rawInput: { file_path: roadmap, old_string: oldText, new_string: newText },
+    rawInput: { file_path: path, old_string: oldText, new_string: newText },
     content: [diff],
-    locations: [{ path: roadmap }],
+    locations: [{ path }],
   };
   return [
     {
       type: "toolCall",
       toolCallId: id,
-      title: `Edit ${roadmap}`,
+      title: `Edit ${path}`,
       kind: "edit",
       name: "Edit",
       ...(announced === "before" ? details : {}),
     },
-    { type: "editFile", path: roadmap, oldText, newText },
+    { type: "editFile", path, oldText, newText },
     {
       type: "toolCallUpdate",
       toolCallId: id,
@@ -449,4 +450,23 @@ test("a person's save to a page nobody has open during a turn stays theirs", asy
     async () => (await roadmapText(place)) === mine,
     "only the agent's edit undone",
   );
+});
+
+test("an agent's edit to a plain file undoes, even when it lands before its step is seen", async () => {
+  const data = "one\ntwo\nthree\n";
+  const place = await makePlace({ [roadmap]: blocks, "data.txt": data });
+  const server = await serveAgents(place, {
+    claude: {
+      directWrites: true,
+      scenario: { steps: editOf("edit-1", "two", "TWO", "before", "data.txt") },
+    },
+  });
+  const tab = await Tab.open(server);
+  const chatId = await newChat(tab, server, "claude");
+  const turnId = sendMessage(tab, chatId);
+  assert.equal((await turnEnded(tab, chatId, turnId)).status, "finished");
+  const dataText = () => readFile(join(place.folder, "data.txt"), "utf8");
+  assert.equal(await dataText(), "one\nTWO\nthree\n");
+  await undoTurn(tab, { chatId, turnId });
+  await eventually(async () => (await dataText()) === data, "the file undone");
 });

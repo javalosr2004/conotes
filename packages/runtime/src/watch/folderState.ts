@@ -10,7 +10,7 @@ export interface KnownFile {
   hash: string;
   version: number | null;
   id: string | null;
-  page: string | null;
+  text: string | null;
 }
 
 export interface ReadFile {
@@ -30,13 +30,8 @@ export function textFile(path: string, text: string): ReadFile {
   return { hash: hashText(text), text, id: idOf(path, text) };
 }
 
-export function knownFile(
-  path: string,
-  file: ReadFile,
-  version: number | null,
-): KnownFile {
-  const page = isMarkdownName(path) ? file.text : null;
-  return { hash: file.hash, version, id: file.id, page };
+export function knownFile(file: ReadFile, version: number | null): KnownFile {
+  return { hash: file.hash, version, id: file.id, text: file.text };
 }
 
 export function idOf(path: string, text: string): string | null {

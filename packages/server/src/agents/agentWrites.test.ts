@@ -13,11 +13,12 @@ import { WorkspaceHost } from "../workspace/workspaceHost";
 const never = { saveDelayMs: 600_000, snapshotDelayMs: 600_000 };
 
 test("a rejected write is put back, for a page nobody has open and for any file", async () => {
-  const folder = await makeWorkspace({
+  const files: Record<string, string> = {
     "Roadmap.md": "## Q1\n\nShip the editor.\n",
     "notes.txt": "kept\n",
     ".conotes/key": "secret\n",
-  });
+  };
+  const folder = await makeWorkspace(files);
   const roles = new Map<string, Role>([["ana", "editor"]]);
   const host = await WorkspaceHost.open(folder, {
     ...never,
@@ -70,6 +71,7 @@ test("a rejected write is put back, for a page nobody has open and for any file"
       path,
       baseVersion: null,
       content: "overwritten\n",
+      before: files[path],
       by: { chatId, turnId, editId: "write" },
     });
     const result = await runtime.waitFor(

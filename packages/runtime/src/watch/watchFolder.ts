@@ -69,16 +69,16 @@ export async function watchFolder(
   const changed = (path: string, file: ReadFile): void => {
     const before = known.get(path);
     if (before?.hash === file.hash) return;
-    known.set(path, knownFile(path, file, before?.version ?? null));
+    known.set(path, knownFile(file, before?.version ?? null));
     if (file.text === null) return;
-    const page = before?.page ?? null;
+    const text = before?.text ?? null;
     send({
       v: 1,
       type: "file.changed",
       path,
       baseVersion: before?.version ?? null,
       content: file.text,
-      ...(page === null ? {} : { before: page }),
+      ...(text === null ? {} : { before: text }),
     });
   };
 
@@ -226,7 +226,7 @@ export async function watchFolder(
   for (const path of await filesUnder(folder, "", ignored)) {
     const file = await readForSync(folder, path);
     if (file !== null && file !== "folder") {
-      known.set(path, knownFile(path, file, null));
+      known.set(path, knownFile(file, null));
     }
   }
 
@@ -239,18 +239,14 @@ export async function watchFolder(
       }
       known.set(
         message.path,
-        knownFile(
-          message.path,
-          textFile(message.path, message.content),
-          message.version,
-        ),
+        knownFile(textFile(message.path, message.content), message.version),
       );
     },
     runtimeWrote: (path, content) => {
       const before = known.get(path);
       const version = before?.version ?? null;
-      known.set(path, knownFile(path, textFile(path, content), version));
-      return { version, before: before?.page ?? null };
+      known.set(path, knownFile(textFile(path, content), version));
+      return { version, before: before?.text ?? null };
     },
     settled: async () => {
       await markerSeen();

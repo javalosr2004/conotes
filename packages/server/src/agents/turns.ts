@@ -269,7 +269,6 @@ export class Turns {
       edits: new Set(),
       writingSteps: new Map(),
       holds: new Map(),
-      fileBefore: new Map(),
       touched: new Set(),
       stopTimer: null,
     };
