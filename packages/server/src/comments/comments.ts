@@ -341,9 +341,7 @@ export class Comments {
 
   private viewOf(page: LivePage, thread: Thread): ThreadView {
     const known = this.known(page);
-    const range = known.has(thread.id)
-      ? (known.get(thread.id) ?? null)
-      : findAnchor(page.doc, thread.anchor);
+    const range = known.get(thread.id) ?? findAnchor(page.doc, thread.anchor);
     known.set(thread.id, range);
     return { ...thread, range };
   }

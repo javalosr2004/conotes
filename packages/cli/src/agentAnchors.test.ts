@@ -58,3 +58,38 @@ test("a comment on a repeated quote follows its text through edits and a restart
   assert.deepEqual(await listedRange(restarted), moved);
   await restarted.close();
 });
+
+test("a comment whose text was deleted comes back when the text does", async () => {
+  const place = await makePlace({ [page]: `${quote}\n\nOther notes.\n` });
+  const server = await serveAgents(place, {});
+  const tab = await Tab.open(server);
+  const pageId = await tab.subscribe(page);
+  const threadId = randomUUID();
+  tab.send({
+    type: "comment.create",
+    pageId,
+    threadId,
+    commentId: randomUUID(),
+    anchor: { quote, before: "", after: "\nOther notes." },
+    body: "Keep this line.",
+    toAgent: null,
+  });
+  const created = await tab.wait(
+    "thread.changed",
+    (message) => message.thread.id === threadId,
+  );
+  const path = join(place.folder, page);
+  const original = await readFile(path, "utf8");
+  await writeFile(path, original.replace(`${quote}\n\n`, ""));
+  await tab.wait("page.steps", (message) => message.clientId === "disk");
+  assert.equal(await listedRange(server), null);
+  await writeFile(path, original);
+  await tab.until(
+    () =>
+      tab.of("page.steps").filter((message) => message.clientId === "disk")
+        .length >= 2 || null,
+    "the text restored",
+  );
+  assert.deepEqual(await listedRange(server), created.thread.range);
+  await server.close();
+});
