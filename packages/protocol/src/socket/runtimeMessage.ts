@@ -9,6 +9,10 @@ import {
 } from "../ids";
 import { chatEventSchema, turnTriggerSchema } from "../chat/chatEvent";
 import { agentStateSchema } from "./serverMessage";
+import {
+  permissionAnswerMessageSchema,
+  questionAnswerMessageSchema,
+} from "./answerMessages";
 import { versionField } from "./envelope";
 
 const roleSchema = z.enum(["owner", "editor", "commenter", "viewer"]);
@@ -82,20 +86,8 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("mirror.caughtUp"),
     seq: seqSchema,
   }),
-  z.strictObject({
-    ...versionField,
-    type: z.literal("permission.answer"),
-    chatId: chatIdSchema,
-    requestId: z.string().min(1),
-    optionId: z.string().min(1).nullable(),
-  }),
-  z.strictObject({
-    ...versionField,
-    type: z.literal("question.answer"),
-    chatId: chatIdSchema,
-    questionId: z.string().min(1),
-    answer: z.string(),
-  }),
+  permissionAnswerMessageSchema,
+  questionAnswerMessageSchema,
 ]);
 
 export type RuntimeToServerMessage = z.infer<
