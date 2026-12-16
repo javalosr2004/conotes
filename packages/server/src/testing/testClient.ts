@@ -12,13 +12,18 @@ export class TestClient implements Listener {
   readonly messages: ServerMessage[] = [];
   state: EditorState | null = null;
   pageId: string | null = null;
+  joinError: unknown = null;
+  readonly joined: Promise<void>;
+  closed = false;
 
   constructor(
     private readonly host: WorkspaceHost,
     readonly clientId: string,
     readonly name = clientId,
   ) {
-    host.join(this);
+    this.joined = host.join(this).catch((error: unknown) => {
+      this.joinError = error;
+    });
   }
 
   send(message: ServerMessage): void {
@@ -43,6 +48,10 @@ export class TestClient implements Listener {
         ),
       );
     }
+  }
+
+  close(): void {
+    this.closed = true;
   }
 
   async request(message: ClientMessage): Promise<void> {

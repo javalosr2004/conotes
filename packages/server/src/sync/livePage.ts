@@ -33,6 +33,7 @@ export interface PageState {
 }
 
 const keptBatches = 500;
+const keptBatchBytes = 4 * 1024 * 1024;
 const keptVersions = 8;
 const maxPageSize = 4_000_000;
 
@@ -55,7 +56,8 @@ export class LivePage {
   conflictsChanged = false;
   lastEditor: string | null = null;
   private logBase: string | null;
-  private readonly recent: StepsBatch[] = [];
+  private readonly recent: { batch: StepsBatch; bytes: number }[] = [];
+  private recentBytes = 0;
   private readonly written = new Map<number, Node>();
 
   constructor(
@@ -105,8 +107,15 @@ export class LivePage {
     this.lastEditor = userId;
     this.mapConflicts(steps, newConflicts);
     const batch = { version, clientId, steps: json };
-    this.recent.push(batch);
-    if (this.recent.length > keptBatches) this.recent.shift();
+    const bytes = JSON.stringify(json).length;
+    this.recent.push({ batch, bytes });
+    this.recentBytes += bytes;
+    while (
+      this.recent.length > keptBatches ||
+      (this.recent.length > 1 && this.recentBytes > keptBatchBytes)
+    ) {
+      this.recentBytes -= this.recent.shift()?.bytes ?? 0;
+    }
     return batch;
   }
 
@@ -123,8 +132,12 @@ export class LivePage {
 
   stepsSince(version: number): StepsBatch[] | null {
     if (version === this.version) return [];
-    const start = this.recent.findIndex((batch) => batch.version === version);
-    return start === -1 ? null : this.recent.slice(start);
+    const start = this.recent.findIndex(
+      (kept) => kept.batch.version === version,
+    );
+    return start === -1
+      ? null
+      : this.recent.slice(start).map((kept) => kept.batch);
   }
 
   writtenDoc(version: number | null): Node {

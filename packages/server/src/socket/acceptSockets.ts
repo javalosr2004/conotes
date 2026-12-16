@@ -65,11 +65,17 @@ function connect(
     if (host === undefined)
       throw new RequestError("not-found", "No such workspace");
     if (joined !== null) await joined.host.leave(joined.listener);
-    joined = {
-      host,
-      listener: { ...person, clientId: message.clientId, send },
+    joined = null;
+    const listener: Listener = {
+      ...person,
+      clientId: message.clientId,
+      send,
+      close: () => {
+        socket.close(4001, "This tab id joined again elsewhere");
+      },
     };
-    host.join(joined.listener);
+    await host.join(listener);
+    joined = { host, listener };
   };
 
   socket.on("message", (data) => {

@@ -1,16 +1,12 @@
 import { readdir } from "node:fs/promises";
-import {
-  isMarkdownName,
-  readPage,
-  withoutMarkdownExtension,
-} from "@conotes/core";
+import { isMarkdownName, withoutMarkdownExtension } from "@conotes/core";
 import type {
   ClientMessage,
   RuntimeToServerMessage,
   ServerMessage,
   ServerToRuntimeMessage,
 } from "@conotes/protocol";
-import type { Node } from "prosemirror-model";
+import { answerHistory } from "../history/historyRequests";
 import { PageHistory } from "../history/pageHistory";
 import { folderPagesLinkedFrom } from "../pages/links";
 import { createPage, moveItem, renameItem } from "../pages/pageOperations";
@@ -24,7 +20,7 @@ import {
 import { searchPages } from "../search/searchPages";
 import { PageTexts } from "../search/pageTexts";
 import type { LivePage } from "../sync/livePage";
-import { LivePages, docJson } from "../sync/livePages";
+import { LivePages } from "../sync/livePages";
 import type { Subscriber } from "../sync/livePages";
 import { WrittenStore } from "../sync/writtenStore";
 import { markFavorite, readFavorites } from "./favorites";
@@ -40,7 +36,10 @@ import { prepareWorkspaceFolder, statePath } from "./workspaceFolder";
 
 export interface Listener extends Subscriber {
   name: string;
+  close?: () => void;
 }
+
+const maxPagesPerTab = 32;
 
 export interface RuntimeLink {
   send: (message: ServerToRuntimeMessage) => void;
@@ -168,7 +167,15 @@ export class WorkspaceHost {
     }
   }
 
-  join(listener: Listener): void {
+  async join(listener: Listener): Promise<void> {
+    for (const other of this.listeners.keys()) {
+      if (other.clientId !== listener.clientId) continue;
+      if (other.userId !== listener.userId) {
+        throw new RequestError("forbidden", "That tab id is in use");
+      }
+      await this.leave(other);
+      other.close?.();
+    }
     this.listeners.set(listener, new Set());
     listener.send({
       v: 1,
@@ -206,10 +213,22 @@ export class WorkspaceHost {
     switch (message.type) {
       case "workspace.join":
         throw new RequestError("bad-message", "Already joined");
-      case "page.subscribe":
-        this.listeners.get(listener)?.add(message.pageId);
+      case "page.subscribe": {
+        const open = this.listeners.get(listener);
+        if (
+          open !== undefined &&
+          !open.has(message.pageId) &&
+          open.size >= maxPagesPerTab
+        ) {
+          throw new RequestError(
+            "too-large",
+            "This tab has too many pages open",
+          );
+        }
+        open?.add(message.pageId);
         await this.pages.subscribe(listener, message.pageId, message.version);
         return;
+      }
       case "page.unsubscribe":
         this.listeners.get(listener)?.delete(message.pageId);
         for (const changed of this.presence.remove(
@@ -301,28 +320,9 @@ export class WorkspaceHost {
         });
         return;
       case "history.list":
-        listener.send({
-          v: 1,
-          type: "history.listed",
-          pageId: message.pageId,
-          entries: await this.history.list(message.pageId),
-        });
-        return;
       case "history.read":
-        listener.send({
-          v: 1,
-          type: "history.version",
-          pageId: message.pageId,
-          entryId: message.entryId,
-          doc: docJson(await this.historyDoc(message.pageId, message.entryId)),
-        });
-        return;
       case "history.restore":
-        await this.pages.restore(
-          message.pageId,
-          await this.historyDoc(message.pageId, message.entryId),
-          listener.userId,
-        );
+        await answerHistory(this.history, this.pages, listener, message);
         return;
       case "chat.send":
       case "permission.answer":
@@ -459,10 +459,6 @@ export class WorkspaceHost {
     }).catch((error: unknown) => {
       console.error("Could not update the tree after a save", error);
     });
-  }
-
-  private async historyDoc(pageId: string, entryId: string): Promise<Node> {
-    return readPage(await this.history.read(pageId, entryId)).markdown.doc;
   }
 
   private wrote(path: string, content: string, version: number | null): void {
