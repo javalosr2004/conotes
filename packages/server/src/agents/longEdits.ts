@@ -58,6 +58,14 @@ function locationProblem(
   return null;
 }
 
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : "The edit failed";
+}
+
+function codeOf(error: unknown): unknown {
+  return error instanceof Error && "code" in error ? error.code : null;
+}
+
 export function splice(
   text: string,
   find: string | undefined,
@@ -106,6 +114,25 @@ export class LongEdits {
   ) {}
 
   async start(turn: RunningTurn, message: Of<"edit.start">): Promise<void> {
+    const error = await this.opened(turn, message).catch(errorText);
+    const address = {
+      v: 1,
+      chatId: turn.chatId,
+      turnId: turn.turnId,
+      editId: message.editId,
+    } as const;
+    this.context.runtimes.send(
+      turn.runtimeId,
+      error === null
+        ? { ...address, type: "edit.opened" }
+        : { ...address, type: "edit.refused", error },
+    );
+  }
+
+  private async opened(
+    turn: RunningTurn,
+    message: Of<"edit.start">,
+  ): Promise<string | null> {
     const error =
       writeRefusal(turn.role, message.path) ??
       locationProblem(
@@ -113,35 +140,20 @@ export class LongEdits {
         message.find,
         message.path,
       );
-    if (error !== null) {
-      this.context.runtimes.send(turn.runtimeId, {
-        v: 1,
-        type: "edit.refused",
-        chatId: turn.chatId,
-        turnId: turn.turnId,
-        editId: message.editId,
-        error,
-      });
-      return;
+    if (error === null) {
+      await this.openEdit("stream", turn, message, message.mode);
     }
-    await this.openEdit("stream", turn, message, message.mode);
-    this.context.runtimes.send(turn.runtimeId, {
-      v: 1,
-      type: "edit.opened",
-      chatId: turn.chatId,
-      turnId: turn.turnId,
-      editId: message.editId,
-    });
+    return error;
   }
 
   async draft(turn: RunningTurn, message: Of<"edit.draft">): Promise<void> {
+    const text = await this.currentText(message.path).catch(
+      () => false as const,
+    );
     if (
+      text === false ||
       writeRefusal(turn.role, message.path) !== null ||
-      locationProblem(
-        await this.currentText(message.path),
-        message.find,
-        message.path,
-      ) !== null
+      locationProblem(text, message.find, message.path) !== null
     ) {
       return;
     }
@@ -163,9 +175,14 @@ export class LongEdits {
         : await this.context.pages.withPage(page.pageId, (live) =>
             Promise.resolve(live),
           );
-    return doc === null
-      ? readTextOrNull(join(this.context.folder, path))
-      : writePage(doc.source, doc.doc);
+    if (doc !== null) return writePage(doc.source, doc.doc);
+    return readTextOrNull(join(this.context.folder, path)).catch(
+      (error: unknown) => {
+        if (codeOf(error) === "EISDIR")
+          throw new Error(`${path} is not a file`);
+        throw error;
+      },
+    );
   }
 
   private async openEdit(
@@ -258,8 +275,31 @@ export class LongEdits {
       });
       return;
     }
-    const version = await this.commit(edit);
+    const by = { chatId: turn.chatId, turnId: turn.turnId, editId };
+    const committed = await this.commit(edit).then(
+      (version) => ({ version }),
+      (error: unknown) => ({ error: errorText(error) }),
+    );
     this.previewEnded(edit);
+    if ("error" in committed) {
+      await this.context.chats.append(turn.chatId, {
+        type: "edit.rejected",
+        turnId: turn.turnId,
+        at: now(),
+        editId,
+        path: edit.path,
+        reason: committed.error,
+      });
+      this.context.runtimes.send(turn.runtimeId, {
+        v: 1,
+        type: "file.result",
+        path: edit.path,
+        by,
+        result: { kind: "rejected", reason: committed.error },
+      });
+      return;
+    }
+    const { version } = committed;
     this.writes.changes.wroteText(turn.turnId, editId, edit.content);
     await this.context.chats.append(turn.chatId, {
       type: "edit.applied",
@@ -273,7 +313,7 @@ export class LongEdits {
       v: 1,
       type: "file.result",
       path: edit.path,
-      by: { chatId: turn.chatId, turnId: turn.turnId, editId },
+      by,
       result: { kind: "applied", version },
     });
   }

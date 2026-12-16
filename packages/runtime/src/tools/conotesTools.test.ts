@@ -588,3 +588,27 @@ test("cancelling answers a waiting permission and question and closes the open e
     "ended",
   ]);
 });
+
+test("cancelling answers an edit_end still waiting for the server", async () => {
+  const { harness, chatId, turnId, reached, passGate, call } = await gatedTurn([
+    notice("start-1", "edit_start"),
+    gate("gate-1"),
+    { type: "text", text: "Q2" },
+    notice("end-1", "edit_end"),
+    gate("gate-2"),
+  ]);
+  harness.answer = (message) =>
+    message.type === "edit.start" ? { ...message, type: "edit.opened" } : null;
+  await reached(1);
+  await call("edit_start", { path: "Roadmap.md" });
+  await passGate(1);
+  await reached(2);
+  const ending = call("edit_end", {});
+  await harness.wait("edit.end");
+  harness.send({ v: 1, type: "turn.cancel", chatId, turnId });
+  assert.deepEqual(await ending, {
+    isError: true,
+    text: "The turn was cancelled.",
+  });
+  await harness.wait("turn.ended");
+});

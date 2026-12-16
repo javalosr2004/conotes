@@ -107,6 +107,7 @@ async function run(
         );
       }
       const result = await ended.result;
+      if (turn.cancelled) return failed("The turn was cancelled.");
       return result.kind === "applied"
         ? ok(`Applied to ${ended.path}.`)
         : failed(rejectionNote(ended.path, result.reason));

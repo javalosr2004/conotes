@@ -351,3 +351,28 @@ test("a Claude Code edit streams into the page as a preview at its old text and 
   );
   await server.close();
 });
+
+test("edit_start on a folder is refused and the turn goes on", async () => {
+  const place = await makePlace({ "Projects/Plan.md": "# Plan\n" });
+  const server = await serveAgents(place, {
+    claude: {
+      scenario: {
+        steps: [
+          {
+            type: "callTool",
+            toolCallId: "start-1",
+            server: "conotes",
+            tool: "edit_start",
+            input: { path: "Projects" },
+          },
+          { type: "text", text: "After the refusal." },
+        ],
+      },
+    },
+  });
+  const tab = await Tab.open(server);
+  const chatId = await newChat(tab, server, "claude");
+  const turnId = sendMessage(tab, chatId);
+  assert.equal((await turnEnded(tab, chatId, turnId)).status, "finished");
+  await server.close();
+});

@@ -333,6 +333,14 @@ export class TurnRun {
     this.permissions.clear();
     for (const resolve of this.questions.values()) resolve(null);
     this.questions.clear();
+    for (const resolve of this.results.values()) {
+      resolve({ kind: "rejected", reason: "The turn was cancelled" });
+    }
+    this.results.clear();
+    for (const resolve of this.comments.values()) {
+      resolve({ kind: "refused", error: "The turn was cancelled" });
+    }
+    this.comments.clear();
     this.longEdit.cancel();
     this.finish();
   }
@@ -390,7 +398,7 @@ export class TurnRun {
       by: { chatId: this.chatId, turnId: this.turnId, editId },
     });
     const settled = await result;
-    if (settled.kind === "rejected") {
+    if (settled.kind === "rejected" && !this.cancelled) {
       throw RequestError.internalError(
         { path: inside },
         rejectionNote(inside, settled.reason),
