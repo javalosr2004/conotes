@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import fc from "fast-check";
 import { Transform } from "prosemirror-transform";
-import type { ReplaceStep } from "prosemirror-transform";
+import { ReplaceStep } from "prosemirror-transform";
 import { readPage } from "../markdown/pageFile";
 import { docArbitrary } from "../markdown/testing/docArbitrary";
 import { stepsBetween } from "./docSteps";
@@ -27,7 +27,8 @@ test("a change inside a paragraph replaces only the changed words", () => {
     .markdown.doc;
   const steps = stepsBetween(from, to);
   assert.equal(steps.length, 1);
-  const step = steps[0] as ReplaceStep;
+  const step = steps[0];
+  assert.ok(step instanceof ReplaceStep);
   assert.equal(from.textBetween(step.from, step.to), "Again");
   assert.ok(applied(from, to).eq(to));
 });

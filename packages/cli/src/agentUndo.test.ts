@@ -101,9 +101,6 @@ test("after a restart, undo is refused when later edits touched the same text", 
   await again.subscribe(roadmap);
   again.send({ type: "chat.undo", chatId, turnId, editId: null });
   const refused = await again.wait("undo.refused");
-  assert.deepEqual(
-    [refused.reason, refused.paths],
-    ["later-edits", [roadmap]],
-  );
+  assert.deepEqual([refused.reason, refused.paths], ["later-edits", [roadmap]]);
   await second.close();
 });

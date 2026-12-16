@@ -375,7 +375,11 @@ test("only a chat nobody named takes its first message as its title", async () =
   });
   const tab = await Tab.open(server);
   const unnamed = await newChat(tab, server, "replier");
-  await turnEnded(tab, unnamed, sendMessage(tab, unnamed, "Plan Q2\nin detail"));
+  await turnEnded(
+    tab,
+    unnamed,
+    sendMessage(tab, unnamed, "Plan Q2\nin detail"),
+  );
   assert.equal(tab.chat(unnamed).title, "Plan Q2");
   const named = await newChat(tab, server, "replier");
   tab.send({ type: "chat.rename", chatId: named, title: "New chat" });

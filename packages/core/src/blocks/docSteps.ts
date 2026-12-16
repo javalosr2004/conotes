@@ -82,7 +82,7 @@ export function stepsBetween(from: Node, to: Node): Step[] {
     }
     const narrow = narrowStep(transform.doc, to, region);
     const exact = narrow?.apply(transform.doc).doc?.eq(wanted) === true;
-    transform.step(exact && narrow !== null ? narrow : whole);
+    transform.step(exact ? narrow : whole);
   }
   return transform.steps;
 }
