@@ -327,6 +327,9 @@ export default defineConfig(
       "**/*.test.mjs",
       "packages/web/src/main.tsx",
       "packages/cli/src/bin.ts",
+      "e2e/look.ts",
+      "e2e/runJourneys.ts",
+      "e2e/journeys/**",
       "packages/runtime/src/agents/fake/fakeAgentProcess.ts",
     ],
     rules: {

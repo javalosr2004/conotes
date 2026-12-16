@@ -3,6 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "e2e": "pnpm --filter @conotes/web build && tsx runJourneys.ts",
+    "look": "pnpm --silent --filter @conotes/web build && tsx look.ts"
+  },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@conotes/cli": "workspace:*",
