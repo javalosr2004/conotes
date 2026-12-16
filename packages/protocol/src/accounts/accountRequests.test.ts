@@ -5,9 +5,12 @@ import {
   invitationPreviewSchema,
   joinLinkRequestSchema,
   linkPreviewSchema,
+  linkTokenSchema,
   sessionSchema,
   setupRequestSchema,
   signInRequestSchema,
+  tokenRequestSchema,
+  workspaceRefSchema,
 } from "./accountRequests";
 import { ids, secrets, testExamples } from "../testing/examples";
 
@@ -101,12 +104,24 @@ testExamples("link preview", linkPreviewSchema, {
 });
 
 testExamples("join link request", joinLinkRequestSchema, {
-  accepts: [{ token: secrets.token, name: "Visitor" }],
+  accepts: [{ linkId: ids.link, token: secrets.token, name: "Visitor" }],
   rejects: [
-    { token: secrets.token, name: "   " },
-    { token: secrets.token },
-    { token: `${secrets.token}=`, name: "Visitor" },
+    { linkId: ids.link, token: secrets.token, name: "   " },
+    { linkId: ids.link, token: secrets.token },
+    { token: secrets.token, name: "Visitor" },
+    { linkId: "Roadmap", token: secrets.token, name: "Visitor" },
+    { linkId: ids.link, token: `${secrets.token}=`, name: "Visitor" },
   ],
+});
+
+testExamples("link token", linkTokenSchema, {
+  accepts: [{ linkId: ids.link, token: secrets.token }],
+  rejects: [{ token: secrets.token }, { linkId: ids.link, token: "short" }],
+});
+
+testExamples("token request", tokenRequestSchema, {
+  accepts: [{ token: secrets.token }],
+  rejects: [{}, { token: "short" }, { token: secrets.token, extra: 1 }],
 });
 
 testExamples("create workspace request", createWorkspaceRequestSchema, {
@@ -123,4 +138,9 @@ testExamples("API error", apiErrorSchema, {
     { code: "teapot", message: "x" },
     { code: "forbidden", message: "" },
   ],
+});
+
+testExamples("workspace reference", workspaceRefSchema, {
+  accepts: [{ workspaceId: ids.workspace }],
+  rejects: [{}, { workspaceId: "Team notes" }],
 });

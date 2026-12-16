@@ -49,7 +49,6 @@ export const migrations: readonly string[] = [
 
   CREATE TABLE links (
     id TEXT PRIMARY KEY,
-    token_hash TEXT NOT NULL UNIQUE,
     workspace_id TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
     page_id TEXT NOT NULL,
     role TEXT NOT NULL CHECK (role IN (${pageRoles})),

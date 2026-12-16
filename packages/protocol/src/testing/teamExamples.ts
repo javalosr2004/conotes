@@ -41,7 +41,14 @@ export const teamServerMessages = [
     invitations: [
       { id: ids.invitation, email: null, role: "editor", expiresAt: ids.at },
     ],
-    links: [{ id: ids.link, pageId: ids.page, role: "commenter" }],
+    links: [
+      {
+        id: ids.link,
+        pageId: ids.page,
+        role: "commenter",
+        token: secrets.token,
+      },
+    ],
     grants: [{ pageId: ids.page, userId: "ben", role: "editor" }],
   },
   {

@@ -63,16 +63,7 @@ test("no secret is stored in the clear", async () => {
   const user = store.accounts.completeSetup("setup-code-4f9a2c", ana);
   assert.ok(typeof user !== "string");
   const workspace = store.workspaces.create("Team notes", user.id);
-  const secrets = [
-    "setup-code-4f9a2c",
-    store.accounts.startSession(user.id),
-    store.sharing.createLink({
-      workspaceId: workspace.id,
-      pageId: "0f8e1d2c-3b4a-4c5d-8e6f-7a8b9c0d1e2f",
-      role: "viewer",
-      createdBy: user.id,
-    }).token,
-  ];
+  const secrets = ["setup-code-4f9a2c", store.accounts.startSession(user.id)];
   const invitation = store.sharing.invite({
     workspaceId: workspace.id,
     role: "editor",
