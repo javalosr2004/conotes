@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Node } from "prosemirror-model";
@@ -198,5 +199,20 @@ test("a long edit of a plain file whose find text changed meanwhile is rejected,
   const result = await write("moved", '<circle r="3"/>');
   assert.equal(result.kind, "rejected");
   assert.equal(await readText(folder, "plan.svg"), changed);
+  await host.close();
+});
+
+test("a long edit through a link into .conotes or out of the workspace is refused", async () => {
+  const { folder, host, start } = await turnWith({ "Roadmap.md": page });
+  const outside = await mkdtemp(join(tmpdir(), "conotes-outside-"));
+  await symlink(outside, join(folder, "away"));
+  await symlink(join(folder, ".conotes"), join(folder, "state"));
+  assert.equal(
+    await start("away", "away/escaped.txt"),
+    "away/escaped.txt is outside the workspace",
+  );
+  assert.match(await start("state", "state/favorites.json"), /\.conotes/);
+  assert.match(await start("turns", "state/history/turns/x.json"), /\.conotes/);
+  await assert.rejects(readFile(join(outside, "escaped.txt")));
   await host.close();
 });

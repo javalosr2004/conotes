@@ -1,13 +1,25 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mock, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Role } from "./agentContext";
 import { FakeRuntime } from "../testing/fakeRuntime";
 import { TestClient, pageIdAt } from "../testing/testClient";
-import { makeWorkspace, readText } from "../testing/workspaceFolder";
+import {
+  eventually,
+  makeWorkspace,
+  readText,
+} from "../testing/workspaceFolder";
 import { WorkspaceHost } from "../workspace/workspaceHost";
 
 const never = { saveDelayMs: 600_000, snapshotDelayMs: 600_000 };
@@ -147,4 +159,108 @@ test("an agent's write waits for its own report after an earlier one took long t
   assert.deepEqual(fromDisk, []);
   await host.close();
   assert.match(await readText(folder, "Roadmap.md"), /Charlie\./);
+});
+
+test("putting back or undoing a write never writes through a link into .conotes or out of the workspace", async () => {
+  const folder = await makeWorkspace({
+    "Roadmap.md": "## Q1\n",
+    ".conotes/key": "secret\n",
+  });
+  const outside = await mkdtemp(join(tmpdir(), "conotes-outside-"));
+  await writeFile(join(outside, "kept.txt"), "kept\n");
+  await symlink(outside, join(folder, "away"));
+  await symlink(join(folder, ".conotes"), join(folder, "state"));
+  const roles = new Map<string, Role>();
+  const host = await WorkspaceHost.open(folder, {
+    ...never,
+    roleOf: (userId) => roles.get(userId) ?? "viewer",
+  });
+  const owner = { userId: "ana", name: "Ana" };
+  const ana = new TestClient(host, "ana-tab", "Ana", "ana");
+  await ana.joined;
+  const turn = async (role: Role) => {
+    roles.set("ana", "editor");
+    const runtimeId = `mac-${role}`;
+    await (await FakeRuntime.attach(host, owner, runtimeId)).detach();
+    const chatId = randomUUID();
+    const turnId = randomUUID();
+    await ana.request({
+      v: 1,
+      type: "chat.create",
+      chatId,
+      agent: { runtimeId, agent: "fake" },
+    });
+    await ana.request({
+      v: 1,
+      type: "chat.send",
+      chatId,
+      turnId,
+      text: "Go",
+      context: null,
+    });
+    roles.set("ana", role);
+    const runtime = await FakeRuntime.attach(host, owner, runtimeId);
+    await runtime.waitFor("turn.start");
+    const write = async (path: string, before: string) => {
+      await runtime.receive({
+        v: 1,
+        type: "file.changed",
+        path,
+        baseVersion: null,
+        content: "written\n",
+        before,
+        by: { chatId, turnId, editId: path },
+      });
+      return runtime.waitFor(
+        "file.result",
+        (message) => message.by.editId === path,
+      );
+    };
+    const end = () =>
+      runtime.receive({
+        v: 1,
+        type: "turn.ended",
+        chatId,
+        turnId,
+        result: { kind: "finished", stopReason: "end_turn" },
+      });
+    return { chatId, turnId, write, end };
+  };
+  const viewer = await turn("viewer");
+  for (const path of [".conotes/key", "state/key", "away/kept.txt"]) {
+    assert.equal(
+      (await viewer.write(path, "forged\n")).result.kind,
+      "rejected",
+    );
+  }
+  assert.equal(await readText(folder, ".conotes/key"), "secret\n");
+  assert.equal(await readFile(join(outside, "kept.txt"), "utf8"), "kept\n");
+  await viewer.end();
+  const editor = await turn("editor");
+  await mkdir(join(folder, "here"));
+  await writeFile(join(folder, "here", "kept.txt"), "written\n");
+  assert.equal(
+    (await editor.write("here/kept.txt", "kept\n")).result.kind,
+    "applied",
+  );
+  await editor.end();
+  await rm(join(folder, "here"), { recursive: true });
+  await writeFile(join(outside, "kept.txt"), "written\n");
+  await symlink(outside, join(folder, "here"));
+  await ana
+    .request({
+      v: 1,
+      type: "chat.undo",
+      chatId: editor.chatId,
+      turnId: editor.turnId,
+      editId: null,
+    })
+    .catch(() => undefined);
+  await eventually(
+    () =>
+      ana.of("undo.refused").length > 0 ||
+      ana.of("chat.event").some((m) => m.event.type === "turn.undone"),
+  );
+  assert.equal(await readFile(join(outside, "kept.txt"), "utf8"), "written\n");
+  await host.close();
 });

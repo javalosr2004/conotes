@@ -1,4 +1,5 @@
 import { isStatePath } from "@conotes/core";
+import { stateRefusal } from "../disk/realTarget";
 import type {
   AgentChoice,
   RuntimeTurnEvent,
@@ -106,10 +107,7 @@ export function canComment(role: Role): boolean {
 
 export function writeRefusal(role: Role, path: string): string | null {
   if (!canEdit(role)) return `A ${role}'s agent cannot edit`;
-  if (isStatePath(path)) {
-    return "CoNotes keeps its own files in .conotes; write somewhere else";
-  }
-  return null;
+  return isStatePath(path) ? stateRefusal : null;
 }
 
 export function turnAuthor(turn: RunningTurn, editId: string | null): Author {

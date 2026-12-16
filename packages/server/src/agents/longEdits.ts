@@ -7,6 +7,7 @@ import type { Node } from "prosemirror-model";
 import { Transform } from "prosemirror-transform";
 import type { Step } from "prosemirror-transform";
 import { readTextOrNull } from "../disk/files";
+import { writableFile } from "../disk/realTarget";
 import { now } from "../chats/chatBook";
 import type { Subscriber } from "../sync/livePages";
 import { turnAuthor, writeRefusal } from "./agentContext";
@@ -133,6 +134,7 @@ export class LongEdits {
     turn: RunningTurn,
     message: Of<"edit.start">,
   ): Promise<string | null> {
+    await writableFile(this.context.folder, message.path);
     const error =
       writeRefusal(turn.role, message.path) ??
       locationProblem(
@@ -402,20 +404,15 @@ export class LongEdits {
           : readPage(spliced).markdown.doc;
       });
     }
-    const before = await readTextOrNull(join(this.context.folder, edit.path));
-    const next = splice(before ?? "", edit.find, edit.mode, edit.content);
-    if (next === null) {
-      throw new Error(
-        `${edit.path} changed while you wrote and find no longer matches one place, so nothing was written; read it and try again`,
-      );
-    }
-    await this.writes.writeFile(
-      edit.turn,
-      edit.editId,
-      edit.path,
-      before,
-      next,
-    );
+    await this.writes.writeFile(edit.turn, edit.editId, edit.path, (before) => {
+      const next = splice(before ?? "", edit.find, edit.mode, edit.content);
+      if (next === null) {
+        throw new Error(
+          `${edit.path} changed while you wrote and find no longer matches one place, so nothing was written; read it and try again`,
+        );
+      }
+      return next;
+    });
     return null;
   }
 }

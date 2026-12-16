@@ -1,10 +1,10 @@
 import { rm } from "node:fs/promises";
-import { join } from "node:path";
 import { mergeDoc } from "@conotes/core";
 import type { ServerMessage } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
 import { now } from "../chats/chatBook";
 import { readTextOrNull, writeAtomically } from "../disk/files";
+import { realTarget, writableFile } from "../disk/realTarget";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
 import { statePath } from "../workspace/workspaceFolder";
@@ -127,9 +127,12 @@ export class TurnUndo {
       else if (!undone.eq(current)) changed = true;
     }
     for (const file of changes.files) {
-      const current = await readTextOrNull(
-        join(this.context.folder, file.path),
-      );
+      const target = await realTarget(this.context.folder, file.path);
+      if (target.kind !== "file") {
+        blocked.push(file.path);
+        continue;
+      }
+      const current = await readTextOrNull(target.absolute);
       if (current === file.before) continue;
       if (current === file.after) changed = true;
       else blocked.push(file.path);
@@ -147,7 +150,7 @@ export class TurnUndo {
       await this.context.pages.snapshotNow(page.pageId, userId, null);
     }
     for (const file of changes.files) {
-      const path = join(this.context.folder, file.path);
+      const path = await writableFile(this.context.folder, file.path);
       if (file.before === null) {
         await rm(path, { force: true });
       } else {

@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
-import { join } from "node:path";
 import { isMarkdownName, readPage } from "@conotes/core";
 import type {
   RuntimeToServerMessage,
   ServerToRuntimeMessage,
   Writer,
 } from "@conotes/protocol";
-import { writeAtomically } from "../disk/files";
+import { readTextOrNull, writeAtomically } from "../disk/files";
+import { realTarget, targetRefusal, writableFile } from "../disk/realTarget";
 import type { LivePage } from "../sync/livePage";
 import { diskAuthor } from "../sync/pageFiles";
 import { statePath } from "../workspace/workspaceFolder";
@@ -17,7 +17,7 @@ import {
   turnAuthor,
   writeRefusal,
 } from "./agentContext";
-import type { AgentContext, PageRef, RunningTurn } from "./agentContext";
+import type { AgentContext, PageRef, Role, RunningTurn } from "./agentContext";
 import { now } from "../chats/chatBook";
 import { findText } from "./docText";
 import type { Range } from "./docText";
@@ -114,9 +114,10 @@ export class AgentWrites {
       await this.write(writer, message.by, message);
       return;
     }
-    const refusal = turns
-      .map((turn) => writeRefusal(turn.role, message.path))
-      .find((reason) => reason !== null);
+    const refusals = await Promise.all(
+      turns.map((turn) => this.refusal(turn.role, message.path)),
+    );
+    const refusal = refusals.find((reason) => reason !== null);
     const only = turns.length === 1 ? turns[0] : undefined;
     if (only !== undefined && mayHaveWritten(only, message.path)) {
       await this.write(
@@ -144,12 +145,14 @@ export class AgentWrites {
     turn: RunningTurn,
     editId: string,
     path: string,
-    before: string | null,
-    content: string,
+    edit: (before: string | null) => string,
   ): Promise<void> {
+    const target = await writableFile(this.context.folder, path);
+    const before = await readTextOrNull(target);
+    const content = edit(before);
     await writeAtomically(
       statePath(this.context.folder, "tmp"),
-      join(this.context.folder, path),
+      target,
       content,
       () => {
         this.context.wrote(path, content);
@@ -169,13 +172,19 @@ export class AgentWrites {
       await this.context.pages.writeBack(page.pageId);
       return;
     }
+    const target = await realTarget(this.context.folder, path);
+    if (target.kind === "state") {
+      await this.context.state.changed(target.inside, true);
+      return;
+    }
+    if (target.kind === "outside") return;
     if (before === null) {
-      await rm(join(this.context.folder, path), { force: true });
+      await rm(target.absolute, { force: true });
       this.context.wrote(path, null);
     } else {
       await writeAtomically(
         statePath(this.context.folder, "tmp"),
-        join(this.context.folder, path),
+        target.absolute,
         before,
         () => {
           this.context.wrote(path, before);
@@ -183,6 +192,13 @@ export class AgentWrites {
       );
     }
     await this.context.rescan();
+  }
+
+  private async refusal(role: Role, path: string): Promise<string | null> {
+    return (
+      writeRefusal(role, path) ??
+      targetRefusal(path, await realTarget(this.context.folder, path))
+    );
   }
 
   private async write(
@@ -194,7 +210,7 @@ export class AgentWrites {
     if (turn.writingSteps.get(editId)?.kind === "edit") {
       turn.writingSteps.delete(editId);
     }
-    const refusal = writeRefusal(turn.role, message.path);
+    const refusal = await this.refusal(turn.role, message.path);
     if (refusal !== null) {
       await this.restore(message.path, message.before ?? null);
       await this.context.chats.append(turn.chatId, {
