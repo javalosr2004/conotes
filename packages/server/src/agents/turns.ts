@@ -99,7 +99,7 @@ export class Turns {
     if (
       text !== null &&
       state.turns.length === 0 &&
-      state.title === "New chat"
+      !this.context.chats.named(chatId)
     ) {
       const title = (text.split("\n")[0] ?? "").trim().slice(0, 80);
       if (title !== "") events.push({ type: "chat.renamed", at: now(), title });

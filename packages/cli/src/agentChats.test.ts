@@ -367,3 +367,24 @@ test("a chat is renamed, given another agent and deleted; computers are configur
   assert.deepEqual([missing.code, missing.id], ["not-found", chatId]);
   await server.close();
 });
+
+test("only a chat nobody named takes its first message as its title", async () => {
+  const place = await makePlace();
+  const server = await serveAgents(place, {
+    replier: { scenario: fakeScenarios.reply },
+  });
+  const tab = await Tab.open(server);
+  const unnamed = await newChat(tab, server, "replier");
+  await turnEnded(tab, unnamed, sendMessage(tab, unnamed, "Plan Q2\nin detail"));
+  assert.equal(tab.chat(unnamed).title, "Plan Q2");
+  const named = await newChat(tab, server, "replier");
+  tab.send({ type: "chat.rename", chatId: named, title: "New chat" });
+  await tab.wait(
+    "chat.event",
+    (message) =>
+      message.chatId === named && message.event.type === "chat.renamed",
+  );
+  await turnEnded(tab, named, sendMessage(tab, named, "Plan Q3"));
+  assert.equal(tab.chat(named).title, "New chat");
+  await server.close();
+});

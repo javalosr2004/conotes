@@ -4,7 +4,7 @@ import type {
   RuntimeToServerMessage,
 } from "@conotes/protocol";
 import type { Step } from "prosemirror-transform";
-import { ChatBook, now } from "../chats/chatBook";
+import { ChatBook, now, untitledChat } from "../chats/chatBook";
 import { Comments } from "../comments/comments";
 import type { CommentToAgent } from "../comments/comments";
 import type { Author, LivePage } from "../sync/livePage";
@@ -422,13 +422,17 @@ export class AgentWork {
       this.chats.ownedBy(chatId, listener.userId);
       return;
     }
-    await this.chats.create(chatId, {
-      type: "chat.created",
-      at: now(),
-      title: title ?? "New chat",
-      owner: listener.userId,
-      agent,
-    });
+    await this.chats.create(
+      chatId,
+      {
+        type: "chat.created",
+        at: now(),
+        title: title ?? untitledChat,
+        owner: listener.userId,
+        agent,
+      },
+      title !== undefined,
+    );
   }
 
   private checkTarget(listener: Subscriber, target: AgentTarget): void {

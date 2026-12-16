@@ -17,12 +17,15 @@ import {
 
 const maxOpenChatsPerTab = 8;
 
+export const untitledChat = "New chat";
+
 export function now(): string {
   return new Date().toISOString();
 }
 
 interface Chat {
   state: ChatState;
+  named: boolean;
   updatedAt: string;
   queue: Promise<unknown>;
   openers: Set<Subscriber>;
@@ -71,6 +74,9 @@ export class ChatBook {
       if (state.owner === null) continue;
       this.chats.set(chatId, {
         state,
+        named:
+          state.title !== untitledChat ||
+          events.some((event) => event.type === "chat.renamed"),
         updatedAt: events.at(-1)?.at ?? now(),
         queue: Promise.resolve(),
         openers: new Set(),
@@ -84,6 +90,10 @@ export class ChatBook {
 
   states(): ChatState[] {
     return [...this.chats.values()].map((chat) => chat.state);
+  }
+
+  named(chatId: string): boolean {
+    return this.chats.get(chatId)?.named ?? false;
   }
 
   turn(chatId: string, turnId: string): TurnState | null {
@@ -111,10 +121,12 @@ export class ChatBook {
   async create(
     chatId: string,
     created: Extract<SavedChatEvent, { type: "chat.created" }>,
+    named: boolean,
   ): Promise<boolean> {
     if (this.chats.has(chatId)) return false;
     this.chats.set(chatId, {
       state: reduceChat(foldChat(chatId, []), created),
+      named,
       updatedAt: created.at,
       queue: Promise.resolve(),
       openers: new Set(),
@@ -219,6 +231,7 @@ export class ChatBook {
     await appendChatEvents(this.folder, chatId, events);
     for (const saved of events) {
       chat.state = reduceChat(chat.state, saved);
+      if (saved.type === "chat.renamed") chat.named = true;
       chat.updatedAt = saved.at;
       this.broadcast(chat, chatId, saved);
     }
