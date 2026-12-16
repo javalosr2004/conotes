@@ -11,6 +11,7 @@ import { statePath } from "../workspace/workspaceFolder";
 import { canEdit } from "./agentContext";
 import type { AgentContext } from "./agentContext";
 import type { Changes, TurnChanges } from "./turnChanges";
+import { changesFromHistory } from "./turnHistory";
 
 type Refusal = Extract<ServerMessage, { type: "undo.refused" }>;
 
@@ -38,7 +39,11 @@ export class TurnUndo {
     if (state === null || turn === undefined) {
       throw new RequestError("not-found", "No such turn");
     }
-    const changes = this.changes.changesOf(request.turnId, request.editId);
+    const remembered = this.changes.changesOf(request.turnId, request.editId);
+    const changes =
+      remembered.pages.length + remembered.files.length > 0
+        ? remembered
+        : await changesFromHistory(this.context, turn, request.editId);
     const mayUndo =
       state.owner === listener.userId ||
       (canEdit(this.context.roleOf(listener.userId)) &&
@@ -73,7 +78,11 @@ export class TurnUndo {
       refuse("already-undone");
       return;
     }
-    const blocked = await this.blockedPaths(changes);
+    const moved =
+      request.request === "edit.moveToChat" && request.editId !== null
+        ? (this.changes.textOf(request.turnId, request.editId) ?? "")
+        : null;
+    const blocked = moved === "" ? null : await this.blockedPaths(changes);
     if (blocked === null) {
       refuse("nothing-to-undo");
       return;
@@ -83,15 +92,13 @@ export class TurnUndo {
       return;
     }
     await this.apply(changes, listener.userId);
-    if (request.request === "edit.moveToChat" && request.editId !== null) {
-      const text = this.changes.textOf(request.turnId, request.editId) ?? "";
-      if (text === "") return;
+    if (moved !== null && request.editId !== null) {
       await this.context.chats.append(request.chatId, {
         type: "edit.moved",
         turnId: request.turnId,
         at: now(),
         editId: request.editId,
-        text,
+        text: moved,
       });
       return;
     }

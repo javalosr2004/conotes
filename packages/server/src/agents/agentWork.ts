@@ -18,6 +18,7 @@ import { Runtimes } from "./runtimes";
 import type { Person, RuntimeLink, RuntimeRecord } from "./runtimes";
 import { TurnChanges } from "./turnChanges";
 import { answerTurn } from "./turnAnswers";
+import { snapshotBeforeTurn } from "./turnHistory";
 import { Turns } from "./turns";
 import { TurnUndo } from "./undoTurn";
 
@@ -155,6 +156,11 @@ export class AgentWork {
   ): void {
     this.longEdits.mapThrough(page.id, steps);
     if (author.turnId === undefined) return;
+    const running = this.turns.running.get(author.turnId);
+    if (running !== undefined && !running.touched.has(page.id)) {
+      running.touched.add(page.id);
+      snapshotBeforeTurn(this.context, running, page, before, steps.length);
+    }
     this.changes.pageChanged(
       author.turnId,
       author.editId ?? null,
@@ -162,7 +168,6 @@ export class AgentWork {
       before,
       page.doc,
     );
-    this.turns.running.get(author.turnId)?.touched.add(page.id);
   }
 
   attach(owner: Person, link: RuntimeLink): RuntimeConnection {

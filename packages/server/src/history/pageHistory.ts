@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { historyIndexSchema } from "@conotes/protocol";
 import type { HistoryEntry, HistoryIndex } from "@conotes/protocol";
@@ -8,7 +8,11 @@ import { RequestError } from "../workspace/requestError";
 
 const entryIdPattern = /^[0-9a-f-]{36}$/;
 
+type IndexEntry = HistoryIndex["entries"][number];
+
 export class PageHistory {
+  private readonly writing = new Map<string, Promise<unknown>>();
+
   constructor(
     private readonly folder: string,
     private readonly scratchFolder: string,
@@ -26,12 +30,39 @@ export class PageHistory {
     );
   }
 
-  async snapshot(
+  async pageIds(): Promise<string[]> {
+    const names = await readdir(this.folder).catch((): string[] => []);
+    return names.filter((name) => entryIdPattern.test(name));
+  }
+
+  async entries(pageId: string): Promise<readonly IndexEntry[]> {
+    return (await this.index(pageId)).entries;
+  }
+
+  snapshot(
     pageId: string,
     version: number,
     content: string,
     by: string,
     turn: HistoryEntry["turn"] | null = null,
+  ): Promise<HistoryEntry | null> {
+    const written = (this.writing.get(pageId) ?? Promise.resolve()).then(() =>
+      this.write(pageId, version, content, by, turn),
+    );
+    const settled = written.catch(() => undefined);
+    this.writing.set(pageId, settled);
+    void settled.then(() => {
+      if (this.writing.get(pageId) === settled) this.writing.delete(pageId);
+    });
+    return written;
+  }
+
+  private async write(
+    pageId: string,
+    version: number,
+    content: string,
+    by: string,
+    turn: HistoryEntry["turn"] | null,
   ): Promise<HistoryEntry | null> {
     const index = await this.index(pageId);
     const newest = index.entries.at(-1);
