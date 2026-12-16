@@ -9,3 +9,9 @@ export {
   serializeDoc,
 } from "./markdown/pageFile";
 export type { PageSource } from "./markdown/pageFile";
+export { diffBlocks } from "./blocks/diff.hot";
+export type { Hunk, Same } from "./blocks/diff.hot";
+export { mergeBlocks } from "./blocks/merge.hot";
+export type { MergeChunk } from "./blocks/merge.hot";
+export { mergeDoc } from "./blocks/mergeDoc";
+export type { BlockConflict, DocMerge } from "./blocks/mergeDoc";
