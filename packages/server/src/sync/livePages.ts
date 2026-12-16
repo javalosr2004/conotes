@@ -20,6 +20,7 @@ interface Session {
   subscribers: Set<Subscriber>;
   queue: Promise<unknown>;
   timers: NodeJS.Timeout[];
+  users: number;
 }
 
 export interface LivePagesContext {
@@ -58,9 +59,9 @@ export class LivePages {
     pageId: string,
     version: number | undefined,
   ): Promise<void> {
-    const session = await this.session(pageId);
+    const session = await this.acquire(pageId);
+    session.subscribers.add(subscriber);
     await this.run(session, (page) => {
-      session.subscribers.add(subscriber);
       const batches = version === undefined ? null : page.stepsSince(version);
       if (batches === null) {
         subscriber.send({
@@ -134,10 +135,12 @@ export class LivePages {
     pageId: string,
     work: (page: LivePage) => Promise<T>,
   ): Promise<T> {
-    const session = await this.session(pageId);
+    const session = await this.acquire(pageId);
+    session.users += 1;
     try {
       return await this.run(session, work);
     } finally {
+      session.users -= 1;
       if (session.subscribers.size === 0) await this.close(session, false);
     }
   }
@@ -206,6 +209,13 @@ export class LivePages {
     );
   }
 
+  private async acquire(pageId: string): Promise<Session> {
+    for (;;) {
+      const session = await this.session(pageId);
+      if (this.loaded.get(pageId) === session) return session;
+    }
+  }
+
   private session(pageId: string): Promise<Session> {
     const existing = this.sessions.get(pageId);
     if (existing !== undefined) return existing;
@@ -222,6 +232,7 @@ export class LivePages {
           subscribers: new Set(),
           queue: Promise.resolve(),
           timers: [],
+          users: 0,
         };
         this.loaded.set(pageId, session);
         return session;
@@ -303,11 +314,14 @@ export class LivePages {
   }
 
   private async close(session: Session, snapshot: boolean): Promise<void> {
+    if (this.loaded.get(session.page.id) !== session) return;
     await this.run(session, async (page) => {
       await this.save(page);
       if (snapshot) await this.snapshot(page);
+      if (session.subscribers.size === 0 && session.users === 0) {
+        this.forget(session);
+      }
     });
-    if (session.subscribers.size === 0) this.forget(session);
   }
 
   private forget(session: Session): void {

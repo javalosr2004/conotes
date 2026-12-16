@@ -201,3 +201,25 @@ test("a client that resubscribes from its version gets only the missed steps", a
   assert.equal(ben.text(), "Hi!");
   await host.close();
 });
+
+test("subscribing while the last subscriber leaves joins the live page", async () => {
+  const folder = await makeWorkspace({ "Notes.md": "Hi\n" });
+  const host = await WorkspaceHost.open(folder, never);
+  const id = pageIdAt(host, "Notes.md");
+  const ana = new TestClient(host, "ana");
+  const ben = new TestClient(host, "ben");
+  await ana.open(id);
+  ana.type("!");
+  await ana.pushUntilConfirmed();
+  ben.pageId = id;
+  await Promise.all([
+    ana.request({ v: 1, type: "page.unsubscribe", pageId: id }),
+    ben.request({ v: 1, type: "page.subscribe", pageId: id }),
+  ]);
+  ben.type(" from ben");
+  await ben.pushUntilConfirmed();
+  assert.equal(host.liveDoc(id)?.textContent, "Hi! from ben");
+  await ana.open(id);
+  assert.equal(ana.text(), "Hi! from ben");
+  await host.close();
+});
