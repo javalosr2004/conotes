@@ -110,6 +110,8 @@ test("inputs the review found now read and write back", () => {
     "a ![b](c.png) [d](e.md)",
     "**[a](b.md)**",
     "` a `",
+    "# \\#",
+    "# a \\\\\\#",
     "a\\\n\n",
     "<details>\n<summary>T</summary>\n\n- x\n\n</details>",
   ];

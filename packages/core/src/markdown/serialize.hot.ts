@@ -169,7 +169,9 @@ function serializeToggle(toggle: Node, html: boolean): string {
 function serializeHeading(heading: Node, html: boolean): string {
   const text = serializeInline(heading, html);
   const hashes = "#".repeat(Number(heading.attrs.level));
-  return text === "" ? hashes : `${hashes} ${text.replace(/#$/, "\\#")}`;
+  return text === ""
+    ? hashes
+    : `${hashes} ${text.replace(/(^|[^\\])((?:\\\\)*)#$/, "$1$2\\#")}`;
 }
 
 export function serializeBlock(
