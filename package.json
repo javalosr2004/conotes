@@ -11,13 +11,14 @@
     "format:check": "prettier --check .",
     "lint": "eslint --max-warnings 0 .",
     "typecheck": "tsc -b",
-    "test": "node --import tsx --test \"packages/*/src/**/*.test.ts\" \"scripts/*.test.mjs\"",
+    "test": "node --import tsx --import ./scripts/propertySeed.mjs --test \"packages/*/src/**/*.test.ts\" \"scripts/*.test.mjs\"",
     "rules": "node scripts/rules.mjs",
     "copies": "jscpd",
     "check": "pnpm rules && pnpm format:check && pnpm typecheck && pnpm lint && pnpm copies && pnpm test",
     "bench": "pnpm --filter @conotes/bench bench",
     "e2e": "pnpm --filter @conotes/e2e e2e",
-    "look": "pnpm --filter @conotes/e2e look"
+    "look": "pnpm --filter @conotes/e2e look",
+    "fuzz": "FUZZ_RUNS=${FUZZ_RUNS:-2000} pnpm test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
