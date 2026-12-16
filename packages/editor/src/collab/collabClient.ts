@@ -8,6 +8,7 @@ import {
   sendableSteps,
 } from "prosemirror-collab";
 import type { Node } from "prosemirror-model";
+import { PluginKey } from "prosemirror-state";
 import type { EditorState, Plugin, Transaction } from "prosemirror-state";
 import { Mapping, Step } from "prosemirror-transform";
 
@@ -20,6 +21,12 @@ export function collabPlugin(version: number, clientId: string): Plugin {
   return collab({ version, clientID: clientId });
 }
 
+const remoteKey = new PluginKey<true>("remote");
+
+export function isRemote(tr: Transaction): boolean {
+  return tr.getMeta(remoteKey) === true;
+}
+
 export function remoteTransaction(
   state: EditorState,
   steps: readonly Step[],
@@ -30,7 +37,7 @@ export function remoteTransaction(
     steps,
     steps.map(() => clientId),
     { mapSelectionBackward: true },
-  );
+  ).setMeta(remoteKey, true);
 }
 
 export interface Outbox {

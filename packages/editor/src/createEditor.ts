@@ -6,7 +6,6 @@ import { history } from "prosemirror-history";
 import { Slice } from "prosemirror-model";
 import { EditorState, Selection } from "prosemirror-state";
 import type { Plugin, Transaction } from "prosemirror-state";
-import { tableEditing } from "prosemirror-tables";
 import { EditorView } from "prosemirror-view";
 import { getVersion, sendableSteps } from "prosemirror-collab";
 import { createAgentEdits } from "./agentEdits";
@@ -34,6 +33,7 @@ import { markdownInputRules } from "./input/inputRules";
 import { editorKeymaps } from "./input/keymap";
 import { createMarkViews, createNodeViews } from "./nodes/nodeViews";
 import { svgEditing } from "./nodes/svg/svgView";
+import { authorTableEditing } from "./nodes/table/tableEditing";
 import { tableCaretPlugin } from "./nodes/table/tableView";
 import { blockSelectionPlugin, blocksInBox } from "./plugins/blockSelection";
 import type { Box } from "./plugins/blockSelection";
@@ -137,7 +137,7 @@ export function editorPlugins(
     history(),
     collabPlugin(version, clientId),
     dropCursor({ color: "#767676", width: 2 }),
-    tableEditing(),
+    authorTableEditing(),
     gapCursor(),
     blockIdsPlugin,
     arrivalPlugin,
