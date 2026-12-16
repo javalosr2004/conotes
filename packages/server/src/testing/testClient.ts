@@ -8,7 +8,6 @@ import { Step } from "prosemirror-transform";
 import type { Listener, WorkspaceHost } from "../workspace/workspaceHost";
 
 export class TestClient implements Listener {
-  readonly userId = "local";
   readonly messages: ServerMessage[] = [];
   state: EditorState | null = null;
   pageId: string | null = null;
@@ -20,6 +19,7 @@ export class TestClient implements Listener {
     private readonly host: WorkspaceHost,
     readonly clientId: string,
     readonly name = clientId,
+    readonly userId = "local",
   ) {
     this.joined = host.join(this).catch((error: unknown) => {
       this.joinError = error;
@@ -100,6 +100,15 @@ export class TestClient implements Listener {
       if (!(await this.push())) return;
     }
     throw new Error("Steps were never confirmed");
+  }
+
+  of<T extends ServerMessage["type"]>(
+    type: T,
+  ): Extract<ServerMessage, { type: T }>[] {
+    return this.messages.filter(
+      (message): message is Extract<ServerMessage, { type: T }> =>
+        message.type === type,
+    );
   }
 
   last<T extends ServerMessage["type"]>(

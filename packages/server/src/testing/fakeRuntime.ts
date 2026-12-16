@@ -1,0 +1,84 @@
+import type {
+  RuntimeStatus,
+  RuntimeToServerMessage,
+  ServerToRuntimeMessage,
+} from "@conotes/protocol";
+import type { RuntimeConnection } from "../agents/agentWork";
+import type { Person } from "../agents/runtimes";
+import type { WorkspaceHost } from "../workspace/workspaceHost";
+import { eventually } from "./workspaceFolder";
+
+type Of<T extends ServerToRuntimeMessage["type"]> = Extract<
+  ServerToRuntimeMessage,
+  { type: T }
+>;
+
+export const fakeRuntimeStatus: RuntimeStatus = {
+  name: "Test computer",
+  local: true,
+  folder: "/tmp/notes",
+  permissionDefault: "ask",
+  maxTurns: 4,
+  agents: [
+    {
+      id: "fake",
+      name: "Fake",
+      state: "ready",
+      installable: false,
+      custom: false,
+      models: [],
+      efforts: [],
+    },
+  ],
+};
+
+export class FakeRuntime {
+  readonly sent: ServerToRuntimeMessage[] = [];
+  private readonly connection: RuntimeConnection;
+
+  private constructor(
+    host: WorkspaceHost,
+    owner: Person,
+    readonly id: string,
+  ) {
+    this.connection = host.attachRuntime(owner, {
+      send: (message) => this.sent.push(message),
+    });
+  }
+
+  static async attach(
+    host: WorkspaceHost,
+    owner: Person,
+    id = "test-computer",
+  ): Promise<FakeRuntime> {
+    const runtime = new FakeRuntime(host, owner, id);
+    await runtime.receive({
+      v: 1,
+      type: "runtime.hello",
+      runtimeId: id,
+      status: fakeRuntimeStatus,
+    });
+    return runtime;
+  }
+
+  receive(message: RuntimeToServerMessage): Promise<void> {
+    return this.connection.receive(message);
+  }
+
+  detach(): Promise<void> {
+    return this.connection.detach();
+  }
+
+  waitFor<T extends ServerToRuntimeMessage["type"]>(
+    type: T,
+    match: (message: Of<T>) => boolean = () => true,
+  ): Promise<Of<T>> {
+    const isType = (message: ServerToRuntimeMessage): message is Of<T> =>
+      message.type === type;
+    return eventually(() =>
+      this.sent.find(
+        (message): message is Of<T> => isType(message) && match(message),
+      ),
+    );
+  }
+}

@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import type { Node } from "prosemirror-model";
+import { FakeRuntime } from "../testing/fakeRuntime";
+import { TestClient, pageIdAt } from "../testing/testClient";
+import { makeWorkspace } from "../testing/workspaceFolder";
+import { WorkspaceHost } from "../workspace/workspaceHost";
+
+const page =
+  "## Q1\n\nIntro text. Ship the editor. Outro text.\n\nOther block.\n";
+const never = { saveDelayMs: 600_000, snapshotDelayMs: 600_000 };
+
+function after(needle: string, offset = needle.length): (doc: Node) => number {
+  return (doc) => {
+    let found = -1;
+    doc.descendants((node, pos) => {
+      const at = node.isText ? (node.text ?? "").indexOf(needle) : -1;
+      if (found === -1 && at !== -1) found = pos + at + offset;
+    });
+    if (found === -1) throw new Error(`No ${needle} in the page`);
+    return found;
+  };
+}
+
+const typing = {
+  inside: { at: after("Ship ", 5), text: "BEST " },
+  before: { at: after("Intro", 5), text: " BEFORE" },
+  after: { at: after("Outro", 5), text: " AFTER" },
+} as const;
+
+const expected: Record<string, string> = {
+  "replace inside":
+    "Q1\nIntro text. REPLACED. Outro text.\nOther block, typed.",
+  "replace before":
+    "Q1\nIntro BEFORE text. REPLACED. Outro text.\nOther block, typed.",
+  "replace after":
+    "Q1\nIntro text. REPLACED. Outro AFTER text.\nOther block, typed.",
+  "after inside":
+    "Q1\nIntro text. Ship BEST the editor.REPLACED. Outro text.\nOther block, typed.",
+  "after before":
+    "Q1\nIntro BEFORE text. Ship the editor.REPLACED. Outro text.\nOther block, typed.",
+  "after after":
+    "Q1\nIntro text. Ship the editor.REPLACED. Outro AFTER text.\nOther block, typed.",
+};
+
+for (const mode of ["replace", "after"] as const) {
+  for (const where of ["inside", "before", "after"] as const) {
+    test(`a long edit in ${mode} mode keeps the text around it when a person types ${where} it`, async () => {
+      const folder = await makeWorkspace({ "Roadmap.md": page });
+      const host = await WorkspaceHost.open(folder, never);
+      const runtime = await FakeRuntime.attach(host, {
+        userId: "local",
+        name: "Ana",
+      });
+      const ana = new TestClient(host, "ana");
+      await ana.joined;
+      await ana.open(pageIdAt(host, "Roadmap.md"));
+      const chatId = randomUUID();
+      const turnId = randomUUID();
+      const address = { v: 1, chatId, turnId } as const;
+      await ana.request({
+        v: 1,
+        type: "chat.create",
+        chatId,
+        agent: { runtimeId: runtime.id, agent: "fake" },
+      });
+      await ana.request({
+        v: 1,
+        type: "chat.send",
+        chatId,
+        turnId,
+        text: "Go",
+        context: null,
+      });
+      await runtime.waitFor("turn.start");
+      await runtime.receive({
+        ...address,
+        type: "edit.start",
+        editId: "long-1",
+        path: "Roadmap.md",
+        find: "Ship the editor.",
+        mode,
+      });
+      await runtime.waitFor("edit.opened");
+      await runtime.receive({
+        ...address,
+        type: "edit.chunk",
+        editId: "long-1",
+        delta: "REPLACED.",
+      });
+      ana.type(typing[where].text, typing[where].at);
+      ana.type(", typed", after("Other block", 11));
+      await ana.pushUntilConfirmed();
+      await runtime.receive({
+        ...address,
+        type: "edit.end",
+        editId: "long-1",
+        closedBy: "edit_end",
+      });
+      assert.equal(ana.text(), expected[`${mode} ${where}`]);
+      await host.close();
+    });
+  }
+}

@@ -1,7 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { isArtifactPath, readPage, writePage } from "@conotes/core";
+import { isArtifactPath, readPage, schema, writePage } from "@conotes/core";
+import type { PageSource } from "@conotes/core";
 import type { RuntimeToServerMessage, ServerMessage } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
+import { Transform } from "prosemirror-transform";
 import type { Step } from "prosemirror-transform";
 import { readTextOrNull } from "../disk/files";
 import { now } from "../chats/chatBook";
@@ -69,27 +72,28 @@ export function splice(
     : text.slice(0, at) + content + text.slice(end);
 }
 
-function insertBlocks(
-  doc: Node,
+function spliceAt(
+  page: { source: PageSource; doc: Node },
   from: number,
   to: number,
   content: string,
 ): Node {
-  const blocks: Node[] = [];
-  readPage(content).markdown.doc.forEach((block) => blocks.push(block));
-  const children: Node[] = [];
-  doc.forEach((block) => children.push(block));
-  const first = doc.resolve(Math.min(from, doc.content.size)).index(0);
-  const last = doc.resolve(Math.min(to, doc.content.size)).index(0);
-  const keepUntil = from === to ? first + 1 : first;
-  const resumeAt = from === to ? first + 1 : last + 1;
-  return (
-    doc.type.createAndFill(null, [
-      ...children.slice(0, keepUntil),
-      ...blocks,
-      ...children.slice(resumeAt),
-    ]) ?? doc
-  );
+  const marker = `conotesedit${randomUUID().replaceAll("-", "")}`;
+  const { doc } = page;
+  const inline =
+    doc.resolve(from).parent.inlineContent &&
+    doc.resolve(to).parent.inlineContent;
+  const marked = new Transform(doc);
+  if (inline) marked.replaceWith(from, to, schema.text(marker));
+  else {
+    marked.replaceRangeWith(
+      from,
+      to,
+      schema.nodes.paragraph.create(null, schema.text(marker)),
+    );
+  }
+  const text = writePage(page.source, marked.doc);
+  return readPage(text.replace(marker, () => content)).markdown.doc;
 }
 
 export class LongEdits {
@@ -261,8 +265,8 @@ export class LongEdits {
       if (edit.page?.pageId !== pageId) continue;
       for (const step of steps) {
         const map = step.getMap();
-        edit.from = map.map(edit.from, -1);
-        edit.to = Math.max(edit.from, map.map(edit.to, 1));
+        edit.from = map.map(edit.from, 1);
+        edit.to = Math.max(edit.from, map.map(edit.to, -1));
       }
     }
   }
@@ -293,7 +297,7 @@ export class LongEdits {
           edit.content,
         );
         return spliced === null
-          ? insertBlocks(page.doc, edit.from, edit.to, edit.content)
+          ? spliceAt(page, edit.from, edit.to, edit.content)
           : readPage(spliced).markdown.doc;
       });
     }
