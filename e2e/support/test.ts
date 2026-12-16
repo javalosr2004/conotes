@@ -3,8 +3,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { fileSlug } from "./evidence";
-import { startFakeServer } from "./fakeServer";
-import type { FakeServer } from "./fakeServer";
+import { tapSocket } from "./socketTap";
+import type { SocketTap } from "./socketTap";
 import { startApp } from "./startApp";
 import type { App } from "./startApp";
 
@@ -12,24 +12,29 @@ export { expect };
 
 export type Step = (name: string, body: () => Promise<void>) => Promise<void>;
 
-export const fixtureFolder = (fixture: string): string =>
-  join(import.meta.dirname, "..", "fixtures", fixture);
-
-export const test = base.extend<
-  { step: Step; server: FakeServer },
-  { fixture: string; app: App }
->({
-  fixture: ["notebook", { scope: "worker", option: true }],
-  app: [
-    async ({ fixture }, use) => {
-      const app = await startApp(fixture);
-      await use(app);
-      await app.close();
-    },
-    { scope: "worker" },
-  ],
+export const test = base.extend<{
+  fixture: string;
+  app: App;
+  socket: SocketTap;
+  step: Step;
+}>({
+  fixture: ["notebook", { option: true }],
+  app: async ({ fixture }, use) => {
+    const app = await startApp(fixture);
+    await use(app);
+    await app.close();
+  },
   baseURL: async ({ app }, use) => {
     await use(app.url);
+  },
+  context: async ({ context, app }, use) => {
+    const page = await context.newPage();
+    await page.goto(app.link);
+    await page.close();
+    await use(context);
+  },
+  socket: async ({ page }, use) => {
+    await use(await tapSocket(page));
   },
   page: async ({ page }, use) => {
     const errors: string[] = [];
@@ -42,14 +47,6 @@ export const test = base.extend<
     await use(page);
     expect(errors, "console errors").toEqual([]);
   },
-  server: [
-    async ({ page, fixture }, use) => {
-      const server = await startFakeServer(page, fixtureFolder(fixture));
-      await use(server);
-      expect(server.problems, "protocol problems").toEqual([]);
-    },
-    { auto: true },
-  ],
   step: async ({ page }, use, testInfo) => {
     const folder = join(
       dirname(testInfo.project.outputDir),

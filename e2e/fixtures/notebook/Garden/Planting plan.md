@@ -1,8 +1,8 @@
-| Bed | Spring       | Summer          |
-| --- | ------------ | --------------- |
-| A   | Peas         | Tomatoes        |
-| B   | Lettuce      | Basil, peppers  |
-| C   | Radishes     | Squash          |
+| Bed | Spring   | Summer         |
+| --- | -------- | -------------- |
+| A   | Peas     | Tomatoes       |
+| B   | Lettuce  | Basil, peppers |
+| C   | Radishes | Squash         |
 
 - [x] Order seeds
 - [ ] Build the trellis for bed A

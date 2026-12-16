@@ -5,19 +5,22 @@ import { serve } from "@conotes/cli";
 
 export interface App {
   url: string;
+  link: string;
   folder: string;
   close: () => Promise<void>;
 }
 
+export const fixtureFolder = (fixture: string): string =>
+  join(import.meta.dirname, "..", "fixtures", fixture);
+
 export async function startApp(fixture: string): Promise<App> {
   const temporary = await mkdtemp(join(tmpdir(), "conotes-e2e-"));
   const folder = join(temporary, fixture);
-  await cp(join(import.meta.dirname, "..", "fixtures", fixture), folder, {
-    recursive: true,
-  });
+  await cp(fixtureFolder(fixture), folder, { recursive: true });
   const server = await serve({ folder, port: 0 });
   return {
     url: server.url,
+    link: server.link,
     folder,
     close: async () => {
       await server.close();

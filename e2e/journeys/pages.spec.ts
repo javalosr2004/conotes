@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 
 test("tabs switch and close without reloading a page", async ({
   page,
-  server,
+  socket,
   step,
 }) => {
   const tab = (name: string) =>
@@ -30,13 +30,13 @@ test("tabs switch and close without reloading a page", async ({
       await page.keyboard.press("End");
       await page.keyboard.type(" Typed here.");
       await tab("Welcome").click();
-      await expect(pageTitle(page)).toHaveValue("Welcome");
+      await expect(pageTitle(page)).toHaveText("Welcome");
       await tab("Garden").click();
       await expect(editor(page)).toContainText("Typed here.");
-      const snapshots = server.received.filter(
-        (message) => message.type === "page.subscribe",
-      );
-      expect(snapshots).toHaveLength(3);
+      const subscribes = socket
+        .sent()
+        .filter((message) => message.type === "page.subscribe");
+      expect(subscribes).toHaveLength(3);
     },
   );
 
@@ -109,7 +109,7 @@ test("quick find searches page text and opens the result", async ({
     const title = (await second.locator("strong").textContent()) ?? "";
     await page.keyboard.press("Enter");
     await expect(dialog).toBeHidden();
-    await expect(pageTitle(page)).toHaveValue(title);
+    await expect(pageTitle(page)).toHaveText(title);
     await expect(treeItem(page, title)).toHaveAttribute("aria-current", "page");
   });
 

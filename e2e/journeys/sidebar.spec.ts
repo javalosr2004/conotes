@@ -12,14 +12,9 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
 });
 
-test("the page tree works with the keyboard alone", async ({
-  page,
-  server,
-  step,
-}) => {
+test("the page tree works with the keyboard alone", async ({ page, step }) => {
   await step("the tree has one tab stop on the open page", async () => {
     await openApp(page);
-    expect(server.workspace.name).toBe("Notebook");
     await expect(treeItem(page, "Welcome")).toHaveAttribute("tabindex", "0");
     await expect(treeItem(page, "Garden")).toHaveAttribute("tabindex", "-1");
     await treeItem(page, "Welcome").focus();
@@ -66,7 +61,7 @@ test("the page tree works with the keyboard alone", async ({
   await step("Enter opens the focused page in a tab", async () => {
     await page.keyboard.press("End");
     await page.keyboard.press("Enter");
-    await expect(pageTitle(page)).toHaveValue("Reading list");
+    await expect(pageTitle(page)).toHaveText("Reading list");
     await expect(treeItem(page, "Reading list")).toHaveAttribute(
       "aria-current",
       "page",
@@ -96,7 +91,7 @@ test("the page tree works with the keyboard alone", async ({
     await field.fill("Winter reading");
     await page.keyboard.press("Enter");
     await expect(treeItem(page, "Winter reading")).toBeVisible();
-    await expect(pageTitle(page)).toHaveValue("Winter reading");
+    await expect(pageTitle(page)).toHaveText("Winter reading");
     await expect(
       tabs(page).getByRole("button", { name: "Winter reading", exact: true }),
     ).toBeVisible();
@@ -166,7 +161,7 @@ test("new pages, favorites, Move to, trash and restore", async ({
       });
       await page.getByRole("button", { name: "New page", exact: true }).click();
       await expect(pageTitle(page)).toBeFocused();
-      await expect(pageTitle(page)).toHaveValue("Untitled");
+      await expect(pageTitle(page)).toHaveText("Untitled");
       await page.keyboard.type("Seed swap");
       await page.keyboard.press("Enter");
       await expect(treeItem(page, "Seed swap")).toHaveAttribute(
@@ -188,7 +183,7 @@ test("new pages, favorites, Move to, trash and restore", async ({
       favorites.getByRole("button", { name: "Garden" }),
     ).toBeVisible();
     await favorites.getByRole("button", { name: "Garden" }).click();
-    await expect(pageTitle(page)).toHaveValue("Garden");
+    await expect(pageTitle(page)).toHaveText("Garden");
     await expectAccessible(page);
   });
 
@@ -263,7 +258,7 @@ test("a page lists its child pages and files, and files open in a viewer", async
       .getByRole("region", { name: "Pages" })
       .getByRole("button", { name: "Planting plan" })
       .click();
-    await expect(pageTitle(page)).toHaveValue("Planting plan");
+    await expect(pageTitle(page)).toHaveText("Planting plan");
     await expect(tabs(page).getByRole("listitem")).toHaveCount(2);
   });
 });

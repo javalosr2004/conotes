@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "51505a07-00e9-440e-b35e-79eda7f28f5d",
+      "at": "2026-12-14T16:20:00.000Z",
+      "by": "local",
+      "kind": "snapshot",
+      "version": 0
+    },
+    {
+      "id": "8f151b1d-50d5-4056-b9b7-1967159a14c8",
+      "at": "2026-12-15T09:05:00.000Z",
+      "by": "local",
+      "kind": "snapshot",
+      "version": 0
+    }
+  ]
+}

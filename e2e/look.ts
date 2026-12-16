@@ -5,14 +5,14 @@ import type { Page } from "@playwright/test";
 import { fileSlug, newRunFolder } from "./support/evidence";
 import { screenFor, screens } from "./support/screens";
 import { startApp } from "./support/startApp";
-import { startFakeServer } from "./support/fakeServer";
-import { fakeTimes } from "./support/fakeWorkspace";
-import { fixtureFolder } from "./support/test";
+import { now } from "./support/times";
 
 const usage = "Usage: pnpm look <path> [--width <number>]... [--state <state>]";
 
 async function selectFirstWords(page: Page): Promise<void> {
-  const paragraph = page.locator(".page-view:not([hidden]) .prose p").first();
+  const paragraph = page
+    .locator(".page-view:not([hidden]) .conotes-prose p")
+    .first();
   const box = await paragraph.boundingBox();
   if (box === null) return;
   await page.mouse.move(box.x + 1, box.y + 6);
@@ -50,7 +50,7 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await page.getByRole("button", { name: "Version history" }).click();
     await page
       .getByRole("region", { name: "Preview" })
-      .locator(".prose")
+      .locator(".conotes-prose")
       .waitFor();
   },
   selection: async (page) => {
@@ -58,7 +58,7 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await page.getByRole("toolbar", { name: "Selection" }).waitFor();
   },
   slash: async (page) => {
-    const editor = page.locator(".page-view:not([hidden]) .prose");
+    const editor = page.locator(".page-view:not([hidden]) .conotes-prose");
     await editor.click();
     await editor.evaluate((element) => {
       const range = document.createRange();
@@ -113,12 +113,12 @@ async function capture(
   url: string,
   stateName: string | null,
 ): Promise<void> {
-  await page.clock.setFixedTime(new Date(fakeTimes.now));
+  await page.clock.setFixedTime(now);
   await page.goto(url);
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
-  await page.locator(".prose").first().waitFor();
+  await page.locator(".conotes-prose").first().waitFor();
   const applyState = stateName === null ? undefined : states[stateName];
   if (applyState) await applyState(page);
 }
@@ -137,7 +137,7 @@ async function look(args: string[]): Promise<void> {
         locale: "en-US",
         timezoneId: "UTC",
       });
-      await startFakeServer(page, fixtureFolder("notebook"));
+      await page.goto(app.link);
       page.on("console", (message) => {
         if (message.type() === "error") {
           console.error(`console error at ${width}: ${message.text()}`);

@@ -1,4 +1,5 @@
-import { fakeTimes } from "../support/fakeWorkspace";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import {
   caretAtEnd,
   editor,
@@ -8,9 +9,10 @@ import {
 } from "../support/app";
 import { screens } from "../support/screens";
 import { expect, expectAccessible, test } from "../support/test";
+import { now } from "../support/times";
 
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime(fakeTimes.now);
+  await page.clock.setFixedTime(now);
 });
 
 test("the toolbar, selection bubble and slash menu edit through the editor", async ({
@@ -53,6 +55,21 @@ test("the toolbar, selection bubble and slash menu edit through the editor", asy
     },
   );
 
+  await step(
+    "Alt+F10 moves into the bubble, arrows walk it, Escape returns",
+    async () => {
+      await selectText(page, "raised beds");
+      await page.keyboard.press("Alt+F10");
+      await expect(
+        bubble.getByRole("button", { name: "Turn into" }),
+      ).toBeFocused();
+      await page.keyboard.press("ArrowRight");
+      await expect(bubble.getByRole("button", { name: "Bold" })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(editor(page)).toBeFocused();
+    },
+  );
+
   await step("Undo in the toolbar puts it back", async () => {
     await toolbar.getByRole("button", { name: "Undo" }).click();
     await expect(editor(page).locator("p").first()).toContainText(
@@ -90,7 +107,7 @@ test("the toolbar, selection bubble and slash menu edit through the editor", asy
 
 test("version history previews and restores an earlier version", async ({
   page,
-  server,
+  app,
   step,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -115,28 +132,24 @@ test("version history previews and restores an earlier version", async ({
 
   await step("choosing yesterday's version previews it", async () => {
     await versions.getByRole("button", { name: /Dec 14/ }).click();
-    await expect(preview).toContainText("Three raised beds");
+    await expect(preview).toContainText("Seeds are on order.");
     await expect(preview).not.toContainText("Goals");
   });
 
   await step(
-    "Restore replaces the page and keeps the current text as a version",
+    "Restore changes the page and the file, and keeps the old text as a version",
     async () => {
       await dialog
         .getByRole("button", { name: "Restore this version" })
         .click();
       await expect(dialog).toBeHidden();
       await expect(editor(page)).not.toContainText("Goals");
-      await expect(editor(page)).toContainText("Three raised beds");
-      const restores = server.received.filter(
-        (message) => message.type === "history.restore",
-      );
-      expect(restores).toHaveLength(1);
+      await expect(editor(page)).toContainText("Seeds are on order.");
+      await expect
+        .poll(() => readFile(join(app.folder, "Garden.md"), "utf8"))
+        .toContain("Seeds are on order.");
       await page.getByRole("button", { name: "Version history" }).click();
       await expect(versions.getByRole("button")).toHaveCount(3);
-      await expect(versions.getByRole("button").first()).toContainText(
-        "Today, 12:00 PM",
-      );
     },
   );
 });
@@ -146,7 +159,7 @@ test("a page works at 390 with a compact outline", async ({ page, step }) => {
 
   await step("the page fits the screen with no sideways scroll", async () => {
     await openApp(page, "/Garden");
-    await expect(pageTitle(page)).toHaveValue("Garden");
+    await expect(pageTitle(page)).toHaveText("Garden");
     const width = await page.evaluate(
       () => document.documentElement.scrollWidth,
     );

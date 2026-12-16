@@ -16,7 +16,7 @@ export function editor(page: Page): Locator {
 }
 
 export function pageTitle(page: Page): Locator {
-  return page.getByRole("textbox", { name: "Page title" });
+  return page.locator(".page-view:not([hidden]) .conotes-title");
 }
 
 export function tree(page: Page): Locator {

@@ -9,7 +9,6 @@ function sidebarButton(page: Page): ReturnType<Page["getByRole"]> {
 
 test("the app opens the first page and the sidebar works with the keyboard", async ({
   page,
-  server,
   step,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -18,8 +17,8 @@ test("the app opens the first page and the sidebar works with the keyboard", asy
 
   await step("the app opens the first page of the workspace", async () => {
     await openApp(page);
-    await expect(sidebar.getByText(server.workspace.name)).toBeVisible();
-    await expect(pageTitle(page)).toHaveValue("Welcome");
+    await expect(sidebar.getByText("notebook")).toBeVisible();
+    await expect(pageTitle(page)).toHaveText("Welcome");
     await expect(editor(page)).toContainText("small backyard garden");
     await expect(
       tabs(page).getByRole("button", { name: "Welcome", exact: true }),
@@ -47,14 +46,14 @@ test("the app opens the first page and the sidebar works with the keyboard", asy
 
   await step("a deep link opens that page", async () => {
     await openApp(page, "/Garden/Planting%20plan");
-    await expect(pageTitle(page)).toHaveValue("Planting plan");
+    await expect(pageTitle(page)).toHaveText("Planting plan");
     await expect(
       page.getByRole("navigation", { name: "Breadcrumbs" }),
     ).toContainText("Garden");
   });
 });
 
-test("the sidebar is a drawer at 390", async ({ page, server, step }) => {
+test("the sidebar is a drawer at 390", async ({ page, step }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const drawer = page.getByRole("dialog", { name: "Sidebar" });
   const toggle = sidebarButton(page);
@@ -71,7 +70,7 @@ test("the sidebar is a drawer at 390", async ({ page, server, step }) => {
     await toggle.focus();
     await page.keyboard.press("Enter");
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByText(server.workspace.name)).toBeVisible();
+    await expect(drawer.getByText("notebook")).toBeVisible();
     await expect(close).toBeFocused();
     await expectAccessible(page);
   });
@@ -93,7 +92,7 @@ test("the sidebar is a drawer at 390", async ({ page, server, step }) => {
     await toggle.click();
     await drawer.getByRole("treeitem", { name: "Reading list" }).click();
     await expect(drawer).toBeHidden();
-    await expect(pageTitle(page)).toHaveValue("Reading list");
+    await expect(pageTitle(page)).toHaveText("Reading list");
     await expect(
       tabs(page).getByRole("button", { name: "Reading list" }),
     ).toBeVisible();
@@ -102,7 +101,7 @@ test("the sidebar is a drawer at 390", async ({ page, server, step }) => {
 
 test("the app reconnects and keeps every open page", async ({
   page,
-  server,
+  socket,
   step,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -117,7 +116,7 @@ test("the app reconnects and keeps every open page", async ({
   await step(
     "the connection drops and the app says it is reconnecting",
     async () => {
-      await server.disconnect();
+      await socket.drop();
       await expect(page.getByRole("status")).toContainText("Reconnecting");
     },
   );
@@ -127,24 +126,20 @@ test("the app reconnects and keeps every open page", async ({
     async () => {
       await expect(page.getByRole("status")).toBeHidden();
       await expect(editor(page)).toContainText("Still here.");
-      const joins = server.received.filter(
-        (message) => message.type === "workspace.join",
-      );
+      const sent = socket.sent();
+      const joins = sent.filter((message) => message.type === "workspace.join");
       expect(joins).toHaveLength(2);
-      const subscribes = server.received.filter(
+      expect(joins[0]?.clientId).toBe(joins[1]?.clientId);
+      const subscribes = sent.filter(
         (message) => message.type === "page.subscribe",
       );
-      expect(subscribes).toHaveLength(2);
+      expect(subscribes.at(-1)?.version).toBeGreaterThan(0);
     },
   );
 });
 
 for (const screen of screens) {
-  test(`a page matches its baseline at ${screen.width}`, async ({
-    page,
-    server,
-  }) => {
-    expect(server.workspace.name).toBe("Notebook");
+  test(`a page matches its baseline at ${screen.width}`, async ({ page }) => {
     await page.setViewportSize(screen);
     await openApp(page, "/Garden");
     await expect(page).toHaveScreenshot(`page-${screen.width}.png`);
