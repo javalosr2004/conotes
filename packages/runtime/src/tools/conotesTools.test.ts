@@ -1,0 +1,278 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import type { Scenario } from "../agents/fake/scenario";
+import { RuntimeHarness } from "../testing/runtimeHarness";
+
+function gate(id: string): Scenario["steps"][number] {
+  return { type: "permission", toolCallId: id, title: "Gate" };
+}
+
+async function gatedTurn(steps: Scenario["steps"]) {
+  const harness = await RuntimeHarness.start({ fake: { scenario: { steps } } });
+  const chatId = randomUUID();
+  const turnId = harness.startTurn(chatId, "fake");
+  const requests = (): string[] =>
+    harness
+      .ofTurn(turnId)
+      .flatMap((message) =>
+        message.type === "turn.event" &&
+        message.event.type === "permission.asked"
+          ? [message.event.requestId]
+          : [],
+      );
+  const reached = async (count: number): Promise<void> => {
+    await harness.wait("turn.event", () => requests().length >= count);
+  };
+  const passGate = async (count: number): Promise<void> => {
+    await reached(count);
+    harness.send({
+      v: 1,
+      type: "permission.answer",
+      chatId,
+      turnId,
+      requestId: requests()[count - 1] ?? "",
+      optionId: "allow",
+    });
+  };
+  const call = async (name: string, input: unknown) => {
+    const result = await harness.runtime?.callTool(chatId, name, input);
+    if (result === undefined) throw new Error("No runtime");
+    return result;
+  };
+  await harness.wait("session.ready");
+  return { harness, chatId, turnId, reached, passGate, call };
+}
+
+function trail(harness: RuntimeHarness, turnId: string): string[] {
+  return harness.ofTurn(turnId).flatMap((message) => {
+    if (message.type === "edit.start") return [`start ${message.path}`];
+    if (message.type === "edit.chunk") return [`chunk ${message.delta}`];
+    if (message.type === "edit.end") return [`end ${message.closedBy}`];
+    if (message.type === "turn.ended") return ["ended"];
+    if (message.type !== "turn.event") return [];
+    if (message.event.type === "text.delta") {
+      return [`text ${message.event.delta}`];
+    }
+    return message.event.type === "step.started"
+      ? [`step ${message.event.stepId}`]
+      : [];
+  });
+}
+
+test("a forgotten edit_end is closed by the next tool call and by the end of the turn", async () => {
+  const { harness, turnId, reached, passGate, call } = await gatedTurn([
+    gate("gate-1"),
+    { type: "text", text: "One" },
+    {
+      type: "toolCall",
+      toolCallId: "read-1",
+      title: "Read Roadmap.md",
+      kind: "read",
+    },
+    { type: "text", text: "Back in chat" },
+    gate("gate-2"),
+    { type: "text", text: "Two" },
+  ]);
+  harness.answer = (message) =>
+    message.type === "edit.start" ? { ...message, type: "edit.opened" } : null;
+  await call("edit_start", { path: "Roadmap.md" });
+  await passGate(1);
+  await reached(2);
+  await call("edit_start", { path: "Notes.md" });
+  await passGate(2);
+  await harness.wait("turn.ended");
+  assert.deepEqual(trail(harness, turnId), [
+    "start Roadmap.md",
+    "chunk One",
+    "end tool",
+    "step read-1",
+    "text Back in chat",
+    "start Notes.md",
+    "chunk Two",
+    "end turn_end",
+    "ended",
+  ]);
+});
+
+test("a refused edit_start and an edit_end with no open edit return errors", async () => {
+  const { harness, passGate, call } = await gatedTurn([gate("gate-1")]);
+  harness.answer = (message) =>
+    message.type === "edit.start"
+      ? {
+          ...message,
+          type: "edit.refused",
+          error: "find matches nothing in Roadmap.md",
+        }
+      : null;
+  assert.deepEqual(
+    await call("edit_start", { path: "Roadmap.md", find: "Nope" }),
+    { isError: true, text: "find matches nothing in Roadmap.md" },
+  );
+  assert.deepEqual(await call("edit_end", {}), {
+    isError: true,
+    text: "No edit is open. Call edit_start first.",
+  });
+  assert.deepEqual(await call("edit_start", { path: "../outside.md" }), {
+    isError: true,
+    text: "../outside.md is outside the workspace",
+  });
+  assert.equal((await call("edit_start", { find: "x" })).isError, true);
+  assert.deepEqual(await call("nope", {}), {
+    isError: true,
+    text: "CoNotes has no tool named nope.",
+  });
+  await passGate(1);
+  await harness.wait("turn.ended");
+});
+
+test("ask waits for the answer, comment for the server and show returns at once", async () => {
+  const { harness, chatId, turnId, passGate, call } = await gatedTurn([
+    gate("gate-1"),
+  ]);
+  harness.answer = (message) => {
+    if (message.type === "comment.act") {
+      return {
+        ...message,
+        type: "comment.acted",
+        result:
+          message.action.kind === "open"
+            ? { kind: "done", threadId: "7e8f9a0b-1c2d-4e3f-a4b5-c6d7e8f9a0b1" }
+            : { kind: "refused", error: "That thread does not exist" },
+      };
+    }
+    if (
+      message.type === "turn.event" &&
+      message.event.type === "question.asked"
+    ) {
+      return {
+        v: 1,
+        type: "question.answer",
+        chatId,
+        turnId,
+        questionId: message.event.questionId,
+        answer: "Q2",
+      };
+    }
+    return null;
+  };
+  assert.deepEqual(
+    await call("ask", { question: "Which quarter?", choices: ["Q1", "Q2"] }),
+    { isError: false, text: "Q2" },
+  );
+  assert.deepEqual(
+    await call("comment", {
+      action: "open",
+      path: "Roadmap.md",
+      find: "Ship the editor.",
+      body: "This date moved.",
+    }),
+    {
+      isError: false,
+      text: "Done. The thread is 7e8f9a0b-1c2d-4e3f-a4b5-c6d7e8f9a0b1.",
+    },
+  );
+  assert.deepEqual(
+    await call("comment", {
+      action: "resolve",
+      threadId: "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+    }),
+    { isError: true, text: "That thread does not exist" },
+  );
+  assert.deepEqual(await call("show", { path: "Roadmap/chart.svg" }), {
+    isError: false,
+    text: "Showing Roadmap/chart.svg.",
+  });
+  assert.deepEqual(
+    harness
+      .events(turnId)
+      .filter(
+        (event) =>
+          typeof event === "object" &&
+          event !== null &&
+          "type" in event &&
+          (event.type === "question.asked" || event.type === "page.shown"),
+      ),
+    [
+      {
+        type: "question.asked",
+        questionId: harness
+          .events(turnId)
+          .flatMap((event) =>
+            typeof event === "object" &&
+            event !== null &&
+            "questionId" in event &&
+            typeof event.questionId === "string"
+              ? [event.questionId]
+              : [],
+          )[0],
+        text: "Which quarter?",
+        choices: ["Q1", "Q2"],
+      },
+      { type: "page.shown", path: "Roadmap/chart.svg" },
+    ],
+  );
+  const acted = harness.messages.flatMap((message) =>
+    message.type === "comment.act" ? [message.action] : [],
+  );
+  assert.deepEqual(acted[0], {
+    kind: "open",
+    path: "Roadmap.md",
+    find: "Ship the editor.",
+    body: "This date moved.",
+  });
+  await passGate(1);
+  await harness.wait("turn.ended");
+});
+
+test("a rejected write the agent made itself is told in the next tool result", async () => {
+  const { harness, chatId, turnId, passGate, call } = await gatedTurn([
+    gate("gate-1"),
+  ]);
+  harness.send({
+    v: 1,
+    type: "file.result",
+    path: "Roadmap.md",
+    by: { chatId, turnId, editId: "edit-1" },
+    result: { kind: "rejected", reason: "A viewer's agent cannot edit" },
+  });
+  assert.deepEqual(await call("show", { path: "Roadmap.md" }), {
+    isError: false,
+    text: "Your change to Roadmap.md was rejected: A viewer's agent cannot edit. The file was restored.\n\nShowing Roadmap.md.",
+  });
+  assert.equal(
+    (await call("show", { path: "Roadmap.md" })).text,
+    "Showing Roadmap.md.",
+  );
+  await passGate(1);
+  await harness.wait("turn.ended");
+});
+
+test("cancelling answers a waiting permission and question and closes the open edit", async () => {
+  const { harness, chatId, turnId, reached, call } = await gatedTurn([
+    { type: "text", text: "Writing" },
+    gate("gate-1"),
+  ]);
+  harness.answer = (message) =>
+    message.type === "edit.start" ? { ...message, type: "edit.opened" } : null;
+  await reached(1);
+  await call("edit_start", { path: "Roadmap.md" });
+  const asking = call("ask", { question: "Sure?" });
+  await harness.wait(
+    "turn.event",
+    (message) => message.event.type === "question.asked",
+  );
+  harness.send({ v: 1, type: "turn.cancel", chatId, turnId });
+  assert.deepEqual(await asking, {
+    isError: true,
+    text: "The turn was cancelled.",
+  });
+  const ended = await harness.wait("turn.ended");
+  assert.deepEqual(ended.result, { kind: "finished", stopReason: "cancelled" });
+  assert.deepEqual(trail(harness, turnId), [
+    "text Writing",
+    "start Roadmap.md",
+    "end turn_end",
+    "ended",
+  ]);
+});

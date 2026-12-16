@@ -18,12 +18,12 @@ import type { KnownFile, ReadFile } from "./folderState";
 
 export interface FolderWatcher {
   serverWrote: (message: ServerToRuntimeMessage) => void;
-  runtimeWrote: (path: string, content: string) => void;
+  runtimeWrote: (path: string, content: string) => number | null;
   settled: () => Promise<void>;
   close: () => void;
 }
 
-type FileReport = Extract<
+export type FileReport = Extract<
   RuntimeToServerMessage,
   { type: "file.changed" | "file.moved" | "file.removed" }
 >;
@@ -221,11 +221,13 @@ export async function watchFolder(
       });
     },
     runtimeWrote: (path, content) => {
+      const version = known.get(path)?.version ?? null;
       known.set(path, {
         hash: hashText(content),
-        version: known.get(path)?.version ?? null,
+        version,
         id: idOf(path, content),
       });
+      return version;
     },
     settled: async () => {
       await markerSeen();

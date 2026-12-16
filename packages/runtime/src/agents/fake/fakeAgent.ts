@@ -32,6 +32,7 @@ interface Session extends SessionRecord {
 interface FakeAgentOptions {
   scenario: Scenario;
   stateDir: string | undefined;
+  directWrites?: boolean;
 }
 
 type ToolStep = Extract<UpdateStep, { type: "toolCall" | "toolCallUpdate" }>;
@@ -104,7 +105,11 @@ async function callTool(
   }
 }
 
-export function fakeAgent({ scenario, stateDir }: FakeAgentOptions): AgentApp {
+export function fakeAgent({
+  scenario,
+  stateDir,
+  directWrites = false,
+}: FakeAgentOptions): AgentApp {
   const sessions = new Map<string, Session>();
   let clientCapabilities: ClientCapabilities = {};
 
@@ -150,7 +155,7 @@ export function fakeAgent({ scenario, stateDir }: FakeAgentOptions): AgentApp {
     sessionId: string,
     path: string,
   ): Promise<string> => {
-    if (clientCapabilities.fs?.readTextFile !== true) {
+    if (directWrites || clientCapabilities.fs?.readTextFile !== true) {
       return readFile(path, "utf8");
     }
     const response = await client.request(methods.client.fs.readTextFile, {
@@ -166,7 +171,7 @@ export function fakeAgent({ scenario, stateDir }: FakeAgentOptions): AgentApp {
     path: string,
     content: string,
   ): Promise<void> => {
-    if (clientCapabilities.fs?.writeTextFile !== true) {
+    if (directWrites || clientCapabilities.fs?.writeTextFile !== true) {
       await writeFile(path, content);
       return;
     }
