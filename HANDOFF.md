@@ -199,17 +199,14 @@ These are in the old code. Catch them in review and in design. They describe pro
 - `ARCHITECTURE.md` fixes boundaries, formats and invariants. Its names, numbers and mechanisms are starting points, so question them when the code says otherwise.
 - The agent catalog is `runtime/src/agents/catalog.ts`.
 
-## Status (2026-12-15)
+## Status (2026-12-16)
 
-- `ARCHITECTURE.md` is complete. It has no open questions.
-- Phase 0 is starting.
+- Phases 0 and 1 are done: `pnpm check` and all `pnpm e2e` journeys pass against the real `conotes serve`, and the phase 1 review findings are fixed.
+- Phase 2 is starting.
 
-## Next step: phase 0
+## Next step: phase 2
 
-1. Scaffold the pnpm workspace with the seven packages, plus `e2e/` and `bench/`.
-2. Add the shared TypeScript base config, ESLint with the boundary and hot-path rules, Prettier, `scripts/rules.mjs`, `jscpd`, and `pnpm check`.
-3. Set up Playwright with saved evidence in `.verify/`, the baseline screenshots, axe, and `pnpm look`.
-4. Build the fake ACP agent and the first fixture workspace.
-5. Write the `protocol` schemas.
-6. Write `core`: the schema, the Markdown round trip and the block diff and merge, with property tests.
-7. Exit when `pnpm check` passes, `pnpm look` captures an empty app shell, and the round-trip property tests pass.
+1. Write the phase 2 `protocol` messages first and commit them: chat events, turns, the queue, permission prompts, comments, runtime and catalog messages, and the runtime's `edit_start`, `edit_chunk` and `edit_end`. Packages then build against them in parallel without changing them.
+2. Runtime and server: ACP sessions through the in-process runtime, the per-chat queue, attributed live edits from the watcher, long edits through `edit_start`, permissions, and undoing a turn. Test against the fake agent.
+3. Web: the chat panel with streamed replies, steps, sources and artifacts, permission prompts, comments with Send to agent, agent carets, and Settings → Computers.
+4. Exit when two chats run at once, a comment sent before any session exists starts one, an agent's live edit streams in with its caret, and the turn undoes cleanly.
