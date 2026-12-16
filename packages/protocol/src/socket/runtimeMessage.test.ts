@@ -68,6 +68,13 @@ testExamples("runtime to server message", runtimeToServerMessageSchema, {
       requestId: "c1",
       action: { kind: "open", path: "Roadmap.md", body: "Hi" },
     },
+    {
+      v: 1,
+      type: "agent.signInStep",
+      agent: "claude-code",
+      step: { kind: "open", url: "file:///etc/passwd", prompt: "Open" },
+    },
+    { v: 1, type: "agent.signInStep", agent: "claude-code", step: {} },
   ],
 });
 
@@ -115,5 +122,25 @@ testExamples("server to runtime message", serverToRuntimeMessageSchema, {
       requestId: "c1",
       result: { kind: "done" },
     },
+    { v: 1, type: "mirror.caughtUp", seq: 3 },
+    { v: 1, type: "mirror.caughtUp", seq: 3, paths: ["../outside.md"] },
+    {
+      v: 1,
+      type: "file.listed",
+      seq: 4,
+      path: "big.bin",
+      size: -1,
+      sha256: "a".repeat(64),
+    },
+    {
+      v: 1,
+      type: "file.listed",
+      seq: 4,
+      path: "big.bin",
+      size: 1,
+      sha256: "nope",
+    },
+    { v: 1, type: "agent.signInSecret", agent: "codex", secret: "sk-plain" },
+    { v: 1, type: "agent.signIn", agent: "Claude Code", methodId: "login" },
   ],
 });

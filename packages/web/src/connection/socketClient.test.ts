@@ -90,7 +90,11 @@ test("valid messages reach listeners, bad ones are reported, and the workspace l
       v: 1,
       type: "workspaces.listed",
       workspaces: [
-        { id: "00000000-0000-4000-8000-000000000001", name: "Notes" },
+        {
+          id: "00000000-0000-4000-8000-000000000001",
+          name: "Notes",
+          private: true,
+        },
       ],
     }),
   );

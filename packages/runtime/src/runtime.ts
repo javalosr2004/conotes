@@ -146,6 +146,9 @@ export class Runtime {
         this.watcher?.serverWrote(message);
         return;
       case "mirror.caughtUp":
+      case "file.listed":
+      case "agent.signIn":
+      case "agent.signInSecret":
         return;
     }
   }

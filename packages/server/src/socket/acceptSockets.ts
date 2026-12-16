@@ -137,7 +137,11 @@ function connect(
   send({
     v: 1,
     type: "workspaces.listed",
-    workspaces: [...workspaces.values()].map(({ id, name }) => ({ id, name })),
+    workspaces: [...workspaces.values()].map(({ id, name }) => ({
+      id,
+      name,
+      private: true,
+    })),
   });
 }
 

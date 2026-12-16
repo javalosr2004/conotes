@@ -126,6 +126,7 @@ export class Runtimes {
       id: record.id,
       owner: record.owner.userId,
       online: record.link !== null,
+      shared: false,
       working: this.working(record.id),
     };
   }

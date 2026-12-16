@@ -1,0 +1,102 @@
+const roles = "'owner', 'editor', 'commenter', 'viewer'";
+const pageRoles = "'editor', 'commenter', 'viewer'";
+
+export const migrations: readonly string[] = [
+  `
+  CREATE TABLE users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE TABLE workspaces (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    private_to TEXT UNIQUE REFERENCES users (id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE TABLE members (
+    workspace_id TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN (${roles})),
+    PRIMARY KEY (workspace_id, user_id)
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX members_by_user ON members (user_id);
+
+  CREATE TABLE grants (
+    workspace_id TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    page_id TEXT NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN (${pageRoles})),
+    PRIMARY KEY (workspace_id, page_id, user_id)
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX grants_by_user ON grants (user_id);
+
+  CREATE TABLE invitations (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN (${roles})),
+    email TEXT,
+    invited_by TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX invitations_by_workspace ON invitations (workspace_id);
+  CREATE INDEX invitations_by_inviter ON invitations (invited_by);
+
+  CREATE TABLE links (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    page_id TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN (${pageRoles})),
+    created_by TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX links_by_workspace ON links (workspace_id);
+  CREATE INDEX links_by_creator ON links (created_by);
+
+  CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT REFERENCES users (id) ON DELETE CASCADE,
+    link_id TEXT REFERENCES links (id) ON DELETE CASCADE,
+    guest_name TEXT,
+    expires_at INTEGER NOT NULL,
+    CHECK ((user_id IS NULL) = (link_id IS NOT NULL)),
+    CHECK ((link_id IS NULL) = (guest_name IS NULL))
+  ) STRICT;
+  CREATE INDEX sessions_by_user ON sessions (user_id);
+  CREATE INDEX sessions_by_link ON sessions (link_id);
+  CREATE INDEX sessions_by_expiry ON sessions (expires_at);
+
+  CREATE TABLE runtimes (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    owner_id TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    public_key TEXT NOT NULL,
+    shared INTEGER NOT NULL DEFAULT 0 CHECK (shared IN (0, 1)),
+    paired_at INTEGER NOT NULL,
+    FOREIGN KEY (workspace_id, owner_id)
+      REFERENCES members (workspace_id, user_id) ON DELETE CASCADE
+  ) STRICT;
+  CREATE INDEX runtimes_by_member ON runtimes (workspace_id, owner_id);
+
+  CREATE TABLE preferences (
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    favorites TEXT NOT NULL DEFAULT '[]',
+    PRIMARY KEY (user_id, workspace_id)
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX preferences_by_workspace ON preferences (workspace_id);
+
+  CREATE TABLE setup (
+    only INTEGER PRIMARY KEY CHECK (only = 1),
+    code_hash TEXT NOT NULL
+  ) STRICT;
+  `,
+];

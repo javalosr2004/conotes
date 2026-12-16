@@ -55,6 +55,7 @@ export const runtimeSummary = {
   id: "mac",
   owner: "ana",
   online: true,
+  shared: false,
   working: 2,
 };
 
