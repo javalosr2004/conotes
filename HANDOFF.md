@@ -200,3 +200,13 @@ These are in the old code. Each one is a lint rule, a review check or a design r
 
 - `ARCHITECTURE.md` is complete. It has no open questions.
 - Phase 0 is starting.
+
+## Next step: phase 0
+
+1. Scaffold the pnpm workspace with the seven packages, plus `e2e/` and `bench/`.
+2. Add the shared TypeScript base config, ESLint with the boundary and hot-path rules, Prettier, `scripts/rules.mjs`, `jscpd`, and `pnpm check`.
+3. Set up Playwright with saved evidence in `.verify/`, the baseline screenshots, axe, and `pnpm look`.
+4. Build the fake ACP agent and the first fixture workspace.
+5. Write the `protocol` schemas.
+6. Write `core`: the schema, the Markdown round trip and the block diff and merge, with property tests.
+7. Exit when `pnpm check` passes, `pnpm look` captures an empty app shell, and the round-trip property tests pass.
