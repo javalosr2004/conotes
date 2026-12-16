@@ -205,9 +205,10 @@ These are in the old code. Catch them in review and in design. They describe pro
 - Phase 2 is done: its review findings are fixed, the CoNotes tools reach agents through the runtime's MCP server, and every journey runs, including the long edit.
 - Phase 3 is next.
 
-## Next step: phase 2
+## Next step: phase 3
 
-1. Write the phase 2 `protocol` messages first and commit them: chat events, turns, the queue, permission prompts, comments, runtime and catalog messages, and the runtime's `edit_start`, `edit_chunk` and `edit_end`. Packages then build against them in parallel without changing them.
-2. Runtime and server: ACP sessions through the in-process runtime, the per-chat queue, attributed live edits from the watcher, long edits through `edit_start`, permissions, and undoing a turn. Test against the fake agent.
-3. Web: the chat panel with streamed replies, steps, sources and artifacts, permission prompts, comments with Send to agent, agent carets, and Settings → Computers.
-4. Exit when two chats run at once, a comment sent before any session exists starts one, an agent's live edit streams in with its caret, and the turn undoes cleanly.
+1. **Contract first.** Write the phase 3 `protocol` messages and the store schema, and commit them: accounts, sessions, first-run setup, members, invitations, share links, grants, pairing and remote runtime messages, and mirror sync. Packages then build against them in parallel.
+2. **Accounts.** The SQLite store, sign-in, sessions, first-run setup with its one-time code, members, invitations, share links and roles, enforced on the server, with their web screens.
+3. **Remote runtimes.** Pairing, `conotes connect`, mirrors that catch up after being offline, and sign-in from the web with keys encrypted in the browser. Roles apply to agents.
+4. **Hosting.** `conotes backup`, the Docker image, the Caddy compose file and the one-click templates.
+5. Exit as listed under phase 3 in `ARCHITECTURE.md`.
