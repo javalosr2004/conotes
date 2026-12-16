@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { editor, openApp } from "../support/app";
+import { openApp, selectText } from "../support/app";
 import { screenFor } from "../support/screens";
 import { expect, test } from "../support/test";
 
@@ -12,24 +12,6 @@ function sidePanel(page: Page): Locator {
       name: "Agents and comments",
     },
   );
-}
-
-async function selectText(page: Page, wanted: string): Promise<void> {
-  await editor(page).evaluate((element, text) => {
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const at = node.textContent?.indexOf(text) ?? -1;
-      if (at === -1) continue;
-      if (element instanceof HTMLElement) element.focus();
-      const range = document.createRange();
-      range.setStart(node, at);
-      range.setEnd(node, at + text.length);
-      window.getSelection()?.removeAllRanges();
-      window.getSelection()?.addRange(range);
-      return;
-    }
-    throw new Error(`No text ${text}`);
-  }, wanted);
 }
 
 for (const width of [390, 1440]) {
