@@ -64,10 +64,11 @@ Team notes/
   AGENTS.md                instructions, also allowed in any folder
   .gitignore               also keeps files out of the sidebar, search and mirrors
   .conotes/
-    .gitignore             written by the server: log, history, chats, scratch, trash, written.json
+    .gitignore             written by the server: log, history, chats, scratch, trash, tmp, written.json, lock, key
     workspace.json         id, name, format version
     written.json           per page: hash and version of the .md the server last wrote
     log/<page-id>.jsonl    edits not yet in the .md file
+    log/<page-id>.base     the content those edits apply to
     history/<page-id>/     snapshots and an index
     chats/<chat-id>.jsonl  append-only chat events
     threads/<page-id>.json comments and their anchors
@@ -134,7 +135,7 @@ idle 1 s, agent turn ends, or page closes
   - A changed `X.md` goes to the server with the version it was based on: the version recorded when that copy of the file was last written.
   - If the content equals what that version holds, nothing happens. Otherwise the server compares the file with that version block by block and merges the difference into the live page as normal steps, so everyone sees it arrive.
   - If the same block also changed live, both versions are kept and the block is marked for the person to choose.
-- **Recovery.** On start, the server replays each page's log onto the version in `written.json`, then takes in any change on disk the same way.
+- **Recovery.** On start, the server replays each page's log onto its `.base` content, then takes in any change on disk the same way. The base is kept beside the log because an agent may have changed the file while the server was down.
 - **Markdown.**
   - `write(read(file)) === file` for every file. Blocks that did not change keep their original source text.
   - The schema allows only documents Markdown can represent, so every document the schema allows reads back unchanged after it is written.
