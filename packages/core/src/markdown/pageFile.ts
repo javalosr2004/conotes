@@ -14,6 +14,15 @@ const byteOrderMark = "\ufeff";
 const frontmatterPattern =
   /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/;
 
+const unclosedFrontmatter = /^(?:-{0,2}|---[ \t]*\r?(?:\n[\s\S]*)?)$/;
+
+export function pageBody(file: string, complete: boolean): string {
+  const content = file.startsWith(byteOrderMark) ? file.slice(1) : file;
+  const frontmatter = frontmatterPattern.exec(content)?.[0];
+  if (frontmatter !== undefined) return content.slice(frontmatter.length);
+  return !complete && unclosedFrontmatter.test(content) ? "" : content;
+}
+
 export function readPage(file: string): PageSource {
   const mark = file.startsWith(byteOrderMark) ? byteOrderMark : "";
   const content = file.slice(mark.length);

@@ -3,12 +3,15 @@ export { parseMarkdown } from "./markdown/parse.hot";
 export type { MarkdownSource, SourceBlock } from "./markdown/parse.hot";
 export { normalizeDoc, normalizeBlock } from "./markdown/normalize";
 export {
+  pageBody,
   readPage,
   writePage,
   writeMarkdown,
   serializeDoc,
 } from "./markdown/pageFile";
 export type { PageSource } from "./markdown/pageFile";
+export { StreamedFields } from "./stream/streamedFields.hot";
+export type { StreamedField } from "./stream/streamedFields.hot";
 export { diffBlocks } from "./blocks/diff.hot";
 export type { Hunk, Same } from "./blocks/diff.hot";
 export { mergeBlocks } from "./blocks/merge.hot";

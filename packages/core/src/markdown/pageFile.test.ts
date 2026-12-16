@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Fragment, Node } from "prosemirror-model";
 import { Transform } from "prosemirror-transform";
 import { schema } from "../schema/schema";
-import { readPage, writePage } from "./pageFile";
+import { pageBody, readPage, writePage } from "./pageFile";
 
 const nbsp = "\u00a0";
 
@@ -80,4 +80,22 @@ test("blocks of a document rebuilt from JSON keep their bytes", () => {
   const rebuilt = Node.fromJSON(schema, page.markdown.doc.toJSON());
   assert.equal(writePage(page, rebuilt), messyFile);
   assertOnlyThirdBlockChanged(writePage(page, editThirdBlock(rebuilt)));
+});
+
+test("a page body being written shows nothing of its frontmatter", () => {
+  const file = "---\nid: 1234\n---\n# Launch plan\n\nShip it.\n";
+  const bodies = Array.from({ length: file.length }, (_, index) =>
+    pageBody(file.slice(0, index + 1), false),
+  );
+  for (const [index, body] of bodies.entries()) {
+    assert.ok("# Launch plan\n\nShip it.\n".startsWith(body));
+    assert.ok(body.startsWith(bodies[index - 1] ?? ""));
+  }
+  assert.equal(pageBody(file.slice(0, 12), false), "");
+  assert.equal(pageBody(file, true), "# Launch plan\n\nShip it.\n");
+  assert.equal(pageBody("﻿# Plain", false), "# Plain");
+  assert.equal(pageBody("--", false), "");
+  assert.equal(pageBody("---\n\nA rule first", false), "");
+  assert.equal(pageBody("---\n\nA rule first", true), "---\n\nA rule first");
+  assert.equal(pageBody("-- not a rule", false), "-- not a rule");
 });
