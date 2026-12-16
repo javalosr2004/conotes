@@ -119,12 +119,12 @@ export class Runtime {
           ?.answerQuestion(message.questionId, message.answer);
         return;
       case "edit.opened":
-        this.turns.get(message.turnId)?.editOpened(message.editId, null);
+        this.turns.get(message.turnId)?.longEdit.opened(message.editId, null);
         return;
       case "edit.refused":
         this.turns
           .get(message.turnId)
-          ?.editOpened(message.editId, message.error);
+          ?.longEdit.opened(message.editId, message.error);
         return;
       case "comment.acted":
         this.turns.get(message.turnId)?.commentActed(message);

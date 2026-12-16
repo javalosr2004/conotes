@@ -206,6 +206,37 @@ test("a long edit streams into the page with the agent's caret", async ({
   });
 });
 
+test("a long edit with nothing written says so and leaves the page alone", async ({
+  page,
+  step,
+}) => {
+  await openApp(page, "/Roadmap");
+  await openChat(page);
+
+  await step("the agent only thinks the section", async () => {
+    await ask(page, "Only think about Q2");
+    await expect(
+      chatPanel(page).getByText("I could not write the Q2 section."),
+    ).toBeVisible();
+  });
+
+  await step("the chat says nothing was written", async () => {
+    await expect(
+      chatPanel(page).getByRole("region", {
+        name: "Nothing written to Roadmap",
+      }),
+    ).toBeVisible();
+    await expect(
+      chatPanel(page).getByRole("region", { name: /Edited Roadmap/ }),
+    ).toHaveCount(0);
+    await expect(
+      chatPanel(page).getByRole("button", { name: /^Undo/ }),
+    ).toHaveCount(0);
+    await expect(editor(page)).toContainText("Ship the editor.");
+    await expect(editor(page)).not.toContainText("Q2");
+  });
+});
+
 test("a turn is undone from the chat", async ({ page, step }) => {
   await openApp(page, "/Roadmap");
   await openChat(page);

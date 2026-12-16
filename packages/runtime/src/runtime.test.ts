@@ -376,7 +376,7 @@ async function runLongEdit(agent: FakeAgent): Promise<string> {
   );
   assert.match(
     record,
-    /Everything you write now goes into Roadmap.md until you call edit_end/,
+    /The edit is open. Write the content for Roadmap.md now as your visible reply text/,
   );
   assert.match(record, /Applied to Roadmap.md/);
   return record;
@@ -385,6 +385,13 @@ async function runLongEdit(agent: FakeAgent): Promise<string> {
 test("a long edit opens through the agent's tools, streams its text into the edit and closes", async () => {
   const record = await runLongEdit({ scenario: fakeScenarios.longEdit });
   assert.match(record, /"type":"http"/);
+});
+
+test("an agent that thinks the content instead of writing it is asked again and then writes it", async () => {
+  const record = await runLongEdit({
+    scenario: fakeScenarios.longEditAfterThinking,
+  });
+  assert.match(record, /Nothing has been written into Roadmap.md yet/);
 });
 
 test("an agent without MCP over HTTP gets the tools through a stdio bridge bound to its session", async () => {

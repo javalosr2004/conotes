@@ -26,14 +26,13 @@ import {
 } from "./toolCalls";
 import type { TextDiff, ToolState } from "./toolCalls";
 import { writesState } from "./stateWrites";
-import { EditNotices } from "./editNotices";
+import { LongEdit } from "./longEdit";
 
 type Message<T extends ServerToRuntimeMessage["type"]> = Extract<
   ServerToRuntimeMessage,
   { type: T }
 >;
 type FileResult = Message<"file.result">["result"];
-type EditEnd = Extract<RuntimeToServerMessage, { type: "edit.end" }>;
 
 export interface TurnContext {
   folder: string;
@@ -68,15 +67,23 @@ export class TurnRun {
     string,
     (answer: string | null) => void
   >();
-  private readonly openings = new Map<string, (error: string | null) => void>();
   private readonly results = new Map<string, (result: FileResult) => void>();
   private readonly comments = new Map<
     string,
     (result: Message<"comment.acted">["result"]) => void
   >();
-  private readonly notices = new EditNotices(2000);
   private latestEdit: string | null = null;
-  openEdit: { editId: string; path: string } | null = null;
+  readonly longEdit = new LongEdit({
+    address: () => this.address(),
+    send: (message) => {
+      this.context.send(message);
+    },
+    note: (text) => this.context.notes.push(text),
+    resultOf: (path, editId) => this.resultOf(path, editId),
+    textDelta: (delta) => {
+      this.event({ type: "text.delta", delta });
+    },
+  });
   cancelled = false;
 
   constructor(
@@ -111,26 +118,15 @@ export class TurnRun {
 
   update(update: SessionUpdate): void {
     if (update.sessionUpdate === "agent_message_chunk") {
-      if (update.content.type === "text") this.message(update.content.text);
+      const { content } = update;
+      if (content.type === "text" && content.text !== "") {
+        this.longEdit.text(content.text);
+      }
     } else if (update.sessionUpdate === "tool_call") {
       this.toolCall(update);
     } else if (update.sessionUpdate === "tool_call_update") {
       this.toolCallUpdate(update);
     }
-  }
-
-  private message(text: string): void {
-    if (text === "") return;
-    if (this.openEdit === null) {
-      this.event({ type: "text.delta", delta: text });
-      return;
-    }
-    this.context.send({
-      ...this.address(),
-      type: "edit.chunk",
-      editId: this.openEdit.editId,
-      delta: text,
-    });
   }
 
   private toolCall(call: ToolCall): void {
@@ -146,10 +142,10 @@ export class TurnRun {
     const state = startTool(this.context.folder, call);
     this.tools.set(state.id, state);
     if (state.conotes === "edit_start" || state.conotes === "edit_end") {
-      this.notices.noticed(state.id, state.conotes);
+      this.longEdit.noticed(state.id, state.conotes);
       return;
     }
-    this.closeEdit("tool");
+    this.longEdit.close("tool");
     this.event({
       type: "step.started",
       stepId: state.id,
@@ -172,7 +168,7 @@ export class TurnRun {
     const status = update.status;
     if (status !== "completed" && status !== "failed") return;
     if (known.conotes === "edit_start" || known.conotes === "edit_end") {
-      this.notices.finished(known.id);
+      this.longEdit.finished(known.id);
       return;
     }
     this.event({ type: "step.finished", stepId: known.id, status });
@@ -298,66 +294,6 @@ export class TurnRun {
     this.comments.delete(message.requestId);
   }
 
-  async startEdit(
-    path: string,
-    find: string | undefined,
-    mode: "replace" | "after",
-  ): Promise<string | null> {
-    const editId = randomUUID();
-    const error = await this.notices.reached(
-      "edit_start",
-      () => {
-        this.closeEdit("edit_start");
-        const opened = new Promise<string | null>((resolve) => {
-          this.openings.set(editId, resolve);
-        });
-        this.context.send({
-          ...this.address(),
-          type: "edit.start",
-          editId,
-          path,
-          ...(find === undefined ? {} : { find }),
-          mode,
-        });
-        return opened;
-      },
-      Promise.resolve("The turn ended"),
-    );
-    if (error === null) this.openEdit = { editId, path };
-    return error;
-  }
-
-  editOpened(editId: string, error: string | null): void {
-    this.openings.get(editId)?.(error);
-    this.openings.delete(editId);
-  }
-
-  private closeEdit(closedBy: EditEnd["closedBy"]): void {
-    const open = this.openEdit;
-    if (open === null) return;
-    this.openEdit = null;
-    this.context.send({
-      ...this.address(),
-      type: "edit.end",
-      editId: open.editId,
-      closedBy,
-    });
-  }
-
-  endEdit(): Promise<{ path: string; result: Promise<FileResult> } | null> {
-    return this.notices.reached(
-      "edit_end",
-      () => {
-        const open = this.openEdit;
-        if (open === null) return null;
-        const result = this.resultOf(open.path, open.editId);
-        this.closeEdit("edit_end");
-        return { path: open.path, result };
-      },
-      null,
-    );
-  }
-
   fileResult(message: Message<"file.result">): void {
     const key = `${message.path}\n${String(message.by.editId)}`;
     const waiting = this.results.get(key);
@@ -381,14 +317,12 @@ export class TurnRun {
     this.permissions.clear();
     for (const resolve of this.questions.values()) resolve(null);
     this.questions.clear();
-    for (const resolve of this.openings.values()) resolve("The turn ended");
-    this.openings.clear();
+    this.longEdit.cancel();
     this.finish();
   }
 
   finish(): void {
-    this.notices.release();
-    this.closeEdit("turn_end");
+    this.longEdit.finish();
   }
 
   private resultOf(path: string, editId: string | null): Promise<FileResult> {

@@ -23,6 +23,30 @@ export const fakeWorkspaceFiles = {
   [roadmap]: `## Q1\n\n${oldLine}\n`,
 } as const;
 
+const startQ2 = {
+  type: "callTool",
+  toolCallId: "edit-start-1",
+  server: "conotes",
+  tool: "edit_start",
+  input: { path: roadmap, find: oldLine, mode: "after" },
+} as const;
+const q2Content = [
+  { type: "text", text: "\n## Q2\n\n" },
+  { type: "text", text: "- Ship comments\n" },
+  { type: "text", text: "- Ship history\n" },
+] as const;
+const endQ2 = {
+  type: "callTool",
+  toolCallId: "edit-end-1",
+  server: "conotes",
+  tool: "edit_end",
+  input: {},
+} as const;
+const thinkQ2 = {
+  type: "thought",
+  text: "Q2 ships comments and history.",
+} as const;
+
 export const fakeScenarios = {
   reply: {
     steps: [
@@ -112,26 +136,35 @@ export const fakeScenarios = {
   longEdit: {
     steps: [
       { type: "text", text: "Adding a Q2 section." },
-      {
-        type: "callTool",
-        toolCallId: "edit-start-1",
-        server: "conotes",
-        tool: "edit_start",
-        input: { path: roadmap, find: oldLine, mode: "after" },
-      },
-      { type: "text", text: "\n## Q2\n\n" },
-      { type: "text", text: "- Ship comments\n" },
-      { type: "text", text: "- Ship history\n" },
-      {
-        type: "callTool",
-        toolCallId: "edit-end-1",
-        server: "conotes",
-        tool: "edit_end",
-        input: {},
-      },
+      startQ2,
+      ...q2Content,
+      endQ2,
       { type: "text", text: "Added a Q2 section." },
     ],
     updateDelayMs: 150,
+  },
+  longEditAfterThinking: {
+    steps: [
+      { type: "text", text: "Adding a Q2 section." },
+      startQ2,
+      thinkQ2,
+      { ...endQ2, toolCallId: "edit-end-0" },
+      ...q2Content,
+      endQ2,
+      { type: "text", text: "Added a Q2 section." },
+    ],
+    updateDelayMs: 150,
+  },
+  longEditOnlyThinking: {
+    steps: [
+      { type: "text", text: "Adding a Q2 section." },
+      startQ2,
+      thinkQ2,
+      { ...endQ2, toolCallId: "edit-end-0" },
+      thinkQ2,
+      endQ2,
+      { type: "text", text: "I could not write the Q2 section." },
+    ],
   },
   longEditArtifact: {
     steps: [

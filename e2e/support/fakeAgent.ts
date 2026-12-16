@@ -73,6 +73,7 @@ export const fakeAgent: FakeAgent = {
   byPrompt: {
     "for a while": fakeScenarios.slow,
     "Q2 section": longEdit,
+    "Only think about Q2": fakeScenarios.longEditOnlyThinking,
     "Mention the chat": fakeScenarios.edit,
     "Rewrite the Q1 line": liveEdit,
     "Ask before": fakeScenarios.permission,

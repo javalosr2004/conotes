@@ -39,7 +39,7 @@ export const conotesToolList = {
   },
   edit_start: {
     description:
-      "Start a long edit of a page or file. Then write only the content as your message, and call edit_end. find is the exact text where the edit goes, and mode replace (the default) replaces it while after writes after it. With no find the content replaces the whole file, or creates it.",
+      "Start a long edit of a page or file. Then write the content as your visible reply text, not in thinking and not as a tool argument, and call edit_end after it. find is the exact text where the edit goes, and mode replace (the default) replaces it while after writes after it. With no find the content replaces the whole file, or creates it.",
     input: z.object({
       path: text,
       find: optionalText,
@@ -47,7 +47,8 @@ export const conotesToolList = {
     }),
   },
   edit_end: {
-    description: "Close the open edit and apply what you wrote as one change.",
+    description:
+      "Close the open edit and apply the reply text you wrote since edit_start as one change. Call it after writing the content as visible text.",
     input: z.object({}),
   },
 };
@@ -86,18 +87,25 @@ async function run(
       const { path, find, mode } =
         conotesToolList.edit_start.input.parse(input);
       const target = inside(folder, path);
-      const error = await turn.startEdit(target, find, mode ?? "replace");
+      const error = await turn.longEdit.start(target, find, mode ?? "replace");
       return error === null
         ? ok(
-            `Everything you write now goes into ${target} until you call edit_end. Write only the content.`,
+            `The edit is open. Write the content for ${target} now as your visible reply text, not in thinking and not as a tool argument. Write only the content, then call edit_end.`,
           )
         : failed(error);
     }
     case "edit_end": {
       conotesToolList.edit_end.input.parse(input);
-      const ended = await turn.endEdit();
+      const ended = await turn.longEdit.end();
       if (ended === null)
         return failed("No edit is open. Call edit_start first.");
+      if (ended.kind === "empty") {
+        return failed(
+          ended.closed
+            ? `Nothing was written, so ${ended.path} is unchanged. The edit is closed. To write it, call edit_start again, write the content as your visible reply text, then call edit_end.`
+            : `Nothing has been written into ${ended.path} yet, so the edit is still open. Write the content now as your visible reply text, not in thinking and not as a tool argument, then call edit_end again.`,
+        );
+      }
       const result = await ended.result;
       return result.kind === "applied"
         ? ok(`Applied to ${ended.path}.`)

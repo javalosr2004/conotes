@@ -272,6 +272,137 @@ test("a refused edit_start and an edit_end with no open edit return errors", asy
   await harness.wait("turn.ended");
 });
 
+function opensAndApplies(harness: RuntimeHarness): void {
+  harness.answer = (message) => {
+    if (message.type === "edit.start") {
+      return { ...message, type: "edit.opened" };
+    }
+    if (message.type === "edit.end") {
+      return {
+        v: 1,
+        type: "file.result",
+        path: "Roadmap.md",
+        by: { ...message, editId: message.editId },
+        result: { kind: "applied", version: 3 },
+      };
+    }
+    return null;
+  };
+}
+
+const thinking: Scenario["steps"][number] = {
+  type: "thought",
+  text: "Q2 ships comments, agents and sharing.",
+};
+
+test("the edit_start result asks for the content as visible reply text", async () => {
+  const { harness, passGate, call } = await gatedTurn([
+    notice("start-1", "edit_start"),
+    gate("gate-1"),
+  ]);
+  opensAndApplies(harness);
+  const opened = await call("edit_start", { path: "Roadmap.md" });
+  assert.equal(opened.isError, false);
+  assert.match(opened.text, /visible reply text, not in thinking/);
+  assert.match(opened.text, /then call edit_end/);
+  await passGate(1);
+  await harness.wait("turn.ended");
+});
+
+test("an edit_end with nothing written keeps the edit open and asks for the content", async () => {
+  const { harness, turnId, reached, passGate, call } = await gatedTurn([
+    notice("start-1", "edit_start"),
+    gate("gate-1"),
+    thinking,
+    notice("end-1", "edit_end"),
+    gate("gate-2"),
+    { type: "text", text: "## Q2\n\nShip comments.\n" },
+    notice("end-2", "edit_end"),
+    gate("gate-3"),
+  ]);
+  opensAndApplies(harness);
+  await reached(1);
+  assert.equal(
+    (await call("edit_start", { path: "Roadmap.md" })).isError,
+    false,
+  );
+  await passGate(1);
+  const empty = await call("edit_end", {});
+  assert.equal(empty.isError, true);
+  assert.match(empty.text, /Nothing has been written into Roadmap.md/);
+  assert.match(empty.text, /visible reply text, not in thinking/);
+  assert.match(empty.text, /call edit_end again/);
+  await passGate(2);
+  assert.deepEqual(await call("edit_end", {}), {
+    isError: false,
+    text: "Applied to Roadmap.md.",
+  });
+  await passGate(3);
+  await harness.wait("turn.ended");
+  assert.deepEqual(trail(harness, turnId), [
+    "start Roadmap.md",
+    "chunk ## Q2\n\nShip comments.\n",
+    "end edit_end",
+    "ended",
+  ]);
+});
+
+test("a second edit_end with nothing written closes the edit and says nothing was applied", async () => {
+  const { harness, turnId, reached, passGate, call } = await gatedTurn([
+    notice("start-1", "edit_start"),
+    gate("gate-1"),
+    thinking,
+    notice("end-1", "edit_end"),
+    gate("gate-2"),
+    { type: "text", text: "\n\n" },
+    notice("end-2", "edit_end"),
+    gate("gate-3"),
+  ]);
+  harness.answer = (message) =>
+    message.type === "edit.start" ? { ...message, type: "edit.opened" } : null;
+  await reached(1);
+  await call("edit_start", { path: "Roadmap.md" });
+  await passGate(1);
+  assert.equal((await call("edit_end", {})).isError, true);
+  await passGate(2);
+  const closed = await call("edit_end", {});
+  assert.equal(closed.isError, true);
+  assert.match(closed.text, /Nothing was written, so Roadmap.md is unchanged/);
+  assert.match(closed.text, /The edit is closed/);
+  await passGate(3);
+  await harness.wait("turn.ended");
+  assert.deepEqual(trail(harness, turnId), [
+    "start Roadmap.md",
+    "chunk \n\n",
+    "end edit_end",
+    "ended",
+  ]);
+});
+
+test("an edit another tool closes with nothing written is reported in the next tool result", async () => {
+  const { harness, reached, passGate, call } = await gatedTurn([
+    notice("start-1", "edit_start"),
+    gate("gate-1"),
+    thinking,
+    { type: "toolCall", toolCallId: "read-1", title: "Read", kind: "read" },
+    gate("gate-2"),
+  ]);
+  harness.answer = (message) =>
+    message.type === "edit.start" ? { ...message, type: "edit.opened" } : null;
+  await reached(1);
+  await call("edit_start", { path: "Roadmap.md" });
+  await passGate(1);
+  await reached(2);
+  const shown = await call("show", { path: "Roadmap.md" });
+  assert.match(
+    shown.text,
+    /^Your edit of Roadmap.md closed with nothing written, so Roadmap.md is unchanged/,
+  );
+  assert.match(shown.text, /Showing Roadmap.md.$/);
+  await passGate(2);
+  await harness.wait("turn.ended");
+});
+
 test("ask waits for the answer, comment for the server and show returns at once", async () => {
   const { harness, chatId, turnId, passGate, call } = await gatedTurn([
     gate("gate-1"),
