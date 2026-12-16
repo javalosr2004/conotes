@@ -257,6 +257,8 @@ export function parseMarkdown(body: string): MarkdownSource {
   for (let index = 0; index < env.groups.length; index += 1) {
     const group = env.groups[index];
     if (group === undefined) break;
+    if (group.range.to <= group.range.from)
+      throw new Error(`Block ${index} has no source lines`);
     const start = starts[group.range.from] ?? body.length;
     const end = ends[group.range.to - 1] ?? body.length;
     if (index === 0) leading = body.slice(0, start);

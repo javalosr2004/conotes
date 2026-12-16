@@ -84,7 +84,7 @@ const calloutMarker = /^\[!([A-Za-z]+)\][ \t]*(\n|$)/;
 const taskMarker = /^\[([ xX])\](?=[ \t]|$)/;
 
 function isBlank(line: string | undefined): boolean {
-  return line === undefined || line.trim() === "";
+  return line === undefined || /^[ \t]*$/.test(line);
 }
 
 const linkNormalizer = new MarkdownIt("zero");
