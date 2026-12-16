@@ -28,6 +28,7 @@ export {
   reduceChat,
 } from "./chat/reduceChat.hot";
 export { chatStatus } from "./chat/chatStatus";
+export { chatTitleFrom } from "./chat/chatTitle";
 export { chatLiveTail } from "./chat/chatLiveTail";
 export type {
   ChatState,

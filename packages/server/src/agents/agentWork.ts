@@ -1,3 +1,4 @@
+import { chatTitleFrom } from "@conotes/core";
 import type {
   AgentTarget,
   ClientMessage,
@@ -479,12 +480,11 @@ export class AgentWork {
     comment: CommentToAgent,
   ): Promise<void> {
     if (target.kind === "new") {
-      const title = (comment.body.split("\n")[0] ?? "").trim().slice(0, 80);
       await this.createChat(
         listener,
         target.chatId,
         target.agent,
-        title || undefined,
+        chatTitleFrom(comment.body) ?? undefined,
       );
     }
     await this.turns.queue(target.chatId, comment.turnId, listener.userId, {

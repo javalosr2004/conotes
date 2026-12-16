@@ -1,3 +1,4 @@
+import { chatTitleFrom } from "@conotes/core";
 import type { TurnState } from "@conotes/core";
 import type {
   AgentChoice,
@@ -104,8 +105,10 @@ export class Turns {
       state.turns.length === 0 &&
       !this.context.chats.named(chatId)
     ) {
-      const title = (text.split("\n")[0] ?? "").trim().slice(0, 80);
-      if (title !== "") events.push({ type: "chat.renamed", at: now(), title });
+      const title = chatTitleFrom(text);
+      if (title !== null) {
+        events.push({ type: "chat.renamed", at: now(), title });
+      }
     }
     await this.context.chats.append(chatId, ...events);
     await this.kick();
