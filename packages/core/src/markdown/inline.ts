@@ -15,10 +15,6 @@ function stringAttr(node: Node | Mark, name: string): string | null {
   return typeof value === "string" ? value : null;
 }
 
-function entity(char: string): string {
-  return `&#${char.charCodeAt(0)};`;
-}
-
 const entityStart = /&(?=#?[a-zA-Z0-9]+;)/g;
 
 export function linkDestination(href: string, title: string | null): string {
@@ -52,13 +48,7 @@ function codeFence(text: string): { fence: string; pad: string } {
   return { fence: "`".repeat(longest + 1), pad: padded ? " " : "" };
 }
 
-function trimmedSpace(parent: Node): RegExp {
-  return tableCells.has(parent.type.name) ? /\s/ : /[ \t]/;
-}
-
-function escapeLineStart(escaped: string, trimmed: RegExp): string {
-  if (trimmed.test(escaped.charAt(0)))
-    return entity(escaped) + escaped.slice(1);
+function escapeLineStart(escaped: string): string {
   return escaped.replace(/^[-+=>#]/, "\\$&").replace(/^(\d+)([.)])/, "$1\\$2");
 }
 
@@ -98,17 +88,10 @@ const markdownNodes = {
       return;
     }
     const previous = index > 0 ? parent.child(index - 1) : null;
-    const next = index + 1 < parent.childCount ? parent.child(index + 1) : null;
     const atLineStart =
       previous === null || previous.type.name === "hard_break";
-    const atLineEnd = next === null || next.type.name === "hard_break";
-    const trimmed = trimmedSpace(parent);
-    let escaped = escapeText(node.text ?? "");
-    if (atLineStart) escaped = escapeLineStart(escaped, trimmed);
-    if (atLineEnd && trimmed.test(escaped.slice(-1))) {
-      escaped = escaped.slice(0, -1) + entity(escaped.slice(-1));
-    }
-    state.text(escaped, false);
+    const escaped = escapeText(node.text ?? "");
+    state.text(atLineStart ? escapeLineStart(escaped) : escaped, false);
   },
   image(state: MarkdownSerializerState, node: Node): void {
     const alt = escapeText(stringAttr(node, "alt") ?? "");

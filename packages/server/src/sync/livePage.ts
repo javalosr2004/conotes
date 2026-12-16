@@ -145,10 +145,10 @@ export class LivePage {
     content: string,
   ): Promise<void> {
     this.source = source;
-    this.disk = { hash, doc: this.doc };
+    this.disk = { hash, doc: source.markdown.doc };
     this.writtenVersion = this.version;
     this.savedVersion = this.version;
-    this.written.set(this.version, this.doc);
+    this.written.set(this.version, source.markdown.doc);
     if (this.written.size > keptVersions) {
       const oldest = this.written.keys().next().value;
       if (oldest !== undefined) this.written.delete(oldest);

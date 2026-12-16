@@ -56,6 +56,45 @@ function cleanInlineNode(child: Node, marks: readonly Mark[]): Node {
   );
 }
 
+const tableCells = new Set(["table_cell", "table_header"]);
+
+function isBreak(node: Node | undefined): boolean {
+  return node?.type.name === "hard_break";
+}
+
+function isPlainText(node: Node): boolean {
+  return node.isText && !node.marks.some((mark) => mark.type.name === "code");
+}
+
+function trimLineEdges(children: Node[], edge: string): Node[] {
+  const start = new RegExp(`^${edge}+`);
+  const end = new RegExp(`${edge}+$`);
+  let current = children;
+  for (;;) {
+    const next: Node[] = [];
+    current.forEach((child, index) => {
+      if (!isPlainText(child)) {
+        next.push(child);
+        return;
+      }
+      let text = child.text ?? "";
+      if (index === 0 || isBreak(current[index - 1])) {
+        text = text.replace(start, "");
+      }
+      if (index === current.length - 1 || isBreak(current[index + 1])) {
+        text = text.replace(end, "");
+      }
+      if (text !== "") next.push(schema.text(text, child.marks));
+    });
+    while (isBreak(next.at(-1))) next.pop();
+    const same =
+      next.length === current.length &&
+      next.every((child, index) => child.eq(current[index] ?? child));
+    if (same) return next;
+    current = next;
+  }
+}
+
 function normalizeInline(parent: Node): Fragment {
   const children: Node[] = [];
   parent.forEach((child) => {
@@ -68,8 +107,8 @@ function normalizeInline(parent: Node): Fragment {
     const text = child.text ?? "";
     children.push(schema.text(coded ? text.replace(/\n/g, " ") : text, marks));
   });
-  while (children.at(-1)?.type.name === "hard_break") children.pop();
-  return Fragment.fromArray(children);
+  const edge = tableCells.has(parent.type.name) ? "\\s" : "[ \\t]";
+  return Fragment.fromArray(trimLineEdges(children, edge));
 }
 
 export function canonicalChart(spec: unknown): ChartSpec {
@@ -168,7 +207,7 @@ function boundedInteger(
   return Math.min(max, Math.max(min, number));
 }
 
-function normalizeLink(node: Node): Node {
+function normalizeLink(node: Node): Node | null {
   const href = normalizeHref(stringAttr(node, "href"));
   const title = stringAttr(node, "title");
   const target = linkTarget(href);
@@ -179,8 +218,10 @@ function normalizeLink(node: Node): Node {
     });
   }
   const link = schema.marks.link.create({ href, title: null });
-  const text = schema.text(title === "" ? href || "link" : title, [link]);
-  return nodeType("paragraph").create(null, text);
+  const label = title.trim() === "" ? href || "link" : title;
+  return normalizeBlock(
+    nodeType("paragraph").create(null, schema.text(label, [link])),
+  );
 }
 
 export function normalizeBlock(node: Node): Node | null {

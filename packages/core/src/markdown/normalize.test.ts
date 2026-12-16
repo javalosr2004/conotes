@@ -120,3 +120,33 @@ test("inputs the review found now read and write back", () => {
     assert.ok(parseMarkdown(serializeDoc(parsed)).doc.eq(parsed), markdown);
   }
 });
+
+test("spaces at the edges of a line are not part of the saved text", () => {
+  const strong = marks.strong.create();
+  const paragraph = nodes.paragraph.create(null, [
+    schema.text("  Tea "),
+    schema.text("time  ", [strong]),
+    nodes.hard_break.create(),
+    schema.text("\tnext\t"),
+  ]);
+  const cell = (text: string) =>
+    nodes.table_cell.create(null, schema.text(text));
+  const table = nodes.table.create(null, [
+    nodes.table_row.create(null, [
+      nodes.table_header.create(null, schema.text(" head ")),
+    ]),
+    nodes.table_row.create(null, [cell(" body ")]),
+  ]);
+  const heading = nodes.heading.create({ level: 2 }, schema.text("Title "));
+  const code = nodes.paragraph.create(null, [
+    schema.text("run ", [marks.code.create()]),
+  ]);
+  const result = normalizeDoc(doc(paragraph, table, heading, code));
+  const markdown = serializeDoc(result);
+  assert.doesNotMatch(markdown, /&#/);
+  assert.equal(result.child(0).textContent, "Tea timenext");
+  assert.equal(result.child(1).textContent, "headbody");
+  assert.equal(result.child(2).textContent, "Title");
+  assert.equal(result.child(3).textContent, "run ");
+  assert.ok(parseMarkdown(markdown).doc.eq(result));
+});

@@ -170,3 +170,29 @@ test("a deleted page with nothing unsaved is announced as gone", async () => {
   assert.equal((await listTrash(folder)).length, 0);
   await host.close();
 });
+
+test("a trailing space is left out of the file but kept while typing", async () => {
+  const folder = await makeWorkspace({ "Notes.md": "Keep me\n\nOther\n" });
+  const host = await WorkspaceHost.open(folder, {
+    saveDelayMs: 10,
+    snapshotDelayMs: 600_000,
+  });
+  const id = pageIdAt(host, "Notes.md");
+  const ana = new TestClient(host, "ana");
+  await ana.open(id);
+  ana.type(" ", (doc) => (doc.firstChild?.nodeSize ?? 2) - 1);
+  await ana.pushUntilConfirmed();
+  const saved = await eventually(async () => {
+    const text = await readText(folder, "Notes.md");
+    return text.includes("id:") ? text : null;
+  });
+  assert.equal(saved, `---\nid: ${id}\n---\nKeep me\n\nOther\n`);
+  await writeOutside(
+    host,
+    folder,
+    "Notes.md",
+    `---\nid: ${id}\n---\nKeep me\n\nOther, edited\n`,
+  );
+  assert.equal(ana.text(), "Keep me \nOther, edited");
+  await host.close();
+});
