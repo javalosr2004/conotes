@@ -188,6 +188,7 @@ export default defineConfig(
       "**/dist/",
       "**/.tsbuild/",
       ".verify/",
+      ".claude/",
       "e2e/fixtures/",
       "bench/fixtures/",
     ],
