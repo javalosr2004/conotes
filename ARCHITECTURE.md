@@ -410,7 +410,7 @@ SVG and HTML artifacts draw while the agent writes them, the same way replies st
    It is a `*.hot.ts` path with property tests. Any prefix of a valid SVG must repair to a valid SVG.
 3. **Draw.**
    - A sandboxed iframe with a CSP that allows no scripts receives each repaired version and morphs it into the DOM.
-   - Elements that already exist are updated in place. New elements fade in over about 350 ms, or appear at once with reduced motion.
+   - Elements that already exist are updated in place. New elements fade in, or appear at once with reduced motion.
    - The `viewBox` is read as soon as it arrives, so the frame takes its final shape before anything draws and the page never jumps.
 4. **Finish.** When the file lands, the drawing is replaced by the final file in the same frame without a flash. Live HTML drafts render without scripts until they are finished, then run in the normal artifact sandbox.
 

@@ -7,7 +7,7 @@ Read this first, then `ARCHITECTURE.md`. This file explains why the design is wh
 Better ideas are welcome. This file holds three kinds of rules:
 
 - **Outcomes** must hold. Change one only by asking the owner. They are:
-  - the feel under "The look to keep": the palette, fonts and motion, dark and "creamy smooth";
+  - the feel under "The look to keep": the palette and fonts, dark, calm and "creamy smooth";
   - pages stay readable `.md` files that agents edit with their own tools;
   - the problems in "Problems in the old app" stay gone. The fix column there is a decision.
 - **Decisions** in this file and in `ARCHITECTURE.md` are the current best answer, not sacred. To change one, show evidence such as a measurement, a failing test or a simpler design that keeps every outcome. Then update the decisions table with the reason and get the owner's agreement before building on it.
@@ -20,7 +20,7 @@ Better ideas are welcome. This file holds three kinds of rules:
 Rebuild CoNotes from scratch, as an exercise in how simple and fast it can be when the boundaries are right from the start.
 
 - **Simple and minimal.** Every feature and every screen should feel intentional. Prefer deleting to adding, the boring solution to the clever one, and a built-in to a dependency. If something feels useless, cut it.
-- **Same feel.** The owner loves the old UI: the dark color scheme, the fonts, the chat history, the streaming. It is "creamy smooth". The rebuild keeps that feel. Layout, spacing, components and flows are not copied: study the old UI closely, keep what works, and make it simpler and clearer wherever a better way exists. The goal is a seamless, clean experience, not a replica.
+- **Same feel.** The owner loves the old UI: the dark color scheme, the fonts, the chat history, the streaming. It is "creamy smooth". The rebuild keeps that feel. Layout, spacing, components, flows, motion and timing are not copied: study the old UI closely, keep what works, and make it simpler and clearer wherever a better way exists. The goal is a seamless, clean experience, not a replica.
 - **Do not copy old code.** Read it for ideas and behavior, then write it fresh against the new boundaries.
 - **Built for agentic development.**
   - packages with enforced boundaries, so work runs in parallel;
@@ -64,7 +64,7 @@ From the old `src/web/layout.css` and `components.css`. These values are the pal
   - mono: `ui-monospace, "SF Mono", Menlo, Consolas, monospace`.
 - **Accent:** the active tab has a warm top line, `#d9cbb8`.
 - **Presence colors:** `#5b82a6 #5d8f72 #a8844c #8d6b94 #a6685b #4f8f96 #7f8a52 #966d7e`. Selection highlights use the same color at `33` alpha.
-- **Motion:**
+- **Motion.** The old timings, a starting point only. Tune or replace them wherever motion can feel smoother, calmer or more responsive, and keep reduced motion turning it off:
   - hover fills and borders change over 120 ms;
   - new streamed blocks fade in over 350 ms;
   - drafted sections arrive with a 0.45 s ease-out;
@@ -84,7 +84,7 @@ Rebuild these from the description and the new tests, not from old code. The old
 - **Smooth chat streaming.**
   - While a reply streams, close any open Markdown at the edge, such as an unfinished list, fence or bold.
   - Split the reply into top-level blocks. Keep every block whose text did not change, as the same DOM node, and update or replace only the last ones.
-  - New blocks fade in over 350 ms. Nothing above the newest block ever re-renders or jumps.
+  - New blocks fade in. Nothing above the newest block ever re-renders or jumps.
 - **Live SVG drawing.** Repair the partial SVG, morph it into a sandboxed frame so existing elements update in place and new ones fade in, and size the frame from the `viewBox` as soon as it arrives.
 - **Charts** draw bars and lines from `{ type, title, unit, data: [{ label, value }] }`. They have compact axis labels, wrap long labels to two lines, scale for negative values, and have a **View data** list. While streaming, the last, possibly incomplete data point is left out.
 - **Optimistic comments.** A new comment, reply or resolve shows at once as pending. When the server's version arrives, the pending copy disappears. On failure the item stays with **Retry** and **Dismiss**.
