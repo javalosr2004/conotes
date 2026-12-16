@@ -143,6 +143,7 @@ function assignIds(
   workspaceId: string,
   candidates: Candidate[],
   previous: Tree | null,
+  held: ReadonlyMap<string, string>,
 ): void {
   const claims = new Map<string, Candidate[]>();
   for (const candidate of candidates) {
@@ -164,11 +165,31 @@ function assignIds(
     keeper.item.entry.id = id;
     keeper.item.persisted = true;
   }
-  for (const { item } of candidates) {
-    if (item.entry.kind === "page" && item.entry.id === null) {
-      item.entry.id = derivedPageId(workspaceId, item.entry.path);
-    }
+  for (const { item, claimedId } of candidates) {
+    if (item.entry.kind !== "page" || item.entry.id !== null) continue;
+    const heldId = claimedId === null ? held.get(item.entry.path) : undefined;
+    item.entry.id =
+      heldId !== undefined && !claims.has(heldId)
+        ? heldId
+        : derivedPageId(workspaceId, item.entry.path);
   }
+}
+
+export function keepItems(tree: Tree, kept: readonly TreeItem[]): Tree {
+  const added = kept.filter(
+    (item) =>
+      !tree.byPath.has(item.entry.path) &&
+      item.entry.id !== null &&
+      !tree.byId.has(item.entry.id),
+  );
+  if (added.length === 0) return tree;
+  const byPath = new Map(tree.byPath);
+  const byId = new Map(tree.byId);
+  for (const item of added) {
+    byPath.set(item.entry.path, item);
+    if (item.entry.id !== null) byId.set(item.entry.id, item);
+  }
+  return { items: [...tree.items, ...added], byPath, byId, order: tree.order };
 }
 
 export async function scanTree(
@@ -177,6 +198,7 @@ export async function scanTree(
   ignored: IgnoreRule,
   cache: FileCache,
   previous: Tree | null,
+  held: ReadonlyMap<string, string> = new Map(),
 ): Promise<Tree> {
   const context: ScanContext = {
     root,
@@ -192,7 +214,7 @@ export async function scanTree(
   for (const path of cache.keys()) {
     if (!context.seenFiles.has(path)) cache.delete(path);
   }
-  assignIds(workspaceId, context.candidates, previous);
+  assignIds(workspaceId, context.candidates, previous, held);
   const items = context.candidates.map((candidate) => candidate.item);
   const byId = new Map<string, TreeItem>();
   for (const item of items) {

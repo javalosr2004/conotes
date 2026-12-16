@@ -5,7 +5,14 @@ export type Dialog =
   | { kind: "trash" }
   | { kind: "file"; path: string };
 
+export interface Notice {
+  id: number;
+  title: string;
+  detail: string;
+}
+
 export interface WorkspaceUi {
+  notices: readonly Notice[];
   dialog: Dialog | null;
   renaming: string | null;
   expanded: ReadonlySet<string>;
@@ -13,6 +20,7 @@ export interface WorkspaceUi {
 }
 
 export const initialUi: WorkspaceUi = {
+  notices: [],
   dialog: null,
   renaming: null,
   expanded: new Set(),
@@ -29,4 +37,19 @@ export function toggleExpanded(
   if (expanded) next.add(path);
   else next.delete(path);
   return { ...ui, expanded: next };
+}
+
+const keptNotices = 3;
+
+export function withNotice(
+  ui: WorkspaceUi,
+  notice: Omit<Notice, "id">,
+): WorkspaceUi {
+  const id = (ui.notices.at(-1)?.id ?? 0) + 1;
+  const notices = [...ui.notices, { ...notice, id }];
+  return { ...ui, notices: notices.slice(-keptNotices) };
+}
+
+export function withoutNotice(ui: WorkspaceUi, id: number): WorkspaceUi {
+  return { ...ui, notices: ui.notices.filter((notice) => notice.id !== id) };
 }

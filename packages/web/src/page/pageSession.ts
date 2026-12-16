@@ -140,6 +140,13 @@ export function createPageSession(
         else editor.rebase(message.doc, message.version);
       } else if (message.type === "page.steps") {
         receiveSteps(message);
+      } else if (
+        message.type === "error" &&
+        message.code === "not-subscribed" &&
+        !catchingUp
+      ) {
+        catchingUp = true;
+        subscribe();
       } else if (message.type === "presence.changed") {
         peers = message.peers.filter(
           (peer) => peer.clientId !== transport.clientId,

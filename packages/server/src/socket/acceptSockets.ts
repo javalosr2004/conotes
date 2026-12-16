@@ -68,15 +68,27 @@ function connect(
   };
 
   socket.on("message", (data) => {
+    let request: ClientMessage | null = null;
     queue = queue
-      .then(() => handle(decode(data)))
+      .then(() => {
+        request = decode(data);
+        return handle(request);
+      })
       .catch((error: unknown) => {
+        const about =
+          request === null
+            ? {}
+            : {
+                request: request.type,
+                ...("pageId" in request ? { pageId: request.pageId } : {}),
+              };
         if (error instanceof RequestError) {
           send({
             v: 1,
             type: "error",
             code: error.code,
             message: error.message,
+            ...about,
           });
           return;
         }
@@ -86,6 +98,7 @@ function connect(
           type: "error",
           code: "server-error",
           message: "Something went wrong",
+          ...about,
         });
       });
   });

@@ -117,14 +117,18 @@ test("the app reconnects and keeps every open page", async ({
     "the connection drops and the app says it is reconnecting",
     async () => {
       await socket.drop();
-      await expect(page.getByRole("status")).toContainText("Reconnecting");
+      await expect(
+        page.getByRole("status").filter({ hasText: "Reconnecting" }),
+      ).toBeVisible();
     },
   );
 
   await step(
     "it reconnects, joins again and keeps the page as it was",
     async () => {
-      await expect(page.getByRole("status")).toBeHidden();
+      await expect(
+        page.getByRole("status").filter({ hasText: "Reconnecting" }),
+      ).toBeHidden();
       await expect(editor(page)).toContainText("Still here.");
       const sent = socket.sent();
       const joins = sent.filter((message) => message.type === "workspace.join");

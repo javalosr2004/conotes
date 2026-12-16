@@ -60,3 +60,61 @@
     padding: 0 4px;
   }
 }
+
+.notices {
+  position: fixed;
+  z-index: 30;
+  top: 52px;
+  right: 16px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.notices [role="status"] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 8px 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--shell);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+  pointer-events: auto;
+  animation: notice-in var(--enter-time, 160ms) var(--ease-out, ease-out);
+}
+
+.notice-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.notice-title {
+  margin: 0;
+  font-weight: 500;
+}
+
+.notice-detail {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notice {
+    animation: none;
+  }
+}

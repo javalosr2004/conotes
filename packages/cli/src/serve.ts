@@ -13,7 +13,7 @@ import {
   startServer,
   statePath,
 } from "@conotes/server";
-import type { RunningServer } from "@conotes/server";
+import type { HostOptions, RunningServer } from "@conotes/server";
 
 const builtWebApp = fileURLToPath(new URL("../../web/dist", import.meta.url));
 
@@ -29,12 +29,13 @@ export async function serve(options: {
   folder: string;
   port: number;
   webAppFolder?: string;
+  hostOptions?: HostOptions;
 }): Promise<RunningServer> {
   const webAppFolder = options.webAppFolder ?? builtWebApp;
   if (!(await statOrNull(options.folder))?.isDirectory()) {
     throw new Error(`${options.folder} is not a folder`);
   }
-  const host = await WorkspaceHost.open(options.folder);
+  const host = await WorkspaceHost.open(options.folder, options.hostOptions);
   try {
     if (!(await statOrNull(join(webAppFolder, "index.html")))?.isFile()) {
       throw new Error(

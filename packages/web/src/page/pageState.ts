@@ -50,5 +50,5 @@ export function reducePage(
 }
 
 export function pageIdOf(message: ServerMessage): string | null {
-  return "pageId" in message ? message.pageId : null;
+  return "pageId" in message ? (message.pageId ?? null) : null;
 }

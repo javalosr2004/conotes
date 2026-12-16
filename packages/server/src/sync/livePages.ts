@@ -102,7 +102,10 @@ export class LivePages {
   ): Promise<void> {
     const session = this.loaded.get(pageId);
     if (!session?.subscribers.has(subscriber)) {
-      throw new RequestError("bad-message", "Subscribe to the page first");
+      throw new RequestError(
+        "not-subscribed",
+        "This tab was not following the page",
+      );
     }
     await this.run(session, async (page) => {
       if (version < page.version) return;
@@ -192,22 +195,48 @@ export class LivePages {
       await this.run(session, (page) => this.save(page));
   }
 
-  async drop(pageId: string, discardLog: boolean): Promise<void> {
+  async gone(
+    pageId: string,
+    title: string,
+    reason: "trashed" | "deleted",
+    keptInTrash: boolean,
+  ): Promise<void> {
     const session = this.loaded.get(pageId);
     if (session === undefined) return;
     this.forget(session);
     await session.queue;
-    if (discardLog) await session.page.discardLog();
+    for (const subscriber of session.subscribers) {
+      subscriber.send({
+        v: 1,
+        type: "page.gone",
+        pageId,
+        title,
+        reason,
+        keptInTrash,
+      });
+    }
+    await session.page.discardLog();
   }
 
-  syncPaths(): string[] {
-    const gone: string[] = [];
+  async unsavedContent(pageId: string): Promise<string | null> {
+    return this.withPage(pageId, (page) =>
+      Promise.resolve(
+        page.version === page.savedVersion
+          ? null
+          : writePage(page.source, page.doc),
+      ),
+    );
+  }
+
+  loadedIds(): string[] {
+    return [...this.loaded.keys()];
+  }
+
+  syncPaths(): void {
     for (const [pageId, session] of this.loaded) {
       const path = this.context.filePathOf(pageId);
-      if (path === null) gone.push(pageId);
-      else session.page.path = path;
+      if (path !== null) session.page.path = path;
     }
-    return gone;
   }
 
   async closeAll(): Promise<void> {

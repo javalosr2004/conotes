@@ -10,6 +10,7 @@ import { openDialog } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { ConnectionStatus } from "./ConnectionStatus";
 import { Dialogs } from "./Dialogs";
+import { Notices } from "./Notices";
 import { SidebarDrawer } from "./SidebarDrawer";
 import { useNarrowScreen } from "./useNarrowScreen";
 
@@ -102,6 +103,7 @@ export function Shell(): ReactElement {
           <OpenPages />
         </main>
       </div>
+      <Notices />
       <Dialogs />
     </div>
   );

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
-import { writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { TestClient, pageIdAt } from "../testing/testClient";
@@ -9,6 +9,8 @@ import {
   makeWorkspace,
   readText,
 } from "../testing/workspaceFolder";
+import { listTrash } from "../pages/trash";
+import { statePath } from "../workspace/workspaceFolder";
 import { WorkspaceHost } from "../workspace/workspaceHost";
 
 const never = { saveDelayMs: 600_000, snapshotDelayMs: 600_000 };
@@ -82,5 +84,89 @@ test("steady typing still takes a history snapshot within the longest wait", asy
     return ana.messages.some((message) => message.type === "history.added");
   });
   assert.ok(added);
+  await host.close();
+});
+
+async function removeOutside(
+  host: WorkspaceHost,
+  folder: string,
+  path: string,
+): Promise<void> {
+  await rm(join(folder, path));
+  await host.receive({ v: 1, type: "file.removed", path });
+}
+
+const shapes: [string, string][] = [
+  ["without an id", "# Notes\n\nKeep me\n"],
+  [
+    "with an id",
+    "---\nid: 0b4c3c52-5a0e-4c37-8b8e-1d2f6f0a9e11\n---\n# Notes\n\nKeep me\n",
+  ],
+];
+
+for (const [kind, original] of shapes) {
+  test(`a page ${kind} deleted and made again keeps its live edits`, async () => {
+    const folder = await makeWorkspace({ "Notes.md": original });
+    const host = await WorkspaceHost.open(folder, never);
+    const id = pageIdAt(host, "Notes.md");
+    const ana = new TestClient(host, "ana");
+    await ana.open(id);
+    ana.type(" live");
+    await ana.pushUntilConfirmed();
+    await removeOutside(host, folder, "Notes.md");
+    assert.equal(pageIdAt(host, "Notes.md"), id, "the tab keeps its page");
+    await writeOutside(host, folder, "Notes.md", original);
+    assert.equal(pageIdAt(host, "Notes.md"), id);
+    ana.type(" again");
+    await ana.pushUntilConfirmed();
+    await host.close();
+    const saved = await readText(folder, "Notes.md");
+    assert.match(saved, /Keep me live again/);
+    assert.ok(!ana.messages.some((message) => message.type === "page.gone"));
+  });
+}
+
+test("a page that stays deleted keeps unsaved edits in the trash", async () => {
+  const folder = await makeWorkspace({ "Notes.md": "# Notes\n\nKeep me\n" });
+  const host = await WorkspaceHost.open(folder, {
+    ...never,
+    missingGraceMs: 50,
+  });
+  const ana = new TestClient(host, "ana");
+  await ana.open(pageIdAt(host, "Notes.md"));
+  ana.type(" unsaved");
+  await ana.pushUntilConfirmed();
+  await removeOutside(host, folder, "Notes.md");
+  const gone = await eventually(() =>
+    ana.messages.find((message) => message.type === "page.gone"),
+  );
+  assert.equal(gone.keptInTrash, true);
+  await host.idle();
+  assert.equal(host.entries().length, 0);
+  const [item] = await listTrash(folder);
+  assert.ok(item);
+  const kept = await readFile(
+    statePath(folder, "trash", item.id, "files", "Notes.md"),
+    "utf8",
+  );
+  assert.match(kept, /unsaved/);
+  await host.close();
+  await assert.rejects(readText(folder, "Notes.md"));
+});
+
+test("a deleted page with nothing unsaved is announced as gone", async () => {
+  const folder = await makeWorkspace({ "Notes.md": "# Notes\n" });
+  const host = await WorkspaceHost.open(folder, {
+    ...never,
+    missingGraceMs: 50,
+  });
+  const ana = new TestClient(host, "ana");
+  await ana.open(pageIdAt(host, "Notes.md"));
+  await removeOutside(host, folder, "Notes.md");
+  const gone = await eventually(() =>
+    ana.messages.find((message) => message.type === "page.gone"),
+  );
+  assert.equal(gone.keptInTrash, false);
+  assert.equal((await listTrash(folder)).length, 0);
   await host.close();
 });

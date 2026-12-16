@@ -1,9 +1,11 @@
 import type { ServerMessage } from "@conotes/protocol";
 import { forgetTabs, openTab } from "../tabs/tabsState";
 import { entryById, entryByUrl, firstPage, urlFor } from "./pageTree";
+import { errorNotice, goneNotice } from "./serverNotices";
 import type { Workspace } from "./workspace";
 import { reduceWorkspace } from "./workspaceState";
 import type { WorkspaceState } from "./workspaceState";
+import { withNotice } from "./workspaceUi";
 
 function pageIds(state: WorkspaceState): Set<string> {
   const ids = new Set<string>();
@@ -40,7 +42,15 @@ export function receiveMessage(
   urlPath: string,
 ): void {
   if (message.type === "error") {
-    console.warn(`CoNotes: ${message.message}`);
+    workspace.pages.receive(message);
+    const notice = errorNotice(message);
+    if (notice !== null) workspace.ui.update((ui) => withNotice(ui, notice));
+    return;
+  }
+  if (message.type === "page.gone") {
+    const { pageId } = message;
+    workspace.tabs.update((tabs) => forgetTabs(tabs, (id) => id !== pageId));
+    workspace.ui.update((ui) => withNotice(ui, goneNotice(message)));
     return;
   }
   const before = workspace.state.get();

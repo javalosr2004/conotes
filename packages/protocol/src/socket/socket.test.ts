@@ -206,6 +206,22 @@ const serverMessages = [
     ],
   },
   { v: 1, type: "error", code: "forbidden", message: "Viewers cannot edit" },
+  {
+    v: 1,
+    type: "error",
+    code: "not-subscribed",
+    message: "Open the page again",
+    request: "page.steps",
+    pageId: ids.page,
+  },
+  {
+    v: 1,
+    type: "page.gone",
+    pageId: ids.page,
+    title: "Roadmap",
+    reason: "deleted",
+    keptInTrash: true,
+  },
 ];
 
 const runtimeMessages = [

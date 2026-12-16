@@ -2,6 +2,7 @@ import { posix } from "node:path";
 import type { Mark, Node } from "prosemirror-model";
 import { Transform } from "prosemirror-transform";
 import type { Step } from "prosemirror-transform";
+import type { Tree } from "../workspace/scanTree";
 
 export type PathMove = (path: string) => string | null;
 
@@ -100,4 +101,24 @@ export function relinkSteps(
     }
   });
   return transform.steps;
+}
+
+export function folderPagesLinkedFrom(
+  doc: Node,
+  file: string,
+  tree: Tree,
+): string[] {
+  const ids: string[] = [];
+  for (const target of hrefTargets(doc, file)) {
+    const item = tree.byPath.get(target.replace(/\.md$/, ""));
+    if (
+      target.endsWith(".md") &&
+      item?.entry.kind === "page" &&
+      !item.entry.path.endsWith(".md") &&
+      item.entry.id !== null
+    ) {
+      ids.push(item.entry.id);
+    }
+  }
+  return ids;
 }

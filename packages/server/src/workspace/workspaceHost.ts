@@ -8,7 +8,7 @@ import type {
 } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
 import { PageHistory } from "../history/pageHistory";
-import { hrefTargets } from "../pages/links";
+import { folderPagesLinkedFrom } from "../pages/links";
 import {
   createPage,
   moveItem,
@@ -16,9 +16,14 @@ import {
   renameItem,
 } from "../pages/pageOperations";
 import type { OperationsContext } from "../pages/pageOperations";
-import { listTrash, restoreTrash, trashItem } from "../pages/trash";
+import {
+  listTrash,
+  restoreTrash,
+  trashContent,
+  trashItem,
+} from "../pages/trash";
 import { searchPages } from "../search/searchPages";
-import type { SearchablePage } from "../search/searchPages";
+import { PageTexts } from "../search/pageTexts";
 import type { LivePage } from "../sync/livePage";
 import { LivePages, docJson } from "../sync/livePages";
 import type { Subscriber } from "../sync/livePages";
@@ -28,7 +33,8 @@ import { loadIgnoreRule } from "./ignoreRules";
 import { takeLock } from "./lockFile";
 import { Presence } from "./presence";
 import { RequestError } from "./requestError";
-import { cachedText, pageFilePath, scanTree } from "./scanTree";
+import { MissingPages } from "./missingPages";
+import { pageFilePath, scanTree } from "./scanTree";
 import type { FileCache, Tree } from "./scanTree";
 import { treeChanges } from "./treeChanges";
 import { prepareWorkspaceFolder, statePath } from "./workspaceFolder";
@@ -46,6 +52,7 @@ export interface HostOptions {
   snapshotDelayMs?: number;
   saveMaxWaitMs?: number;
   snapshotMaxWaitMs?: number;
+  missingGraceMs?: number;
 }
 
 const runtimeUserId = "runtime";
@@ -57,13 +64,14 @@ export class WorkspaceHost {
   private ops: Promise<unknown> = Promise.resolve();
   private queuedRescan: Promise<void> | null = null;
   private readonly cache: FileCache = new Map();
-  private readonly texts = new Map<string, { source: string; text: string }>();
+  private readonly missing: MissingPages;
   private readonly listeners = new Map<Listener, Set<string>>();
   private readonly runtimes = new Set<RuntimeLink>();
   private readonly presence = new Presence();
   private readonly pages: LivePages;
   private readonly history: PageHistory;
   private readonly operations: OperationsContext;
+  private readonly texts: PageTexts;
 
   private constructor(
     readonly folder: string,
@@ -73,6 +81,16 @@ export class WorkspaceHost {
     private readonly releaseLock: () => Promise<void>,
     options: HostOptions,
   ) {
+    this.missing = new MissingPages(
+      options.missingGraceMs ?? 10_000,
+      (pageId) => {
+        this.operate(() => this.settleMissing(pageId)).catch(
+          (error: unknown) => {
+            console.error("Could not settle a missing page", error);
+          },
+        );
+      },
+    );
     this.tree = {
       items: [],
       byPath: new Map(),
@@ -107,6 +125,9 @@ export class WorkspaceHost {
       saveMaxWaitMs: options.saveMaxWaitMs ?? 5000,
       snapshotMaxWaitMs: options.snapshotMaxWaitMs ?? 300_000,
     });
+    this.texts = new PageTexts(folder, this.cache, (pageId) =>
+      this.pages.liveDoc(pageId),
+    );
     this.operations = {
       root: folder,
       tree: () => this.tree,
@@ -285,7 +306,10 @@ export class WorkspaceHost {
           v: 1,
           type: "search.results",
           query: message.query,
-          results: searchPages(await this.searchable(), message.query),
+          results: searchPages(
+            await this.texts.searchable(this.tree),
+            message.query,
+          ),
         });
         return;
       case "history.list":
@@ -386,21 +410,42 @@ export class WorkspaceHost {
   private async rescanNow(): Promise<void> {
     const before = this.tree;
     const ignored = await loadIgnoreRule(this.folder);
-    this.tree = await scanTree(
+    const scanned = await scanTree(
       this.folder,
       this.id,
       ignored,
       this.cache,
       before,
+      this.missing.heldPaths(),
     );
+    this.tree = this.missing.hold(before, scanned, this.pages.loadedIds());
     const changes = treeChanges(before, this.tree);
     if (changes.length > 0) {
       this.seq += 1;
       this.broadcast({ v: 1, type: "tree.changed", seq: this.seq, changes });
     }
-    for (const pageId of this.pages.syncPaths()) {
-      await this.pages.drop(pageId, true);
+    this.pages.syncPaths();
+  }
+
+  private async settleMissing(pageId: string): Promise<void> {
+    const item = this.missing.take(pageId);
+    if (item === undefined) return;
+    const unsaved = await this.pages.unsavedContent(pageId);
+    if (unsaved !== null) {
+      await trashContent(
+        this.folder,
+        item.entry.path,
+        item.entry.title,
+        unsaved,
+      );
     }
+    await this.pages.gone(
+      pageId,
+      item.entry.title,
+      "deleted",
+      unsaved !== null,
+    );
+    await this.rescanNow();
   }
 
   private async recover(): Promise<void> {
@@ -416,54 +461,16 @@ export class WorkspaceHost {
   }
 
   private afterSave(page: LivePage, created: boolean): void {
-    const missing = hrefTargets(page.doc, page.path).filter((target) => {
-      const item = this.tree.byPath.get(target.replace(/\.md$/, ""));
-      return (
-        target.endsWith(".md") &&
-        item?.entry.kind === "page" &&
-        !item.entry.path.endsWith(".md")
-      );
-    });
-    if (!created && missing.length === 0) return;
+    const folders = folderPagesLinkedFrom(page.doc, page.path, this.tree);
+    if (!created && folders.length === 0) return;
     this.operate(async () => {
-      for (const target of missing) {
-        const id = this.tree.byPath.get(target.replace(/\.md$/, ""))?.entry.id;
-        if (id) await this.pages.rewriteFrontmatter(id, (text) => text);
+      for (const id of folders) {
+        await this.pages.rewriteFrontmatter(id, (text) => text);
       }
       await this.rescanNow();
     }).catch((error: unknown) => {
       console.error("Could not update the tree after a save", error);
     });
-  }
-
-  private plainText(path: string, source: string): string {
-    const known = this.texts.get(path);
-    if (known?.source === source) return known.text;
-    const doc = readPage(source).markdown.doc;
-    const text = doc.textBetween(0, doc.content.size, "\n", " ");
-    this.texts.set(path, { source, text });
-    return text;
-  }
-
-  private async searchable(): Promise<SearchablePage[]> {
-    const pages: SearchablePage[] = [];
-    for (const item of this.tree.items) {
-      const pageId = item.entry.id;
-      if (item.entry.kind !== "page" || pageId === null) continue;
-      const live = this.pages.liveDoc(pageId);
-      const path = item.entry.path;
-      let text = "";
-      if (live !== null) {
-        text = live.textBetween(0, live.content.size, "\n", " ");
-      } else if (path.endsWith(".md")) {
-        const file = await cachedText(this.folder, path, this.cache).catch(
-          () => null,
-        );
-        text = file === null ? "" : this.plainText(path, file.text);
-      }
-      pages.push({ path, pageId, title: item.entry.title, text });
-    }
-    return pages;
   }
 
   private async historyDoc(pageId: string, entryId: string): Promise<Node> {

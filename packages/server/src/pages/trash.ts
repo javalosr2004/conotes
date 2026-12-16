@@ -30,6 +30,32 @@ async function moveIfPresent(from: string, to: string): Promise<boolean> {
   }
 }
 
+async function newTrashItem(
+  root: string,
+  path: string,
+  title: string,
+): Promise<string> {
+  const id = randomUUID();
+  const files = statePath(root, "trash", id, "files");
+  await mkdir(files, { recursive: true });
+  const record: TrashItem = { path, title, at: new Date().toISOString() };
+  await writeFile(
+    statePath(root, "trash", id, "item.json"),
+    `${JSON.stringify(record, null, 2)}\n`,
+  );
+  return files;
+}
+
+export async function trashContent(
+  root: string,
+  path: string,
+  title: string,
+  content: string,
+): Promise<void> {
+  const files = await newTrashItem(root, path, title);
+  await writeFile(join(files, posix.basename(pageFilePath(path))), content);
+}
+
 export async function trashItem(
   context: OperationsContext,
   path: string,
@@ -44,20 +70,9 @@ export async function trashItem(
       (folder !== null && live.entry.path.startsWith(`${folder}/`));
     if (id === null || !inside || context.pages.liveDoc(id) === null) continue;
     await context.pages.flush(id);
-    await context.pages.drop(id, true);
+    await context.pages.gone(id, live.entry.title, "trashed", true);
   }
-  const id = randomUUID();
-  const files = statePath(context.root, "trash", id, "files");
-  await mkdir(files, { recursive: true });
-  const record: TrashItem = {
-    path,
-    title: item.entry.title,
-    at: new Date().toISOString(),
-  };
-  await writeFile(
-    statePath(context.root, "trash", id, "item.json"),
-    `${JSON.stringify(record, null, 2)}\n`,
-  );
+  const files = await newTrashItem(context.root, path, item.entry.title);
   const file = item.entry.kind === "page" ? pageFilePath(path) : path;
   await moveIfPresent(
     join(context.root, file),

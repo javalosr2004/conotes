@@ -182,11 +182,22 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
       "bad-message",
       "forbidden",
       "not-found",
+      "not-subscribed",
       "too-large",
       "unsupported-version",
       "server-error",
     ]),
     message: z.string().min(1),
+    request: z.string().min(1).optional(),
+    pageId: pageIdSchema.optional(),
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("page.gone"),
+    pageId: pageIdSchema,
+    title: z.string(),
+    reason: z.enum(["trashed", "deleted"]),
+    keptInTrash: z.boolean(),
   }),
 ]);
 

@@ -269,3 +269,20 @@ test("history arrives newest first and previews by entry", () => {
   );
   assert.equal(state.preview?.entryId, "old");
 });
+
+test("a page the server stopped following asks to follow it again", () => {
+  const { pages, sent, snapshot } = harness();
+  pages.retain([pageA]);
+  snapshot(pageA, 4);
+  const lost = {
+    v: 1,
+    type: "error",
+    code: "not-subscribed",
+    message: "This tab was not following the page",
+    request: "page.steps",
+    pageId: pageA,
+  } as const;
+  pages.receive(lost);
+  pages.receive(lost);
+  assert.deepEqual(kinds(sent), ["page.subscribe", "page.subscribe@4"]);
+});
