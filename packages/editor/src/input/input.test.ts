@@ -198,6 +198,27 @@ test("Tab moves between table cells", () => {
   assert.equal(view.state.selection.$from.parent.textContent, "a1");
 });
 
+test("Tab and Shift-Tab that cannot apply in a list let focus move on", () => {
+  const list = n.bullet_list.create(null, [
+    n.list_item.create(null, paragraph("one")),
+    n.list_item.create(null, paragraph("two")),
+  ]);
+  const view = mountView(docOf(list), 3);
+  const before = view.state.doc;
+  assert.equal(pressKey(view, "Tab"), false, "the first item cannot sink");
+  assert.equal(pressKey(view, "Tab", true), false, "a top item is not lifted");
+  assert.ok(view.state.doc.eq(before));
+});
+
+test("Shift-Tab in the first table cell lets focus move back", () => {
+  const row = n.table_row.create(null, [
+    n.table_cell.create(null, schema.text("a")),
+    n.table_cell.create(null, schema.text("b")),
+  ]);
+  const view = mountView(docOf(n.table.create(null, [row])), 3);
+  assert.equal(pressKey(view, "Tab", true), false);
+});
+
 test("Tab in plain text is left to the browser to move focus", () => {
   const view = mountView(docOf(paragraph("text")), 2);
   assert.equal(pressKey(view, "Tab"), false);

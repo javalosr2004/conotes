@@ -77,3 +77,27 @@ test("Tab indents code, the language has its own key, Escape leaves", async ({
     },
   );
 });
+
+test("Tab in a list never traps the keyboard", async ({ page, step }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await step("Tab on a first item moves focus out of the editor", async () => {
+    await openApp(page, "/Garden");
+    await editor(page).getByText("Grow enough tomatoes").click();
+    await page.keyboard.press("Tab");
+    expect(await proseFocused(page)).toBe(false);
+  });
+
+  await step("Shift+Tab on a top item leaves it in the list", async () => {
+    await editor(page).getByText("Try one new herb").click();
+    await page.keyboard.press("Tab");
+    await expect(editor(page).locator("ol ol li")).toHaveText(
+      "Try one new herb.",
+    );
+    await page.keyboard.press("Shift+Tab");
+    await expect(editor(page).locator("ol ol")).toHaveCount(0);
+    await page.keyboard.press("Shift+Tab");
+    expect(await proseFocused(page)).toBe(false);
+    await expect(editor(page).locator("ol > li")).toHaveCount(3);
+  });
+});

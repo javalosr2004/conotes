@@ -56,11 +56,12 @@ const insertHardBreak: Command = chainCommands(
   },
 );
 
-const insideListOrTable: Command = (state) => {
+const liftNestedItem: Command = (state, dispatch, view) => {
   const { $from } = state.selection;
-  for (let depth = $from.depth; depth > 0; depth -= 1) {
-    const role: unknown = $from.node(depth).type.spec.tableRole;
-    if ($from.node(depth).type === item || role === "table") return true;
+  for (let depth = $from.depth; depth > 1; depth -= 1) {
+    if ($from.node(depth).type !== item) continue;
+    if ($from.node(depth - 2).type !== item) return false;
+    return liftListItem(item)(state, dispatch, view);
   }
   return false;
 };
@@ -77,17 +78,9 @@ function toLineEdge(
   };
 }
 
-export const indent: Command = chainCommands(
-  tabInTable,
-  sinkListItem(item),
-  insideListOrTable,
-);
+export const indent: Command = chainCommands(tabInTable, sinkListItem(item));
 
-export const outdent: Command = chainCommands(
-  goToNextCell(-1),
-  liftListItem(item),
-  insideListOrTable,
-);
+export const outdent: Command = chainCommands(goToNextCell(-1), liftNestedItem);
 
 export function editorKeymaps(): Plugin[] {
   return [
