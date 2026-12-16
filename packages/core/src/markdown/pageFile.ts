@@ -1,6 +1,6 @@
 import type { Node } from "prosemirror-model";
 import { parseMarkdown } from "./parse.hot";
-import type { MarkdownSource } from "./parse.hot";
+import type { MarkdownSource, SourceBlock } from "./parse.hot";
 import { listMarker, sameListKind, serializeBlock } from "./serialize.hot";
 import { normalizeBlock } from "./normalize";
 
@@ -52,18 +52,45 @@ function collidesWithPrevious(
   return listMarker(previous.text) === listMarker(text);
 }
 
+function equalBlockFrom(
+  blocks: readonly SourceBlock[],
+  from: number,
+  node: Node,
+): number | undefined {
+  for (let index = from; index < blocks.length; index += 1) {
+    if (blocks[index]?.node.eq(node) === true) return index;
+  }
+  return undefined;
+}
+
+function originalIndexes(
+  source: MarkdownSource | null,
+  doc: Node,
+): (number | undefined)[] {
+  const blocks = source?.blocks ?? [];
+  const byIdentity = new Map<Node, number>();
+  blocks.forEach((block, index) => {
+    if (!byIdentity.has(block.node)) byIdentity.set(block.node, index);
+  });
+  const indexes: (number | undefined)[] = [];
+  let next = 0;
+  doc.forEach((child) => {
+    const index = byIdentity.get(child) ?? equalBlockFrom(blocks, next, child);
+    if (index !== undefined) next = index + 1;
+    indexes.push(index);
+  });
+  return indexes;
+}
+
 export function writeMarkdown(
   source: MarkdownSource | null,
   doc: Node,
 ): string {
-  const originals = new Map<Node, number>();
-  source?.blocks.forEach((block, index) => {
-    if (!originals.has(block.node)) originals.set(block.node, index);
-  });
+  const originals = originalIndexes(source, doc);
   const pieces: Piece[] = [];
-  doc.forEach((child) => {
+  doc.forEach((child, _offset, position) => {
     const previous = pieces.at(-1);
-    const index = originals.get(child);
+    const index = originals[position];
     const original = index === undefined ? undefined : source?.blocks[index];
     const adjacent = index !== undefined && previous?.index === index - 1;
     if (index !== undefined && original !== undefined) {

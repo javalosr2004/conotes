@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Fragment } from "prosemirror-model";
-import type { Node } from "prosemirror-model";
+import { Fragment, Node } from "prosemirror-model";
+import { Transform } from "prosemirror-transform";
+import { schema } from "../schema/schema";
 import { readPage, writePage } from "./pageFile";
 
 const nbsp = "\u00a0";
@@ -47,4 +48,36 @@ test("a byte order mark before frontmatter keeps the frontmatter", () => {
   assert.equal(page.markdown.doc.textContent, "hi");
   assert.equal(rewritten(file), file);
   assert.equal(withoutBlock(`${file}\nbye\n`, 1), file);
+});
+
+const messyFile =
+  "Setext\n===\n\n+ one\n+ two\n\n__bold__ text\n\n|a|\n|-|\n|1|\n\n*  x*\n";
+
+function editThirdBlock(doc: Node): Node {
+  let start = 0;
+  doc.forEach((_child, offset, index) => {
+    if (index === 2) start = offset + 1;
+  });
+  return new Transform(doc).insert(start, schema.text("new ")).doc;
+}
+
+function assertOnlyThirdBlockChanged(written: string): void {
+  const [before, after] = messyFile.split("__bold__ text");
+  assert.ok(written.startsWith(before ?? ""), written);
+  assert.ok(written.endsWith(after ?? ""), written);
+  assert.ok(written.includes("new **bold** text"), written);
+}
+
+test("blocks that steps leave alone keep their bytes", () => {
+  const page = readPage(messyFile);
+  assertOnlyThirdBlockChanged(
+    writePage(page, editThirdBlock(page.markdown.doc)),
+  );
+});
+
+test("blocks of a document rebuilt from JSON keep their bytes", () => {
+  const page = readPage(messyFile);
+  const rebuilt = Node.fromJSON(schema, page.markdown.doc.toJSON());
+  assert.equal(writePage(page, rebuilt), messyFile);
+  assertOnlyThirdBlockChanged(writePage(page, editThirdBlock(rebuilt)));
 });

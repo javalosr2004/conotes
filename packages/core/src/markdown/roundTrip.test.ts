@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import fc from "fast-check";
-import { Fragment } from "prosemirror-model";
-import type { Node } from "prosemirror-model";
+import { Fragment, Node } from "prosemirror-model";
 import { schema } from "../schema/schema";
 import { readPage, serializeDoc, writeMarkdown, writePage } from "./pageFile";
 import { parseMarkdown } from "./parse.hot";
@@ -21,6 +20,17 @@ test("writing a file that was read gives back the same bytes", () => {
     fc.property(markdownArbitrary, (file) => {
       const page = readPage(file);
       assert.equal(writePage(page, page.markdown.doc), file);
+    }),
+    runs,
+  );
+});
+
+test("a document rebuilt from JSON writes back the same bytes", () => {
+  fc.assert(
+    fc.property(markdownArbitrary, (file) => {
+      const page = readPage(file);
+      const rebuilt = Node.fromJSON(schema, page.markdown.doc.toJSON());
+      assert.equal(writePage(page, rebuilt), file);
     }),
     runs,
   );
