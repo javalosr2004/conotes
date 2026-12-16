@@ -47,8 +47,13 @@ function codeFence(text: string): { fence: string; pad: string } {
   return { fence: "`".repeat(longest + 1), pad: padded ? " " : "" };
 }
 
-function escapeLineStart(escaped: string): string {
-  if (/^\s/.test(escaped)) return entity(escaped) + escaped.slice(1);
+function trimmedSpace(parent: Node): RegExp {
+  return tableCells.has(parent.type.name) ? /\s/ : /[ \t]/;
+}
+
+function escapeLineStart(escaped: string, trimmed: RegExp): string {
+  if (trimmed.test(escaped.charAt(0)))
+    return entity(escaped) + escaped.slice(1);
   return escaped.replace(/^[-+=>#]/, "\\$&").replace(/^(\d+)([.)])/, "$1\\$2");
 }
 
@@ -92,9 +97,10 @@ const markdownNodes = {
     const atLineStart =
       previous === null || previous.type.name === "hard_break";
     const atLineEnd = next === null || next.type.name === "hard_break";
+    const trimmed = trimmedSpace(parent);
     let escaped = escapeText(node.text ?? "");
-    if (atLineStart) escaped = escapeLineStart(escaped);
-    if (atLineEnd && /\s$/.test(escaped)) {
+    if (atLineStart) escaped = escapeLineStart(escaped, trimmed);
+    if (atLineEnd && trimmed.test(escaped.slice(-1))) {
       escaped = escaped.slice(0, -1) + entity(escaped.slice(-1));
     }
     state.text(escaped, false);

@@ -154,6 +154,8 @@ test("known tricky inputs round-trip and never throw", () => {
     "| a |\n| - |\n| 1 | 2 |",
     "```chart\nnot json\n```",
     "* a\n\n- b",
+    "\v",
+    "a\v\\\n\vb",
   ];
   for (const file of files) {
     const page = readPage(file);
