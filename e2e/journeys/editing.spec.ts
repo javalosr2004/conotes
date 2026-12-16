@@ -136,6 +136,13 @@ test("version history previews and restores an earlier version", async ({
     await expect(preview).not.toContainText("Goals");
   });
 
+  await step("the preview scrolls from the keyboard", async () => {
+    await preview.focus();
+    await expect(preview).toBeFocused();
+    await page.keyboard.press("PageDown");
+    await expectAccessible(page);
+  });
+
   await step(
     "Restore changes the page and the file, and keeps the old text as a version",
     async () => {

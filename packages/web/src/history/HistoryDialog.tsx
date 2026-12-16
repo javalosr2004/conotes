@@ -83,6 +83,7 @@ export function HistoryDialog({
         <section
           className="history-preview"
           aria-label="Preview"
+          tabIndex={0}
           aria-busy={selected !== null && preview === null}
         >
           {preview !== null && (
