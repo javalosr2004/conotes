@@ -8,7 +8,7 @@ const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 type Approved = Extract<PairingState, { state: "approved" }>;
 
-interface Pending {
+export interface Pending {
   pairingId: string;
   code: string;
   name: string;

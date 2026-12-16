@@ -7,11 +7,18 @@ import {
 } from "@conotes/protocol";
 import type { PairingPreview, WorkspaceRef } from "@conotes/protocol";
 import { ApiRefusal, readJson } from "../http/apiMessages";
-import { limited, signedInUser } from "./accountRoutes";
+import { addressOf, limited, signedInUser } from "./accountRoutes";
+import type { Pending } from "./pairings";
 import type { Team } from "./team";
 
 const stillWaiting =
   "This code was used or has expired. Run conotes connect again";
+
+function waitingFor(team: Team, code: string): Promise<Pending> {
+  const pending = team.pairings.waiting(code);
+  if (pending === null) throw new ApiRefusal("expired", stillWaiting);
+  return Promise.resolve(pending);
+}
 
 export async function answerPairing(
   team: Team,
@@ -21,7 +28,9 @@ export async function answerPairing(
   const { store, pairings } = team;
   switch (route) {
     case "POST /api/pairing": {
-      limited(team, "pairing", request);
+      if (!team.limits.pairing.allow(`start ${addressOf(team, request)}`)) {
+        throw new ApiRefusal("rate-limited", "Too many tries. Wait a minute");
+      }
       const body = await readJson(request, pairingStartRequestSchema);
       return pairings.start(body.name, body.publicKey);
     }
@@ -31,10 +40,10 @@ export async function answerPairing(
     }
     case "POST /api/pairing/preview": {
       const userId = signedInUser(team, request);
-      limited(team, "pairing", request);
       const body = await readJson(request, pairingCodeRequestSchema);
-      const pending = pairings.waiting(body.code);
-      if (pending === null) throw new ApiRefusal("expired", stillWaiting);
+      const pending = await limited(team, "pairing", userId, () =>
+        waitingFor(team, body.code),
+      );
       const preview: PairingPreview = {
         name: pending.name,
         expiresAt: new Date(pending.expiresAt).toISOString(),
@@ -46,10 +55,10 @@ export async function answerPairing(
     }
     case "POST /api/pairing/approve": {
       const userId = signedInUser(team, request);
-      limited(team, "pairing", request);
       const body = await readJson(request, pairingApproveRequestSchema);
-      const pending = pairings.waiting(body.code);
-      if (pending === null) throw new ApiRefusal("expired", stillWaiting);
+      const pending = await limited(team, "pairing", userId, () =>
+        waitingFor(team, body.code),
+      );
       const workspace = store.workspaces.get(body.workspaceId);
       const paired = store.runtimes.pair({
         ownerId: userId,

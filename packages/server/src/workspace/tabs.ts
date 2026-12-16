@@ -2,9 +2,6 @@ import type { ClientMessage, ServerMessage } from "@conotes/protocol";
 import type { Access } from "@conotes/core";
 import type { WorkspaceAccess } from "../access/workspaceAccess";
 import type { Subscriber } from "../sync/livePages";
-import { RequestError } from "./requestError";
-
-const maxPagesPerTab = 32;
 
 export interface Listener extends Subscriber {
   name: string;
@@ -70,15 +67,6 @@ export class Tabs {
     const pageIds = this.open.get(listener) ?? new Set();
     this.open.delete(listener);
     return pageIds;
-  }
-
-  addPage(listener: Listener, pageId: string): void {
-    const open = this.open.get(listener);
-    if (open === undefined || open.has(pageId)) return;
-    if (open.size >= maxPagesPerTab) {
-      throw new RequestError("too-large", "This tab has too many pages open");
-    }
-    open.add(pageId);
   }
 
   pagesOf(listener: Listener): Set<string> | undefined {

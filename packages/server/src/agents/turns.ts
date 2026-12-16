@@ -255,7 +255,7 @@ export class Turns {
       userId: turn.startedBy,
       name: this.context.nameOf(turn.startedBy),
     };
-    const role = this.context.roleOf(turn.startedBy);
+    const role = this.context.workspaceRole(turn.startedBy);
     const running: RunningTurn = {
       chatId,
       turnId: turn.turnId,

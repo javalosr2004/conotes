@@ -70,14 +70,19 @@ function requestedPath(pathname: string, prefix: string): string | null {
   return path.split("/").some((part) => part.startsWith(".")) ? null : path;
 }
 
-async function fileInside(root: string, path: string): Promise<string | null> {
+async function fileInside(
+  root: string,
+  path: string,
+  mayRead: (path: string) => boolean,
+): Promise<string | null> {
   try {
     const realRoot = await realpath(root);
     const target = await realpath(join(realRoot, path));
     const inside = relative(realRoot, target);
     if (inside === "" || isAbsolute(inside)) return null;
     const parts = inside.split(sep);
-    return parts.some((part) => part.startsWith(".")) ? null : target;
+    if (parts.some((part) => part.startsWith("."))) return null;
+    return mayRead(parts.join("/")) ? target : null;
   } catch {
     return null;
   }
@@ -100,8 +105,7 @@ export async function respondWithWorkspaceFile(
   if (refuseWrites(request, response)) return;
   const { pathname } = new URL(request.url ?? "/", "http://localhost");
   const path = requestedPath(pathname, prefix);
-  const file =
-    path === null || !mayRead(path) ? null : await fileInside(root, path);
+  const file = path === null ? null : await fileInside(root, path, mayRead);
   if (path === null || file === null) {
     notFound(response);
     return;

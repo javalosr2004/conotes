@@ -11,6 +11,7 @@ import {
 import type { Session, WorkspaceRef } from "@conotes/protocol";
 import { isLinkToken } from "../accounts/linkSecret";
 import { hashPassword, passwordMatches } from "../accounts/passwords";
+import { clientAddress } from "../accounts/rateLimit";
 import {
   ApiRefusal,
   cookieHeader,
@@ -19,7 +20,7 @@ import {
   sameOrigin,
   sendJson,
 } from "../http/apiMessages";
-import { sessionLifetime } from "../store/accounts";
+import { normalEmail, sessionLifetime } from "../store/accounts";
 import type { LinkRecord } from "../store/sharing";
 import { tellOwners } from "./accessRequests";
 import { answerPairing } from "./pairingRoutes";
@@ -31,14 +32,23 @@ type Respond = (
   token?: string | null,
 ) => void;
 
-export function limited(
+export async function limited<T>(
   team: Team,
   kind: keyof Team["limits"],
-  request: IncomingMessage,
-): void {
-  if (!team.limits[kind].allow(request.socket.remoteAddress ?? "unknown")) {
+  key: string,
+  attempt: () => Promise<T>,
+): Promise<T> {
+  const limit = team.limits[kind];
+  if (!limit.allow(key)) {
     throw new ApiRefusal("rate-limited", "Too many tries. Wait a minute");
   }
+  const result = await attempt();
+  limit.forgive(key);
+  return result;
+}
+
+export function addressOf(team: Team, request: IncomingMessage): string {
+  return clientAddress(request, team.trustedProxy);
 }
 
 export function signedInUser(team: Team, request: IncomingMessage): string {
@@ -76,16 +86,26 @@ async function answer(
       );
       return;
     case "POST /api/setup": {
-      limited(team, "setup", request);
       const body = await readJson(request, setupRequestSchema);
-      const user = store.accounts.completeSetup(body.code, {
-        name: body.name,
-        email: body.email,
-        passwordHash: await hashPassword(body.password),
-      });
-      if (user === "wrong-code") {
-        throw new ApiRefusal("forbidden", "That setup code does not work");
-      }
+      const user = await limited(
+        team,
+        "setup",
+        addressOf(team, request),
+        async () => {
+          if (!store.accounts.setupCodeWorks(body.code)) {
+            throw new ApiRefusal("forbidden", "That setup code does not work");
+          }
+          const done = store.accounts.completeSetup(body.code, {
+            name: body.name,
+            email: body.email,
+            passwordHash: await hashPassword(body.password),
+          });
+          if (done === "wrong-code") {
+            throw new ApiRefusal("forbidden", "That setup code does not work");
+          }
+          return done;
+        },
+      );
       if (user === "email-taken") {
         throw new ApiRefusal("conflict", "That email already has an account");
       }
@@ -93,19 +113,22 @@ async function answer(
       return;
     }
     case "POST /api/sign-in": {
-      limited(team, "signIn", request);
       const body = await readJson(request, signInRequestSchema);
-      const details = store.accounts.signInDetails(body.email);
-      const matches = await passwordMatches(
-        body.password,
-        details?.passwordHash ?? null,
-      );
-      if (details === null || !matches) {
-        throw new ApiRefusal(
-          "wrong-password",
-          "That email and password do not match",
+      const key = `${normalEmail(body.email)} ${addressOf(team, request)}`;
+      const details = await limited(team, "signIn", key, async () => {
+        const found = store.accounts.signInDetails(body.email);
+        const matches = await passwordMatches(
+          body.password,
+          found?.passwordHash ?? null,
         );
-      }
+        if (found === null || !matches) {
+          throw new ApiRefusal(
+            "wrong-password",
+            "That email and password do not match",
+          );
+        }
+        return found;
+      });
       respond(
         { kind: "user", user: details.user },
         store.accounts.startSession(details.user.id),
@@ -138,17 +161,38 @@ async function answer(
     }
     case "POST /api/invitations/accept": {
       const body = await readJson(request, acceptInvitationRequestSchema);
-      const joiner =
-        body.account === null
-          ? { userId: signedInUser(team, request) }
-          : {
-              name: body.account.name,
-              email: body.account.email,
-              passwordHash: await hashPassword(body.account.password),
-            };
-      const accepted = store.sharing.accept(body.token, joiner);
+      const { account } = body;
+      const accepted = await limited(
+        team,
+        "accept",
+        addressOf(team, request),
+        async () => {
+          if (store.sharing.previewInvitation(body.token) === null) {
+            throw new ApiRefusal(
+              "expired",
+              "This invitation was used or expired",
+            );
+          }
+          return store.sharing.accept(
+            body.token,
+            account === null
+              ? { userId: signedInUser(team, request) }
+              : {
+                  name: account.name,
+                  email: account.email,
+                  passwordHash: await hashPassword(account.password),
+                },
+          );
+        },
+      );
       if (accepted === "invalid") {
         throw new ApiRefusal("expired", "This invitation was used or expired");
+      }
+      if (accepted === "wrong-email") {
+        throw new ApiRefusal(
+          "forbidden",
+          "This invitation was sent to a different email",
+        );
       }
       if (accepted === "email-taken") {
         throw new ApiRefusal(

@@ -204,6 +204,8 @@ These are in the old code. Catch them in review and in design. They describe pro
 - Phases 0 and 1 are done: `pnpm check` and all `pnpm e2e` journeys pass against the real `conotes serve`, and the phase 1 review findings are fixed.
 - Phase 2 is done: its review findings are fixed, the CoNotes tools reach agents through the runtime's MCP server, and every journey runs, including the long edit.
 - Phase 3 steps 1 (protocol and store) and 2 (accounts) are done. Step 3, remote runtimes, is next.
+- The accounts security review's findings are fixed and verified: one rule decides every delivery, write, comment and undo by the actor's current role on each page it touches.
+- **Remote runtimes in progress** on branch `worktree-agent-acf89b84eb02a4d9e` (worktree `.claude/worktrees/agent-acf89b84eb02a4d9e`, based on 3870973): f6310ad protocol (tested), 5f06ede WIP server pairing, runtime sockets, mirror feed and writes, runtime connections, pairing client, server link, mirror with catch-up and conflict copies `<name> (conflict).<ext>`, and `connect()` in the CLI. Typecheck passes; nothing new is tested. To finish: format, lint, rules, copies, test; wire `conotes connect` into `bin.ts`; integration tests in `packages/cli/src/connect.test.ts`; web `/pair#CODE` approve screen and Settings → Computers; `@team` e2e with a paired remote runtime; look screenshots; then merge `design/architecture` in. Open: sign-in from the web, agents asking for files over 20 MB, uploading mirror files over 20 MB, undo for binary uploads.
 
 ## Next step: phase 3
 

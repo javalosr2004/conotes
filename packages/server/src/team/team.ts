@@ -22,7 +22,13 @@ export interface Team {
   secret: Buffer;
   open: (workspaceId: string) => Promise<WorkspaceHost>;
   connections: () => ReadonlySet<Connection>;
-  limits: { signIn: RateLimit; setup: RateLimit; pairing: RateLimit };
+  limits: {
+    signIn: RateLimit;
+    setup: RateLimit;
+    accept: RateLimit;
+    pairing: RateLimit;
+  };
+  trustedProxy: string | null;
   pairings: Pairings;
   runtimeLinks: RuntimeLinks;
 }

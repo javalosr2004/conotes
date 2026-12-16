@@ -2,6 +2,7 @@ import { atLeast, roleOnPage } from "@conotes/core";
 import type { Access } from "@conotes/core";
 import type { ClientMessage, Role, ServerMessage } from "@conotes/protocol";
 import { RequestError } from "../workspace/requestError";
+import { childrenFolder } from "../workspace/scanTree";
 import type { Tree } from "../workspace/scanTree";
 import { requirementsOf } from "./requirements";
 import type { Requirement } from "./requirements";
@@ -138,9 +139,25 @@ export class WorkspaceAccess {
     if (role === null && requirement.on !== "workspace") {
       throw new RequestError("not-found", "No such page");
     }
-    if (!atLeast(role, requirement.role)) {
+    const below =
+      requirement.on === "subtree" ? this.pathsBelow(requirement.path) : [];
+    if (
+      !atLeast(role, requirement.role) ||
+      below.some(
+        (path) => !atLeast(this.roleAt(userId, path), requirement.role),
+      )
+    ) {
       throw new RequestError("forbidden", refusal(requirement.role));
     }
+  }
+
+  private pathsBelow(path: string): string[] {
+    const item = this.tree().byPath.get(path);
+    if (item?.entry.kind !== "page") return [];
+    const folder = `${childrenFolder(path)}/`;
+    return this.tree()
+      .items.filter((other) => other.entry.path.startsWith(folder))
+      .map((other) => other.entry.path);
   }
 }
 

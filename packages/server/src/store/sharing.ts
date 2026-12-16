@@ -121,18 +121,28 @@ export class Sharing {
   accept(
     token: string,
     joiner: Joiner,
-  ): { user: UserRecord; workspaceId: string } | "invalid" | "email-taken" {
+  ):
+    | { user: UserRecord; workspaceId: string }
+    | "invalid"
+    | "email-taken"
+    | "wrong-email" {
     return inTransaction(this.db, () => {
       const invitation = this.db
         .prepare(
-          "SELECT id, workspace_id, role FROM invitations WHERE token_hash = ? AND expires_at > ?",
+          "SELECT id, workspace_id, role, email FROM invitations WHERE token_hash = ? AND expires_at > ?",
         )
         .get(hashToken(token), this.now());
       if (invitation === undefined) return "invalid";
+      const existing =
+        "userId" in joiner ? this.existingUser(joiner.userId) : null;
+      const joinerEmail = "userId" in joiner ? existing?.email : joiner.email;
+      if (joinerEmail === undefined) return "invalid";
+      const email = textOrNull(invitation, "email");
+      if (email !== null && normalEmail(joinerEmail) !== email) {
+        return "wrong-email";
+      }
       const user =
-        "userId" in joiner
-          ? this.existingUser(joiner.userId)
-          : insertUser(this.db, this.now(), joiner);
+        "userId" in joiner ? existing : insertUser(this.db, this.now(), joiner);
       if (user === null) return "invalid";
       if (user === "email-taken") return "email-taken";
       const workspaceId = textOf(invitation, "workspace_id");

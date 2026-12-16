@@ -90,6 +90,7 @@ export class Runtimes {
   disconnect(record: RuntimeRecord, link: RuntimeLink): boolean {
     if (record.link !== link) return false;
     record.link = null;
+    if (this.records.get(record.id) !== record) return false;
     this.changed(record);
     return true;
   }

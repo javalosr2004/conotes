@@ -113,6 +113,7 @@ async function main(args: string[]): Promise<void> {
           port,
           host: values.host,
           setupCode: nonEmpty(process.env.CONOTES_SETUP_CODE),
+          trustedProxy: nonEmpty(process.env.CONOTES_TRUSTED_PROXY),
         });
   console.log(
     `CoNotes is serving ${values.team === undefined ? resolve(folder) : `the team data in ${resolve(values.team)}`}`,

@@ -3,6 +3,7 @@ import type { ClientMessage, Role } from "@conotes/protocol";
 export type Requirement =
   | { on: "page"; pageId: string; role: Role }
   | { on: "path"; path: string; role: Role }
+  | { on: "subtree"; path: string; role: Role }
   | { on: "workspace"; role: Role }
   | { on: "membership" };
 
@@ -31,11 +32,12 @@ export function requirementsOf(message: ClientMessage): Requirement[] {
     case "page.create":
       return [onParent(message.parent)];
     case "page.rename":
-    case "page.trash":
       return [{ on: "path", path: message.path, role: "editor" }];
+    case "page.trash":
+      return [{ on: "subtree", path: message.path, role: "editor" }];
     case "page.move":
       return [
-        { on: "path", path: message.path, role: "editor" },
+        { on: "subtree", path: message.path, role: "editor" },
         onParent(message.parent),
       ];
     case "trash.list":

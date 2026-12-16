@@ -1,3 +1,5 @@
+import type { IncomingMessage } from "node:http";
+
 export class RateLimit {
   private readonly attempts = new Map<
     string,
@@ -23,4 +25,23 @@ export class RateLimit {
     this.attempts.set(key, window);
     return window.count <= this.limit;
   }
+
+  forgive(key: string): void {
+    const window = this.attempts.get(key);
+    if (window !== undefined) window.count -= 1;
+  }
+}
+
+export function clientAddress(
+  request: IncomingMessage,
+  trustedProxy: string | null,
+): string {
+  const peer = (request.socket.remoteAddress ?? "unknown").replace(
+    /^::ffff:/,
+    "",
+  );
+  const forwarded = request.headers["x-forwarded-for"];
+  if (peer !== trustedProxy || typeof forwarded !== "string") return peer;
+  const last = forwarded.split(",").at(-1)?.trim() ?? "";
+  return last === "" ? peer : last;
 }

@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { sessionLifetime } from "../store/accounts";
 import { openTab } from "../testing/socketTab";
 import {
+  joinedTab,
   owner,
   setupCodeOf,
   signUpOwner,
   startTestTeam,
+  teamspace,
 } from "../testing/testTeam";
 
 test("first run takes the setup code once and then signs the owner in", async () => {
@@ -135,8 +138,9 @@ test("sockets need a live session from this site", async () => {
     (await tab.next("workspaces.listed")).workspaces[0]?.private,
     true,
   );
-  tab.close();
   team.clock.time += sessionLifetime;
+  tab.send({ v: 1, type: "search.query", query: "late" });
+  assert.equal(await tab.closed, 4003);
   await assert.rejects(openTab(team.url, cookie), /401/);
   assert.equal(
     (await team.call("/api/session", undefined, cookie)).body.kind,
@@ -161,4 +165,27 @@ test("requests from another site are refused", async () => {
     body: "email=ana%40example.com&password=x",
   });
   assert.equal(form.status, 400);
+});
+
+test("workspace folders and files are readable only by the server's user", async () => {
+  const team = await startTestTeam();
+  const cookie = await signUpOwner(team);
+  const workspaceId = await teamspace(team, cookie, {});
+  const ana = await joinedTab(team, cookie, workspaceId, "ana");
+  ana.send({
+    v: 1,
+    type: "page.create",
+    pageId: randomUUID(),
+    parent: null,
+    title: "Plans",
+  });
+  await ana.next("tree.changed");
+  const folder = join(team.data, "workspaces", workspaceId);
+  const modeOf = async (path: string) => (await stat(path)).mode & 0o777;
+  assert.equal(await modeOf(team.data), 0o700);
+  assert.equal(await modeOf(join(team.data, "workspaces")), 0o700);
+  assert.equal(await modeOf(folder), 0o700);
+  assert.equal(await modeOf(join(folder, ".conotes")), 0o700);
+  assert.equal(await modeOf(join(folder, "Plans.md")), 0o600);
+  assert.equal(await modeOf(join(folder, ".conotes", "workspace.json")), 0o600);
 });

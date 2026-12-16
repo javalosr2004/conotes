@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { FakeRuntime } from "../testing/fakeRuntime";
@@ -153,6 +153,107 @@ test("a share link can be copied again, is never stored, and opens only its page
   });
   await eventually(() => JSON.stringify(guest.messages).includes("Shown"));
   assert.equal(JSON.stringify(guest.messages).includes("Hidden"), false);
+});
+
+async function guestOn(
+  team: TestTeam,
+  ana: Tab,
+  workspaceId: string,
+  pageId: string,
+): Promise<{ guest: Tab; cookie: string }> {
+  ana.send({ v: 1, type: "link.create", pageId, role: "viewer" });
+  const { linkId, token } = await ana.next("link.created");
+  const joined = await team.call("/api/links/join", {
+    linkId,
+    token,
+    name: "Visitor",
+  });
+  const cookie = joined.cookie ?? "";
+  const guest = await openTab(team.url, cookie);
+  await guest.next("workspaces.listed");
+  guest.send({ v: 1, type: "workspace.join", workspaceId, clientId: "guest" });
+  await guest.next("workspace.joined");
+  return { guest, cookie };
+}
+
+test("a guest stops receiving a page once it moves out of the shared page", async () => {
+  const { team, workspaceId, ana, page } = await teamWithPages();
+  const plan = page("Roadmap/Q1 plan.md");
+  const { guest } = await guestOn(team, ana, workspaceId, page("Roadmap.md"));
+  guest.send({ v: 1, type: "page.subscribe", pageId: plan });
+  await guest.next("page.snapshot");
+  ana.send({ v: 1, type: "page.subscribe", pageId: plan });
+  const { version } = await ana.next("page.snapshot");
+  ana.send({
+    v: 1,
+    type: "page.move",
+    path: "Roadmap/Q1 plan.md",
+    parent: null,
+    index: 0,
+  });
+  const gone = await guest.next("page.gone");
+  assert.deepEqual(
+    { pageId: gone.pageId, reason: gone.reason },
+    { pageId: plan, reason: "unshared" },
+  );
+  const seen = guest.messages.length;
+  assert.equal(
+    await refusal(guest, { v: 1, type: "history.list", pageId: plan }),
+    "not-found",
+  );
+  ana.send({
+    v: 1,
+    type: "page.steps",
+    pageId: plan,
+    version,
+    clientId: "ana",
+    steps: [
+      {
+        stepType: "replace",
+        from: 1,
+        to: 1,
+        slice: { content: [{ type: "text", text: "Private " }] },
+      },
+    ],
+  });
+  await ana.next("page.steps");
+  ana.send({
+    v: 1,
+    type: "comment.create",
+    pageId: plan,
+    threadId: randomUUID(),
+    commentId: randomUUID(),
+    anchor: { quote: "Plan", before: "", after: "." },
+    body: "Members only",
+    toAgent: null,
+  });
+  await ana.next("thread.changed");
+  await new Promise((done) => setTimeout(done, 200));
+  assert.deepEqual(
+    guest.messages
+      .slice(seen)
+      .filter(
+        (message) =>
+          "pageId" in message &&
+          message.pageId === plan &&
+          message.type !== "error",
+      ),
+    [],
+  );
+});
+
+test("files are served by where they really are", async () => {
+  const { team, workspaceId, ana, page } = await teamWithPages();
+  const { cookie } = await guestOn(team, ana, workspaceId, page("Roadmap.md"));
+  const folder = join(team.data, "workspaces", workspaceId);
+  await symlink(join(folder, "Secret.md"), join(folder, "Roadmap/secret.txt"));
+  await symlink(join(folder, "Roadmap/chart.svg"), join(folder, "chart.svg"));
+  const file = (path: string) =>
+    fetch(`${team.url}/files/${workspaceId}/${path}`, {
+      headers: { Cookie: cookie },
+    }).then((response) => response.status);
+  assert.equal(await file("Roadmap/secret.txt"), 404);
+  assert.equal(await file("chart.svg"), 200);
 });
 
 test("revoking a link ends its guests' sessions", async () => {

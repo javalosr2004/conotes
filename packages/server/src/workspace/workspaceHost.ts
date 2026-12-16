@@ -25,6 +25,7 @@ import { MirrorIndex } from "../mirror/mirrorIndex";
 import { markFavorite, readFavorites } from "./favorites";
 import { loadIgnoreRule } from "./ignoreRules";
 import { takeLock } from "./lockFile";
+import { OpenPages } from "./openPages";
 import { Presence } from "./presence";
 import { Tabs } from "./tabs";
 import type { HostOptions, Listener } from "./tabs";
@@ -54,6 +55,7 @@ export class WorkspaceHost {
   private readonly texts: PageTexts;
   private readonly feed: MirrorFeed;
   readonly computers: Computers;
+  private readonly open: OpenPages;
   readonly access: WorkspaceAccess;
 
   private constructor(
@@ -142,7 +144,7 @@ export class WorkspaceHost {
       presence: this.presence,
       pageAt: (path) => this.pageAt(path),
       pathOf: filePathOf,
-      roleOf: (userId) => this.access.workspaceRole(userId),
+      workspaceRole: (userId) => this.access.workspaceRole(userId),
       roleAt: (userId, path) => this.access.roleAt(userId, path),
       isMember: (userId) => this.access.readsAll(userId),
       nameOf: (userId) => this.tabs.ofUser(userId)[0]?.name ?? userId,
@@ -155,6 +157,17 @@ export class WorkspaceHost {
       mirrors: mirrors.writes,
     });
     this.computers = new Computers(this.agents, mirrors.writes, name);
+    this.open = new OpenPages({
+      tabs: this.tabs,
+      pages: this.pages,
+      presence: this.presence,
+      access: this.access,
+      tree: () => this.tree,
+      opened: (listener, pageId) => this.agents.subscribed(listener, pageId),
+      broadcast: (message) => {
+        this.broadcast(message);
+      },
+    });
     this.operations = {
       root: folder,
       state,
@@ -229,14 +242,8 @@ export class WorkspaceHost {
   }
 
   async leave(listener: Listener): Promise<void> {
-    const pageIds = this.tabs.remove(listener);
     this.agents.left(listener);
-    for (const message of this.presence.remove(listener.clientId)) {
-      this.broadcast(message);
-    }
-    await Promise.all(
-      [...pageIds].map((pageId) => this.pages.unsubscribe(listener, pageId)),
-    );
+    await this.open.leave(listener);
   }
 
   attachRuntime(owner: Person, link: RuntimeLink): RuntimeConnection {
@@ -253,19 +260,10 @@ export class WorkspaceHost {
       case "workspace.join":
         throw new RequestError("bad-message", "Already joined");
       case "page.subscribe":
-        this.tabs.addPage(listener, message.pageId);
-        await this.pages.subscribe(listener, message.pageId, message.version);
-        await this.agents.subscribed(listener, message.pageId);
+        await this.open.open(listener, message.pageId, message.version);
         return;
       case "page.unsubscribe":
-        this.tabs.pagesOf(listener)?.delete(message.pageId);
-        for (const changed of this.presence.remove(
-          listener.clientId,
-          message.pageId,
-        )) {
-          this.broadcast(changed);
-        }
-        await this.pages.unsubscribe(listener, message.pageId);
+        await this.open.close(listener, message.pageId);
         return;
       case "page.steps":
         if (message.clientId !== listener.clientId) {
@@ -365,6 +363,7 @@ export class WorkspaceHost {
 
   accessChanged(userId: string): void {
     this.tabs.accessChanged(userId);
+    this.open.dropUnreadable(this.tabs.ofUser(userId), this.tree);
   }
 
   async persistPageId(pageId: string): Promise<void> {
@@ -423,6 +422,7 @@ export class WorkspaceHost {
     if (changes.length > 0) {
       this.seq += 1;
       this.broadcast({ v: 1, type: "tree.changed", seq: this.seq, changes });
+      this.open.dropUnreadable(this.tabs.all(), before);
     }
     this.pages.syncPaths();
     this.feed.refreshSoon();

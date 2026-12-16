@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { mkdir } from "node:fs/promises";
+import { chmod, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { readOrCreateSecret } from "../accounts/linkSecret";
 import { RateLimit } from "../accounts/rateLimit";
@@ -19,7 +19,7 @@ import type { HostOptions } from "../workspace/workspaceHost";
 import { answerAccessRequest } from "./accessRequests";
 import { answerAccountRequest } from "./accountRoutes";
 import { Pairings } from "./pairings";
-import { pairedRuntimeOf, runtimeLinks } from "./runtimeSockets";
+import { bearerOf, pairedRuntimeOf, runtimeLinks } from "./runtimeSockets";
 import { forgetRuntime } from "./runtimeRequests";
 import { accessOf, visitorOf, workspacesOf } from "./team";
 import type { Team } from "./team";
@@ -30,6 +30,7 @@ export interface TeamServerOptions {
   host: string;
   port: number;
   setupCode?: string | undefined;
+  trustedProxy?: string | undefined;
   now?: () => number;
   hostOptions?: Omit<HostOptions, "accessOf" | "identity" | "accessRequests">;
 }
@@ -49,7 +50,10 @@ export async function startTeamServer(
   options: TeamServerOptions,
 ): Promise<RunningTeamServer> {
   const dataFolder = resolve(options.dataFolder);
+  process.umask(0o077);
   await mkdir(join(dataFolder, "workspaces"), { recursive: true });
+  await chmod(dataFolder, 0o700);
+  await chmod(join(dataFolder, "workspaces"), 0o700);
   const releaseLock = await takeLock(join(dataFolder, "lock"));
   const store = await openStore(
     join(dataFolder, "conotes.db"),
@@ -96,8 +100,10 @@ export async function startTeamServer(
     limits: {
       signIn: new RateLimit(10, 60_000),
       setup: new RateLimit(10, 60_000),
+      accept: new RateLimit(10, 60_000),
       pairing: new RateLimit(30, 60_000),
     },
+    trustedProxy: options.trustedProxy ?? null,
     pairings: new Pairings(options.now ?? Date.now),
     runtimeLinks: runtimeLinks(store, open),
     open,
@@ -123,6 +129,9 @@ export async function startTeamServer(
     }
     const workspaceId = pathname.split("/")[2] ?? "";
     const paired = pairedRuntimeOf(store, request);
+    if (paired === null && bearerOf(request) !== null) {
+      throw new ApiRefusal("signed-out", "This computer was removed");
+    }
     const userId =
       paired === null
         ? (visitorOf(team, request)?.person.userId ?? null)
@@ -171,6 +180,7 @@ export async function startTeamServer(
     server,
     {
       identify: (request) => visitorOf(team, request)?.person ?? null,
+      signedIn: (person) => store.accounts.sessionLive(person.session),
       workspacesOf: (person) => workspacesOf(store, person),
       open: async (person, workspaceId) =>
         workspacesOf(store, person).some((item) => item.id === workspaceId)

@@ -1,5 +1,5 @@
 import { rm } from "node:fs/promises";
-import { mergeDoc } from "@conotes/core";
+import { canEditAs, mergeDoc } from "@conotes/core";
 import type { ServerMessage } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
 import { now } from "../chats/chatBook";
@@ -8,7 +8,6 @@ import { realTarget, writableFile } from "../disk/realTarget";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
 import { statePath } from "../workspace/workspaceFolder";
-import { canEdit } from "./agentContext";
 import type { AgentContext } from "./agentContext";
 import type { Changes } from "./turnChanges";
 import { readTurnRecord } from "./turnHistory";
@@ -41,13 +40,25 @@ export class TurnUndo {
       request.turnId,
       request.editId,
     );
-    const mayUndo =
-      state.owner === listener.userId ||
-      (canEdit(this.context.roleOf(listener.userId)) &&
-        changes.pages.length + changes.files.length + changes.tooLarge.length >
-          0);
-    if (!mayUndo) {
+    const touched = [
+      ...changes.pages.map(
+        (page) => this.context.pathOf(page.pageId) ?? page.path,
+      ),
+      ...changes.files.map((file) => file.path),
+      ...changes.tooLarge,
+    ];
+    if (state.owner !== listener.userId && touched.length === 0) {
       throw new RequestError("forbidden", "Only the chat's owner can undo it");
+    }
+    if (
+      touched.some(
+        (path) => !canEditAs(this.context.roleAt(listener.userId, path)),
+      )
+    ) {
+      throw new RequestError(
+        "forbidden",
+        "You can only read some of the pages this would change",
+      );
     }
     const refuse = (reason: Refusal["reason"], paths: string[] = []): void => {
       listener.send({

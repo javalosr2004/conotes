@@ -5,7 +5,7 @@ import { after } from "node:test";
 import { sessionSchema } from "@conotes/protocol";
 import type { Role, RuntimeSummary } from "@conotes/protocol";
 import { fakeCatalog, sourceToolBridge } from "@conotes/runtime";
-import type { FakeAgent, PairingPrompt } from "@conotes/runtime";
+import type { FakeAgent } from "@conotes/runtime";
 import type { RunningTeamServer } from "@conotes/server";
 import type { WebSocket } from "ws";
 import { connect } from "../connect";
@@ -28,7 +28,11 @@ export interface RemoteTeam {
   workspaceId: string;
   folder: string;
   sockets: Set<WebSocket>;
-  call: (path: string, body?: unknown, cookie?: string | null) => Promise<Reply>;
+  call: (
+    path: string,
+    body?: unknown,
+    cookie?: string | null,
+  ) => Promise<Reply>;
 }
 
 export interface Computer extends ConnectedRuntime {
@@ -149,7 +153,8 @@ export function runtimeSeen(
   let seen: RuntimeSummary | null = null;
   for (const message of tab.messages) {
     if (message.type === "runtimes.listed") {
-      seen = message.runtimes.find((runtime) => runtime.id === runtimeId) ?? null;
+      seen =
+        message.runtimes.find((runtime) => runtime.id === runtimeId) ?? null;
     } else if (
       message.type === "runtime.changed" &&
       message.runtime.id === runtimeId

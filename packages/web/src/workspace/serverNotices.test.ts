@@ -62,4 +62,8 @@ test("a deleted page says where unsaved edits went", () => {
     goneNotice({ ...gone, reason: "trashed" }).title,
     /in the trash/,
   );
+  assert.match(
+    goneNotice({ ...gone, reason: "unshared" }).title,
+    /no longer shared with you/,
+  );
 });

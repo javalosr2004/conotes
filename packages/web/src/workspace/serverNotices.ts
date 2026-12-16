@@ -57,6 +57,12 @@ export function errorNotice(message: ErrorMessage): Omit<Notice, "id"> | null {
 
 export function goneNotice(message: GoneMessage): Omit<Notice, "id"> {
   const name = `“${message.title}”`;
+  if (message.reason === "unshared") {
+    return {
+      title: `${name} is no longer shared with you`,
+      detail: "Ask whoever shared it if you still need it.",
+    };
+  }
   if (message.reason === "trashed") {
     return {
       title: `${name} is in the trash`,

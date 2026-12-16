@@ -91,6 +91,15 @@ export class Accounts {
       .run(hashToken(code));
   }
 
+  setupCodeWorks(code: string): boolean {
+    return (
+      this.needsSetup() &&
+      this.db
+        .prepare("SELECT 1 FROM setup WHERE code_hash = ?")
+        .get(hashToken(code)) !== undefined
+    );
+  }
+
   completeSetup(
     code: string,
     account: NewAccount,
@@ -166,6 +175,16 @@ export class Accounts {
       name: textOf(row, "guest_name"),
       link: linkFrom(link),
     };
+  }
+
+  sessionLive(tokenHash: string): boolean {
+    return (
+      this.db
+        .prepare(
+          "SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at > ?",
+        )
+        .get(tokenHash, this.now()) !== undefined
+    );
   }
 
   endSession(token: string): void {

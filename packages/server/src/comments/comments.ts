@@ -13,7 +13,8 @@ import { now } from "../chats/chatBook";
 import type { LivePage } from "../sync/livePage";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
-import { canComment } from "../agents/agentContext";
+import { canCommentAs } from "@conotes/core";
+import { turnRoleAt } from "../agents/agentContext";
 import type { AgentContext, RunningTurn } from "../agents/agentContext";
 import { anchorAt, findAnchor, findText } from "../agents/docText";
 import type { Range } from "../agents/docText";
@@ -144,9 +145,6 @@ export class Comments {
     listener: Subscriber,
     message: Of<"thread.resolve">,
   ): Promise<void> {
-    if (!canComment(this.context.roleOf(listener.userId))) {
-      throw new RequestError("forbidden", "Viewers cannot comment");
-    }
     await this.setResolved(message.pageId, message.threadId, message.resolved);
   }
 
@@ -175,9 +173,6 @@ export class Comments {
   }
 
   async act(turn: RunningTurn, action: CommentAction): Promise<string> {
-    if (!canComment(turn.role)) {
-      throw new RequestError("forbidden", "A viewer's agent cannot comment");
-    }
     const author: Comment["author"] = {
       kind: "agent",
       agent: turn.agent.agent,
@@ -195,6 +190,7 @@ export class Comments {
       if (page === null) {
         throw new RequestError("not-found", `${action.path} is not a page`);
       }
+      this.turnMayComment(turn, page.path);
       const threadId = randomUUID();
       await this.change(page.pageId, (threads, live) => {
         const range = findText(live.doc, action.find);
@@ -217,6 +213,7 @@ export class Comments {
       return threadId;
     }
     const pageId = await this.pageOfThread(action.threadId);
+    this.turnMayComment(turn, this.context.pathOf(pageId));
     if (action.kind === "resolve") {
       await this.setResolved(pageId, action.threadId, true);
       return action.threadId;
@@ -237,13 +234,12 @@ export class Comments {
     throw new RequestError("not-found", "No such thread");
   }
 
-  private mayComment(userId: string, toAgent: AgentTarget | null): void {
-    const role = this.context.roleOf(userId);
-    if (!canComment(role)) {
-      throw new RequestError("forbidden", "Viewers cannot comment");
-    }
-    if (toAgent !== null && !this.context.isMember(userId)) {
-      throw new RequestError("forbidden", "Guests cannot ask an agent");
+  private turnMayComment(turn: RunningTurn, path: string | null): void {
+    if (path === null || !canCommentAs(turnRoleAt(this.context, turn, path))) {
+      throw new RequestError(
+        "forbidden",
+        "This agent cannot comment on that page",
+      );
     }
   }
 
@@ -252,7 +248,6 @@ export class Comments {
     message: Of<"comment.create"> | Of<"comment.reply">,
     place: (threads: Thread[], page: LivePage, comment: Comment) => Thread,
   ): Promise<void> {
-    this.mayComment(listener.userId, message.toAgent);
     if (message.toAgent !== null) this.inbox.check(listener, message.toAgent);
     const turnId = randomUUID();
     const comment: Comment = {
