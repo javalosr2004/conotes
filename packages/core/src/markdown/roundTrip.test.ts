@@ -205,6 +205,9 @@ test("known tricky inputs round-trip and never throw", () => {
     "a\v\\\n\vb",
     "  2) \n 1. <em></em><kbd>",
     "1. &#32;</div>\n3) ",
+    "word<!--\n***<!-- c -->\n\ufeff---\nid: 4\n---",
+    "**word<strong>\nword**\n<em>\f</em>",
+    "***<em>\n\ufeff*",
   ];
   for (const file of files) {
     const page = readPage(file);
