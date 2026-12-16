@@ -7,6 +7,7 @@ import {
   sha256,
   writeAtomically,
 } from "../disk/files";
+import type { StateFiles } from "../disk/stateFiles";
 import { withFrontmatterField } from "../workspace/frontmatter";
 import { frontmatterPageId } from "../workspace/pageIds";
 import { statePath } from "../workspace/workspaceFolder";
@@ -17,6 +18,7 @@ import type { WrittenStore } from "./writtenStore";
 
 export interface PageFilesContext {
   folder: string;
+  state: StateFiles;
   written: WrittenStore;
   wrote: (path: string, content: string, version: number) => void;
 }
@@ -55,7 +57,7 @@ export async function loadPage(
   id: string,
   path: string,
 ): Promise<LivePage> {
-  const log = new PageLog(statePath(context.folder, "log"), id);
+  const log = new PageLog(context.state, id);
   const disk = await readTextOrNull(join(context.folder, path));
   const diskHash = disk === null ? null : sha256(disk);
   const logged = await log.read();

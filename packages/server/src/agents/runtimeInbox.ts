@@ -1,3 +1,4 @@
+import { isStatePath } from "@conotes/core";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
 import { now } from "../chats/chatBook";
 import type { Comments } from "../comments/comments";
@@ -97,6 +98,13 @@ export class RuntimeInbox {
       case "file.moved":
       case "file.removed":
         await this.context.rescan();
+        return;
+      case "state.changed":
+        if (!isStatePath(message.path)) return;
+        await this.context.state.changed(
+          message.path.split("/").slice(1).join("/"),
+          this.parts.turns.onRuntime(record.id).length > 0,
+        );
         return;
       case "session.ready":
       case "turn.event":

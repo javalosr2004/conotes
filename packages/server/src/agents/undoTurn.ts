@@ -37,7 +37,7 @@ export class TurnUndo {
       throw new RequestError("not-found", "No such turn");
     }
     const { changes, text } = await readTurnRecord(
-      this.context.folder,
+      this.context.state,
       request.turnId,
       request.editId,
     );

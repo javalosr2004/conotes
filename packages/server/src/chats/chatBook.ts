@@ -5,6 +5,7 @@ import type {
   LiveChatEvent,
   SavedChatEvent,
 } from "@conotes/protocol";
+import type { StateFiles } from "../disk/stateFiles";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
 import {
@@ -76,14 +77,14 @@ export class ChatBook {
   private readonly chats = new Map<string, Chat>();
 
   constructor(
-    private readonly folder: string,
+    private readonly files: StateFiles,
     private readonly tabsOf: (userId: string) => Iterable<Subscriber>,
   ) {}
 
   async load(): Promise<void> {
-    for (const chatId of await listChatIds(this.folder)) {
-      await dropTornLine(this.folder, chatId);
-      const events = await readChatFile(this.folder, chatId);
+    for (const chatId of await listChatIds(this.files)) {
+      await dropTornLine(this.files, chatId);
+      const events = await readChatFile(this.files, chatId);
       const state = foldChat(chatId, events);
       if (state.owner === null) continue;
       this.chats.set(chatId, {
@@ -164,7 +165,7 @@ export class ChatBook {
     });
     try {
       await this.inQueue(chatId, () =>
-        appendChatEvents(this.folder, chatId, [created]),
+        appendChatEvents(this.files, chatId, [created]),
       );
     } catch (error) {
       this.chats.delete(chatId);
@@ -211,7 +212,7 @@ export class ChatBook {
       throw new RequestError("too-large", "This tab has too many chats open");
     }
     await this.inQueue(chatId, async (_chat, state) => {
-      const saved = await readChatFile(this.folder, chatId);
+      const saved = await readChatFile(this.files, chatId);
       listener.send({
         v: 1,
         type: "chat.opened",
@@ -241,7 +242,7 @@ export class ChatBook {
     const chat = this.chats.get(chatId);
     if (chat === undefined) return;
     const owner = chat.brief.owner;
-    await this.inQueue(chatId, () => deleteChatFile(this.folder, chatId));
+    await this.inQueue(chatId, () => deleteChatFile(this.files, chatId));
     this.chats.delete(chatId);
     if (owner === null) return;
     for (const tab of this.tabsOf(owner)) {
@@ -271,7 +272,7 @@ export class ChatBook {
             { type: "text", turnId: event.turnId, at: event.at, text: draft },
             event,
           ];
-    await appendChatEvents(this.folder, chatId, events);
+    await appendChatEvents(this.files, chatId, events);
     for (const saved of events) {
       if (chat.state === null) throw new Error("A chat changed while unloaded");
       const state = reduceChat(chat.state, saved);
@@ -315,10 +316,7 @@ export class ChatBook {
       chat.usedAt = Date.now();
       chat.working = true;
       try {
-        chat.state ??= foldChat(
-          chatId,
-          await readChatFile(this.folder, chatId),
-        );
+        chat.state ??= foldChat(chatId, await readChatFile(this.files, chatId));
         return await work(chat, chat.state);
       } finally {
         chat.working = false;

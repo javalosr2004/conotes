@@ -3,9 +3,8 @@ import type { PageSource } from "@conotes/core";
 import { turnChangesFileSchema } from "@conotes/protocol";
 import type { TurnChangesFile } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
-import { readTextOrNull, writeAtomically } from "../disk/files";
+import type { StateFiles } from "../disk/stateFiles";
 import type { LivePage } from "../sync/livePage";
-import { statePath } from "../workspace/workspaceFolder";
 import type { AgentContext, RunningTurn } from "./agentContext";
 import type { Changes, PageChange, TurnRecord } from "./turnChanges";
 
@@ -41,8 +40,8 @@ export function snapshotBeforeTurn(
     );
 }
 
-function recordPath(folder: string, turnId: string): string {
-  return statePath(folder, "history", "turns", `${turnId}.json`);
+function recordPath(turnId: string): string {
+  return `history/turns/${turnId}.json`;
 }
 
 export async function saveTurnRecord(
@@ -85,11 +84,7 @@ export async function saveTurnRecord(
       })),
     ),
   };
-  await writeAtomically(
-    statePath(context.folder, "tmp"),
-    recordPath(context.folder, turnId),
-    JSON.stringify(file),
-  );
+  await context.state.write(recordPath(turnId), JSON.stringify(file));
 }
 
 function docOf(markdown: string): Node {
@@ -97,11 +92,11 @@ function docOf(markdown: string): Node {
 }
 
 export async function readTurnRecord(
-  folder: string,
+  state: StateFiles,
   turnId: string,
   editId: string | null,
 ): Promise<{ changes: Changes; text: string | null }> {
-  const text = await readTextOrNull(recordPath(folder, turnId));
+  const text = await state.read(recordPath(turnId));
   const parsed =
     text === null ? null : turnChangesFileSchema.safeParse(JSON.parse(text));
   const file = parsed?.success === true ? parsed.data : null;

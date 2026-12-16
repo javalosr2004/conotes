@@ -1,6 +1,7 @@
 import { orderFileSchema } from "@conotes/protocol";
 import type { OrderFile } from "@conotes/protocol";
-import { readTextOrNull, writeAtomically } from "../disk/files";
+import { readTextOrNull } from "../disk/files";
+import type { StateFiles } from "../disk/stateFiles";
 import { statePath } from "./workspaceFolder";
 
 export async function readOrder(folder: string): Promise<OrderFile> {
@@ -15,14 +16,10 @@ export async function readOrder(folder: string): Promise<OrderFile> {
 }
 
 export async function writeOrder(
-  folder: string,
+  state: StateFiles,
   order: OrderFile,
 ): Promise<void> {
-  await writeAtomically(
-    statePath(folder, "tmp"),
-    statePath(folder, "order.json"),
-    `${JSON.stringify(order, null, 2)}\n`,
-  );
+  await state.write("order.json", `${JSON.stringify(order, null, 2)}\n`);
 }
 
 const byName = new Intl.Collator(undefined, {

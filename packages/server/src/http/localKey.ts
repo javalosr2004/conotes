@@ -1,16 +1,15 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { readTextOrNull } from "../disk/files";
+import type { StateFiles } from "../disk/stateFiles";
 
 const cookieName = "conotes_key";
 const fiveYears = 5 * 365 * 24 * 60 * 60;
 
-export async function readOrCreateKey(path: string): Promise<string> {
-  const existing = (await readTextOrNull(path))?.trim();
+export async function readOrCreateKey(state: StateFiles): Promise<string> {
+  const existing = (await state.read("key"))?.trim();
   if (existing) return existing;
   const key = randomBytes(24).toString("base64url");
-  await writeFile(path, `${key}\n`, { mode: 0o600 });
+  await state.write("key", `${key}\n`);
   return key;
 }
 

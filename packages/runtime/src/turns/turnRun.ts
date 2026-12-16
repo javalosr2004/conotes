@@ -46,6 +46,9 @@ export interface TurnContext {
 }
 
 const workspaceKinds = new Set(["read", "edit", "delete", "move"]);
+const writingKinds = new Set(["edit", "delete", "move", "execute"]);
+const stateRefusal =
+  "CoNotes keeps its own files in .conotes; write somewhere else";
 
 export function rejectionNote(path: string, reason: string): string {
   return `Your change to ${path} was rejected: ${reason}. The file was restored.`;
@@ -202,6 +205,9 @@ export class TurnRun {
             locations: request.toolCall.locations ?? [],
           })
         : updateTool(this.context.folder, tracked, request.toolCall);
+    if (writingKinds.has(tool.kind) && (await this.namesState(tool.paths))) {
+      throw RequestError.invalidParams({ paths: tool.paths }, stateRefusal);
+    }
     const allowOnce = request.options.find(
       (option) => option.kind === "allow_once",
     );
@@ -382,13 +388,17 @@ export class TurnRun {
     return inside;
   }
 
+  private async namesState(paths: readonly string[]): Promise<boolean> {
+    for (const path of paths) {
+      if (await writesState(this.context.folder, path)) return true;
+    }
+    return false;
+  }
+
   private async writeFile(path: string, content: string): Promise<void> {
     const inside = this.relative(path);
     if (await writesState(this.context.folder, inside)) {
-      throw RequestError.invalidParams(
-        { path: inside },
-        "CoNotes keeps its own files in .conotes; write somewhere else",
-      );
+      throw RequestError.invalidParams({ path: inside }, stateRefusal);
     }
     const editId = this.latestEdit;
     const result = this.resultOf(inside, editId);

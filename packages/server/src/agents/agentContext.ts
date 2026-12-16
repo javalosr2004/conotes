@@ -6,6 +6,7 @@ import type {
   StepKind,
 } from "@conotes/protocol";
 import type { ChatBook } from "../chats/chatBook";
+import type { StateFiles } from "../disk/stateFiles";
 import type { PageHistory } from "../history/pageHistory";
 import type { Author } from "../sync/livePage";
 import type { LivePages, Subscriber } from "../sync/livePages";
@@ -21,6 +22,7 @@ export interface PageRef {
 
 export interface AgentContext {
   folder: string;
+  state: StateFiles;
   chats: ChatBook;
   runtimes: Runtimes;
   pages: LivePages;

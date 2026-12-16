@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readdir } from "node:fs/promises";
 import { historyIndexSchema } from "@conotes/protocol";
 import type { HistoryEntry, HistoryIndex } from "@conotes/protocol";
-import { readTextOrNull, writeAtomically } from "../disk/files";
+import type { StateFiles } from "../disk/stateFiles";
 import { RequestError } from "../workspace/requestError";
 
 const entryIdPattern = /^[0-9a-f-]{36}$/;
@@ -13,10 +12,7 @@ type IndexEntry = HistoryIndex["entries"][number];
 export class PageHistory {
   private readonly writing = new Map<string, Promise<unknown>>();
 
-  constructor(
-    private readonly folder: string,
-    private readonly scratchFolder: string,
-  ) {}
+  constructor(private readonly state: StateFiles) {}
 
   async list(pageId: string): Promise<HistoryEntry[]> {
     return (await this.index(pageId)).entries.map(
@@ -31,7 +27,9 @@ export class PageHistory {
   }
 
   async pageIds(): Promise<string[]> {
-    const names = await readdir(this.folder).catch((): string[] => []);
+    const names = await readdir(this.state.path("history")).catch(
+      (): string[] => [],
+    );
     return names.filter((name) => entryIdPattern.test(name));
   }
 
@@ -69,8 +67,7 @@ export class PageHistory {
     if (
       turn == null &&
       newest !== undefined &&
-      (await readTextOrNull(join(this.folder, pageId, `${newest.id}.md`))) ===
-        content
+      (await this.state.read(`history/${pageId}/${newest.id}.md`)) === content
     ) {
       return null;
     }
@@ -80,14 +77,12 @@ export class PageHistory {
       by,
       ...(turn == null ? { kind: "snapshot" } : { kind: "turn", turn }),
     };
-    await mkdir(join(this.folder, pageId), { recursive: true });
-    await writeFile(join(this.folder, pageId, `${entry.id}.md`), content);
+    await this.state.write(`history/${pageId}/${entry.id}.md`, content);
     const next: HistoryIndex = {
       entries: [...index.entries, { ...entry, version }],
     };
-    await writeAtomically(
-      this.scratchFolder,
-      join(this.folder, pageId, "index.json"),
+    await this.state.write(
+      `history/${pageId}/index.json`,
       `${JSON.stringify(next, null, 2)}\n`,
     );
     return entry;
@@ -99,7 +94,7 @@ export class PageHistory {
     );
     const content =
       known && entryIdPattern.test(entryId)
-        ? await readTextOrNull(join(this.folder, pageId, `${entryId}.md`))
+        ? await this.state.read(`history/${pageId}/${entryId}.md`)
         : null;
     if (content === null) {
       throw new RequestError("not-found", "That version does not exist");
@@ -108,7 +103,7 @@ export class PageHistory {
   }
 
   private async index(pageId: string): Promise<HistoryIndex> {
-    const text = await readTextOrNull(join(this.folder, pageId, "index.json"));
+    const text = await this.state.read(`history/${pageId}/index.json`);
     if (text === null) return { entries: [] };
     const parsed = historyIndexSchema.safeParse(JSON.parse(text));
     return parsed.success ? parsed.data : { entries: [] };

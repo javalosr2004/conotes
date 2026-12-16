@@ -37,8 +37,12 @@ export async function ignoreMissing(work: Promise<unknown>): Promise<void> {
   }
 }
 
-export async function writeDurably(path: string, text: string): Promise<void> {
-  const handle = await open(path, "w");
+export async function writeDurably(
+  path: string,
+  text: string,
+  mode?: number,
+): Promise<void> {
+  const handle = await open(path, "w", mode);
   try {
     await handle.writeFile(text, "utf8");
     await handle.datasync();
@@ -51,11 +55,12 @@ async function writeTemporary(
   scratchFolder: string,
   path: string,
   text: string,
+  mode?: number,
 ): Promise<string> {
   await mkdir(scratchFolder, { recursive: true });
   await mkdir(dirname(path), { recursive: true });
   const temporary = join(scratchFolder, randomUUID());
-  await writeDurably(temporary, text);
+  await writeDurably(temporary, text, mode);
   return temporary;
 }
 
@@ -64,8 +69,9 @@ export async function writeAtomically(
   path: string,
   text: string,
   replacing: () => void = () => undefined,
+  mode?: number,
 ): Promise<void> {
-  const temporary = await writeTemporary(scratchFolder, path, text);
+  const temporary = await writeTemporary(scratchFolder, path, text, mode);
   replacing();
   await rename(temporary, path);
 }

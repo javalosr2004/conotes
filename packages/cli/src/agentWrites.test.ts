@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { test } from "node:test";
 import type { ScenarioStep } from "@conotes/runtime";
 import {
@@ -211,4 +213,116 @@ test("the runtime refuses an agent's write into .conotes however it is spelled",
       path,
     );
   }
+});
+
+test("the runtime refuses, without asking, a step that names a path in .conotes", async () => {
+  const place = await makePlace({ [roadmap]: "Alpha.\n" });
+  await symlink(".conotes", join(place.folder, "Link"));
+  const stepNaming = (
+    kind: "edit" | "execute",
+    named: Partial<Extract<ScenarioStep, { type: "toolCall" }>>,
+  ) => ({
+    steps: [
+      {
+        type: "toolCall",
+        toolCallId: "step",
+        title: "Change it",
+        kind,
+        ...named,
+      },
+      { type: "permission", toolCallId: "step", title: "Change it" },
+      { type: "text", text: "Changed it." },
+    ] satisfies ScenarioStep[],
+  });
+  const steps = {
+    location: stepNaming("execute", { locations: [{ path: ".conotes/key" }] }),
+    diff: stepNaming("edit", {
+      content: [
+        { type: "diff", path: "Link/order.json", oldText: null, newText: "x" },
+      ],
+    }),
+    input: stepNaming("edit", { rawInput: { file_path: ".CONOTES/key" } }),
+  };
+  const server = await serveAgents(place, {
+    acp: {
+      scenario: { steps: [{ type: "text", text: "Ok." }] },
+      byPrompt: steps,
+    },
+  });
+  const tab = await Tab.open(server);
+  const chatId = await newChat(tab, server, "acp");
+  for (const prompt of Object.keys(steps)) {
+    const turnId = sendMessage(tab, chatId, prompt);
+    const turn = await turnEnded(tab, chatId, turnId);
+    assert.equal(turn.status, "failed", prompt);
+    assert.match(turn.error ?? "", /\.conotes/, prompt);
+    assert.deepEqual(
+      turn.parts.filter((part) => part.kind === "permission"),
+      [],
+      prompt,
+    );
+  }
+});
+
+test("a write into .conotes that gets past the runtime is put back", async () => {
+  const chatFile = `.conotes/chats/${randomUUID()}.jsonl`;
+  const historyFolder = `.conotes/history/${randomUUID()}`;
+  const kept: Record<string, string> = {
+    ".conotes/key": "local key\n",
+    ".conotes/order.json": '{"":["Roadmap.md"]}\n',
+    ".conotes/favorites.json": "[]\n",
+    [`.conotes/threads/${randomUUID()}.json`]: '{"threads":[]}\n',
+    [`${historyFolder}/index.json`]: '{"entries":[]}\n',
+    [chatFile]: "{}\n",
+  };
+  const place = await makePlace({ [roadmap]: "Alpha.\n", ...kept });
+  const planted = [
+    `.conotes/chats/${randomUUID()}.jsonl`,
+    `${historyFolder}/${randomUUID()}.md`,
+  ];
+  const server = await serveAgents(place, {
+    claude: {
+      directWrites: true,
+      scenario: {
+        steps: [
+          ...[...Object.keys(kept), ".conotes/workspace.json", ...planted].map(
+            (path): ScenarioStep => ({
+              type: "writeFile",
+              path,
+              content: "written by a script\n",
+            }),
+          ),
+          { type: "text", text: "Done." },
+        ],
+      },
+    },
+  });
+  const workspace = await readFile(
+    join(place.folder, ".conotes", "workspace.json"),
+    "utf8",
+  );
+  const tab = await Tab.open(server);
+  const chatId = await newChat(tab, server, "claude");
+  const turnId = sendMessage(tab, chatId);
+  assert.equal((await turnEnded(tab, chatId, turnId)).status, "finished");
+  const contents = async () =>
+    Promise.all(
+      [...Object.keys(kept), ".conotes/workspace.json", ...planted].map(
+        (path) => readFile(join(place.folder, path), "utf8").catch(() => null),
+      ),
+    );
+  const expected = [
+    ...Object.values(kept),
+    workspace,
+    ...planted.map(() => null),
+  ];
+  await eventually(
+    async () => JSON.stringify(await contents()) === JSON.stringify(expected),
+    "the state files put back",
+  );
+  const order = join(place.folder, ".conotes", "order.json");
+  await writeFile(order, '{"":[]}\n');
+  await server.runtime.settled();
+  await sleep(300);
+  assert.equal(await readFile(order, "utf8"), '{"":[]}\n');
 });

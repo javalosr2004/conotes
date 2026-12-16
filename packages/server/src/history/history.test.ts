@@ -4,6 +4,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { StateFiles } from "../disk/stateFiles";
 import { TestClient, pageIdAt } from "../testing/testClient";
 import {
   eventually,
@@ -87,7 +88,7 @@ test("versions are listed, read and restored as normal steps", async () => {
 
 test("a turn's snapshot is kept even when the page did not change since the last one", async () => {
   const folder = await mkdtemp(join(tmpdir(), "conotes-history-"));
-  const history = new PageHistory(join(folder, "history"), folder);
+  const history = new PageHistory(await StateFiles.load(folder));
   const pageId = randomUUID();
   const turn = { chatId: randomUUID(), turnId: randomUUID() };
   await history.snapshot(pageId, 1, "Same.\n", "local");

@@ -134,6 +134,11 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
     ...fileBy,
   }),
   z.strictObject({
+    ...versionField,
+    type: z.literal("state.changed"),
+    path: workspacePathSchema,
+  }),
+  z.strictObject({
     ...turnAddress,
     type: z.literal("session.ready"),
     sessionId: sessionIdSchema,

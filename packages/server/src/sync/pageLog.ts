@@ -1,8 +1,6 @@
-import { mkdir, open, rm } from "node:fs/promises";
-import { join } from "node:path";
 import { logLineSchema } from "@conotes/protocol";
 import type { LogLine } from "@conotes/protocol";
-import { readTextOrNull, writeDurably } from "../disk/files";
+import type { StateFiles } from "../disk/stateFiles";
 
 export interface LogContents {
   base: string;
@@ -23,33 +21,26 @@ export class PageLog {
   private readonly basePath: string;
 
   constructor(
-    private readonly folder: string,
+    private readonly state: StateFiles,
     pageId: string,
   ) {
-    this.linesPath = join(folder, `${pageId}.jsonl`);
-    this.basePath = join(folder, `${pageId}.base`);
+    this.linesPath = `log/${pageId}.jsonl`;
+    this.basePath = `log/${pageId}.base`;
   }
 
   async start(base: string): Promise<void> {
-    await mkdir(this.folder, { recursive: true });
-    await rm(this.linesPath, { force: true });
-    await writeDurably(this.basePath, base);
+    await this.state.remove(this.linesPath);
+    await this.state.write(this.basePath, base);
   }
 
   async append(line: LogLine): Promise<void> {
-    const handle = await open(this.linesPath, "a");
-    try {
-      await handle.appendFile(`${JSON.stringify(line)}\n`);
-      await handle.datasync();
-    } finally {
-      await handle.close();
-    }
+    await this.state.append(this.linesPath, `${JSON.stringify(line)}\n`);
   }
 
   async read(): Promise<LogContents | null> {
-    const base = await readTextOrNull(this.basePath);
+    const base = await this.state.read(this.basePath);
     if (base === null) return null;
-    const text = (await readTextOrNull(this.linesPath)) ?? "";
+    const text = (await this.state.read(this.linesPath)) ?? "";
     const lines: LogLine[] = [];
     for (const raw of text.split("\n")) {
       if (raw.trim() === "") continue;
@@ -61,7 +52,7 @@ export class PageLog {
   }
 
   async clear(): Promise<void> {
-    await rm(this.linesPath, { force: true });
-    await rm(this.basePath, { force: true });
+    await this.state.remove(this.linesPath);
+    await this.state.remove(this.basePath);
   }
 }

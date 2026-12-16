@@ -49,7 +49,7 @@ export class Comments {
   ) {}
 
   async listed(listener: Subscriber, pageId: string): Promise<void> {
-    const threads = await readThreads(this.context.folder, pageId);
+    const threads = await readThreads(this.context.state, pageId);
     await this.context.pages.withPage(pageId, (page) => {
       listener.send({
         v: 1,
@@ -87,7 +87,7 @@ export class Comments {
     if (anchors.size === 0) return;
     this.queue = this.queue
       .then(async () => {
-        const threads = await readThreads(this.context.folder, page.id);
+        const threads = await readThreads(this.context.state, page.id);
         const stale = threads.filter((thread) => {
           const anchor = anchors.get(thread.id);
           if (anchor === undefined) return false;
@@ -97,7 +97,7 @@ export class Comments {
           return changed;
         });
         if (stale.length > 0) {
-          await writeThreads(this.context.folder, page.id, threads);
+          await writeThreads(this.context.state, page.id, threads);
         }
       })
       .catch((error: unknown) => {
@@ -156,7 +156,7 @@ export class Comments {
     commentId: string,
   ): Promise<TurnInput | null> {
     const path = this.context.pathOf(pageId);
-    const thread = (await readThreads(this.context.folder, pageId)).find(
+    const thread = (await readThreads(this.context.state, pageId)).find(
       (item) => item.id === threadId,
     );
     if (path === null || thread === undefined) return null;
@@ -230,8 +230,8 @@ export class Comments {
   }
 
   private async pageOfThread(threadId: string): Promise<string> {
-    for (const pageId of await threadPageIds(this.context.folder)) {
-      const threads = await readThreads(this.context.folder, pageId);
+    for (const pageId of await threadPageIds(this.context.state)) {
+      const threads = await readThreads(this.context.state, pageId);
       if (threads.some((thread) => thread.id === threadId)) return pageId;
     }
     throw new RequestError("not-found", "No such thread");
@@ -315,12 +315,12 @@ export class Comments {
   ): Promise<void> {
     const result = this.queue.then(() =>
       this.context.pages.withPage(pageId, async (page) => {
-        const threads = await readThreads(this.context.folder, pageId);
+        const threads = await readThreads(this.context.state, pageId);
         const before = JSON.stringify(threads);
         const thread = await work(threads, page);
         if (thread === null) return;
         if (JSON.stringify(threads) !== before) {
-          await writeThreads(this.context.folder, pageId, threads);
+          await writeThreads(this.context.state, pageId, threads);
         }
         const view = this.viewOf(page, thread);
         for (const tab of this.context.pages.subscribers(pageId)) {

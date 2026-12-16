@@ -70,7 +70,7 @@ export class AgentWork {
   private readonly chats: ChatBook;
 
   constructor(base: Omit<AgentContext, "chats" | "runtimes">) {
-    this.chats = new ChatBook(base.folder, (userId) =>
+    this.chats = new ChatBook(base.state, (userId) =>
       [...base.tabs()].filter((tab) => tab.userId === userId),
     );
     this.runtimes = new Runtimes(

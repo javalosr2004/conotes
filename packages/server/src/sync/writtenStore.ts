@@ -1,30 +1,26 @@
 import { writtenFileSchema } from "@conotes/protocol";
-import { readTextOrNull, writeAtomically } from "../disk/files";
+import type { StateFiles } from "../disk/stateFiles";
 
 export interface WrittenEntry {
   hash: string;
   version: number;
 }
 
-export class WrittenStore {
-  private writing: Promise<void> = Promise.resolve();
+const writtenFile = "written.json";
 
+export class WrittenStore {
   private constructor(
-    private readonly path: string,
-    private readonly scratchFolder: string,
+    private readonly state: StateFiles,
     private readonly entries: Map<string, WrittenEntry>,
   ) {}
 
-  static async load(
-    path: string,
-    scratchFolder: string,
-  ): Promise<WrittenStore> {
-    const text = await readTextOrNull(path);
+  static async load(state: StateFiles): Promise<WrittenStore> {
+    const text = await state.read(writtenFile);
     const parsed = writtenFileSchema.safeParse(
       text === null ? {} : JSON.parse(text),
     );
     const entries = Object.entries(parsed.success ? parsed.data : {});
-    return new WrittenStore(path, scratchFolder, new Map(entries));
+    return new WrittenStore(state, new Map(entries));
   }
 
   get(pageId: string): WrittenEntry | undefined {
@@ -37,13 +33,9 @@ export class WrittenStore {
     } else {
       this.entries.set(pageId, entry);
     }
-    const text = `${JSON.stringify(Object.fromEntries(this.entries), null, 2)}\n`;
-    const write = this.writing
-      .catch(() => undefined)
-      .then(async () => {
-        await writeAtomically(this.scratchFolder, this.path, text);
-      });
-    this.writing = write;
-    await write;
+    await this.state.write(
+      writtenFile,
+      `${JSON.stringify(Object.fromEntries(this.entries), null, 2)}\n`,
+    );
   }
 }

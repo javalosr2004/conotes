@@ -85,7 +85,7 @@ export async function trashItem(
       join(files, posix.basename(folder)),
     );
   }
-  await removeFromOrder(context.root, item.folder, item.name);
+  await removeFromOrder(context.state, item.folder, item.name);
   await context.rescan();
 }
 
@@ -124,7 +124,7 @@ export async function restoreTrash(
   if (isFile) {
     const restored = freeFileName(name, taken);
     await rename(join(files, name), join(context.root, folder, restored));
-    await placeInOrder(context.root, context.tree(), folder, restored, null);
+    await placeInOrder(context.state, context.tree(), folder, restored, null);
   } else {
     const oldStem = childrenFolder(name);
     await moveIfPresent(
@@ -137,7 +137,7 @@ export async function restoreTrash(
     );
     const hasFile = stored.includes(`${oldStem}.md`);
     await placeInOrder(
-      context.root,
+      context.state,
       context.tree(),
       folder,
       hasFile ? `${stem}.md` : stem,

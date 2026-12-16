@@ -2,6 +2,7 @@ import { isMarkdownName } from "@conotes/core";
 import { mkdir, readdir, rename, writeFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 import type { OrderFile } from "@conotes/protocol";
+import type { StateFiles } from "../disk/stateFiles";
 import type { LivePages } from "../sync/livePages";
 import { withFrontmatterField } from "../workspace/frontmatter";
 import { readOrder, writeOrder } from "../workspace/order";
@@ -14,6 +15,7 @@ import type { PathMove } from "./links";
 
 export interface OperationsContext {
   root: string;
+  state: StateFiles;
   tree: () => Tree;
   cache: FileCache;
   pages: LivePages;
@@ -48,31 +50,31 @@ export async function takenNames(
 }
 
 export async function placeInOrder(
-  root: string,
+  state: StateFiles,
   tree: Tree,
   folder: string,
   name: string,
   index: number | null,
   replacing: string | null = null,
 ): Promise<void> {
-  const order = await readOrder(root);
+  const order = await readOrder(state.folder);
   const current = (tree.order.get(folder) ?? []).filter(
     (entry) => entry !== name && entry !== replacing,
   );
   const at = index === null ? current.length : Math.min(index, current.length);
   current.splice(at, 0, name);
-  await writeOrder(root, { ...order, [folder]: current });
+  await writeOrder(state, { ...order, [folder]: current });
 }
 
 export async function removeFromOrder(
-  root: string,
+  state: StateFiles,
   folder: string,
   name: string,
 ): Promise<void> {
-  const order = await readOrder(root);
+  const order = await readOrder(state.folder);
   const list = order[folder];
   if (!list?.includes(name)) return;
-  await writeOrder(root, {
+  await writeOrder(state, {
     ...order,
     [folder]: list.filter((entry) => entry !== name),
   });
@@ -114,7 +116,7 @@ export async function createPage(
       taken.add(nameKey(name));
       continue;
     }
-    await placeInOrder(context.root, tree, folder, name, null);
+    await placeInOrder(context.state, tree, folder, name, null);
     await context.rescan();
     return;
   }
@@ -230,7 +232,7 @@ export async function relocate(
   } else {
     await rename(join(context.root, from), join(context.root, to));
   }
-  await moveOrderKeys(context.root, childrenFolder(from), childrenFolder(to));
+  await moveOrderKeys(context.state, childrenFolder(from), childrenFolder(to));
   await context.rescan();
   context.pages.syncPaths();
   await relink(context, candidates, moved, {
@@ -262,11 +264,11 @@ async function renameIfPresent(
 }
 
 async function moveOrderKeys(
-  root: string,
+  state: StateFiles,
   from: string,
   to: string,
 ): Promise<void> {
-  const order = await readOrder(root);
+  const order = await readOrder(state.folder);
   let changed = false;
   const next: OrderFile = {};
   for (const [folder, names] of Object.entries(order)) {
@@ -277,7 +279,7 @@ async function moveOrderKeys(
     changed ||= moved !== folder;
     next[moved] = names;
   }
-  if (changed) await writeOrder(root, next);
+  if (changed) await writeOrder(state, next);
 }
 
 export async function renameItem(
@@ -301,7 +303,7 @@ export async function renameItem(
     : freeFileName(title.replaceAll("/", "-"), taken);
   const index = tree.order.get(item.folder)?.indexOf(item.name) ?? -1;
   await placeInOrder(
-    context.root,
+    context.state,
     tree,
     item.folder,
     name,
@@ -331,7 +333,7 @@ export async function moveItem(
     throw new RequestError("bad-message", "A page cannot move into itself");
   }
   if (folder === item.folder) {
-    await placeInOrder(context.root, tree, folder, item.name, index);
+    await placeInOrder(context.state, tree, folder, item.name, index);
     await context.rescan();
     return;
   }
@@ -340,7 +342,7 @@ export async function moveItem(
   const stem = isPage ? freeStem(childrenFolder(item.name), taken) : "";
   const name = isPage ? `${stem}.md` : freeFileName(item.name, taken);
   const title = isPage ? titleField(stem, item.entry.title) : undefined;
-  await placeInOrder(context.root, tree, folder, name, index);
-  await removeFromOrder(context.root, item.folder, item.name);
+  await placeInOrder(context.state, tree, folder, name, index);
+  await removeFromOrder(context.state, item.folder, item.name);
   await relocate(context, item, folder, name, title);
 }

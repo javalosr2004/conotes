@@ -14,7 +14,6 @@ import {
   localPerson,
   readOrCreateKey,
   startServer,
-  statePath,
 } from "@conotes/server";
 import type { HostOptions, RunningServer } from "@conotes/server";
 
@@ -75,7 +74,7 @@ export async function serve(options: {
       host: "127.0.0.1",
       port: options.port,
       workspaces: [host],
-      key: await readOrCreateKey(statePath(options.folder, "key")),
+      key: await readOrCreateKey(host.state),
     });
     return {
       ...server,

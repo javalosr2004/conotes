@@ -28,7 +28,7 @@ export interface FolderWatcher {
 
 export type FileReport = Extract<
   RuntimeToServerMessage,
-  { type: "file.changed" | "file.moved" | "file.removed" }
+  { type: "file.changed" | "file.moved" | "file.removed" | "state.changed" }
 >;
 
 interface Leaving {
@@ -44,6 +44,11 @@ const markerRetryMs = 100;
 
 function isOwnState(path: string): boolean {
   return path.split("/").some((part) => part === ".git" || isStatePath(part));
+}
+
+function isWatchedState(path: string): boolean {
+  const [top = "", inside] = path.split("/");
+  return isStatePath(top) && inside !== undefined && inside !== "tmp";
 }
 
 export async function watchFolder(
@@ -165,6 +170,21 @@ export async function watchFolder(
     timer = setTimeout(flushPending, settleMs);
   };
 
+  const stateChanges = new Set<string>();
+  let stateTimer: NodeJS.Timeout | null = null;
+  const reportState = (): void => {
+    if (stateTimer !== null) clearTimeout(stateTimer);
+    stateTimer = null;
+    for (const path of stateChanges) {
+      send({ v: 1, type: "state.changed", path });
+    }
+    stateChanges.clear();
+  };
+  const queueState = (path: string): void => {
+    stateChanges.add(path);
+    stateTimer ??= setTimeout(reportState, settleMs);
+  };
+
   await mkdir(join(folder, markerFolder), { recursive: true });
   const watcher = watch(folder, { recursive: true }, (_event, name) => {
     if (name === null) return;
@@ -175,7 +195,9 @@ export async function watchFolder(
       marker();
       return;
     }
-    if (listening && !isOwnState(path)) queue(path);
+    if (!listening) return;
+    if (isWatchedState(path)) queueState(path);
+    else if (!isOwnState(path)) queue(path);
   });
 
   const markerSeen = async (onSeen: () => void = () => undefined) => {
@@ -232,6 +254,7 @@ export async function watchFolder(
     },
     settled: async () => {
       await markerSeen();
+      reportState();
       for (;;) {
         if (pending.size > 0) flushPending();
         await work;
@@ -241,6 +264,7 @@ export async function watchFolder(
     },
     close: () => {
       if (timer !== null) clearTimeout(timer);
+      if (stateTimer !== null) clearTimeout(stateTimer);
       for (const left of leaving.values()) clearTimeout(left.timer);
       watcher.close();
     },

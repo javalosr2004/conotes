@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
+import { StateFiles } from "../disk/stateFiles";
 import { makeWorkspace } from "../testing/workspaceFolder";
 import { ChatBook, now } from "./chatBook";
 
@@ -8,7 +9,7 @@ const agent = { runtimeId: "mac", agent: "fake" };
 
 test("only open, busy and recently used chats stay in memory", async () => {
   const folder = await makeWorkspace({});
-  const book = new ChatBook(folder, () => []);
+  const book = new ChatBook(await StateFiles.load(folder), () => []);
   const chatIds: string[] = [];
   for (let index = 0; index < 40; index += 1) {
     const chatId = randomUUID();

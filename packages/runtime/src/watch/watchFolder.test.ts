@@ -67,3 +67,55 @@ test("the watcher reports changes with the page they replaced, moves and removal
     { v: 1, type: "file.removed", path: "Archive/Plan.md" },
   ]);
 });
+
+test("steady writes in .conotes neither hold back a page's change nor go unreported", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "conotes-watch-"));
+  after(() => rm(folder, { recursive: true, force: true }));
+  await mkdir(join(folder, ".conotes", "log"), { recursive: true });
+  await writeFile(join(folder, "Plan.md"), `---\nid: ${id}\n---\nPlan\n`);
+  const messages: RuntimeToServerMessage[] = [];
+  const watcher = await watchFolder(
+    folder,
+    (message) => {
+      messages.push(message);
+    },
+    150,
+  );
+  after(() => {
+    watcher.close();
+  });
+  const quietAt = Date.now() + 1100;
+  const busy = (async () => {
+    for (let line = 0; Date.now() < quietAt; line += 1) {
+      await writeFile(join(folder, ".conotes", "log", "x.jsonl"), `${line}\n`);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+  })();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await writeFile(join(folder, "Plan.md"), `---\nid: ${id}\n---\nPlan 2\n`);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  const types = messages.map((message) => message.type);
+  await busy;
+  assert.ok(types.includes("file.changed"), "the page's change waited");
+  assert.ok(types.includes("state.changed"), "the state changes waited");
+});
+
+test("a write in .conotes is reported by the time the watcher has settled", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "conotes-watch-"));
+  after(() => rm(folder, { recursive: true, force: true }));
+  await mkdir(join(folder, ".conotes", "log"), { recursive: true });
+  const messages: RuntimeToServerMessage[] = [];
+  const watcher = await watchFolder(
+    folder,
+    (message) => {
+      messages.push(message);
+    },
+    1000,
+  );
+  after(() => {
+    watcher.close();
+  });
+  await writeFile(join(folder, ".conotes", "log", "x.jsonl"), "agent\n");
+  await watcher.settled();
+  assert.ok(messages.some((message) => message.type === "state.changed"));
+});

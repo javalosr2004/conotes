@@ -5,6 +5,7 @@ import { AgentWork, isAgentRequest } from "../agents/agentWork";
 import type { RuntimeConnection } from "../agents/runtimeInbox";
 import type { Role } from "../agents/agentContext";
 import type { Person, RuntimeLink } from "../agents/runtimes";
+import { StateFiles } from "../disk/stateFiles";
 import { answerHistory } from "../history/historyRequests";
 import { PageHistory } from "../history/pageHistory";
 import { folderPagesLinkedFrom } from "../pages/links";
@@ -64,6 +65,7 @@ export class WorkspaceHost {
     readonly folder: string,
     readonly id: string,
     readonly name: string,
+    readonly state: StateFiles,
     written: WrittenStore,
     private readonly releaseLock: () => Promise<void>,
     options: HostOptions,
@@ -84,13 +86,11 @@ export class WorkspaceHost {
       byId: new Map(),
       order: new Map(),
     };
-    this.history = new PageHistory(
-      statePath(folder, "history"),
-      statePath(folder, "tmp"),
-    );
+    this.history = new PageHistory(state);
     this.pages = new LivePages({
       files: {
         folder,
+        state,
         written,
         wrote: (path, content, version) => {
           this.wrote(path, content, version);
@@ -123,6 +123,7 @@ export class WorkspaceHost {
     );
     this.agents = new AgentWork({
       folder,
+      state,
       pages: this.pages,
       history: this.history,
       presence: this.presence,
@@ -146,6 +147,7 @@ export class WorkspaceHost {
     });
     this.operations = {
       root: folder,
+      state,
       tree: () => this.tree,
       cache: this.cache,
       pages: this.pages,
@@ -163,15 +165,13 @@ export class WorkspaceHost {
     const workspace = await prepareWorkspaceFolder(folder);
     const releaseLock = await takeLock(statePath(folder, "lock"));
     try {
-      const written = await WrittenStore.load(
-        statePath(folder, "written.json"),
-        statePath(folder, "tmp"),
-      );
+      const state = await StateFiles.load(folder);
       const host = new WorkspaceHost(
         folder,
         workspace.id,
         workspace.name,
-        written,
+        state,
+        await WrittenStore.load(state),
         releaseLock,
         options,
       );
