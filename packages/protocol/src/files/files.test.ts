@@ -5,6 +5,7 @@ import { threadsFileSchema } from "./threadsFile";
 import { logLineSchema } from "./logLine";
 import { historyIndexSchema } from "./historyIndex";
 import { trashItemSchema } from "./trashItem";
+import { favoritesFileSchema } from "./favoritesFile";
 import { ids, testExamples } from "../testing/examples";
 
 testExamples("workspace.json", workspaceFileSchema, {
@@ -150,4 +151,9 @@ testExamples("trash item", trashItemSchema, {
     { path: "../Roadmap.md", title: "Roadmap", at: ids.at },
     { path: "Roadmap.md", title: "Roadmap" },
   ],
+});
+
+testExamples("favorites.json", favoritesFileSchema, {
+  accepts: [[], [ids.page, ids.chat]],
+  rejects: [[ids.page, ids.page], ["Welcome.md"], { [ids.page]: true }, null],
 });

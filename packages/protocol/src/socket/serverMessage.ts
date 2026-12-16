@@ -13,6 +13,7 @@ import { stepJsonSchema } from "../files/logLine";
 import { threadSchema } from "../files/threadsFile";
 import { historyEntrySchema } from "../files/historyIndex";
 import { trashItemSchema } from "../files/trashItem";
+import { favoritesFileSchema } from "../files/favoritesFile";
 import { treeEntrySchema } from "./treeEntry";
 import { versionField } from "./envelope";
 
@@ -150,6 +151,11 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
     conflicts: z.array(
       z.strictObject({ ours: rangeSchema, theirs: rangeSchema }),
     ),
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("favorites.changed"),
+    pageIds: favoritesFileSchema,
   }),
   z.strictObject({
     ...versionField,

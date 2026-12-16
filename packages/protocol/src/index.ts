@@ -24,6 +24,7 @@ export {
   type HistoryIndex,
 } from "./files/historyIndex";
 export { trashItemSchema, type TrashItem } from "./files/trashItem";
+export { favoritesFileSchema, type FavoritesFile } from "./files/favoritesFile";
 export {
   anchorContextLength,
   authorSchema,

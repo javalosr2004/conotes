@@ -32,6 +32,7 @@ const clientMessages = [
   { v: 1, type: "page.move", path: "notes.txt", parent: null, index: 3 },
   { v: 1, type: "page.trash", path: "Roadmap.md" },
   { v: 1, type: "trash.list" },
+  { v: 1, type: "favorite.set", pageId: ids.page, favorite: true },
   { v: 1, type: "trash.restore", trashId: ids.thread },
   { v: 1, type: "search.query", query: "march" },
   { v: 1, type: "history.list", pageId: ids.page },
@@ -184,6 +185,8 @@ const serverMessages = [
     version: 9,
     conflicts: [{ ours: { from: 0, to: 7 }, theirs: { from: 7, to: 15 } }],
   },
+  { v: 1, type: "favorites.changed", pageIds: [ids.page] },
+  { v: 1, type: "favorites.changed", pageIds: [] },
   {
     v: 1,
     type: "trash.listed",
@@ -341,6 +344,8 @@ testExamples("client message", clientMessageSchema, {
     { v: 1, type: "page.move", path: "../a.md", parent: null, index: 0 },
     { v: 1, type: "page.move", path: "a.md", parent: null, index: -1 },
     { v: 1, type: "trash.restore", trashId: "old" },
+    { v: 1, type: "favorite.set", pageId: "Roadmap.md", favorite: true },
+    { v: 1, type: "favorite.set", pageId: ids.page },
   ],
 });
 
@@ -371,6 +376,7 @@ testExamples("server message", serverMessageSchema, {
       seq: 1,
       changes: [{ kind: "ordered", folder: "/abs", names: [] }],
     },
+    { v: 1, type: "favorites.changed", pageIds: [ids.page, ids.page] },
   ],
 });
 

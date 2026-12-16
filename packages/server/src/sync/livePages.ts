@@ -142,8 +142,9 @@ export class LivePages {
     }
   }
 
-  async replaceDoc(pageId: string, doc: Node, userId: string): Promise<void> {
+  async restore(pageId: string, doc: Node, userId: string): Promise<void> {
     await this.withPage(pageId, async (page) => {
+      await this.snapshot(page, true);
       const batch = await page.applyDoc(doc, serverUserId, userId);
       const session = this.loaded.get(pageId);
       if (session !== undefined) this.deliver(session, batch);
@@ -283,8 +284,8 @@ export class LivePages {
     if (outcome.wrote) this.context.saved(page, created);
   }
 
-  private async snapshot(page: LivePage): Promise<void> {
-    if (page.version === 0) return;
+  private async snapshot(page: LivePage, always = false): Promise<void> {
+    if (page.version === 0 && !always) return;
     const entry = await this.context.history.snapshot(
       page.id,
       page.version,

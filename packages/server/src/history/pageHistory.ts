@@ -30,7 +30,14 @@ export class PageHistory {
     by: string,
   ): Promise<HistoryEntry | null> {
     const index = await this.index(pageId);
-    if (index.entries.at(-1)?.version === version) return null;
+    const newest = index.entries.at(-1);
+    if (
+      newest !== undefined &&
+      (await readTextOrNull(join(this.folder, pageId, `${newest.id}.md`))) ===
+        content
+    ) {
+      return null;
+    }
     const entry: HistoryEntry = {
       id: randomUUID(),
       at: new Date().toISOString(),

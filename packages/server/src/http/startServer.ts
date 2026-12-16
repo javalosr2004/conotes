@@ -1,9 +1,11 @@
 import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import { acceptSockets } from "../socket/acceptSockets";
 import type { WorkspaceHost } from "../workspace/workspaceHost";
 import { answerKeyLink, hasKey } from "./localKey";
 import { respondWithWebApp } from "./webAppFiles";
+import { respondWithWorkspaceFile } from "./workspaceFiles";
 
 export interface RunningServer {
   url: string;
@@ -21,9 +23,23 @@ export async function startServer(options: {
   key: string;
 }): Promise<RunningServer> {
   const webAppFolder = resolve(options.webAppFolder);
+  const filesRoot = options.workspaces[0]?.folder ?? null;
+  const answer = async (
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<void> => {
+    const { pathname } = new URL(request.url ?? "/", "http://localhost");
+    if (!pathname.startsWith("/files/")) {
+      await respondWithWebApp(webAppFolder, request, response);
+    } else if (filesRoot === null || !hasKey(request, options.key)) {
+      response.writeHead(401).end();
+    } else {
+      await respondWithWorkspaceFile(filesRoot, request, response);
+    }
+  };
   const server = createServer((request, response) => {
     if (answerKeyLink(request, response, options.key)) return;
-    respondWithWebApp(webAppFolder, request, response).catch(() => {
+    answer(request, response).catch(() => {
       if (!response.headersSent) response.writeHead(400);
       response.end();
     });

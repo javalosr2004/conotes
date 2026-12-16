@@ -89,6 +89,12 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ ...versionField, type: z.literal("trash.list") }),
   z.strictObject({
     ...versionField,
+    type: z.literal("favorite.set"),
+    pageId: pageIdSchema,
+    favorite: z.boolean(),
+  }),
+  z.strictObject({
+    ...versionField,
     type: z.literal("trash.restore"),
     trashId: z.uuid(),
   }),

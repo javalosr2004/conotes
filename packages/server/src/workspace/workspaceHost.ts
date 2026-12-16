@@ -9,7 +9,12 @@ import type {
 import type { Node } from "prosemirror-model";
 import { PageHistory } from "../history/pageHistory";
 import { hrefTargets } from "../pages/links";
-import { createPage, moveItem, renameItem } from "../pages/pageOperations";
+import {
+  createPage,
+  moveItem,
+  persistPage,
+  renameItem,
+} from "../pages/pageOperations";
 import type { OperationsContext } from "../pages/pageOperations";
 import { listTrash, restoreTrash, trashItem } from "../pages/trash";
 import { searchPages } from "../search/searchPages";
@@ -18,6 +23,7 @@ import type { LivePage } from "../sync/livePage";
 import { LivePages, docJson } from "../sync/livePages";
 import type { Subscriber } from "../sync/livePages";
 import { WrittenStore } from "../sync/writtenStore";
+import { readFavorites, setFavorite } from "./favorites";
 import { frontmatterOf } from "./frontmatter";
 import { loadIgnoreRule } from "./ignoreRules";
 import { takeLock } from "./lockFile";
@@ -46,6 +52,7 @@ const runtimeUserId = "runtime";
 export class WorkspaceHost {
   private tree: Tree;
   private seq = 0;
+  private favorites: readonly string[] = [];
   private ops: Promise<unknown> = Promise.resolve();
   private queuedRescan: Promise<void> | null = null;
   private readonly cache: FileCache = new Map();
@@ -127,6 +134,7 @@ export class WorkspaceHost {
         releaseLock,
         options,
       );
+      host.favorites = await readFavorites(folder);
       await host.rescanNow();
       await host.recover();
       return host;
@@ -145,6 +153,11 @@ export class WorkspaceHost {
       name: this.name,
       seq: this.seq,
       tree: this.tree.items.map((item) => item.entry),
+    });
+    listener.send({
+      v: 1,
+      type: "favorites.changed",
+      pageIds: [...this.favorites],
     });
     for (const message of this.presence.all()) listener.send(message);
   }
@@ -239,6 +252,30 @@ export class WorkspaceHost {
           items: await listTrash(this.folder),
         });
         return;
+      case "favorite.set":
+        await this.operate(async () => {
+          const item = this.tree.byId.get(message.pageId);
+          if (item === undefined) {
+            throw new RequestError("not-found", "No such page");
+          }
+          if (message.favorite) {
+            await persistPage(this.operations, item, undefined);
+          }
+          this.favorites = await setFavorite(
+            this.folder,
+            message.pageId,
+            message.favorite,
+          );
+        });
+        for (const other of this.listeners.keys()) {
+          if (other.userId !== listener.userId) continue;
+          other.send({
+            v: 1,
+            type: "favorites.changed",
+            pageIds: [...this.favorites],
+          });
+        }
+        return;
       case "search.query":
         listener.send({
           v: 1,
@@ -265,7 +302,7 @@ export class WorkspaceHost {
         });
         return;
       case "history.restore":
-        await this.pages.replaceDoc(
+        await this.pages.restore(
           message.pageId,
           await this.historyDoc(message.pageId, message.entryId),
           listener.userId,

@@ -53,6 +53,18 @@ test("versions are listed, read and restored as normal steps", async () => {
     pageId: id,
     entryId: added.entry.id,
   });
+  const kept = ben.last("history.added");
+  assert.notEqual(kept?.entry.id, added.entry.id);
+  await ana.request({
+    v: 1,
+    type: "history.read",
+    pageId: id,
+    entryId: kept?.entry.id ?? "",
+  });
+  assert.match(
+    JSON.stringify(ana.last("history.version")?.doc),
+    /Draft one two/,
+  );
   assert.ok(
     ben.messages.slice(before).some((message) => message.type === "page.steps"),
   );

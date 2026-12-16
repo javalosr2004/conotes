@@ -108,7 +108,7 @@ export async function createPage(
   await context.rescan();
 }
 
-async function persistPage(
+export async function persistPage(
   context: OperationsContext,
   item: TreeItem,
   title: string | null | undefined,
