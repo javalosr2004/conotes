@@ -21,6 +21,8 @@ function headline(part: EditPart, name: string): string {
       return part.via === "stream" ? `Writing ${name}` : `Editing ${name}`;
     case "applied":
       return part.artifact ? `Updated ${name}` : `Edited ${name}`;
+    case "empty":
+      return `Nothing written to ${name}`;
     case "rejected":
       return `Could not change ${name}`;
     case "moved":

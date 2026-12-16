@@ -235,7 +235,12 @@
   white-space: nowrap;
 }
 
-.edit-card:is([data-status="rejected"], [data-status="undone"]) .edit-title {
+.edit-card:is(
+    [data-status="empty"],
+    [data-status="rejected"],
+    [data-status="undone"]
+  )
+  .edit-title {
   color: var(--muted);
 }
 

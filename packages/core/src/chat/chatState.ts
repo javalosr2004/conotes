@@ -30,7 +30,8 @@ export interface EditPart {
   readonly artifact: boolean;
   readonly via: "tool" | "stream" | null;
   readonly stepId: string | null;
-  readonly status: "open" | "applied" | "rejected" | "moved" | "undone";
+  readonly status:
+    "open" | "applied" | "empty" | "rejected" | "moved" | "undone";
   readonly version: number | null;
   readonly reason: string | null;
   readonly movedText: string | null;

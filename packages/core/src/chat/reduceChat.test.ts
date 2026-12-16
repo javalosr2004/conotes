@@ -295,6 +295,21 @@ test("edits settle, undo per edit or per turn, and move to chat", () => {
   );
 });
 
+test("a long edit closed with nothing written settles as empty, not edited", () => {
+  const edit = { ...base, editId: "e1", path: "Roadmap.md" };
+  const state = foldChat(chatId, [
+    ...running,
+    { type: "edit.started", ...edit, via: "stream", stepId: null },
+    { type: "edit.writing", ...edit, delta: "\n\n" },
+    { type: "edit.empty", ...edit },
+    { type: "turn.finished", ...base, stopReason: "end_turn" },
+    { type: "turn.undone", ...base, editId: null, undoneBy: "ana" },
+  ]);
+  const part = turnOf(state).parts[0];
+  assert.ok(part?.kind === "edit");
+  assert.deepEqual([part.status, part.writing], ["empty", ""]);
+});
+
 test("artifact edits are marked and keep their streamed content separately", () => {
   const edit = { ...base, editId: "e1", path: "Roadmap/chart.svg" };
   const state = foldChat(chatId, [

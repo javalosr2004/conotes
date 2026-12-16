@@ -239,6 +239,8 @@ function reduceTurn(turn: TurnState, event: TurnEvent): TurnState {
         status: "applied",
         version: event.version,
       });
+    case "edit.empty":
+      return settleEdit(turn, event.editId, event.path, { status: "empty" });
     case "edit.rejected":
       return settleEdit(turn, event.editId, event.path, {
         status: "rejected",

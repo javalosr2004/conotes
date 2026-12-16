@@ -35,6 +35,7 @@ const toolCallIdSchema = z.string().min(1);
 const updateStepSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("userText"), text: z.string() }),
   z.strictObject({ type: z.literal("text"), text: z.string() }),
+  z.strictObject({ type: z.literal("thought"), text: z.string() }),
   z.strictObject({
     type: z.literal("toolCall"),
     toolCallId: toolCallIdSchema,

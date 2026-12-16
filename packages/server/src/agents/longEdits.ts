@@ -210,6 +210,17 @@ export class LongEdits {
     const edit = this.open.get(editId);
     if (edit?.turn !== turn) return;
     this.open.delete(editId);
+    if (edit.content.trim() === "") {
+      this.previewEnded(edit);
+      await this.context.chats.append(turn.chatId, {
+        type: "edit.empty",
+        turnId: turn.turnId,
+        at: now(),
+        editId,
+        path: edit.path,
+      });
+      return;
+    }
     const version = await this.commit(edit);
     this.previewEnded(edit);
     this.writes.changes.wroteText(turn.turnId, editId, edit.content);

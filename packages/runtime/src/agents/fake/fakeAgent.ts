@@ -68,6 +68,11 @@ function sessionUpdateFor(step: UpdateStep, cwd: string): SessionUpdate {
         sessionUpdate: "agent_message_chunk",
         content: { type: "text", text: step.text },
       };
+    case "thought":
+      return {
+        sessionUpdate: "agent_thought_chunk",
+        content: { type: "text", text: step.text },
+      };
     case "toolCall":
       return {
         sessionUpdate: "tool_call",
@@ -201,6 +206,7 @@ export function fakeAgent({
     switch (step.type) {
       case "userText":
       case "text":
+      case "thought":
       case "toolCall":
       case "toolCallUpdate":
         session.history.push(step);

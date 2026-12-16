@@ -167,6 +167,12 @@ export const savedChatEventSchemas = [
     reason: z.string().min(1).max(2000),
   }),
   z.strictObject({
+    type: z.literal("edit.empty"),
+    ...turnFields,
+    editId: itemIdSchema,
+    path: workspacePathSchema,
+  }),
+  z.strictObject({
     type: z.literal("edit.moved"),
     ...turnFields,
     editId: itemIdSchema,

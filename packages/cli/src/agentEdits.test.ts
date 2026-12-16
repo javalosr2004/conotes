@@ -184,6 +184,45 @@ test("cancelling mid long edit applies what was written as one change", async ()
   await server.close();
 });
 
+test("a long edit closed with nothing written leaves the page alone and says so", async () => {
+  const place = await makePlace();
+  const server = await serveAgents(place, {
+    long: {
+      scenario: {
+        steps: [
+          { type: "text", text: "Replacing the Q1 line." },
+          {
+            type: "callTool",
+            toolCallId: "start-1",
+            server: "conotes",
+            tool: "edit_start",
+            input: { path: roadmap, find: "Ship the editor." },
+          },
+          { type: "thought", text: "The new Q1 line." },
+          { type: "text", text: "\n" },
+        ],
+      },
+    },
+  });
+  const tab = await Tab.open(server);
+  await tab.subscribe(roadmap);
+  const chatId = await newChat(tab, server, "long");
+  const turnId = sendMessage(tab, chatId);
+  const turn = await turnEnded(tab, chatId, turnId);
+  assert.deepEqual(
+    turn.parts.flatMap((part) =>
+      part.kind === "edit" ? [[part.via, part.status]] : [],
+    ),
+    [["stream", "empty"]],
+  );
+  assert.deepEqual(
+    tab.of("page.steps").filter((message) => message.turnId === turnId),
+    [],
+  );
+  assert.equal(await roadmapText(place), "## Q1\n\nShip the editor.\n");
+  await server.close();
+});
+
 test("a turn is undone, and undo is refused after a later edit of the same text", async () => {
   const place = await makePlace();
   const server = await serveAgents(place, {

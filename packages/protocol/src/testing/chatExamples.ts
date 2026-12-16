@@ -144,6 +144,7 @@ export const savedEvents = [
     path: "Roadmap.md",
     reason: "A viewer's agent cannot change pages",
   },
+  { type: "edit.empty", ...base, editId: "e2", path: "Roadmap.md" },
   { type: "edit.moved", ...base, editId: "e2", text: "I will now add..." },
   {
     type: "permission.answered",
