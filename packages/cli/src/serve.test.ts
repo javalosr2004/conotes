@@ -25,7 +25,11 @@ async function waitFor<T extends ServerMessage["type"]>(
   }
 }
 
-async function workspace(): Promise<{ folder: string; web: string }> {
+async function workspace(): Promise<{
+  folder: string;
+  web: string;
+  home: string;
+}> {
   const root = await mkdtemp(join(tmpdir(), "conotes-cli-"));
   after(() => rm(root, { recursive: true, force: true }));
   const folder = join(root, "Notes");
@@ -34,12 +38,12 @@ async function workspace(): Promise<{ folder: string; web: string }> {
   await mkdir(web);
   await writeFile(join(folder, "Plan.md"), "# Plan\n\nFirst\n");
   await writeFile(join(web, "index.html"), "<!doctype html>");
-  return { folder, web };
+  return { folder, web, home: root };
 }
 
 test("in local mode an edit made in another program appears live", async () => {
-  const { folder, web } = await workspace();
-  const server = await serve({ folder, port: 0, webAppFolder: web });
+  const { folder, web, home } = await workspace();
+  const server = await serve({ folder, port: 0, webAppFolder: web, home });
   const link = await fetch(server.link, { redirect: "manual" });
   const cookie = link.headers.get("set-cookie")?.split(";")[0] ?? "";
   const socket = new WebSocket(`${server.url.replace("http", "ws")}/socket`, {
@@ -76,8 +80,8 @@ test("in local mode an edit made in another program appears live", async () => {
 });
 
 test("a second process on the same folder is refused", async () => {
-  const { folder, web } = await workspace();
-  const server = await serve({ folder, port: 0, webAppFolder: web });
+  const { folder, web, home } = await workspace();
+  const server = await serve({ folder, port: 0, webAppFolder: web, home });
   const child = spawn(
     process.execPath,
     [
@@ -89,7 +93,10 @@ test("a second process on the same folder is refused", async () => {
       "--port",
       "0",
     ],
-    { stdio: ["ignore", "ignore", "pipe"] },
+    {
+      stdio: ["ignore", "ignore", "pipe"],
+      env: { ...process.env, CONOTES_HOME: home },
+    },
   );
   let errors = "";
   child.stderr.on("data", (chunk: Buffer) => {

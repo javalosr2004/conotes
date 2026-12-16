@@ -1,0 +1,87 @@
+import type { AgentChoice, ServerMessage } from "@conotes/protocol";
+import type { ChatBook } from "../chats/chatBook";
+import type { PageHistory } from "../history/pageHistory";
+import type { Author } from "../sync/livePage";
+import type { LivePages, Subscriber } from "../sync/livePages";
+import type { Presence } from "../workspace/presence";
+import type { Person, Runtimes } from "./runtimes";
+
+export type Role = "owner" | "editor" | "commenter" | "viewer";
+
+export interface PageRef {
+  pageId: string;
+  path: string;
+}
+
+export interface AgentContext {
+  folder: string;
+  chats: ChatBook;
+  runtimes: Runtimes;
+  pages: LivePages;
+  history: PageHistory;
+  presence: Presence;
+  pageAt: (path: string) => PageRef | null;
+  pathOf: (pageId: string) => string | null;
+  roleOf: (userId: string) => Role;
+  nameOf: (userId: string) => string;
+  tabs: () => Iterable<Subscriber>;
+  broadcast: (message: ServerMessage) => void;
+  wrote: (path: string, content: string | null) => void;
+  rescan: () => Promise<void>;
+}
+
+export interface RunningTurn {
+  chatId: string;
+  turnId: string;
+  runtimeId: string;
+  agent: AgentChoice;
+  agentName: string;
+  startedBy: Person;
+  role: Role;
+  edits: Set<string>;
+  holds: Map<string, Promise<() => Promise<void>>>;
+  fileBefore: Map<string, string | null>;
+  touched: Set<string>;
+  stopTimer: NodeJS.Timeout | null;
+}
+
+export function canEdit(role: Role): boolean {
+  return role === "owner" || role === "editor";
+}
+
+export function canComment(role: Role): boolean {
+  return role !== "viewer";
+}
+
+export function isOwnState(path: string): boolean {
+  return path === ".conotes" || path.startsWith(".conotes/");
+}
+
+export function writeRefusal(role: Role, path: string): string | null {
+  if (!canEdit(role)) return `A ${role}'s agent cannot edit`;
+  if (isOwnState(path)) {
+    return "CoNotes keeps its own files in .conotes; write somewhere else";
+  }
+  return null;
+}
+
+export function turnAuthor(turn: RunningTurn, editId: string | null): Author {
+  return {
+    clientId: `agent:${turn.turnId}`,
+    userId: turn.startedBy.userId,
+    turnId: turn.turnId,
+    ...(editId === null ? {} : { editId }),
+  };
+}
+
+export function caretPeer(turn: RunningTurn): {
+  clientId: string;
+  name: string;
+  turnId: string;
+} {
+  return {
+    clientId: `agent:${turn.turnId}`,
+    name: turn.agentName,
+    turnId: turn.turnId,
+  };
+}

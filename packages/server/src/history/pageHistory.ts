@@ -15,12 +15,15 @@ export class PageHistory {
   ) {}
 
   async list(pageId: string): Promise<HistoryEntry[]> {
-    return (await this.index(pageId)).entries.map(({ id, at, by, kind }) => ({
-      id,
-      at,
-      by,
-      kind,
-    }));
+    return (await this.index(pageId)).entries.map(
+      ({ id, at, by, kind, turn }) => ({
+        id,
+        at,
+        by,
+        kind,
+        ...(turn === undefined ? {} : { turn }),
+      }),
+    );
   }
 
   async snapshot(
@@ -28,6 +31,7 @@ export class PageHistory {
     version: number,
     content: string,
     by: string,
+    turn: HistoryEntry["turn"] | null = null,
   ): Promise<HistoryEntry | null> {
     const index = await this.index(pageId);
     const newest = index.entries.at(-1);
@@ -42,7 +46,7 @@ export class PageHistory {
       id: randomUUID(),
       at: new Date().toISOString(),
       by,
-      kind: "snapshot",
+      ...(turn == null ? { kind: "snapshot" } : { kind: "turn", turn }),
     };
     await mkdir(join(this.folder, pageId), { recursive: true });
     await writeFile(join(this.folder, pageId, `${entry.id}.md`), content);

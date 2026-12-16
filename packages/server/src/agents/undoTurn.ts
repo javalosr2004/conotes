@@ -1,0 +1,154 @@
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import { mergeDoc } from "@conotes/core";
+import type { ServerMessage } from "@conotes/protocol";
+import type { Node } from "prosemirror-model";
+import { now } from "../chats/chatBook";
+import { readTextOrNull, writeAtomically } from "../disk/files";
+import type { Subscriber } from "../sync/livePages";
+import { RequestError } from "../workspace/requestError";
+import { statePath } from "../workspace/workspaceFolder";
+import { canEdit } from "./agentContext";
+import type { AgentContext } from "./agentContext";
+import type { Changes, TurnChanges } from "./turnChanges";
+
+type Refusal = Extract<ServerMessage, { type: "undo.refused" }>;
+
+export interface UndoRequest {
+  chatId: string;
+  turnId: string;
+  editId: string | null;
+  request: Refusal["request"];
+}
+
+function undoneDoc(before: Node, after: Node, current: Node): Node | null {
+  const merged = mergeDoc(after, current, before);
+  return merged.conflicts.length > 0 ? null : merged.doc;
+}
+
+export class TurnUndo {
+  constructor(
+    private readonly context: AgentContext,
+    private readonly changes: TurnChanges,
+  ) {}
+
+  async undo(listener: Subscriber, request: UndoRequest): Promise<void> {
+    const state = this.context.chats.state(request.chatId);
+    const turn = state?.turns.find((item) => item.turnId === request.turnId);
+    if (state === null || turn === undefined) {
+      throw new RequestError("not-found", "No such turn");
+    }
+    const changes = this.changes.changesOf(request.turnId, request.editId);
+    const mayUndo =
+      state.owner === listener.userId ||
+      (canEdit(this.context.roleOf(listener.userId)) &&
+        changes.pages.length + changes.files.length > 0);
+    if (!mayUndo) {
+      throw new RequestError("forbidden", "Only the chat's owner can undo it");
+    }
+    const refuse = (reason: Refusal["reason"], paths: string[] = []): void => {
+      listener.send({
+        v: 1,
+        type: "undo.refused",
+        chatId: request.chatId,
+        turnId: request.turnId,
+        editId: request.editId,
+        request: request.request,
+        reason,
+        paths,
+      });
+    };
+    if (turn.status === "queued" || turn.status === "running") {
+      refuse("turn-running");
+      return;
+    }
+    const edit = turn.parts.find(
+      (part) => part.kind === "edit" && part.editId === request.editId,
+    );
+    if (
+      turn.undone !== null ||
+      (edit?.kind === "edit" &&
+        (edit.status === "undone" || edit.status === "moved"))
+    ) {
+      refuse("already-undone");
+      return;
+    }
+    const blocked = await this.blockedPaths(changes);
+    if (blocked === null) {
+      refuse("nothing-to-undo");
+      return;
+    }
+    if (blocked.length > 0) {
+      refuse("later-edits", blocked);
+      return;
+    }
+    await this.apply(changes, listener.userId);
+    if (request.request === "edit.moveToChat" && request.editId !== null) {
+      const text = this.changes.textOf(request.turnId, request.editId) ?? "";
+      if (text === "") return;
+      await this.context.chats.append(request.chatId, {
+        type: "edit.moved",
+        turnId: request.turnId,
+        at: now(),
+        editId: request.editId,
+        text,
+      });
+      return;
+    }
+    await this.context.chats.append(request.chatId, {
+      type: "turn.undone",
+      turnId: request.turnId,
+      at: now(),
+      editId: request.editId,
+      undoneBy: listener.userId,
+    });
+  }
+
+  private async blockedPaths(changes: Changes): Promise<string[] | null> {
+    const blocked: string[] = [];
+    let changed = false;
+    for (const page of changes.pages) {
+      const current = await this.context.pages.withPage(page.pageId, (live) =>
+        Promise.resolve(live.doc),
+      );
+      const undone = undoneDoc(page.before, page.after, current);
+      if (undone === null) blocked.push(page.path);
+      else if (!undone.eq(current)) changed = true;
+    }
+    for (const file of changes.files) {
+      const current = await readTextOrNull(
+        join(this.context.folder, file.path),
+      );
+      if (current === file.before) continue;
+      if (current === file.after) changed = true;
+      else blocked.push(file.path);
+    }
+    return blocked.length === 0 && !changed ? null : blocked;
+  }
+
+  private async apply(changes: Changes, userId: string): Promise<void> {
+    for (const page of changes.pages) {
+      await this.context.pages.applyAs(
+        page.pageId,
+        { clientId: "conotes", userId },
+        (live) => undoneDoc(page.before, page.after, live.doc),
+      );
+      await this.context.pages.snapshotNow(page.pageId, userId, null);
+    }
+    for (const file of changes.files) {
+      const path = join(this.context.folder, file.path);
+      if (file.before === null) {
+        await rm(path, { force: true });
+      } else {
+        const before = file.before;
+        await writeAtomically(
+          statePath(this.context.folder, "tmp"),
+          path,
+          before,
+        );
+      }
+      this.context.wrote(file.path, file.before);
+    }
+    if (changes.files.length > 0) await this.context.rescan();
+  }
+}

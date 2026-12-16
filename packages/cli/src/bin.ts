@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { serve } from "./serve";
@@ -19,7 +20,11 @@ async function main(args: string[]): Promise<void> {
     return;
   }
   const workspace = resolve(folder);
-  const server = await serve({ folder: workspace, port });
+  const server = await serve({
+    folder: workspace,
+    port,
+    home: process.env.CONOTES_HOME ?? homedir(),
+  });
   console.log(`CoNotes is serving ${workspace}`);
   console.log(`Open ${server.link}`);
   const stop = (): void => {

@@ -37,6 +37,16 @@ function decode(data: unknown): ClientMessage {
   throw new RequestError("bad-message", result.error.message);
 }
 
+function idOf(request: ClientMessage): { id?: string } {
+  if ("requestId" in request) return { id: request.requestId };
+  if ("questionId" in request) return { id: request.questionId };
+  if ("commentId" in request) return { id: request.commentId };
+  if ("turnId" in request) return { id: request.turnId };
+  if ("threadId" in request) return { id: request.threadId };
+  if ("chatId" in request) return { id: request.chatId };
+  return {};
+}
+
 function connect(
   socket: WebSocket,
   person: Person,
@@ -92,6 +102,7 @@ function connect(
             : {
                 request: request.type,
                 ...("pageId" in request ? { pageId: request.pageId } : {}),
+                ...idOf(request),
               };
         if (error instanceof RequestError) {
           send({

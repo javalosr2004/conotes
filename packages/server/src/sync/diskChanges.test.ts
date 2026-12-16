@@ -8,6 +8,7 @@ import {
   eventually,
   makeWorkspace,
   readText,
+  reportFile,
 } from "../testing/workspaceFolder";
 import { listTrash } from "../pages/trash";
 import { statePath } from "../workspace/workspaceFolder";
@@ -22,7 +23,7 @@ async function writeOutside(
   content: string,
 ): Promise<void> {
   await writeFile(join(folder, path), content);
-  await host.receive({
+  await reportFile(host, {
     v: 1,
     type: "file.changed",
     path,
@@ -93,7 +94,7 @@ async function removeOutside(
   path: string,
 ): Promise<void> {
   await rm(join(folder, path));
-  await host.receive({ v: 1, type: "file.removed", path });
+  await reportFile(host, { v: 1, type: "file.removed", path });
 }
 
 const shapes: [string, string][] = [

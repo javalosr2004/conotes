@@ -12,7 +12,23 @@ export interface StepsBatch {
   version: number;
   clientId: string;
   steps: StepJson[];
+  turnId?: string;
+  editId?: string;
 }
+
+export interface Author {
+  clientId: string;
+  userId: string;
+  turnId?: string;
+  editId?: string;
+}
+
+export type AppliedListener = (
+  page: LivePage,
+  steps: readonly Step[],
+  before: Node,
+  author: Author,
+) => void;
 
 export interface Range {
   from: number;
@@ -55,6 +71,7 @@ export class LivePage {
   conflicts: Conflict[] = [];
   conflictsChanged = false;
   lastEditor: string | null = null;
+  applied: AppliedListener | null = null;
   private logBase: string | null;
   private readonly recent: { batch: StepsBatch; bytes: number }[] = [];
   private recentBytes = 0;
@@ -75,11 +92,11 @@ export class LivePage {
 
   async applySteps(
     version: number,
-    clientId: string,
-    userId: string,
+    author: Author,
     steps: readonly Step[],
     newConflicts: readonly Conflict[] = [],
   ): Promise<StepsBatch> {
+    const { clientId, userId } = author;
     let doc = this.doc;
     for (const step of steps) {
       const result = step.apply(doc);
@@ -102,11 +119,18 @@ export class LivePage {
       this.logBase = null;
     }
     await this.log.append({ version, clientId, userId, steps: json });
+    const before = this.doc;
     this.doc = doc;
     this.version = version + steps.length;
     this.lastEditor = userId;
     this.mapConflicts(steps, newConflicts);
-    const batch = { version, clientId, steps: json };
+    const batch: StepsBatch = {
+      version,
+      clientId,
+      steps: json,
+      ...(author.turnId === undefined ? {} : { turnId: author.turnId }),
+      ...(author.editId === undefined ? {} : { editId: author.editId }),
+    };
     const bytes = JSON.stringify(json).length;
     this.recent.push({ batch, bytes });
     this.recentBytes += bytes;
@@ -116,18 +140,18 @@ export class LivePage {
     ) {
       this.recentBytes -= this.recent.shift()?.bytes ?? 0;
     }
+    this.applied?.(this, steps, before, author);
     return batch;
   }
 
   async applyDoc(
     target: Node,
-    clientId: string,
-    userId: string,
+    author: Author,
     newConflicts: readonly Conflict[] = [],
   ): Promise<StepsBatch | null> {
     const steps = stepsBetween(this.doc, target);
     if (steps.length === 0) return null;
-    return this.applySteps(this.version, clientId, userId, steps, newConflicts);
+    return this.applySteps(this.version, author, steps, newConflicts);
   }
 
   stepsSince(version: number): StepsBatch[] | null {

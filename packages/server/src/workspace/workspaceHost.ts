@@ -1,11 +1,10 @@
 import { readdir } from "node:fs/promises";
-import { isMarkdownName, withoutMarkdownExtension } from "@conotes/core";
-import type {
-  ClientMessage,
-  RuntimeToServerMessage,
-  ServerMessage,
-  ServerToRuntimeMessage,
-} from "@conotes/protocol";
+import { withoutMarkdownExtension } from "@conotes/core";
+import type { ClientMessage, ServerMessage } from "@conotes/protocol";
+import { AgentWork, isAgentRequest } from "../agents/agentWork";
+import type { RuntimeConnection } from "../agents/agentWork";
+import type { Role } from "../agents/agentContext";
+import type { Person, RuntimeLink } from "../agents/runtimes";
 import { answerHistory } from "../history/historyRequests";
 import { PageHistory } from "../history/pageHistory";
 import { folderPagesLinkedFrom } from "../pages/links";
@@ -23,7 +22,6 @@ import type { LivePage } from "../sync/livePage";
 import { LivePages } from "../sync/livePages";
 import type { Subscriber } from "../sync/livePages";
 import { WrittenStore } from "../sync/writtenStore";
-import { isAgentRequest, isFileReport } from "./agentRequests";
 import { markFavorite, readFavorites } from "./favorites";
 import { loadIgnoreRule } from "./ignoreRules";
 import { takeLock } from "./lockFile";
@@ -42,19 +40,14 @@ export interface Listener extends Subscriber {
 
 const maxPagesPerTab = 32;
 
-export interface RuntimeLink {
-  send: (message: ServerToRuntimeMessage) => void;
-}
-
 export interface HostOptions {
   saveDelayMs?: number;
   snapshotDelayMs?: number;
   saveMaxWaitMs?: number;
   snapshotMaxWaitMs?: number;
   missingGraceMs?: number;
+  roleOf?: (userId: string) => Role;
 }
-
-const runtimeUserId = "runtime";
 
 export class WorkspaceHost {
   private tree: Tree;
@@ -65,7 +58,7 @@ export class WorkspaceHost {
   private readonly cache: FileCache = new Map();
   private readonly missing: MissingPages;
   private readonly listeners = new Map<Listener, Set<string>>();
-  private readonly runtimes = new Set<RuntimeLink>();
+  private readonly agents: AgentWork;
   private readonly presence = new Presence();
   private readonly pages: LivePages;
   private readonly history: PageHistory;
@@ -119,6 +112,9 @@ export class WorkspaceHost {
       saved: (page, created) => {
         this.afterSave(page, created);
       },
+      applied: (page, steps, before, author) => {
+        this.agents.applied(page, steps, before, author);
+      },
       saveDelayMs: options.saveDelayMs ?? 1000,
       snapshotDelayMs: options.snapshotDelayMs ?? 120_000,
       saveMaxWaitMs: options.saveMaxWaitMs ?? 5000,
@@ -127,6 +123,29 @@ export class WorkspaceHost {
     this.texts = new PageTexts(folder, this.cache, (pageId) =>
       this.pages.liveDoc(pageId),
     );
+    this.agents = new AgentWork({
+      folder,
+      pages: this.pages,
+      history: this.history,
+      presence: this.presence,
+      pageAt: (path) => this.pageAt(path),
+      pathOf: (pageId) => {
+        const item = this.tree.byId.get(pageId);
+        return item === undefined ? null : pageFilePath(item.entry.path);
+      },
+      roleOf: options.roleOf ?? (() => "owner"),
+      nameOf: (userId) =>
+        [...this.listeners.keys()].find((tab) => tab.userId === userId)?.name ??
+        userId,
+      tabs: () => this.listeners.keys(),
+      broadcast: (message) => {
+        this.broadcast(message);
+      },
+      wrote: (path, content) => {
+        this.wrote(path, content, null);
+      },
+      rescan: () => this.rescanSoon(),
+    });
     this.operations = {
       root: folder,
       tree: () => this.tree,
@@ -161,6 +180,7 @@ export class WorkspaceHost {
       host.favorites = await readFavorites(folder);
       await host.rescanNow();
       await host.recover();
+      await host.agents.load();
       return host;
     } catch (error) {
       await releaseLock();
@@ -192,11 +212,13 @@ export class WorkspaceHost {
       pageIds: [...this.favorites],
     });
     for (const message of this.presence.all()) listener.send(message);
+    this.agents.joined(listener);
   }
 
   async leave(listener: Listener): Promise<void> {
     const pageIds = this.listeners.get(listener) ?? new Set();
     this.listeners.delete(listener);
+    this.agents.left(listener);
     for (const message of this.presence.remove(listener.clientId)) {
       this.broadcast(message);
     }
@@ -205,14 +227,14 @@ export class WorkspaceHost {
     );
   }
 
-  attachRuntime(link: RuntimeLink): () => void {
-    this.runtimes.add(link);
-    return () => this.runtimes.delete(link);
+  attachRuntime(owner: Person, link: RuntimeLink): RuntimeConnection {
+    return this.agents.attach(owner, link);
   }
 
   async handle(listener: Listener, message: ClientMessage): Promise<void> {
     if (isAgentRequest(message)) {
-      throw new RequestError("bad-message", "Agents are not available yet");
+      await this.agents.handle(listener, message);
+      return;
     }
     switch (message.type) {
       case "workspace.join":
@@ -231,6 +253,7 @@ export class WorkspaceHost {
         }
         open?.add(message.pageId);
         await this.pages.subscribe(listener, message.pageId, message.version);
+        await this.agents.subscribed(listener, message.pageId);
         return;
       }
       case "page.unsubscribe":
@@ -331,32 +354,14 @@ export class WorkspaceHost {
     }
   }
 
-  async receive(message: RuntimeToServerMessage): Promise<void> {
-    if (!isFileReport(message)) return;
-    switch (message.type) {
-      case "file.changed": {
-        const item =
-          this.tree.byPath.get(message.path) ??
-          this.tree.byPath.get(withoutMarkdownExtension(message.path));
-        const pageId = item?.entry.id ?? null;
-        if (pageId !== null && isMarkdownName(message.path)) {
-          await this.operate(() =>
-            this.pages.takeIn(
-              pageId,
-              message.content,
-              message.baseVersion,
-              runtimeUserId,
-            ),
-          );
-        }
-        await this.rescanSoon();
-        return;
-      }
-      case "file.moved":
-      case "file.removed":
-        await this.rescanSoon();
-        return;
-    }
+  private pageAt(path: string): { pageId: string; path: string } | null {
+    const item =
+      this.tree.byPath.get(path) ??
+      this.tree.byPath.get(withoutMarkdownExtension(path));
+    const pageId = item?.entry.id ?? null;
+    return item === undefined || pageId === null
+      ? null
+      : { pageId, path: pageFilePath(item.entry.path) };
   }
 
   liveDoc(pageId: string): ReturnType<LivePages["liveDoc"]> {
@@ -373,8 +378,8 @@ export class WorkspaceHost {
 
   async close(): Promise<void> {
     await this.ops.catch(() => undefined);
+    this.agents.close();
     await this.pages.closeAll();
-    this.runtimes.clear();
     await this.releaseLock();
   }
 
@@ -458,18 +463,20 @@ export class WorkspaceHost {
     });
   }
 
-  private wrote(path: string, content: string, version: number | null): void {
+  private wrote(
+    path: string,
+    content: string | null,
+    version: number | null,
+  ): void {
     this.seq += 1;
-    for (const runtime of this.runtimes) {
-      runtime.send({
-        v: 1,
-        type: "file.update",
-        seq: this.seq,
-        path,
-        content,
-        version,
-      });
-    }
+    this.agents.runtimes.sendAll({
+      v: 1,
+      type: "file.update",
+      seq: this.seq,
+      path,
+      content,
+      version,
+    });
   }
 
   private broadcast(message: ServerMessage): void {

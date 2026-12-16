@@ -1,11 +1,18 @@
 import { writePage } from "@conotes/core";
-import type { ServerMessage, StepJson } from "@conotes/protocol";
+import type { HistoryEntry, ServerMessage, StepJson } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
 import type { PageHistory } from "../history/pageHistory";
 import { RequestError } from "../workspace/requestError";
 import { parseSteps } from "./livePage";
-import type { StepsBatch, LivePage } from "./livePage";
-import { loadPage, savePage, serverUserId, takeInFile } from "./pageFiles";
+import type { AppliedListener, Author, StepsBatch, LivePage } from "./livePage";
+import {
+  loadPage,
+  savePage,
+  serverAuthor,
+  serverUserId,
+  takeInFile,
+  writeBack,
+} from "./pageFiles";
 import type { PageFilesContext } from "./pageFiles";
 import { join } from "node:path";
 import { readTextOrNull, sha256 } from "../disk/files";
@@ -32,6 +39,7 @@ export interface LivePagesContext {
   filePathOf: (pageId: string) => string | null;
   announce: (message: ServerMessage) => void;
   saved: (page: LivePage, created: boolean) => void;
+  applied: AppliedListener;
   saveDelayMs: number;
   snapshotDelayMs: number;
   saveMaxWaitMs: number;
@@ -56,6 +64,10 @@ export class LivePages {
 
   liveDoc(pageId: string): Node | null {
     return this.loaded.get(pageId)?.page.doc ?? null;
+  }
+
+  liveVersion(pageId: string): number | null {
+    return this.loaded.get(pageId)?.page.version ?? null;
   }
 
   async subscribe(
@@ -114,8 +126,7 @@ export class LivePages {
       }
       const batch = await page.applySteps(
         version,
-        subscriber.clientId,
-        subscriber.userId,
+        { clientId: subscriber.clientId, userId: subscriber.userId },
         parseSteps(steps),
       );
       this.deliver(session, batch);
@@ -126,19 +137,63 @@ export class LivePages {
     pageId: string,
     content: string,
     baseVersion: number | null,
-    userId: string,
-  ): Promise<boolean> {
+    author: Author,
+    load = false,
+  ): Promise<number | null> {
     const session = this.loaded.get(pageId);
-    if (session === undefined) return false;
-    await this.run(session, async (page) => {
+    if (session === undefined && !load) return null;
+    const work = async (page: LivePage): Promise<number> => {
       const onDisk = await readTextOrNull(
         join(this.context.files.folder, page.path),
       );
-      if (onDisk !== content || sha256(content) === page.disk.hash) return;
+      if (onDisk !== content || sha256(content) === page.disk.hash) {
+        return page.version;
+      }
       const base = page.writtenDoc(baseVersion);
-      this.deliver(session, await takeInFile(page, content, base, userId));
+      const batch = await takeInFile(page, content, base, author);
+      const live = this.loaded.get(pageId);
+      if (live !== undefined) this.deliver(live, batch);
+      return page.version;
+    };
+    return session === undefined
+      ? this.withPage(pageId, work)
+      : this.run(session, work);
+  }
+
+  async applyAs(
+    pageId: string,
+    author: Author,
+    target: (page: LivePage) => Node | null,
+  ): Promise<number> {
+    return this.withPage(pageId, async (page) => {
+      const doc = target(page);
+      const batch = doc === null ? null : await page.applyDoc(doc, author);
+      const session = this.loaded.get(pageId);
+      if (session !== undefined) this.deliver(session, batch);
+      return page.version;
     });
-    return true;
+  }
+
+  async writeBack(pageId: string): Promise<void> {
+    await this.withPage(pageId, (page) => writeBack(this.context.files, page));
+  }
+
+  async hold(pageId: string): Promise<() => Promise<void>> {
+    const session = await this.acquire(pageId);
+    session.users += 1;
+    let released = false;
+    return async () => {
+      if (released) return;
+      released = true;
+      session.users -= 1;
+      if (session.subscribers.size === 0 && session.users === 0) {
+        await this.close(session, false);
+      }
+    };
+  }
+
+  subscribers(pageId: string): Subscriber[] {
+    return [...(this.loaded.get(pageId)?.subscribers ?? [])];
   }
 
   async withPage<T>(
@@ -158,7 +213,10 @@ export class LivePages {
   async restore(pageId: string, doc: Node, userId: string): Promise<void> {
     await this.withPage(pageId, async (page) => {
       await this.snapshot(page, true);
-      const batch = await page.applyDoc(doc, serverUserId, userId);
+      const batch = await page.applyDoc(doc, {
+        clientId: serverUserId,
+        userId,
+      });
       const session = this.loaded.get(pageId);
       if (session !== undefined) this.deliver(session, batch);
     });
@@ -171,12 +229,7 @@ export class LivePages {
     await this.withPage(pageId, async (page) => {
       const list = steps(page);
       if (list.length === 0) return;
-      const batch = await page.applySteps(
-        page.version,
-        serverUserId,
-        serverUserId,
-        list,
-      );
+      const batch = await page.applySteps(page.version, serverAuthor, list);
       const session = this.loaded.get(pageId);
       if (session !== undefined) this.deliver(session, batch);
     });
@@ -260,6 +313,7 @@ export class LivePages {
       return Promise.reject(new RequestError("not-found", "No such page"));
     }
     const loading = loadPage(this.context.files, pageId, path).then((page) => {
+      page.applied = this.context.applied;
       const session: Session = {
         page,
         subscribers: new Set(),
@@ -344,7 +398,23 @@ export class LivePages {
     if (outcome.wrote) this.context.saved(page, created);
   }
 
-  private async snapshot(page: LivePage, always = false): Promise<void> {
+  async snapshotNow(
+    pageId: string,
+    by: string,
+    turn: HistoryEntry["turn"] | null,
+  ): Promise<void> {
+    await this.withPage(pageId, async (page) => {
+      await this.save(page);
+      await this.snapshot(page, true, by, turn);
+    });
+  }
+
+  private async snapshot(
+    page: LivePage,
+    always = false,
+    by: string | null = null,
+    turn: HistoryEntry["turn"] | null = null,
+  ): Promise<void> {
     const session = this.loaded.get(page.id);
     if (session !== undefined) session.snapshotBy = null;
     if (page.version === 0 && !always) return;
@@ -352,7 +422,8 @@ export class LivePages {
       page.id,
       page.version,
       writePage(page.source, page.doc),
-      page.lastEditor ?? serverUserId,
+      by ?? page.lastEditor ?? serverUserId,
+      turn,
     );
     if (entry !== null) {
       this.context.announce({

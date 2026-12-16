@@ -1,0 +1,259 @@
+import { chatLiveTail, chatStatus, foldChat, reduceChat } from "@conotes/core";
+import type { ChatState, TurnState } from "@conotes/core";
+import type {
+  ChatSummary,
+  LiveChatEvent,
+  SavedChatEvent,
+} from "@conotes/protocol";
+import type { Subscriber } from "../sync/livePages";
+import { RequestError } from "../workspace/requestError";
+import {
+  appendChatEvents,
+  deleteChatFile,
+  dropTornLine,
+  listChatIds,
+  readChatFile,
+} from "./chatFiles";
+
+const maxOpenChatsPerTab = 8;
+
+export function now(): string {
+  return new Date().toISOString();
+}
+
+interface Chat {
+  state: ChatState;
+  updatedAt: string;
+  queue: Promise<unknown>;
+  openers: Set<Subscriber>;
+}
+
+function summaryOf(chat: Chat): ChatSummary | null {
+  const { state } = chat;
+  if (state.owner === null || state.agent === null || state.createdAt === null)
+    return null;
+  return {
+    id: state.chatId,
+    title: state.title,
+    owner: state.owner,
+    agent: state.agent,
+    status: chatStatus(state),
+    createdAt: state.createdAt,
+    updatedAt: chat.updatedAt,
+  };
+}
+
+function shownPart(summary: ChatSummary | null): string {
+  if (summary === null) return "";
+  const { title, status, agent } = summary;
+  return JSON.stringify({ title, status, agent });
+}
+
+function paragraphEnd(draft: string, delta: string): number {
+  const tail = draft.slice(-(delta.length + 1));
+  const at = tail.lastIndexOf("\n\n");
+  return at === -1 ? 0 : draft.length - tail.length + at + 2;
+}
+
+export class ChatBook {
+  private readonly chats = new Map<string, Chat>();
+
+  constructor(
+    private readonly folder: string,
+    private readonly tabsOf: (userId: string) => Iterable<Subscriber>,
+  ) {}
+
+  async load(): Promise<void> {
+    for (const chatId of await listChatIds(this.folder)) {
+      await dropTornLine(this.folder, chatId);
+      const events = await readChatFile(this.folder, chatId);
+      const state = foldChat(chatId, events);
+      if (state.owner === null) continue;
+      this.chats.set(chatId, {
+        state,
+        updatedAt: events.at(-1)?.at ?? now(),
+        queue: Promise.resolve(),
+        openers: new Set(),
+      });
+    }
+  }
+
+  state(chatId: string): ChatState | null {
+    return this.chats.get(chatId)?.state ?? null;
+  }
+
+  states(): ChatState[] {
+    return [...this.chats.values()].map((chat) => chat.state);
+  }
+
+  turn(chatId: string, turnId: string): TurnState | null {
+    return (
+      this.state(chatId)?.turns.find((turn) => turn.turnId === turnId) ?? null
+    );
+  }
+
+  summaries(userId: string): ChatSummary[] {
+    return [...this.chats.values()].flatMap((chat) => {
+      const summary = summaryOf(chat);
+      return summary?.owner === userId ? [summary] : [];
+    });
+  }
+
+  ownedBy(chatId: string, userId: string): ChatState {
+    const state = this.state(chatId);
+    if (state === null) throw new RequestError("not-found", "No such chat");
+    if (state.owner !== userId) {
+      throw new RequestError("forbidden", "Only the chat's owner can do that");
+    }
+    return state;
+  }
+
+  async create(
+    chatId: string,
+    created: Extract<SavedChatEvent, { type: "chat.created" }>,
+  ): Promise<boolean> {
+    if (this.chats.has(chatId)) return false;
+    this.chats.set(chatId, {
+      state: reduceChat(foldChat(chatId, []), created),
+      updatedAt: created.at,
+      queue: Promise.resolve(),
+      openers: new Set(),
+    });
+    await this.inQueue(chatId, () =>
+      appendChatEvents(this.folder, chatId, [created]),
+    );
+    this.announce(chatId, "");
+    return true;
+  }
+
+  async append(chatId: string, ...events: SavedChatEvent[]): Promise<void> {
+    await this.inQueue(chatId, async (chat) => {
+      for (const event of events) await this.save(chatId, chat, event);
+    });
+  }
+
+  async live(chatId: string, event: LiveChatEvent): Promise<void> {
+    await this.inQueue(chatId, async (chat) => {
+      chat.state = reduceChat(chat.state, event);
+      this.broadcast(chat, chatId, event);
+      if (event.type !== "text.delta") return;
+      const draft =
+        chat.state.turns.find((turn) => turn.turnId === event.turnId)?.draft ??
+        "";
+      const end = paragraphEnd(draft, event.delta);
+      if (end > 0) {
+        await this.save(chatId, chat, {
+          type: "text",
+          turnId: event.turnId,
+          at: event.at,
+          text: draft.slice(0, end),
+        });
+      }
+    });
+  }
+
+  async open(listener: Subscriber, chatId: string): Promise<void> {
+    this.ownedBy(chatId, listener.userId);
+    const open = [...this.chats.values()].filter((chat) =>
+      chat.openers.has(listener),
+    ).length;
+    const chat = this.chats.get(chatId);
+    if (chat === undefined || chat.openers.has(listener)) return;
+    if (open >= maxOpenChatsPerTab) {
+      throw new RequestError("too-large", "This tab has too many chats open");
+    }
+    await this.inQueue(chatId, async () => {
+      const saved = await readChatFile(this.folder, chatId);
+      listener.send({
+        v: 1,
+        type: "chat.opened",
+        chatId,
+        events: [...saved, ...chatLiveTail(chat.state, now())],
+      });
+      chat.openers.add(listener);
+    });
+  }
+
+  close(listener: Subscriber, chatId: string): void {
+    this.chats.get(chatId)?.openers.delete(listener);
+  }
+
+  left(listener: Subscriber): void {
+    for (const chat of this.chats.values()) chat.openers.delete(listener);
+  }
+
+  async remove(chatId: string): Promise<void> {
+    const chat = this.chats.get(chatId);
+    if (chat === undefined) return;
+    const owner = chat.state.owner;
+    await this.inQueue(chatId, () => deleteChatFile(this.folder, chatId));
+    this.chats.delete(chatId);
+    if (owner === null) return;
+    for (const tab of this.tabsOf(owner)) {
+      tab.send({ v: 1, type: "chat.removed", chatId });
+    }
+  }
+
+  async idle(): Promise<void> {
+    await Promise.all([...this.chats.values()].map((chat) => chat.queue));
+  }
+
+  private async save(
+    chatId: string,
+    chat: Chat,
+    event: SavedChatEvent,
+  ): Promise<void> {
+    const before = shownPart(summaryOf(chat));
+    const draft =
+      "turnId" in event && event.type !== "text"
+        ? (chat.state.turns.find((turn) => turn.turnId === event.turnId)
+            ?.draft ?? "")
+        : "";
+    const events: SavedChatEvent[] =
+      draft === "" || !("turnId" in event)
+        ? [event]
+        : [
+            { type: "text", turnId: event.turnId, at: event.at, text: draft },
+            event,
+          ];
+    await appendChatEvents(this.folder, chatId, events);
+    for (const saved of events) {
+      chat.state = reduceChat(chat.state, saved);
+      chat.updatedAt = saved.at;
+      this.broadcast(chat, chatId, saved);
+    }
+    this.announce(chatId, before);
+  }
+
+  private broadcast(
+    chat: Chat,
+    chatId: string,
+    event: SavedChatEvent | LiveChatEvent,
+  ): void {
+    for (const tab of chat.openers) {
+      tab.send({ v: 1, type: "chat.event", chatId, event });
+    }
+  }
+
+  private announce(chatId: string, before: string): void {
+    const chat = this.chats.get(chatId);
+    const summary = chat === undefined ? null : summaryOf(chat);
+    if (summary === null || shownPart(summary) === before) return;
+    for (const tab of this.tabsOf(summary.owner)) {
+      tab.send({ v: 1, type: "chat.changed", chat: summary });
+    }
+  }
+
+  private inQueue<T>(
+    chatId: string,
+    work: (chat: Chat) => Promise<T>,
+  ): Promise<T> {
+    const chat = this.chats.get(chatId);
+    if (chat === undefined) {
+      return Promise.reject(new RequestError("not-found", "No such chat"));
+    }
+    const result = chat.queue.then(() => work(chat));
+    chat.queue = result.catch(() => undefined);
+    return result;
+  }
+}

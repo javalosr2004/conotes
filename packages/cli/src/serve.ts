@@ -6,9 +6,12 @@ import {
   runtimeToServerMessageSchema,
   serverToRuntimeMessageSchema,
 } from "@conotes/protocol";
-import { watchFolder } from "@conotes/runtime";
+import { Runtime } from "@conotes/runtime";
+import type { CatalogAgent } from "@conotes/runtime";
+import type { ServerToRuntimeMessage } from "@conotes/protocol";
 import {
   WorkspaceHost,
+  localPerson,
   readOrCreateKey,
   startServer,
   statePath,
@@ -30,7 +33,9 @@ export async function serve(options: {
   port: number;
   webAppFolder?: string;
   hostOptions?: HostOptions;
-}): Promise<RunningServer> {
+  home: string;
+  catalog?: readonly CatalogAgent[];
+}): Promise<RunningServer & { runtime: Runtime }> {
   const webAppFolder = options.webAppFolder ?? builtWebApp;
   if (!(await statOrNull(options.folder))?.isDirectory()) {
     throw new Error(`${options.folder} is not a folder`);
@@ -42,18 +47,29 @@ export async function serve(options: {
         "The web app is not built. Run: pnpm --filter @conotes/web build",
       );
     }
-    const watcher = await watchFolder(options.folder, (message) => {
-      host
-        .receive(runtimeToServerMessageSchema.parse(message))
-        .catch((error: unknown) => {
-          console.error("Could not take in a file change", error);
-        });
-    });
-    const detach = host.attachRuntime({
+    const early: ServerToRuntimeMessage[] = [];
+    let runtime: Runtime | null = null;
+    const link = host.attachRuntime(localPerson, {
       send: (message) => {
-        watcher.serverWrote(serverToRuntimeMessageSchema.parse(message));
+        const checked = serverToRuntimeMessageSchema.parse(message);
+        if (runtime === null) early.push(checked);
+        else runtime.receive(checked);
       },
     });
+    runtime = await Runtime.start({
+      folder: options.folder,
+      home: options.home,
+      send: (message) => {
+        link
+          .receive(runtimeToServerMessageSchema.parse(message))
+          .catch((error: unknown) => {
+            console.error("Could not handle a runtime message", error);
+          });
+      },
+      ...(options.catalog === undefined ? {} : { catalog: options.catalog }),
+    });
+    for (const message of early.splice(0)) runtime.receive(message);
+    const started = runtime;
     const server = await startServer({
       webAppFolder,
       host: "127.0.0.1",
@@ -63,10 +79,11 @@ export async function serve(options: {
     });
     return {
       ...server,
+      runtime: started,
       close: async () => {
         await server.close();
-        watcher.close();
-        detach();
+        await started.close();
+        await link.detach();
         await host.close();
       },
     };

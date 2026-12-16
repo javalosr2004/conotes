@@ -2,6 +2,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after } from "node:test";
+import type { RuntimeToServerMessage } from "@conotes/protocol";
+import type { WorkspaceHost } from "../workspace/workspaceHost";
 
 export async function makeWorkspace(
   files: Record<string, string>,
@@ -39,4 +41,13 @@ export async function eventually<T>(
     }
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
+}
+
+export function reportFile(
+  host: WorkspaceHost,
+  message: RuntimeToServerMessage,
+): Promise<void> {
+  return host
+    .attachRuntime({ userId: "local", name: "You" }, { send: () => undefined })
+    .receive(message);
 }
