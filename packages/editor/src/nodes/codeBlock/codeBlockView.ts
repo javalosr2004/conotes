@@ -15,6 +15,13 @@ export function codeBlockNodeView(
   language.placeholder = "Plain text";
   language.spellcheck = false;
   language.setAttribute("aria-label", "Code language");
+  language.setAttribute("aria-keyshortcuts", "Meta+Alt+L Control+Alt+L");
+  language.title = /Mac|iP(?:hone|ad)/.test(
+    view.dom.ownerDocument.defaultView?.navigator.platform ?? "",
+  )
+    ? "Language (⌥⌘L)"
+    : "Language (Ctrl+Alt+L)";
+  language.tabIndex = -1;
   language.value = stringAttr(node.attrs, "language");
   const pre = doc.createElement("pre");
   const code = doc.createElement("code");

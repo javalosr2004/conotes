@@ -236,3 +236,10 @@
     transition: none;
   }
 }
+
+.conotes-prose > .ProseMirror-selectednode,
+.conotes-prose li.ProseMirror-selectednode {
+  border-radius: 4px;
+  background-color: #5b82a633;
+  box-shadow: 0 0 0 4px #5b82a633;
+}

@@ -67,8 +67,9 @@ export function pressKey(
   view: EditorView,
   key: string,
   shiftKey = false,
+  modifiers: { altKey?: boolean; metaKey?: boolean; ctrlKey?: boolean } = {},
 ): boolean {
-  const event = new KeyboardEvent("keydown", { key, shiftKey });
+  const event = new KeyboardEvent("keydown", { key, shiftKey, ...modifiers });
   return (
     view.someProp("handleKeyDown", (handle) => handle(view, event)) === true
   );
