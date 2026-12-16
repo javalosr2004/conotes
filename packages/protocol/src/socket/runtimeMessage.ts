@@ -1,10 +1,12 @@
 import { z } from "zod";
 import {
+  agentIdSchema,
   chatIdSchema,
   commentIdSchema,
   itemIdSchema,
   pageIdSchema,
   runtimeIdSchema,
+  sha256Schema,
   threadIdSchema,
   turnIdSchema,
   userIdSchema,
@@ -17,6 +19,8 @@ import {
   runtimeChangeSchema,
   runtimeStatusSchema,
 } from "../runtimes/runtimeStatus";
+import { sealedSchema, signInStepSchema } from "../runtimes/pairing";
+import { roleSchema } from "../accounts/credentials";
 import {
   permissionAnswerMessageSchema,
   questionAnswerMessageSchema,
@@ -24,7 +28,8 @@ import {
 } from "./answerMessages";
 import { versionField } from "./envelope";
 
-const roleSchema = z.enum(["owner", "editor", "commenter", "viewer"]);
+export const mirrorFileLimit = 20 * 1024 * 1024;
+
 const seqSchema = z.int().nonnegative();
 const sessionIdSchema = z.string().min(1).max(500);
 const errorTextSchema = z.string().min(1).max(5000);
@@ -190,6 +195,12 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
     requestId: itemIdSchema,
     action: commentActionSchema,
   }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("agent.signInStep"),
+    agent: agentIdSchema,
+    step: signInStepSchema,
+  }),
 ]);
 
 export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
@@ -251,8 +262,29 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     ...versionField,
+    type: z.literal("file.listed"),
+    seq: seqSchema,
+    path: workspacePathSchema,
+    size: z.int().nonnegative(),
+    sha256: sha256Schema,
+  }),
+  z.strictObject({
+    ...versionField,
     type: z.literal("mirror.caughtUp"),
     seq: seqSchema,
+    paths: z.array(workspacePathSchema),
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("agent.signIn"),
+    agent: agentIdSchema,
+    methodId: itemIdSchema,
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("agent.signInSecret"),
+    agent: agentIdSchema,
+    sealed: sealedSchema,
   }),
 ]);
 

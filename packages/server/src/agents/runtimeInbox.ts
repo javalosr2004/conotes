@@ -79,6 +79,7 @@ export class RuntimeInbox {
     switch (message.type) {
       case "runtime.hello":
       case "mirror.since":
+      case "agent.signInStep":
         return;
       case "runtime.status":
         this.context.runtimes.update(record, message.status);

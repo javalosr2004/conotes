@@ -13,6 +13,7 @@ import { favoritesFileSchema } from "../files/favoritesFile";
 import { treeEntrySchema } from "./treeEntry";
 import { chatServerMessageSchemas } from "./chatMessages";
 import { commentServerMessageSchemas } from "./commentMessages";
+import { accessServerMessageSchemas } from "./accessMessages";
 import { previewServerMessageSchemas } from "./previewMessages";
 import { runtimeSettingsServerMessageSchemas } from "./runtimeSettingsMessages";
 import { versionField } from "./envelope";
@@ -53,7 +54,11 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
     ...versionField,
     type: z.literal("workspaces.listed"),
     workspaces: z.array(
-      z.strictObject({ id: workspaceIdSchema, name: z.string().min(1) }),
+      z.strictObject({
+        id: workspaceIdSchema,
+        name: z.string().min(1),
+        private: z.boolean(),
+      }),
     ),
   }),
   z.strictObject({
@@ -173,6 +178,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
   ...commentServerMessageSchemas,
   ...previewServerMessageSchemas,
   ...runtimeSettingsServerMessageSchemas,
+  ...accessServerMessageSchemas,
 ]);
 
 export type ServerMessage = z.infer<typeof serverMessageSchema>;

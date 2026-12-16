@@ -322,6 +322,19 @@ export class WorkspaceHost {
       case "history.restore":
         await answerHistory(this.history, this.pages, listener, message);
         return;
+      case "access.list":
+      case "member.setRole":
+      case "member.remove":
+      case "invitation.create":
+      case "invitation.revoke":
+      case "link.create":
+      case "link.revoke":
+      case "grant.set":
+      case "runtime.share":
+      case "runtime.forget":
+      case "agent.signIn":
+      case "agent.signInSecret":
+        throw new RequestError("forbidden", "This needs a team server");
     }
   }
 

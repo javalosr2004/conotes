@@ -3,6 +3,7 @@ import { pageIdSchema, workspaceIdSchema, workspacePathSchema } from "../ids";
 import { stepJsonSchema } from "../files/logLine";
 import { chatClientMessageSchemas } from "./chatMessages";
 import { commentClientMessageSchemas } from "./commentMessages";
+import { accessClientMessageSchemas } from "./accessMessages";
 import { runtimeSettingsClientMessageSchemas } from "./runtimeSettingsMessages";
 import { versionField } from "./envelope";
 
@@ -108,6 +109,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   ...chatClientMessageSchemas,
   ...commentClientMessageSchemas,
   ...runtimeSettingsClientMessageSchemas,
+  ...accessClientMessageSchemas,
 ]);
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;

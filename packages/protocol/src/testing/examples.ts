@@ -43,6 +43,21 @@ export const ids = {
   comment: "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
   otherTurn: "3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a",
   at: "2026-12-15T10:30:00.000Z",
+  invitation: "4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b",
+  link: "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c",
+};
+
+export const secrets = {
+  token: "03rMqAgEi1UThRXIfsJ9I93VhuevttdrEur-zbwE5os",
+  otherToken: "VXXMS4mU1fGGX1rvtuqRa4GjMyQ8wg8tmj8CWZctM3Y",
+  publicKey:
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEFe9KzI5FwFINKJ2JvL+cqMznamZtNQYTWhd+nnSI4LO19IVAHdPwbR6BhWFFq2opXP031SFpRd9CWaVVQt1iOA==",
+};
+
+export const sealed = {
+  key: secrets.publicKey,
+  iv: "IUK3UvSGjtr24MK3",
+  data: "c2stYW50LWV4YW1wbGU=",
 };
 
 export const agentChoice = {

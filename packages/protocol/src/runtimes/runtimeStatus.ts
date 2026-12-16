@@ -35,6 +35,7 @@ export const agentStatusSchema = z.strictObject({
   models: z.array(configChoiceSchema),
   defaultModel: configValueSchema.optional(),
   efforts: z.array(configChoiceSchema),
+  signInMethods: z.array(configChoiceSchema).optional(),
 });
 
 export const runtimeStatusSchema = z.strictObject({
@@ -56,6 +57,7 @@ export const runtimeSummarySchema = runtimeStatusSchema.extend({
   id: runtimeIdSchema,
   owner: userIdSchema,
   online: z.boolean(),
+  shared: z.boolean(),
   working: z.int().nonnegative(),
 });
 

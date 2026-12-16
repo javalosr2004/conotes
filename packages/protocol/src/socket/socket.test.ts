@@ -17,6 +17,10 @@ import {
   agentServerMessages,
 } from "../testing/socketExamples";
 import {
+  teamClientMessages,
+  teamServerMessages,
+} from "../testing/teamExamples";
+import {
   runtimeToServerMessages,
   serverToRuntimeMessages,
 } from "../testing/runtimeExamples";
@@ -68,6 +72,7 @@ const clientMessages = [
   },
   { v: 1, type: "presence.update", pageId: ids.page, selection: null },
   ...agentClientMessages,
+  ...teamClientMessages,
 ];
 
 const entry = {
@@ -83,7 +88,7 @@ const serverMessages = [
   {
     v: 1,
     type: "workspaces.listed",
-    workspaces: [{ id: ids.workspace, name: "Team notes" }],
+    workspaces: [{ id: ids.workspace, name: "Team notes", private: false }],
   },
   {
     v: 1,
@@ -221,6 +226,7 @@ const serverMessages = [
     keptInTrash: true,
   },
   ...agentServerMessages,
+  ...teamServerMessages,
 ];
 
 const malformedEnvelopes = [
