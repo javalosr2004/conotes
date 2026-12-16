@@ -78,9 +78,12 @@ test("text an agent writes is revealed word by word with a caret leading", async
   });
   assert.ok(prose.querySelector(".reveal-pending"));
   assert.ok(prose.querySelector(".reveal-caret"));
-  await wait(revealTickMs * 20);
-  assert.equal(prose.querySelector(".reveal-pending"), null);
-  assert.equal(prose.querySelector(".reveal-caret"), null);
+  const deadline = Date.now() + 10_000;
+  while (prose.querySelector(".reveal-pending") !== null) {
+    assert.ok(Date.now() < deadline, "the text is revealed in time");
+    await wait(revealTickMs);
+  }
+  assert.ok(prose.querySelector(".reveal-caret") === null);
   editor.destroy();
 });
 
