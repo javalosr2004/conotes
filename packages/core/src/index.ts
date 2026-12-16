@@ -19,3 +19,26 @@ export { ignoreFileNames, ignoreRule } from "./tree/ignoreRule";
 export { isMarkdownName, withoutMarkdownExtension } from "./tree/markdownName";
 export type { IgnoreRule } from "./tree/ignoreRule";
 export { stepsBetween } from "./blocks/docSteps";
+export {
+  emptyChat,
+  foldChat,
+  isArtifactPath,
+  isLiveChatEvent,
+  reduceChat,
+} from "./chat/reduceChat.hot";
+export { chatStatus } from "./chat/chatStatus";
+export { chatLiveTail } from "./chat/chatLiveTail";
+export type {
+  ChatState,
+  EditPart,
+  PermissionPart,
+  QuestionPart,
+  ShownPart,
+  Source,
+  StepPart,
+  TextPart,
+  TurnPart,
+  TurnSession,
+  TurnState,
+  TurnStatus,
+} from "./chat/chatState";

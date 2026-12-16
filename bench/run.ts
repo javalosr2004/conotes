@@ -1,3 +1,4 @@
+import { benchChat } from "./chat.bench";
 import { benchDiff } from "./diff.bench";
 import { benchMerge } from "./merge.bench";
 import { benchParse } from "./parse.bench";
@@ -7,3 +8,4 @@ benchParse();
 benchSerialize();
 benchDiff();
 benchMerge();
+benchChat();
