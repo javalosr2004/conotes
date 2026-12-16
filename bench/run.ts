@@ -1,0 +1,9 @@
+import { benchDiff } from "./diff.bench";
+import { benchMerge } from "./merge.bench";
+import { benchParse } from "./parse.bench";
+import { benchSerialize } from "./serialize.bench";
+
+benchParse();
+benchSerialize();
+benchDiff();
+benchMerge();
