@@ -1,0 +1,40 @@
+{
+  "name": "conotes-workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.9.0",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint --max-warnings 0 .",
+    "typecheck": "tsc -b",
+    "test": "node --import tsx --test \"packages/*/src/**/*.test.ts\" \"scripts/*.test.mjs\"",
+    "rules": "node scripts/rules.mjs",
+    "copies": "jscpd",
+    "check": "pnpm rules && pnpm format:check && pnpm typecheck && pnpm lint && pnpm copies && pnpm test",
+    "bench": "pnpm --filter @conotes/bench bench",
+    "e2e": "pnpm --filter @conotes/e2e e2e",
+    "look": "pnpm --filter @conotes/e2e look"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.7",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "fast-check": "4.11.0",
+    "globals": "^17.15.0",
+    "jscpd": "5.4.3",
+    "prettier": "3.10.2",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

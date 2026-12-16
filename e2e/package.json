@@ -1,0 +1,11 @@
+{
+  "name": "@conotes/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@conotes/cli": "workspace:*",
+    "@playwright/test": "1.61.1"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/protocol" },
+    { "path": "packages/core" },
+    { "path": "packages/editor" },
+    { "path": "packages/server" },
+    { "path": "packages/runtime" },
+    { "path": "packages/web" },
+    { "path": "packages/cli" },
+    { "path": "e2e" },
+    { "path": "bench" }
+  ]
+}

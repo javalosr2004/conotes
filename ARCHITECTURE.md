@@ -472,7 +472,7 @@ Browser verification uses `@playwright/test`:
 
 | Files                                   | Limit |
 | --------------------------------------- | ----- |
-| Implementation, `.ts` and `.tsx`        | 500   |
+| Implementation, `.ts`, `.tsx`, `.js` and `.mjs` | 500   |
 | Tests, journeys and CSS                 | 800   |
 | Generated files, fixtures, images, docs | None  |
 

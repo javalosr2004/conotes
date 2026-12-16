@@ -1,0 +1,9 @@
+{
+  "threshold": 0,
+  "minTokens": 60,
+  "reporters": ["console"],
+  "gitignore": true,
+  "absolute": false,
+  "pattern": "**/*.{ts,tsx,mjs,js,css}",
+  "ignore": ["**/node_modules/**", "**/fixtures/**", "**/.tsbuild/**", "**/dist/**", ".verify/**"]
+}

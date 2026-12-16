@@ -1,0 +1,7 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["**/*.ts"],
+  "exclude": ["fixtures", "node_modules"],
+  "references": [{ "path": "../packages/core" }]
+}

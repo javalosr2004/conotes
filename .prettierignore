@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+.verify/
+**/.tsbuild/
+**/dist/
+e2e/fixtures/
+bench/fixtures/
+e2e/baselines/
+HANDOFF.md
+ARCHITECTURE.md
