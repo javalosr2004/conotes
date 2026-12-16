@@ -24,7 +24,6 @@ import { LivePages, docJson } from "../sync/livePages";
 import type { Subscriber } from "../sync/livePages";
 import { WrittenStore } from "../sync/writtenStore";
 import { readFavorites, setFavorite } from "./favorites";
-import { frontmatterOf } from "./frontmatter";
 import { loadIgnoreRule } from "./ignoreRules";
 import { takeLock } from "./lockFile";
 import { Presence } from "./presence";
@@ -56,6 +55,7 @@ export class WorkspaceHost {
   private ops: Promise<unknown> = Promise.resolve();
   private queuedRescan: Promise<void> | null = null;
   private readonly cache: FileCache = new Map();
+  private readonly texts = new Map<string, { source: string; text: string }>();
   private readonly listeners = new Map<Listener, Set<string>>();
   private readonly runtimes = new Set<RuntimeLink>();
   private readonly presence = new Presence();
@@ -432,6 +432,15 @@ export class WorkspaceHost {
     });
   }
 
+  private plainText(path: string, source: string): string {
+    const known = this.texts.get(path);
+    if (known?.source === source) return known.text;
+    const doc = readPage(source).markdown.doc;
+    const text = doc.textBetween(0, doc.content.size, "\n", " ");
+    this.texts.set(path, { source, text });
+    return text;
+  }
+
   private async searchable(): Promise<SearchablePage[]> {
     const pages: SearchablePage[] = [];
     for (const item of this.tree.items) {
@@ -446,7 +455,7 @@ export class WorkspaceHost {
         const file = await cachedText(this.folder, path, this.cache).catch(
           () => null,
         );
-        text = file?.text.slice(frontmatterOf(file.text).length) ?? "";
+        text = file === null ? "" : this.plainText(path, file.text);
       }
       pages.push({ path, pageId, title: item.entry.title, text });
     }
