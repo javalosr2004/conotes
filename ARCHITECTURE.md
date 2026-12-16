@@ -43,7 +43,7 @@ CoNotes is a writing app where people and their own agents work on the same page
 | Setup            | Server runs on               | Runtime runs on                                  |
 | ---------------- | ---------------------------- | ------------------------------------------------ |
 | Local, solo      | Your laptop (`npx conotes`)  | Same process, working on the real folder         |
-| Team, self-host  | Fly.io, a VPS, a home server | Each member's laptop, optionally one beside the server for always-on agents and jobs |
+| Team, self-host  | Any host that keeps a container running with a disk: a VPS, a home server, Railway, Render, Fly.io | Each member's laptop, optionally one beside the server for always-on agents and jobs |
 | Managed (later)  | Us                           | Still the user's own runtime                     |
 
 Phones only run the web app. They use whatever runtimes the workspace has shared.
@@ -350,6 +350,10 @@ ACP `session/request_permission` goes to the person who started the turn, inline
 | Local | None. The server listens on localhost and the owner opens a link with a key once per browser |
 | Team  | Email and password, hashed with `node:crypto` scrypt, and an HTTP-only session cookie. SMTP is optional. Without it, invitations and password resets are links an owner copies |
 
+- **First run.** A new team server has no owner until someone enters its one-time setup code. The server prints a setup link holding the code when it starts. A one-click template has the host generate the code as a variable, so it is in the host's dashboard. The code stops working once the owner account exists.
+- **Sessions.** The cookie is HTTP-only, `Secure` and `SameSite=Lax`. The database stores only a hash of each session token, so a leaked database or backup signs no one in.
+- **Requests.** Queries are always parameterized. The WebSocket checks its origin. Sign-in and setup are rate-limited. The database file is readable only by its owner.
+
 - **Roles** are owner, editor, commenter and viewer, per workspace member.
 - **Page access.**
   - People and share links can be given a role on one page and everything under it. Links can be revoked, and guests choose a display name.
@@ -365,7 +369,12 @@ ACP `session/request_permission` goes to the person who started the turn, inline
 
 ## Running a server
 
-- **One data folder** holds `conotes.db` and a `workspaces/` folder. Hosting needs one machine with a persistent volume.
+- **One data folder** holds `conotes.db` and a `workspaces/` folder. Hosting needs one machine with a persistent volume. Serverless hosts cannot run it.
+- **One image.** The Docker image, for amd64 and arm64, is the product, configured only by environment variables and its volume. Everything else wraps it:
+  - a `docker-compose.yml` with Caddy for automatic HTTPS, for a VPS, a home server, Coolify or Dokploy;
+  - one-click templates for Railway, Render and Fly.io;
+  - private use over Tailscale, exposing nothing to the internet;
+  - `npx conotes` for trying it locally.
 - **One process per data folder.** The server takes a lock file holding its pid and process start time, and refuses to start if that process is still running.
 - **Updates** stop the old process before the new one starts. Clients reconnect and resend unconfirmed steps.
 - **Backups.** `conotes backup <path>` writes a consistent copy: the database through `VACUUM INTO`, then each workspace copied while its saves pause. Restore is starting a server on that copy. Volume snapshots work too.
@@ -600,7 +609,8 @@ Each phase ends when its exit check passes in `pnpm check` and `pnpm e2e`.
   - pairing and remote runtimes with mirrors;
   - sign-in from the web;
   - roles enforced on agents;
-  - `conotes backup`, the Docker image and a Fly.io template.
+  - first-run setup with a one-time code;
+  - `conotes backup`, the Docker image, the Caddy compose file and the one-click templates.
 - **Exit:**
   - two people and one remote runtime work in one workspace;
   - a viewer's agent cannot write;
