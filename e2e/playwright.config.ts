@@ -23,4 +23,8 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
+  projects: [
+    { name: "local", grepInvert: /@team/ },
+    { name: "team", grep: /@team/ },
+  ],
 });
