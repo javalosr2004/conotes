@@ -179,6 +179,51 @@ function AddAgent({
   );
 }
 
+function RemoveComputer({
+  name,
+  onRemove,
+}: {
+  name: string;
+  onRemove: () => void;
+}): ReactElement {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <button
+        type="button"
+        className="button runtime-remove"
+        onClick={() => {
+          setAsking(true);
+        }}
+      >
+        Remove
+      </button>
+    );
+  }
+  return (
+    <div className="runtime-confirm" role="group" aria-label={`Remove ${name}`}>
+      <p>
+        It disconnects now and needs <code>conotes connect</code> to come back.
+        Its folder stays on that computer.
+      </p>
+      <div className="runtime-confirm-actions">
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            setAsking(false);
+          }}
+        >
+          Keep it
+        </button>
+        <button type="button" className="button danger" onClick={onRemove}>
+          Remove {name}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function RuntimeCard({
   runtime,
 }: {
@@ -211,11 +256,20 @@ export function RuntimeCard({
                 ` · working on ${runtime.working} ${runtime.working === 1 ? "chat" : "chats"}`}
               {" ·"}
             </span>
+            {!runtime.local && <span>mirrors this workspace in</span>}
             <span className="runtime-folder" title={runtime.folder}>
               <bdi>{runtime.folder}</bdi>
             </span>
           </p>
         </div>
+        {!runtime.local && (
+          <RemoveComputer
+            name={runtime.name}
+            onRemove={() => {
+              agents.forget(runtime.id);
+            }}
+          />
+        )}
       </header>
       <h4 className="runtime-label">Agents</h4>
       <ul className="agent-list">

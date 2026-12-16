@@ -4,6 +4,7 @@ import type { Session } from "@conotes/protocol";
 import { AccountCard } from "../accounts/AccountCard";
 import { readSession } from "../accounts/accountApi";
 import { InviteScreen } from "../accounts/InviteScreen";
+import { PairScreen } from "../accounts/PairScreen";
 import { routeOf, workspaceRoot } from "../accounts/routes";
 import { SetupScreen } from "../accounts/SetupScreen";
 import { ShareLinkScreen } from "../accounts/ShareLinkScreen";
@@ -106,6 +107,20 @@ export function Start(): ReactElement {
           window.history.replaceState(null, "", workspaceRoot(workspaceId));
           setRoute({ kind: "app" });
           load(null);
+        }}
+      />
+    );
+  }
+  if (route.kind === "pair") {
+    return (
+      <PairScreen
+        code={route.code}
+        session={session}
+        onSession={(next) => {
+          show(next, null);
+        }}
+        onOpen={(workspaceId) => {
+          enter(session, workspaceRoot(workspaceId));
         }}
       />
     );

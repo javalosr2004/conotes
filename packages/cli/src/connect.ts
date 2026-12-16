@@ -10,6 +10,7 @@ import {
   loadSettings,
   pair,
   saveConnection,
+  saveSettings,
 } from "@conotes/runtime";
 import type {
   CatalogAgent,
@@ -23,6 +24,7 @@ export interface ConnectOptions {
   home: string;
   mirrorRoot: string;
   folder?: string;
+  name?: string;
   toolBridge: ToolBridge;
   catalog?: readonly CatalogAgent[];
   pollMs?: number;
@@ -62,7 +64,10 @@ async function fileRequest(
 export async function connect(
   options: ConnectOptions,
 ): Promise<ConnectedRuntime> {
-  const settings = await loadSettings(options.home);
+  const loaded = await loadSettings(options.home);
+  const settings =
+    options.name === undefined ? loaded : { ...loaded, name: options.name };
+  if (settings !== loaded) await saveSettings(options.home, settings);
   const connection =
     (await loadConnection(options.home, options.server)) ??
     (await pair(

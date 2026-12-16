@@ -1,5 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import type { ConnectedRuntime } from "@conotes/cli";
+import { computerName } from "./startTeam";
+import type { Team } from "./startTeam";
 
 export const owner = {
   name: "Ana Ortiz",
@@ -112,4 +115,38 @@ export async function openAsGuest(
   await page.getByLabel("Your name").fill(name);
   await page.getByRole("button", { name: "Open page" }).click();
   await page.locator(".page-view:not([hidden]) .conotes-prose").waitFor();
+}
+
+export async function approvePairing(
+  page: Page,
+  link: string,
+  code: string,
+  workspace: string,
+): Promise<void> {
+  await page.goto(link);
+  await expect(
+    page.getByRole("heading", { name: `Connect ${computerName}?` }),
+  ).toBeVisible();
+  await expect(page.getByText(code, { exact: true })).toBeVisible();
+  await page
+    .getByLabel("Workspace to copy there")
+    .selectOption({ label: workspace });
+  await page.getByRole("button", { name: `Connect ${computerName}` }).click();
+  await expect(
+    page.getByRole("heading", { name: "Computer connected" }),
+  ).toBeVisible();
+}
+
+export async function pairComputer(
+  page: Page,
+  team: Team,
+  workspace: string,
+): Promise<ConnectedRuntime> {
+  const computer = await team.connectComputer((link, code) =>
+    approvePairing(page, link, code, workspace),
+  );
+  await page.getByRole("button", { name: `Open ${workspace}` }).click();
+  await showSidebar(page);
+  await expect(switcher(page)).toContainText(workspace);
+  return computer;
 }

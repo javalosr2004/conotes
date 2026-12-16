@@ -12,7 +12,7 @@ const usage = [
   "Usage: conotes serve [folder] [--port <number>]",
   "       conotes serve --team <data folder> [--port <number>] [--host <address>]",
   "       A new team server takes its setup code from CONOTES_SETUP_CODE or prints one",
-  "       conotes connect <server address> [--folder <mirror folder>]",
+  "       conotes connect <server address> [--folder <mirror folder>] [--name <computer name>]",
   "       The mirror defaults to ~/CoNotes/<workspace name>",
   `       conotes mcp, with the session's tools address in ${toolsUrlEnv}`,
 ].join("\n");
@@ -26,13 +26,18 @@ const toolBridge = {
   args: [...process.execArgv, fileURLToPath(import.meta.url), "mcp"],
 };
 
-async function connectTo(server: string, folder?: string): Promise<void> {
+async function connectTo(
+  server: string,
+  folder: string | undefined,
+  name: string | undefined,
+): Promise<void> {
   const home = process.env.CONOTES_HOME ?? homedir();
   const connected = await connect({
     server,
     home,
     mirrorRoot: join(home, "CoNotes"),
     ...(folder === undefined ? {} : { folder: resolve(folder) }),
+    ...(name === undefined ? {} : { name }),
     toolBridge,
     showPairing: ({ link, code }) => {
       console.log(`To connect this computer, open ${link}`);
@@ -81,11 +86,12 @@ async function main(args: string[]): Promise<void> {
       host: { type: "string", default: "127.0.0.1" },
       team: { type: "string" },
       folder: { type: "string" },
+      name: { type: "string" },
     },
   });
   const [command, folder = "."] = positionals;
   if (command === "connect" && positionals.length === 2) {
-    await connectTo(folder, values.folder);
+    await connectTo(folder, values.folder, values.name);
     return;
   }
   const port = Number(values.port);
