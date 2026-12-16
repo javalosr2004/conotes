@@ -1,0 +1,127 @@
+import { workspaceFileSchema } from "./workspaceFile";
+import { orderFileSchema } from "./orderFile";
+import { writtenFileSchema } from "./writtenFile";
+import { threadsFileSchema } from "./threadsFile";
+import { logLineSchema } from "./logLine";
+import { ids, testExamples } from "../testing/examples";
+
+testExamples("workspace.json", workspaceFileSchema, {
+  accepts: [{ id: ids.workspace, name: "Team notes", formatVersion: 1 }],
+  rejects: [
+    { id: "not-a-uuid", name: "Team notes", formatVersion: 1 },
+    { id: ids.workspace, name: "  ", formatVersion: 1 },
+    { id: ids.workspace, name: "Team notes", formatVersion: 2 },
+    { id: ids.workspace, name: "Team notes", formatVersion: 1, extra: true },
+    null,
+  ],
+});
+
+testExamples("order.json", orderFileSchema, {
+  accepts: [
+    {},
+    { "": ["Welcome.md", "Roadmap.md", "Research"], Roadmap: ["Q1 plan.md"] },
+    { "Research/Sources": [] },
+  ],
+  rejects: [
+    { "": ["Roadmap/Q1 plan.md"] },
+    { "": ["Welcome.md", "Welcome.md"] },
+    { "../outside": ["a.md"] },
+    { "/absolute": ["a.md"] },
+    { "": "Welcome.md" },
+  ],
+});
+
+const hash = "a".repeat(64);
+
+testExamples("written.json", writtenFileSchema, {
+  accepts: [{}, { [ids.page]: { hash, version: 12 } }],
+  rejects: [
+    { [ids.page]: { hash: "abc", version: 1 } },
+    { [ids.page]: { hash, version: -1 } },
+    { [ids.page]: { hash, version: 1.5 } },
+    { "Welcome.md": { hash, version: 1 } },
+  ],
+});
+
+const personComment = {
+  id: ids.comment,
+  author: { kind: "person", userId: "ana", name: "Ana" },
+  body: "Is March realistic?",
+  createdAt: ids.at,
+};
+
+const thread = {
+  id: ids.thread,
+  anchor: { quote: "ship in March", before: "We plan to ", after: "." },
+  resolved: false,
+  comments: [
+    personComment,
+    {
+      id: "3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f",
+      author: {
+        kind: "agent",
+        agent: "claude-code",
+        onBehalfOf: "ana",
+        name: "Claude Code",
+      },
+      body: "The plan has slack in week 3.",
+      createdAt: ids.at,
+    },
+  ],
+};
+
+testExamples("threads file", threadsFileSchema, {
+  accepts: [{ threads: [] }, { threads: [thread] }],
+  rejects: [
+    { threads: [{ ...thread, comments: [] }] },
+    { threads: [{ ...thread, anchor: { quote: "", before: "", after: "" } }] },
+    {
+      threads: [
+        {
+          ...thread,
+          anchor: { quote: "x", before: "b".repeat(33), after: "" },
+        },
+      ],
+    },
+    {
+      threads: [
+        {
+          ...thread,
+          comments: [{ ...personComment, author: { kind: "bot" } }],
+        },
+      ],
+    },
+    [],
+  ],
+});
+
+testExamples("log line", logLineSchema, {
+  accepts: [
+    {
+      version: 0,
+      clientId: "tab-1",
+      userId: "ana",
+      steps: [{ stepType: "replace", from: 1, to: 1 }],
+    },
+    {
+      version: 41,
+      clientId: "runtime-mac",
+      userId: "ana",
+      turnId: ids.turn,
+      steps: [
+        { stepType: "addMark", from: 1, to: 4, mark: { type: "strong" } },
+      ],
+    },
+  ],
+  rejects: [
+    { version: 1, clientId: "tab-1", userId: "ana", steps: [] },
+    { version: 1, clientId: "tab-1", userId: "ana", steps: [{ from: 1 }] },
+    {
+      version: -1,
+      clientId: "tab-1",
+      userId: "ana",
+      steps: [{ stepType: "x" }],
+    },
+    { version: 1, clientId: "", userId: "ana", steps: [{ stepType: "x" }] },
+  ],
+});
