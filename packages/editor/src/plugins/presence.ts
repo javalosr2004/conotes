@@ -25,7 +25,7 @@ function clamp(pos: number, doc: Node): number {
 
 function caretAt(doc: Node, pos: number): number | null {
   const $pos = doc.resolve(pos);
-  if ($pos.parent.inlineContent) return pos;
+  if ($pos.depth === 0 || $pos.parent.inlineContent) return pos;
   const near =
     Selection.findFrom($pos, -1, true) ?? Selection.findFrom($pos, 1, true);
   return near?.head ?? null;
