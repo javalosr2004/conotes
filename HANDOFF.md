@@ -7,7 +7,7 @@ Read this first, then `ARCHITECTURE.md`. This file explains why the design is wh
 Better ideas are welcome. This file holds three kinds of rules:
 
 - **Outcomes** must hold. Change one only by asking the owner. They are:
-  - the look and motion under "The look to keep";
+  - the feel under "The look to keep": the palette, fonts and motion, dark and "creamy smooth";
   - pages stay readable `.md` files that agents edit with their own tools;
   - the problems in "Problems in the old app" stay gone. The fix column there is a decision.
 - **Decisions** in this file and in `ARCHITECTURE.md` are the current best answer, not sacred. To change one, show evidence such as a measurement, a failing test or a simpler design that keeps every outcome. Then update the decisions table with the reason and get the owner's agreement before building on it.
@@ -20,7 +20,7 @@ Better ideas are welcome. This file holds three kinds of rules:
 Rebuild CoNotes from scratch, as an exercise in how simple and fast it can be when the boundaries are right from the start.
 
 - **Simple and minimal.** Every feature and every screen should feel intentional. Prefer deleting to adding, the boring solution to the clever one, and a built-in to a dependency. If something feels useless, cut it.
-- **Same feel.** The owner loves the old UI: the dark color scheme, the fonts, the chat history, the streaming. It is "creamy smooth". The rebuild keeps the look and the motion, and simplifies the structure underneath.
+- **Same feel.** The owner loves the old UI: the dark color scheme, the fonts, the chat history, the streaming. It is "creamy smooth". The rebuild keeps that feel. Layout, spacing, components and flows are not copied: study the old UI closely, keep what works, and make it simpler and clearer wherever a better way exists. The goal is a seamless, clean experience, not a replica.
 - **Do not copy old code.** Read it for ideas and behavior, then write it fresh against the new boundaries.
 - **Built for agentic development.**
   - packages with enforced boundaries, so work runs in parallel;
@@ -44,7 +44,7 @@ Never push the old code into `conotes`. Keep private reference screenshots, user
 
 ## The look to keep
 
-From the old `src/web/layout.css` and `components.css`. Port these values exactly into `web/src/tokens.css`.
+From the old `src/web/layout.css` and `components.css`. These values are the palette in `web/src/tokens.css`.
 
 | Token     | Value     | Use                         |
 | --------- | --------- | --------------------------- |
@@ -75,7 +75,7 @@ From the old `src/web/layout.css` and `components.css`. Port these values exactl
   - `packages/web/public/favicon.svg` is the same logo without the animation, which a browser tab would freeze at the start. It follows the system's light or dark mode.
 - **Artifact theme:** artifacts receive the same tokens as `--notr-*` CSS variables. The rebuild uses `--conotes-*`. See the old `src/web/artifacts/theme.ts`.
 
-For anything not listed, read the old CSS: `prose.css` (writing column), `chat/chat.css`, `chat/artifacts/artifact.css`, `editor/toolbar.css`, `comments/comments.css`, `workspace/sidebar/sidebar.css`, `ui/menu.css`.
+For anything not listed, the old CSS is a reference, not a spec. Improve on it when a simpler or clearer design exists: `prose.css` (writing column), `chat/chat.css`, `chat/artifacts/artifact.css`, `editor/toolbar.css`, `comments/comments.css`, `workspace/sidebar/sidebar.css`, `ui/menu.css`.
 
 ## Behaviors to reproduce
 
@@ -99,7 +99,7 @@ Rebuild these from the description and the new tests, not from old code. The old
 
 Only these files in `~/Projects/Notr`, for values and data, not structure:
 
-- CSS files, for exact spacing, radii and type sizes;
+- CSS files, as a reference for spacing, radii and type sizes;
 - `src/web/editor/charts/chartSchema.ts`, for the chart layout math;
 - `src/bridge/adapters/agents.ts`, for agent launch commands and environment variables;
 - `src/browser/*.ts`, as a list of user journeys. Rewrite each as a new Playwright test from what the user does and sees.
