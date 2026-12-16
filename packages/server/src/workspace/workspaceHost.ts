@@ -44,6 +44,8 @@ export interface RuntimeLink {
 export interface HostOptions {
   saveDelayMs?: number;
   snapshotDelayMs?: number;
+  saveMaxWaitMs?: number;
+  snapshotMaxWaitMs?: number;
 }
 
 const runtimeUserId = "runtime";
@@ -102,6 +104,8 @@ export class WorkspaceHost {
       },
       saveDelayMs: options.saveDelayMs ?? 1000,
       snapshotDelayMs: options.snapshotDelayMs ?? 120_000,
+      saveMaxWaitMs: options.saveMaxWaitMs ?? 5000,
+      snapshotMaxWaitMs: options.snapshotMaxWaitMs ?? 300_000,
     });
     this.operations = {
       root: folder,

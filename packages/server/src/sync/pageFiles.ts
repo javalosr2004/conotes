@@ -43,7 +43,6 @@ export async function loadPage(
   context: PageFilesContext,
   id: string,
   path: string,
-  seenHashes: string[],
 ): Promise<LivePage> {
   const log = new PageLog(statePath(context.folder, "log"), id);
   const disk = await readTextOrNull(join(context.folder, path));
@@ -53,19 +52,13 @@ export async function loadPage(
     const source = readPage(disk ?? "");
     const written = context.written.get(id);
     const changed = written !== undefined && written.hash !== diskHash;
-    const page = new LivePage(
-      id,
-      path,
-      log,
-      {
-        doc: source.markdown.doc,
-        version: (written?.version ?? 0) + (changed ? 1 : 0),
-        source,
-        disk: { hash: diskHash, doc: source.markdown.doc },
-        logBase: disk ?? "",
-      },
-      seenHashes,
-    );
+    const page = new LivePage(id, path, log, {
+      doc: source.markdown.doc,
+      version: (written?.version ?? 0) + (changed ? 1 : 0),
+      source,
+      disk: { hash: diskHash, doc: source.markdown.doc },
+      logBase: disk ?? "",
+    });
     if (written !== undefined && !changed)
       page.writtenVersion = written.version;
     page.savedVersion = page.version;
@@ -73,18 +66,12 @@ export async function loadPage(
   }
   const source = readPage(logged.base);
   const replayed = replayLog(source.markdown.doc, logged.lines);
-  const page = new LivePage(
-    id,
-    path,
-    log,
-    {
-      ...replayed,
-      source,
-      disk: { hash: sha256(logged.base), doc: source.markdown.doc },
-      logBase: null,
-    },
-    seenHashes,
-  );
+  const page = new LivePage(id, path, log, {
+    ...replayed,
+    source,
+    disk: { hash: sha256(logged.base), doc: source.markdown.doc },
+    logBase: null,
+  });
   page.savedVersion = logged.lines[0]?.version ?? page.version;
   if (disk !== null && diskHash !== page.disk.hash) {
     await takeInFile(page, disk, page.disk.doc, serverUserId);

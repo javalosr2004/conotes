@@ -63,14 +63,12 @@ export class LivePage {
     public path: string,
     private readonly log: PageLog,
     state: PageState,
-    private readonly seenHashes: string[],
   ) {
     this.doc = state.doc;
     this.version = state.version;
     this.source = state.source;
     this.disk = state.disk;
     this.logBase = state.logBase;
-    this.saw(state.disk.hash);
   }
 
   async applySteps(
@@ -136,14 +134,9 @@ export class LivePage {
     return this.written.get(version) ?? this.disk.doc;
   }
 
-  hasSeen(hash: string): boolean {
-    return this.seenHashes.includes(hash);
-  }
-
   tookIn(source: PageSource, hash: string): void {
     this.source = source;
     this.disk = { hash, doc: source.markdown.doc };
-    this.saw(hash);
   }
 
   async wrote(
@@ -160,19 +153,12 @@ export class LivePage {
       const oldest = this.written.keys().next().value;
       if (oldest !== undefined) this.written.delete(oldest);
     }
-    this.saw(hash);
     await this.log.clear();
     this.logBase = content;
   }
 
   async discardLog(): Promise<void> {
     await this.log.clear();
-  }
-
-  private saw(hash: string | null): void {
-    if (hash === null || this.seenHashes.includes(hash)) return;
-    this.seenHashes.push(hash);
-    if (this.seenHashes.length > keptVersions * 2) this.seenHashes.shift();
   }
 
   private mapConflicts(

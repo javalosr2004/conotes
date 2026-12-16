@@ -7,7 +7,8 @@ import { parseSteps } from "./livePage";
 import type { StepsBatch, LivePage } from "./livePage";
 import { loadPage, savePage, serverUserId, takeInFile } from "./pageFiles";
 import type { PageFilesContext } from "./pageFiles";
-import { sha256 } from "../disk/files";
+import { join } from "node:path";
+import { readTextOrNull, sha256 } from "../disk/files";
 
 export interface Subscriber {
   clientId: string;
@@ -21,6 +22,8 @@ interface Session {
   queue: Promise<unknown>;
   timers: NodeJS.Timeout[];
   users: number;
+  saveBy: number | null;
+  snapshotBy: number | null;
 }
 
 export interface LivePagesContext {
@@ -31,6 +34,8 @@ export interface LivePagesContext {
   saved: (page: LivePage, created: boolean) => void;
   saveDelayMs: number;
   snapshotDelayMs: number;
+  saveMaxWaitMs: number;
+  snapshotMaxWaitMs: number;
 }
 
 type DocJson = Extract<ServerMessage, { type: "page.snapshot" }>["doc"];
@@ -46,7 +51,6 @@ export function docJson(doc: Node): DocJson {
 export class LivePages {
   private readonly sessions = new Map<string, Promise<Session>>();
   private readonly loaded = new Map<string, Session>();
-  private readonly seenHashes = new Map<string, string[]>();
 
   constructor(private readonly context: LivePagesContext) {}
 
@@ -124,7 +128,10 @@ export class LivePages {
     const session = this.loaded.get(pageId);
     if (session === undefined) return false;
     await this.run(session, async (page) => {
-      if (page.hasSeen(sha256(content))) return;
+      const onDisk = await readTextOrNull(
+        join(this.context.files.folder, page.path),
+      );
+      if (onDisk !== content || sha256(content) === page.disk.hash) return;
       const base = page.writtenDoc(baseVersion);
       this.deliver(session, await takeInFile(page, content, base, userId));
     });
@@ -223,21 +230,19 @@ export class LivePages {
     if (path === null) {
       return Promise.reject(new RequestError("not-found", "No such page"));
     }
-    const seen = this.seenHashes.get(pageId) ?? [];
-    this.seenHashes.set(pageId, seen);
-    const loading = loadPage(this.context.files, pageId, path, seen).then(
-      (page) => {
-        const session: Session = {
-          page,
-          subscribers: new Set(),
-          queue: Promise.resolve(),
-          timers: [],
-          users: 0,
-        };
-        this.loaded.set(pageId, session);
-        return session;
-      },
-    );
+    const loading = loadPage(this.context.files, pageId, path).then((page) => {
+      const session: Session = {
+        page,
+        subscribers: new Set(),
+        queue: Promise.resolve(),
+        timers: [],
+        users: 0,
+        saveBy: null,
+        snapshotBy: null,
+      };
+      this.loaded.set(pageId, session);
+      return session;
+    });
     this.sessions.set(pageId, loading);
     loading.catch(() => this.sessions.delete(pageId));
     return loading;
@@ -274,13 +279,27 @@ export class LivePages {
 
   private schedule(session: Session): void {
     for (const timer of session.timers) clearTimeout(timer);
-    const later = (delay: number, work: (page: LivePage) => Promise<void>) =>
-      setTimeout(() => {
-        this.run(session, work).catch(() => undefined);
-      }, delay).unref();
+    const now = Date.now();
+    session.saveBy ??= now + this.context.saveMaxWaitMs;
+    session.snapshotBy ??= now + this.context.snapshotMaxWaitMs;
+    const later = (
+      delay: number,
+      by: number,
+      work: (page: LivePage) => Promise<void>,
+    ) =>
+      setTimeout(
+        () => {
+          this.run(session, work).catch(() => undefined);
+        },
+        Math.max(0, Math.min(delay, by - now)),
+      ).unref();
     session.timers = [
-      later(this.context.saveDelayMs, (page) => this.save(page)),
-      later(this.context.snapshotDelayMs, (page) => this.snapshot(page)),
+      later(this.context.saveDelayMs, session.saveBy, (page) =>
+        this.save(page),
+      ),
+      later(this.context.snapshotDelayMs, session.snapshotBy, (page) =>
+        this.snapshot(page),
+      ),
     ];
   }
 
@@ -291,11 +310,14 @@ export class LivePages {
     const created = page.disk.hash === null;
     const outcome = await savePage(this.context.files, page, editFrontmatter);
     const session = this.loaded.get(page.id);
+    if (session !== undefined) session.saveBy = null;
     if (session !== undefined) this.deliver(session, outcome.tookIn);
     if (outcome.wrote) this.context.saved(page, created);
   }
 
   private async snapshot(page: LivePage, always = false): Promise<void> {
+    const session = this.loaded.get(page.id);
+    if (session !== undefined) session.snapshotBy = null;
     if (page.version === 0 && !always) return;
     const entry = await this.context.history.snapshot(
       page.id,
