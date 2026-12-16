@@ -71,6 +71,7 @@ function PageComments({ session }: { session: PageSession }): ReactElement {
               }));
             }}
             onSubmit={(body, toAgent) => {
+              document.getElementById("side-tab-comments")?.focus();
               addComment(
                 workspace,
                 session,

@@ -1,5 +1,10 @@
 import "./side.css";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import type { KeyboardEvent, ReactElement, ReactNode } from "react";
 import { ChatPanel } from "../chat/ChatPanel";
 import { CommentsPanel } from "../comments/CommentsPanel";
@@ -40,7 +45,7 @@ function SideSheet({
   children: ReactNode;
 }): ReactElement {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current;
     if (element !== null && !element.open) element.showModal();
   }, []);

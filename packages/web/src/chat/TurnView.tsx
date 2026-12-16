@@ -129,8 +129,11 @@ function SegmentView({
   agent: string;
   segment: Segment;
 }): ReactElement {
-  const { agents } = useWorkspace();
+  const { agents, side } = useWorkspace();
   const { turnId } = turn;
+  const backToComposer = (): void => {
+    side.update((panel) => ({ ...panel, focus: panel.focus + 1 }));
+  };
   switch (segment.kind) {
     case "text":
       return <Reply text={segment.text} streaming={segment.streaming} />;
@@ -160,6 +163,7 @@ function SegmentView({
           agent={agent}
           onAnswer={(optionId) => {
             agents.answerPermission(chatId, turnId, requestId, optionId);
+            backToComposer();
           }}
         />
       );
@@ -172,6 +176,7 @@ function SegmentView({
           agent={agent}
           onAnswer={(answer) => {
             agents.answerQuestion(chatId, turnId, questionId, answer);
+            backToComposer();
           }}
         />
       );
