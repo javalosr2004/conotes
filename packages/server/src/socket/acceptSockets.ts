@@ -24,6 +24,7 @@ export interface WorkspaceSummary {
 
 export interface SocketDoor {
   identify: (request: IncomingMessage) => SocketPerson | null;
+  signedIn: (person: SocketPerson) => boolean;
   workspacesOf: (person: SocketPerson) => WorkspaceSummary[];
   open: (
     person: SocketPerson,
@@ -120,6 +121,10 @@ function connect(
     let request: ClientMessage | null = null;
     queue = queue
       .then(() => {
+        if (!door.signedIn(person)) {
+          socket.close(accessEnded, "Your session ended");
+          return;
+        }
         request = decode(data);
         return handle(request);
       })

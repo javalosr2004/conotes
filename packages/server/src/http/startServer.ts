@@ -53,6 +53,7 @@ export async function startServer(options: {
       hasKey(request, options.key)
         ? { ...localPerson, session: "local" }
         : null,
+    signedIn: () => true,
     workspacesOf: () =>
       options.workspaces.map(({ id, name }) => ({ id, name, private: true })),
     open: (_person, workspaceId) =>

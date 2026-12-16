@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { mkdir } from "node:fs/promises";
+import { chmod, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { readOrCreateSecret } from "../accounts/linkSecret";
 import { RateLimit } from "../accounts/rateLimit";
@@ -27,6 +27,7 @@ export interface TeamServerOptions {
   host: string;
   port: number;
   setupCode?: string | undefined;
+  trustedProxy?: string | undefined;
   now?: () => number;
   hostOptions?: Omit<HostOptions, "accessOf" | "identity" | "accessRequests">;
 }
@@ -46,7 +47,10 @@ export async function startTeamServer(
   options: TeamServerOptions,
 ): Promise<RunningTeamServer> {
   const dataFolder = resolve(options.dataFolder);
+  process.umask(0o077);
   await mkdir(join(dataFolder, "workspaces"), { recursive: true });
+  await chmod(dataFolder, 0o700);
+  await chmod(join(dataFolder, "workspaces"), 0o700);
   const releaseLock = await takeLock(join(dataFolder, "lock"));
   const store = await openStore(
     join(dataFolder, "conotes.db"),
@@ -64,7 +68,9 @@ export async function startTeamServer(
     limits: {
       signIn: new RateLimit(10, 60_000),
       setup: new RateLimit(10, 60_000),
+      accept: new RateLimit(10, 60_000),
     },
+    trustedProxy: options.trustedProxy ?? null,
     open: (workspaceId) => {
       const known = hosts.get(workspaceId);
       if (known !== undefined) return known;
@@ -137,6 +143,7 @@ export async function startTeamServer(
   });
   const sockets = acceptSockets(server, {
     identify: (request) => visitorOf(team, request)?.person ?? null,
+    signedIn: (person) => store.accounts.sessionLive(person.session),
     workspacesOf: (person) => workspacesOf(store, person),
     open: async (person, workspaceId) =>
       workspacesOf(store, person).some((item) => item.id === workspaceId)

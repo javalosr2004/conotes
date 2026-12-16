@@ -41,7 +41,7 @@ export const owner = {
 };
 
 export async function startTestTeam(
-  options: { setupCode?: string } = {},
+  options: { setupCode?: string; trustedProxy?: string } = {},
 ): Promise<TestTeam> {
   const data = await mkdtemp(join(tmpdir(), "conotes-team-"));
   const web = join(data, "web");
@@ -54,6 +54,7 @@ export async function startTestTeam(
     host: "127.0.0.1",
     port: 0,
     setupCode: options.setupCode,
+    trustedProxy: options.trustedProxy,
     now: () => clock.time,
     hostOptions: { saveDelayMs: 20, snapshotDelayMs: 600_000 },
   });

@@ -20,7 +20,8 @@ export interface Team {
   secret: Buffer;
   open: (workspaceId: string) => Promise<WorkspaceHost>;
   connections: () => ReadonlySet<Connection>;
-  limits: { signIn: RateLimit; setup: RateLimit };
+  limits: { signIn: RateLimit; setup: RateLimit; accept: RateLimit };
+  trustedProxy: string | null;
 }
 
 export interface Visitor {
