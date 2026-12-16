@@ -259,13 +259,14 @@ protocol ◄── core ◄── editor ◄── web
 
 ### Hot paths
 
-Files named `*.hot.ts` are performance-sensitive and get a stricter lint profile and a benchmark in `bench/`. There are at most five:
+Files named `*.hot.ts` are performance-sensitive and get a stricter lint profile and a benchmark in `bench/`. There are at most six:
 
 - Markdown parse and serialize
 - block diff and merge
 - step apply and log append
 - chat event reduce
 - streamed reply block splitting
+- partial SVG repair
 
 ## The web app
 
@@ -279,6 +280,42 @@ Files named `*.hot.ts` are performance-sensitive and get a stricter lint profile
   - tabs that hover as one unit, with their own close button state;
   - menus with one highlight that slides between items;
   - keyboard: Tab indents list items and table cells, and moves focus everywhere else.
+
+### Streaming visuals
+
+SVG and HTML artifacts draw while the agent writes them, the same way replies stream.
+
+1. **Source.** The runtime watches tool input as it streams. When an agent writes a `.svg` or `.html` file, the partial content is forwarded as `artifact.writing` events before the file exists. An `svg` fenced block streamed with `edit_live` works the same way inside a page.
+   - Claude Code streams tool input today.
+   - Agents that only send finished tool calls show the visual once it is written. There is no separate text protocol for them.
+2. **Repair.** `core` turns partial SVG into valid SVG on every chunk:
+   - cut back to the last complete tag;
+   - drop a half-written attribute;
+   - close every open element from a stack.
+
+   It is a `*.hot.ts` path with property tests. Any prefix of a valid SVG must repair to a valid SVG.
+3. **Draw.**
+   - A sandboxed iframe with a CSP that allows no scripts receives each repaired version and morphs it into the DOM.
+   - Elements that already exist are updated in place. New elements fade in over about 350 ms, or appear at once with reduced motion.
+   - The `viewBox` is read as soon as it arrives, so the frame takes its final shape before anything draws and the page never jumps.
+4. **Finish.** When the file lands, the drawing is replaced by the final file in the same frame without a flash. Live HTML drafts render without scripts until they are finished, then run in the normal artifact sandbox.
+
+### Simpler UI
+
+The look and feel stay. These parts get simpler:
+
+| Today                                                                 | v1                                                                       |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Settings per workspace, folder and page with instruction fields       | **Instructions** opens that place's `AGENTS.md` as a page                 |
+| Visuals switches                                                      | Gone. Streaming and visuals are always on                                 |
+| A laptop menu in the top bar, connect panel in chat                   | Settings → Computers. The model picker marks agents whose computer is offline |
+| A `/web` prefix to allow research                                     | Gone. Agents search when needed, and sources show in the turn             |
+| **Create an artifact** button in an empty chat                        | Gone. Suggested prompts instead                                           |
+| Separate **Move to folder** text field and **Move to page** picker    | Drag and drop, and one **Move to…** tree picker                           |
+| Share popover with members, links and a separate settings members tab | One **Share** dialog: people with their roles, then links                 |
+| Comment composer with a remembered **Send to chat** checkbox          | Two buttons: **Comment** and **Send to agent**                            |
+| History of entries with Undo only for agent changes                   | Versions with a preview and **Restore**, plus **Undo** on agent turns     |
+| **Customize models** dialog                                           | The picker shows each agent's current models. Older ones fold under **More** |
 
 ## Testing
 
