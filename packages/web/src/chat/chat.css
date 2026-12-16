@@ -1,0 +1,281 @@
+.chat-view,
+.chat-list-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 6px;
+}
+
+.chat-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 4px;
+  font: 500 14px/1.3 var(--sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-head .tree-rename {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-list {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 8px 16px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.chat-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--soft);
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color var(--hover-time),
+    background-color var(--hover-time);
+}
+
+.chat-row:hover,
+.chat-row[aria-current="true"] {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.chat-row-title {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chat-row-meta[data-status="asking"] {
+  color: var(--accent);
+}
+
+.chat-list-empty,
+.chat-loading {
+  padding: 24px 16px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.conversation {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.conversation-content {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 8px 16px 24px;
+}
+
+.chat-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18vh 4px 0;
+}
+
+.chat-empty-title {
+  color: var(--ink);
+  font: 400 22px/1.3 var(--serif);
+}
+
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+}
+
+.button.suggestion {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+  margin-left: -10px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: left;
+}
+
+.composer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 10px 10px;
+  padding: 8px 8px 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  transition: border-color var(--hover-time);
+}
+
+.composer:focus-within {
+  border-color: var(--edge);
+}
+
+.composer textarea {
+  width: 100%;
+  min-height: 44px;
+  max-height: 40dvh;
+  padding: 2px 4px;
+  border: 0;
+  outline: none;
+  color: var(--ink);
+  background: none;
+  font: 14.5px/1.5 var(--sans);
+  resize: none;
+  field-sizing: content;
+}
+
+.composer textarea::placeholder {
+  color: var(--muted);
+}
+
+.composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.composer-context {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.composer-context .context-chip {
+  flex: 0 1 auto;
+}
+
+.composer-empty {
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.button.send {
+  color: var(--paper);
+  background: var(--ink);
+  border-radius: 50%;
+}
+
+.button.send:hover:enabled {
+  color: var(--paper);
+  background: #ffffff;
+}
+
+.button.send:disabled {
+  color: var(--muted);
+  background: var(--hover);
+  opacity: 1;
+}
+
+.button.send.is-stop {
+  color: var(--ink);
+  background: var(--pressed);
+}
+
+.agent-picker {
+  display: flex;
+  min-width: 0;
+  gap: 2px;
+}
+
+.button.agent-pick {
+  min-width: 0;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.button.agent-pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  background: none;
+  font: 12.5px var(--sans);
+  cursor: pointer;
+  transition:
+    color var(--hover-time),
+    border-color var(--hover-time);
+}
+
+.context-chip:hover {
+  border-color: var(--edge);
+  color: var(--ink);
+}
+
+.context-page {
+  flex: none;
+  color: var(--soft);
+}
+
+.context-quote {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 759px) {
+  .composer textarea {
+    font-size: 16px;
+  }
+
+  .conversation-content {
+    padding-inline: 14px;
+  }
+}

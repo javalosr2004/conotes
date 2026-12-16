@@ -3,7 +3,8 @@ export type Dialog =
   | { kind: "history"; pageId: string }
   | { kind: "move"; path: string }
   | { kind: "trash" }
-  | { kind: "file"; path: string };
+  | { kind: "file"; path: string }
+  | { kind: "computers" };
 
 export interface Notice {
   id: number;

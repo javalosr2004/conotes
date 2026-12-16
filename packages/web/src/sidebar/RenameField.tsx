@@ -3,9 +3,11 @@ import type { ReactElement } from "react";
 
 export function RenameField({
   title,
+  label = "Page name",
   onDone,
 }: {
   title: string;
+  label?: string;
   onDone: (title: string | null) => void;
 }): ReactElement {
   const field = useRef<HTMLInputElement>(null);
@@ -20,7 +22,7 @@ export function RenameField({
     <input
       ref={field}
       className="tree-rename"
-      aria-label="Page name"
+      aria-label={label}
       value={value}
       onChange={(event) => {
         setValue(event.target.value);

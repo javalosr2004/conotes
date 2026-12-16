@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { FileViewer } from "../files/FileViewer";
 import { QuickFind } from "../find/QuickFind";
+import { ComputersDialog } from "../settings/ComputersDialog";
 import { HistoryDialog } from "../history/HistoryDialog";
 import { MoveDialog } from "../sidebar/MoveDialog";
 import { TrashDialog } from "../sidebar/TrashDialog";
@@ -25,5 +26,7 @@ export function Dialogs(): ReactElement | null {
       return <TrashDialog />;
     case "file":
       return <FileViewer path={dialog.path} />;
+    case "computers":
+      return <ComputersDialog />;
   }
 }

@@ -74,6 +74,17 @@ export function Sidebar({
           className="button sidebar-link"
           onClick={() => {
             onNavigate();
+            openDialog(workspace, { kind: "computers" });
+          }}
+        >
+          <Icon name="computer" />
+          <span>Computers</span>
+        </button>
+        <button
+          type="button"
+          className="button sidebar-link"
+          onClick={() => {
+            onNavigate();
             showTrash(workspace);
           }}
         >

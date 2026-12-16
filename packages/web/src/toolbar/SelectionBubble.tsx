@@ -2,6 +2,8 @@ import "./toolbar.css";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactElement } from "react";
 import { usePageEditor, usePageState } from "../page/PageEditorContext";
+import { startThread } from "../side/panelState";
+import { useWorkspace } from "../workspace/WorkspaceContext";
 import { Icon } from "../ui/icons";
 import { BlockMenuButton } from "./BlockMenuButton";
 import { markItems } from "./commands";
@@ -15,6 +17,7 @@ function toolbarButtons(bar: HTMLElement | null): HTMLElement[] {
 
 export function SelectionBubble(): ReactElement | null {
   const { session, editor, pane, dock } = usePageEditor();
+  const workspace = useWorkspace();
   const snapshot = usePageState((state) => state.snapshot);
   const proseFocused = usePageState((state) => state.proseFocused);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -104,6 +107,25 @@ export function SelectionBubble(): ReactElement | null {
           <Icon name={item.icon} />
         </button>
       ))}
+      <span className="tool-separator" />
+      <button
+        type="button"
+        className="button icon tool-button"
+        aria-label="Comment"
+        title="Comment"
+        onMouseDown={(event) => {
+          event.preventDefault();
+        }}
+        onClick={() => {
+          const anchor = editor.selectionAnchor();
+          if (anchor === null) return;
+          workspace.side.update((panel) =>
+            startThread(panel, { pageId: session.pageId, anchor }),
+          );
+        }}
+      >
+        <Icon name="comment" />
+      </button>
     </div>
   );
 }

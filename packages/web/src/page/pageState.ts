@@ -1,5 +1,7 @@
 import type { EditorHandle, EditorSnapshot } from "@conotes/editor";
 import type { HistoryEntry, ServerMessage } from "@conotes/protocol";
+import { noComments, reduceComments } from "../comments/commentsState";
+import type { CommentsState } from "../comments/commentsState";
 
 export type DocJson = Extract<ServerMessage, { type: "page.snapshot" }>["doc"];
 
@@ -10,6 +12,7 @@ export interface PageState {
   conflicts: number;
   history: readonly HistoryEntry[] | null;
   preview: { entryId: string; doc: DocJson } | null;
+  comments: CommentsState;
 }
 
 export const emptyPage: PageState = {
@@ -19,6 +22,7 @@ export const emptyPage: PageState = {
   conflicts: 0,
   history: null,
   preview: null,
+  comments: noComments,
 };
 
 function newestFirst(entries: readonly HistoryEntry[]): HistoryEntry[] {
@@ -29,6 +33,8 @@ export function reducePage(
   state: PageState,
   message: ServerMessage,
 ): PageState {
+  const comments = reduceComments(state.comments, message);
+  if (comments !== state.comments) return { ...state, comments };
   if (message.type === "page.conflicts") {
     return { ...state, conflicts: message.conflicts.length };
   }

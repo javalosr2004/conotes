@@ -1,0 +1,248 @@
+import type { TurnState } from "@conotes/core";
+import type { ReactElement } from "react";
+import { agentName, waitingFor } from "../agents/agentChoice";
+import type { UndoRefusal } from "../agents/agentsState";
+import { useAgents } from "../agents/useAgents";
+import { Icon } from "../ui/icons";
+import { WorkingDots } from "../ui/WorkingDots";
+import { useWorkspace } from "../workspace/WorkspaceContext";
+import { EditCard, fileTitle } from "./parts/EditCard";
+import { ArtifactView } from "./parts/Artifacts";
+import { PermissionPrompt, QuestionPrompt } from "./parts/Prompts";
+import { StepGroup } from "./parts/StepGroup";
+import { Reply } from "./Reply";
+import { TriggerView } from "./TriggerView";
+import { hasUndoableEdits, turnSegments } from "./turnSegments";
+import type { Segment } from "./turnSegments";
+
+const refusalText: Record<UndoRefusal["reason"], string> = {
+  "turn-running":
+    "This turn is still running. Stop it or wait for it to finish, then undo.",
+  "already-undone": "These changes were already undone.",
+  "nothing-to-undo":
+    "Nothing to undo: none of these changes are still on the page.",
+  "later-edits": "Later edits changed the same parts",
+};
+
+export function refusalMessage(refusal: UndoRefusal): string {
+  const lead =
+    refusal.request === "edit.moveToChat" ? "Could not move the text. " : "";
+  if (refusal.reason !== "later-edits") {
+    return lead + refusalText[refusal.reason];
+  }
+  const where =
+    refusal.paths.length === 0
+      ? ""
+      : ` of ${refusal.paths.map(fileTitle).join(", ")}`;
+  return `${lead}${refusalText["later-edits"]}${where}. Undo those first, or change it by hand.`;
+}
+
+const stopNotes: Partial<Record<string, string>> = {
+  max_tokens: "The reply reached its length limit.",
+  max_turn_requests: "The agent reached its step limit.",
+  refusal: "The agent declined to continue.",
+};
+
+function Status({
+  chatId,
+  turn,
+  agent,
+}: {
+  chatId: string;
+  turn: TurnState;
+  agent: string;
+}): ReactElement | null {
+  const workspace = useWorkspace();
+  const runtimes = useAgents((state) => state.runtimes);
+  const cancel = (): void => {
+    workspace.agents.cancel(chatId, turn.turnId);
+  };
+  if (turn.status === "queued" || turn.status === "running") {
+    const waiting =
+      turn.status === "queued" ? waitingFor(runtimes, turn.agent) : null;
+    const asking = turn.parts.some(
+      (part) =>
+        (part.kind === "permission" || part.kind === "question") &&
+        part.status === "waiting",
+    );
+    const label =
+      turn.status === "queued"
+        ? waiting === null
+          ? "Queued"
+          : `Waiting for ${waiting}`
+        : asking
+          ? `${agent} is waiting for you`
+          : `${agent} is working`;
+    return (
+      <div className="turn-status" data-status={turn.status}>
+        {turn.status === "running" && !asking && <WorkingDots />}
+        <span>{label}</span>
+        <button type="button" className="button" onClick={cancel}>
+          <Icon name="stop" />
+          {turn.status === "queued" ? "Cancel" : "Stop"}
+        </button>
+      </div>
+    );
+  }
+  const note =
+    turn.status === "failed"
+      ? turn.error
+      : turn.status === "cancelled"
+        ? "Stopped."
+        : (stopNotes[turn.stopReason ?? ""] ?? null);
+  const undoable = hasUndoableEdits(turn);
+  if (note === null && !undoable && turn.undone === null) return null;
+  return (
+    <div className="turn-status" data-status={turn.status}>
+      {note !== null && (
+        <span className={turn.status === "failed" ? "turn-error" : undefined}>
+          {turn.status === "failed" && <Icon name="warning" />}
+          {note}
+        </span>
+      )}
+      {turn.undone !== null && <span>Changes undone.</span>}
+      {undoable && (
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            workspace.agents.undo(chatId, turn.turnId, null);
+          }}
+        >
+          <Icon name="undo" />
+          Undo changes
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SegmentView({
+  chatId,
+  turn,
+  agent,
+  segment,
+}: {
+  chatId: string;
+  turn: TurnState;
+  agent: string;
+  segment: Segment;
+}): ReactElement {
+  const { agents } = useWorkspace();
+  const { turnId } = turn;
+  switch (segment.kind) {
+    case "text":
+      return <Reply text={segment.text} streaming={segment.streaming} />;
+    case "steps":
+      return <StepGroup steps={segment.steps} />;
+    case "edit": {
+      const { editId } = segment.part;
+      return (
+        <EditCard
+          part={segment.part}
+          turnEnded={turn.status !== "running" && turn.status !== "queued"}
+          onUndo={() => {
+            agents.undo(chatId, turnId, editId);
+          }}
+          onMoveToChat={() => {
+            agents.moveToChat(chatId, turnId, editId);
+          }}
+        />
+      );
+    }
+    case "permission": {
+      const { requestId } = segment.part;
+      return (
+        <PermissionPrompt
+          part={segment.part}
+          agent={agent}
+          onAnswer={(optionId) => {
+            agents.answerPermission(chatId, turnId, requestId, optionId);
+          }}
+        />
+      );
+    }
+    case "question": {
+      const { questionId } = segment.part;
+      return (
+        <QuestionPrompt
+          part={segment.part}
+          agent={agent}
+          onAnswer={(answer) => {
+            agents.answerQuestion(chatId, turnId, questionId, answer);
+          }}
+        />
+      );
+    }
+    case "shown":
+      return (
+        <div className="shown">
+          <p className="shown-title">
+            <Icon name="artifact" />
+            Showing {fileTitle(segment.part.path)}
+          </p>
+          {/\.(svg|html?)$/i.test(segment.part.path) && (
+            <ArtifactView path={segment.part.path} version={segment.key} />
+          )}
+        </div>
+      );
+  }
+}
+
+export function TurnView({
+  chatId,
+  turn,
+}: {
+  chatId: string;
+  turn: TurnState;
+}): ReactElement {
+  const { agents } = useWorkspace();
+  const runtimes = useAgents((state) => state.runtimes);
+  const refusals = useAgents((state) => state.refusals);
+  const agent = agentName(runtimes, turn.agent);
+  const mine = refusals.filter((refusal) => refusal.turnId === turn.turnId);
+  return (
+    <article className="turn" data-status={turn.status}>
+      <TriggerView trigger={turn.trigger} />
+      <div className="turn-body" aria-busy={turn.status === "running"}>
+        {turnSegments(turn).map((segment) => (
+          <SegmentView
+            key={segment.key}
+            chatId={chatId}
+            turn={turn}
+            agent={agent}
+            segment={segment}
+          />
+        ))}
+        {turn.sources.length > 0 && (
+          <ul className="sources" aria-label="Sources">
+            {turn.sources.map((source) => (
+              <li key={source.url}>
+                <a href={source.url} target="_blank" rel="noreferrer">
+                  <Icon name="globe" />
+                  <span>{source.title ?? new URL(source.url).hostname}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Status chatId={chatId} turn={turn} agent={agent} />
+        {mine.map((refusal) => (
+          <p key={refusal.editId ?? "turn"} className="refusal" role="alert">
+            <span>{refusalMessage(refusal)}</span>
+            <button
+              type="button"
+              className="button icon"
+              aria-label="Dismiss"
+              onClick={() => {
+                agents.dismissRefusal(refusal.turnId, refusal.editId);
+              }}
+            >
+              <Icon name="close" />
+            </button>
+          </p>
+        ))}
+      </div>
+    </article>
+  );
+}

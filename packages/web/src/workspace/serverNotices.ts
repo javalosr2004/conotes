@@ -18,6 +18,21 @@ const attempts: Record<string, string> = {
   "history.restore": "restore that version",
   "page.subscribe": "open the page",
   "page.steps": "save your latest edit",
+  "chat.create": "start the chat",
+  "chat.open": "open the chat",
+  "chat.send": "send your message",
+  "chat.cancel": "stop the agent",
+  "chat.rename": "rename the chat",
+  "chat.delete": "delete the chat",
+  "chat.setAgent": "change the chat's agent",
+  "chat.undo": "undo the agent's changes",
+  "edit.moveToChat": "move the text to the chat",
+  "permission.answer": "answer the agent",
+  "question.answer": "answer the agent",
+  "comment.create": "add the comment",
+  "comment.reply": "reply",
+  "thread.resolve": "change the thread",
+  "runtime.configure": "change that computer's settings",
 };
 
 const nextSteps: Record<ErrorMessage["code"], string> = {

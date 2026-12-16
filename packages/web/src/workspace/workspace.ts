@@ -1,9 +1,15 @@
+import { agentName } from "../agents/agentChoice";
+import { createAgents } from "../agents/agents";
+import type { Agents } from "../agents/agents";
 import type { SocketClient } from "../connection/socketClient";
 import { linkedFileUrl, linkedPath } from "../files/fileUrl";
 import { mountEditor } from "../page/editorBoundary";
 import type { MountEditor } from "../page/editorBoundary";
 import { createPageSessions } from "../page/pageSessions";
 import type { PageSessions } from "../page/pageSessions";
+import type { TurnLabel } from "../page/pageSession";
+import { closedPanel, showThread } from "../side/panelState";
+import type { SidePanel } from "../side/panelState";
 import { createStore } from "../state/store";
 import type { Store } from "../state/store";
 import { noTabs } from "../tabs/tabsState";
@@ -21,6 +27,8 @@ export interface Workspace {
   state: Store<WorkspaceState>;
   tabs: Store<TabsState>;
   ui: Store<WorkspaceUi>;
+  side: Store<SidePanel>;
+  agents: Agents;
   pages: PageSessions;
 }
 
@@ -32,6 +40,24 @@ export function createWorkspace(
   mount: MountEditor = mountEditor,
 ): Workspace {
   const state = createStore(emptyWorkspace);
+  const agents = createAgents({
+    send: client.send,
+    newId: () => crypto.randomUUID(),
+  });
+  const side = createStore(closedPanel);
+  const describeTurn = (turnId: string): TurnLabel | null => {
+    const current = agents.state.get();
+    for (const chat of current.open.values()) {
+      const turn = chat.turns.find((item) => item.turnId === turnId);
+      if (turn !== undefined) {
+        return {
+          agent: agentName(current.runtimes, turn.agent),
+          chat: chat.title || null,
+        };
+      }
+    }
+    return null;
+  };
   const entryOf = (pageId: string) => entryById(state.get(), pageId);
   const folderOfPage = (pageId: string): string =>
     folderOf(entryOf(pageId)?.path ?? "");
@@ -41,6 +67,8 @@ export function createWorkspace(
     state,
     tabs: createStore(noTabs),
     ui: createStore(initialUi),
+    side,
+    agents,
     pages: createPageSessions(
       client,
       {
@@ -59,6 +87,10 @@ export function createWorkspace(
               : (entries.get(path) ?? entries.get(path.replace(/\.md$/, "")));
           if (entry !== undefined) openEntry(workspace, entry);
           else window.open(href, "_blank", "noopener,noreferrer");
+        },
+        describeTurn,
+        showThread: (_pageId, threadId) => {
+          side.update((panel) => showThread(panel, threadId));
         },
       },
       mount,

@@ -43,6 +43,13 @@ export function openEntry(workspace: Workspace, entry: TreeEntry): void {
   }
 }
 
+export function openWorkspacePath(workspace: Workspace, path: string): void {
+  const entries = workspace.state.get().entries;
+  const clean = decodeURI(path).replace(/^\.?\//, "");
+  const entry = entries.get(clean) ?? entries.get(clean.replace(/\.md$/, ""));
+  if (entry !== undefined) openEntry(workspace, entry);
+}
+
 export function closePage(workspace: Workspace, pageId: string): void {
   workspace.tabs.update((tabs) => closeTab(tabs, pageId));
 }

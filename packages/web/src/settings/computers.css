@@ -1,0 +1,266 @@
+.modal.computers {
+  width: min(620px, calc(100vw - 24px));
+}
+
+.computers-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 20px 24px;
+}
+
+.computers-intro {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.runtime {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
+
+.runtime-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.runtime-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: var(--edge);
+}
+
+.runtime-dot[data-online="true"] {
+  background: #4ade80;
+}
+
+.runtime-text {
+  min-width: 0;
+}
+
+.runtime-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 500 15px/1.4 var(--sans);
+}
+
+.runtime-tag {
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+.runtime-meta {
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.runtime-folder {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.runtime-label {
+  margin: 4px 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.agent-list {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+}
+
+.agent-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+.agent-row:first-child {
+  border-top: 0;
+}
+
+.agent-text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.agent-name {
+  font-size: 14px;
+}
+
+.agent-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.agent-row[data-state="ready"] .agent-state {
+  color: #86efac;
+}
+
+.agent-row[data-state="failed"] .agent-state,
+.agent-row[data-state="needs-sign-in"] .agent-state {
+  color: #f0a08a;
+}
+
+.agent-message {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: 34px;
+  height: 20px;
+}
+
+.switch input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.switch input:disabled {
+  cursor: default;
+}
+
+.switch span {
+  width: 100%;
+  border-radius: 10px;
+  background: var(--bar);
+  transition: background-color var(--hover-time);
+  pointer-events: none;
+}
+
+.switch span::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink);
+  content: "";
+  transition: transform var(--hover-time) var(--ease-out);
+}
+
+.switch input:checked + span {
+  background: var(--accent);
+}
+
+.switch input:checked + span::after {
+  background: var(--paper);
+  transform: translateX(14px);
+}
+
+.switch input:disabled + span {
+  opacity: 0.4;
+}
+
+.switch input:focus-visible + span {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.add-agent summary {
+  color: var(--soft);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.add-agent form,
+.permission-default {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.add-agent form {
+  margin-top: 10px;
+}
+
+.add-agent label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.add-agent input {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--shell);
+  font: 13.5px var(--sans);
+}
+
+.add-agent .button {
+  align-self: flex-start;
+  border: 1px solid var(--line);
+}
+
+.permission-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.permission-choice input {
+  margin-top: 4px;
+  accent-color: var(--accent);
+}
+
+.permission-choice > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.permission-label {
+  font-size: 14px;
+}
+
+.permission-detail {
+  color: var(--muted);
+  font-size: 12.5px;
+}

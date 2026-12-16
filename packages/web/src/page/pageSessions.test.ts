@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { EditorHandle, EditorOptions, Peer } from "@conotes/editor";
+import type {
+  EditorHandle,
+  EditorOptions,
+  HighlightRange,
+  Peer,
+  StepOrigin,
+} from "@conotes/editor";
 import type { StepJson } from "@conotes/protocol";
 import { Window } from "happy-dom";
 import type { OutgoingMessage } from "../connection/messages";
@@ -14,6 +20,10 @@ const pageB = "00000000-0000-4000-8000-00000000000b";
 const pageC = "00000000-0000-4000-8000-00000000000c";
 const step: StepJson = { stepType: "replace", from: 1, to: 1 };
 const doc = { type: "doc" as const, content: [] };
+const turnOne = "00000000-0000-4000-8000-0000000000f1";
+const threadOne = "00000000-0000-4000-8000-0000000000e1";
+const threadTwo = "00000000-0000-4000-8000-0000000000e2";
+const at = "2026-12-16T10:00:00.000Z";
 
 interface FakeEditor {
   options: EditorOptions;
@@ -25,6 +35,9 @@ interface FakeEditor {
   peers: readonly Peer[];
   titles: string[];
   destroyed: boolean;
+  origins: StepOrigin[];
+  highlights: (readonly HighlightRange[] | string)[];
+  previews: string[];
 }
 
 function harness(open = true) {
@@ -42,13 +55,17 @@ function harness(open = true) {
       peers: [],
       titles: [],
       destroyed: false,
+      origins: [],
+      highlights: [],
+      previews: [],
     };
     editors.push(fake);
     const handle: EditorHandle = {
       version: () => fake.version,
       hasPending: () => fake.pending,
-      receiveSteps: (steps, clientId) => {
+      receiveSteps: (steps, clientId, origin = {}) => {
         fake.received.push(clientId);
+        fake.origins.push(origin);
         fake.version += steps.length;
       },
       rebase: (_doc, version) => {
@@ -79,6 +96,23 @@ function harness(open = true) {
       scrollToBlock: () => undefined,
       focus: () => undefined,
       selectBlocksIn: () => undefined,
+      setThreads: (ranges) => {
+        fake.highlights.push(ranges);
+      },
+      setThread: (id, range) => {
+        fake.highlights.push(range === null ? `-${id}` : `+${id}`);
+      },
+      setActiveThread: () => undefined,
+      selectionAnchor: () => null,
+      startPreview: (preview) => {
+        fake.previews.push(`start ${preview.editId} ${preview.label}`);
+      },
+      previewText: (editId, delta) => {
+        fake.previews.push(`text ${editId} ${delta}`);
+      },
+      endPreview: (editId) => {
+        fake.previews.push(`end ${editId}`);
+      },
     };
     return handle;
   };
@@ -93,6 +127,9 @@ function harness(open = true) {
       rename: () => undefined,
       fileUrl: (_pageId, href) => href,
       openLink: () => undefined,
+      describeTurn: (turnId) =>
+        turnId === turnOne ? { agent: "Claude Code", chat: "Roadmap" } : null,
+      showThread: () => undefined,
     },
     mount,
     2,
@@ -285,4 +322,105 @@ test("a page the server stopped following asks to follow it again", () => {
   pages.receive(lost);
   pages.receive(lost);
   assert.deepEqual(kinds(sent), ["page.subscribe", "page.subscribe@4"]);
+});
+
+test("an agent's steps carry their turn and edit to the editor, and its caret names the chat", () => {
+  const { pages, editors, snapshot } = harness();
+  pages.retain([pageA]);
+  snapshot(pageA, 3);
+  pages.receive({
+    v: 1,
+    type: "page.steps",
+    pageId: pageA,
+    version: 3,
+    clientId: `agent:${turnOne}`,
+    steps: [step],
+    turnId: turnOne,
+    editId: "e1",
+  });
+  assert.deepEqual(editors[0]?.origins, [{ turnId: turnOne, editId: "e1" }]);
+  pages.receive({
+    v: 1,
+    type: "presence.changed",
+    pageId: pageA,
+    peers: [
+      {
+        clientId: `agent:${turnOne}`,
+        name: "Claude Code",
+        color: "#a8844c",
+        agent: true,
+        turnId: turnOne,
+        selection: { anchor: 4, head: 4 },
+      },
+    ],
+  });
+  assert.equal(editors[0].peers[0]?.name, "Claude Code · Roadmap");
+});
+
+test("a long edit's preview starts, streams and ends in the editor", () => {
+  const { pages, editors, snapshot } = harness();
+  pages.retain([pageA]);
+  snapshot(pageA, 3);
+  const address = { v: 1 as const, pageId: pageA, editId: "e1" };
+  pages.receive({
+    ...address,
+    type: "preview.started",
+    turnId: turnOne,
+    version: 3,
+    from: 5,
+    to: 5,
+  });
+  pages.receive({ ...address, type: "preview.text", delta: "New text" });
+  pages.receive({ ...address, type: "preview.ended" });
+  assert.deepEqual(editors[0]?.previews, [
+    "start e1 Claude Code is writing · Roadmap",
+    "text e1 New text",
+    "end e1",
+  ]);
+});
+
+test("open threads highlight their text, and a resolved one stops", () => {
+  const { pages, editors, snapshot } = harness();
+  pages.retain([pageA]);
+  snapshot(pageA, 3);
+  const thread = (id: string, resolved: boolean, from: number) => ({
+    id,
+    anchor: { quote: "Ship", before: "", after: "" },
+    resolved,
+    comments: [
+      {
+        id: "00000000-0000-4000-8000-0000000000c1",
+        author: { kind: "person" as const, userId: "me", name: "Ana" },
+        body: "Why now?",
+        createdAt: at,
+      },
+    ],
+    range: { from, to: from + 4 },
+  });
+  pages.receive({
+    v: 1,
+    type: "threads.listed",
+    pageId: pageA,
+    version: 3,
+    threads: [thread(threadOne, false, 1), thread(threadTwo, true, 9)],
+  });
+  pages.receive({
+    v: 1,
+    type: "thread.changed",
+    pageId: pageA,
+    version: 3,
+    thread: thread(threadOne, true, 1),
+  });
+  assert.deepEqual(editors[0]?.highlights, [
+    [{ id: threadOne, from: 1, to: 5 }],
+    `-${threadOne}`,
+  ]);
+  const comments = pages.sessions.get().get(pageA)?.state.get().comments;
+  assert.deepEqual(
+    comments?.threads?.map((item) => [item.id, item.resolved]),
+    [
+      [threadOne, true],
+      [threadTwo, true],
+    ],
+  );
 });

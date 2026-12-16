@@ -25,6 +25,7 @@ export function WorkspaceProvider({
         clientId: client.clientId,
       });
       workspace.pages.resubscribe();
+      workspace.agents.resync();
     };
     const stopMessages = client.onMessage((message) => {
       receiveMessage(workspace, message, startUrl);

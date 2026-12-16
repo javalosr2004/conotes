@@ -1,0 +1,96 @@
+import type { ChatSummary } from "@conotes/protocol";
+import type { ReactElement } from "react";
+import { agentName, waitingFor } from "../agents/agentChoice";
+import { useAgents } from "../agents/useAgents";
+import { showChat } from "../side/panelState";
+import { useSide } from "../side/useSide";
+import { Icon } from "../ui/icons";
+import { WorkingDots } from "../ui/WorkingDots";
+import { useWorkspace } from "../workspace/WorkspaceContext";
+
+const timeFormat = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+});
+
+function statusText(
+  chat: ChatSummary,
+  waiting: string | null,
+  now: Date,
+): string {
+  switch (chat.status) {
+    case "running":
+      return "Working";
+    case "asking":
+      return "Needs your answer";
+    case "queued":
+      return waiting === null ? "Queued" : `Waiting for ${waiting}`;
+    case "idle": {
+      const updated = new Date(chat.updatedAt);
+      return updated.toDateString() === now.toDateString()
+        ? updated.toLocaleTimeString("en-US", {
+            hour: "numeric",
+            minute: "2-digit",
+          })
+        : timeFormat.format(updated);
+    }
+  }
+}
+
+export function ChatList(): ReactElement {
+  const workspace = useWorkspace();
+  const chats = useAgents((state) => state.chats);
+  const runtimes = useAgents((state) => state.runtimes);
+  const current = useSide((panel) => panel.chatId);
+  const now = new Date();
+  const sorted = [...chats.values()].toSorted((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt),
+  );
+  const open = (chatId: string | null): void => {
+    workspace.side.update((panel) => showChat(panel, chatId));
+  };
+  return (
+    <div className="chat-list-view">
+      <div className="chat-head">
+        <h2 className="chat-title">Chats</h2>
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            open(null);
+          }}
+        >
+          <Icon name="plus" />
+          New chat
+        </button>
+      </div>
+      {sorted.length === 0 ? (
+        <p className="chat-list-empty">No chats yet.</p>
+      ) : (
+        <ul className="chat-list" aria-label="Chats">
+          {sorted.map((chat) => (
+            <li key={chat.id}>
+              <button
+                type="button"
+                className="chat-row"
+                aria-current={chat.id === current ? "true" : undefined}
+                onClick={() => {
+                  open(chat.id);
+                }}
+              >
+                <span className="chat-row-title">{chat.title}</span>
+                <span className="chat-row-meta" data-status={chat.status}>
+                  {(chat.status === "running" || chat.status === "asking") && (
+                    <WorkingDots />
+                  )}
+                  {agentName(runtimes, chat.agent)} ·{" "}
+                  {statusText(chat, waitingFor(runtimes, chat.agent), now)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

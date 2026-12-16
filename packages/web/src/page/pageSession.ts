@@ -1,5 +1,10 @@
-import type { EditorHandle, EditorSnapshot, Peer } from "@conotes/editor";
-import type { ServerMessage } from "@conotes/protocol";
+import type {
+  EditorHandle,
+  EditorSnapshot,
+  Peer,
+  StepOrigin,
+} from "@conotes/editor";
+import type { ServerMessage, ThreadView } from "@conotes/protocol";
 import type { OutgoingMessage } from "../connection/messages";
 import { createStore } from "../state/store";
 import type { Store } from "../state/store";
@@ -18,6 +23,13 @@ export interface PageLinks {
   rename: (pageId: string, title: string) => void;
   fileUrl: (pageId: string, href: string) => string;
   openLink: (pageId: string, href: string) => void;
+  describeTurn: (turnId: string) => TurnLabel | null;
+  showThread: (pageId: string, threadId: string) => void;
+}
+
+export interface TurnLabel {
+  agent: string;
+  chat: string | null;
 }
 
 export interface PageSession {
@@ -31,6 +43,21 @@ export interface PageSession {
 }
 
 const presenceDelayMs = 60;
+const agentColor = "#f97316";
+
+type PresenceMessage = Extract<ServerMessage, { type: "presence.changed" }>;
+type StepsMessage = Extract<ServerMessage, { type: "page.steps" }>;
+
+function originOf(message: StepsMessage): StepOrigin {
+  return {
+    ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
+    ...(message.editId === undefined ? {} : { editId: message.editId }),
+  };
+}
+
+function highlightOf(thread: ThreadView): { from: number; to: number } | null {
+  return thread.resolved ? null : thread.range;
+}
 
 export function createPageSession(
   pageId: string,
@@ -43,6 +70,7 @@ export function createPageSession(
   const state = createStore(emptyPage);
   let editor: EditorHandle | null = null;
   let peers: readonly Peer[] = [];
+  let agentPeers: PresenceMessage["peers"] = [];
   let catchingUp = false;
   let sentSelection = "null";
   let presenceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -93,6 +121,9 @@ export function createPageSession(
       onOpenLink: (href) => {
         links.openLink(pageId, href);
       },
+      onThreadClick: (threadId) => {
+        links.showThread(pageId, threadId);
+      },
       fileUrl: (href) => links.fileUrl(pageId, href),
     });
     created.setPeers(peers);
@@ -107,7 +138,7 @@ export function createPageSession(
     const version = editor.version();
     if (message.version === version) {
       catchingUp = false;
-      editor.receiveSteps(message.steps, message.clientId);
+      editor.receiveSteps(message.steps, message.clientId, originOf(message));
     } else if (message.version > version && !catchingUp) {
       catchingUp = true;
       subscribe();
@@ -125,6 +156,57 @@ export function createPageSession(
       page.proseFocused === proseFocused ? page : { ...page, proseFocused },
     );
   };
+  const namePeers = (message: PresenceMessage): Peer[] =>
+    message.peers
+      .filter((peer) => peer.clientId !== transport.clientId)
+      .map((peer) => {
+        const turn =
+          peer.turnId === undefined ? null : links.describeTurn(peer.turnId);
+        const chat = turn?.chat ?? null;
+        return chat === null
+          ? peer
+          : { ...peer, name: `${peer.name} · ${chat}` };
+      });
+
+  const showThreads = (message: ServerMessage): void => {
+    if (message.type === "threads.listed") {
+      editor?.setThreads(
+        message.threads.flatMap((thread) => {
+          const range = highlightOf(thread);
+          return range === null ? [] : [{ id: thread.id, ...range }];
+        }),
+      );
+    } else if (message.type === "thread.changed") {
+      const range = highlightOf(message.thread);
+      editor?.setThread(
+        message.thread.id,
+        range === null ? null : { id: message.thread.id, ...range },
+      );
+    }
+  };
+
+  const showPreview = (message: ServerMessage): void => {
+    if (message.type === "preview.started") {
+      const turn = links.describeTurn(message.turnId);
+      const agent = turn?.agent ?? "An agent";
+      const peer = agentPeers.find((item) => item.turnId === message.turnId);
+      editor?.startPreview({
+        editId: message.editId,
+        from: message.from,
+        to: message.to,
+        label:
+          turn?.chat == null
+            ? `${agent} is writing`
+            : `${agent} is writing · ${turn.chat}`,
+        color: peer?.color ?? agentColor,
+      });
+    } else if (message.type === "preview.text") {
+      editor?.previewText(message.editId, message.delta);
+    } else if (message.type === "preview.ended") {
+      editor?.endPreview(message.editId);
+    }
+  };
+
   place.addEventListener("focusin", trackFocus);
   place.addEventListener("focusout", trackFocus);
 
@@ -148,12 +230,14 @@ export function createPageSession(
         catchingUp = true;
         subscribe();
       } else if (message.type === "presence.changed") {
-        peers = message.peers.filter(
-          (peer) => peer.clientId !== transport.clientId,
-        );
+        agentPeers = message.peers.filter((peer) => peer.agent);
+        peers = namePeers(message);
         editor?.setPeers(peers);
+      } else if (message.type.startsWith("preview.")) {
+        showPreview(message);
       } else {
         state.update((page) => reducePage(page, message));
+        showThreads(message);
       }
     },
     showTitle: (title) => {

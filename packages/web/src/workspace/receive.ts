@@ -5,6 +5,7 @@ import { errorNotice, goneNotice } from "./serverNotices";
 import type { Workspace } from "./workspace";
 import { reduceWorkspace } from "./workspaceState";
 import type { WorkspaceState } from "./workspaceState";
+import { openEntry, openDialog } from "./actions";
 import { withNotice } from "./workspaceUi";
 
 function pageIds(state: WorkspaceState): Set<string> {
@@ -28,7 +29,18 @@ function closeRemovedPages(
   workspace.tabs.update((tabs) => forgetTabs(tabs, (id) => !removed.has(id)));
 }
 
+function showPage(workspace: Workspace, message: ServerMessage): void {
+  if (message.type !== "chat.event" || message.event.type !== "page.shown") {
+    return;
+  }
+  const entry = workspace.state.get().entries.get(message.event.path);
+  if (entry?.kind === "page") openEntry(workspace, entry);
+}
+
 function openFirstPage(workspace: Workspace, urlPath: string): void {
+  if (urlPath.startsWith("/settings/computers")) {
+    openDialog(workspace, { kind: "computers" });
+  }
   if (workspace.tabs.get().active !== null) return;
   const state = workspace.state.get();
   const id = (entryByUrl(state, urlPath) ?? firstPage(state))?.id ?? null;
@@ -41,6 +53,8 @@ export function receiveMessage(
   message: ServerMessage,
   urlPath: string,
 ): void {
+  workspace.agents.receive(message);
+  showPage(workspace, message);
   if (message.type === "error") {
     workspace.pages.receive(message);
     const notice = errorNotice(message);
