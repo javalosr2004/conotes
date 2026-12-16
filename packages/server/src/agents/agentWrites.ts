@@ -131,7 +131,7 @@ export class AgentWrites {
         message,
       );
     } else if (refusal !== undefined) {
-      await this.restore(message.path, message.before ?? null);
+      await this.restore(message.path, message.before);
     } else {
       const page = this.page(message.path);
       if (page !== null) {
@@ -171,18 +171,21 @@ export class AgentWrites {
     await this.context.rescan();
   }
 
-  private async restore(path: string, before: string | null): Promise<void> {
+  private async restore(
+    path: string,
+    before: string | null | undefined,
+  ): Promise<boolean> {
     const page = this.page(path);
     if (page !== null && this.context.pages.liveDoc(page.pageId) !== null) {
       await this.context.pages.writeBack(page.pageId);
-      return;
+      return true;
     }
     const target = await realTarget(this.context.folder, path);
     if (target.kind === "state") {
       await this.context.state.changed(target.inside, true);
-      return;
+      return true;
     }
-    if (target.kind === "outside") return;
+    if (target.kind === "outside" || before === undefined) return false;
     if (before === null) {
       await rm(target.absolute, { force: true });
       this.context.wrote(path, null);
@@ -197,6 +200,7 @@ export class AgentWrites {
       );
     }
     await this.context.rescan();
+    return true;
   }
 
   private async refusal(
@@ -220,19 +224,18 @@ export class AgentWrites {
     }
     const refusal = await this.refusal(turn, message.path);
     if (refusal !== null) {
-      await this.restore(message.path, message.before ?? null);
+      const reason = (await this.restore(message.path, message.before))
+        ? `${refusal}. The change was undone`
+        : `${refusal}. The change could not be undone, so it is still in the file`;
       await this.context.chats.append(turn.chatId, {
         type: "edit.rejected",
         turnId: turn.turnId,
         at: now(),
         editId,
         path: message.path,
-        reason: refusal,
+        reason,
       });
-      this.answer(turn, message.path, by, {
-        kind: "rejected",
-        reason: refusal,
-      });
+      this.answer(turn, message.path, by, { kind: "rejected", reason });
       return;
     }
     const page = this.page(message.path);
@@ -247,7 +250,7 @@ export class AgentWrites {
         turnAuthor(turn, editId),
         true,
         (live) => {
-          if (before !== undefined && before !== message.content) {
+          if (typeof before === "string" && before !== message.content) {
             this.tookInBefore(turn, editId, live, before);
           }
         },
@@ -256,7 +259,7 @@ export class AgentWrites {
     } else {
       this.changes.fileChanged(turn.turnId, editId, {
         path: message.path,
-        before: message.before ?? null,
+        before: message.before,
         after: message.content,
       });
       await this.context.rescan();

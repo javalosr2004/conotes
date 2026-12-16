@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { watch } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { ignoreFileNames, isStatePath } from "@conotes/core";
 import type {
   RuntimeToServerMessage,
@@ -15,13 +16,15 @@ import {
   textFile,
 } from "./folderState";
 import type { KnownFile, ReadFile } from "./folderState";
+import { beforeOf, KnownFiles } from "./knownFiles";
+import type { BeforeField } from "./knownFiles";
 
 export interface FolderWatcher {
   serverWrote: (message: ServerToRuntimeMessage) => void;
   runtimeWrote: (
     path: string,
     content: string,
-  ) => { version: number | null; before: string | null };
+  ) => { version: number | null } & BeforeField;
   settled: () => Promise<void>;
   close: () => void;
 }
@@ -57,12 +60,13 @@ export async function watchFolder(
   settleMs = 50,
 ): Promise<FolderWatcher> {
   let ignored = await loadIgnored(folder);
-  const known = new Map<string, KnownFile>();
+  const known = new KnownFiles();
   const pending = new Set<string>();
   const markers = new Map<string, () => void>();
   const graceMs = Math.max(250, settleMs * 5);
   const leaving = new Map<string, Leaving>();
   let listening = false;
+  let closed = false;
   let timer: NodeJS.Timeout | null = null;
   let work: Promise<void> = Promise.resolve();
 
@@ -71,14 +75,13 @@ export async function watchFolder(
     if (before?.hash === file.hash) return;
     known.set(path, knownFile(file, before?.version ?? null));
     if (file.text === null) return;
-    const text = before?.text ?? null;
     send({
       v: 1,
       type: "file.changed",
       path,
       baseVersion: before?.version ?? null,
       content: file.text,
-      ...(text === null ? {} : { before: text }),
+      ...beforeOf(before),
     });
   };
 
@@ -94,7 +97,7 @@ export async function watchFolder(
       left.finish();
       return { from: left.path, file: left.file };
     }
-    for (const [from, file] of known) {
+    for (const [from, file] of known.entries()) {
       if (file.id !== id || from === path) continue;
       if ((await readForSync(folder, from)) !== null) continue;
       known.delete(from);
@@ -132,7 +135,7 @@ export async function watchFolder(
       } else if (file !== null && !ignored(path, false)) {
         appeared.set(path, file);
       } else if (file === null) {
-        for (const old of known.keys()) {
+        for (const old of known.paths()) {
           if (old === path || old.startsWith(`${path}/`)) removed.add(old);
         }
       }
@@ -246,22 +249,31 @@ export async function watchFolder(
       const before = known.get(path);
       const version = before?.version ?? null;
       known.set(path, knownFile(textFile(path, content), version));
-      return { version, before: before?.text ?? null };
+      return { version, ...beforeOf(before) };
     },
     settled: async () => {
+      if (closed) return;
       await markerSeen();
       reportState();
       for (;;) {
-        if (pending.size > 0) flushPending();
+        while (timer !== null) await sleep(settleMs);
         await work;
         if (leaving.size === 0) return;
         await Promise.all([...leaving.values()].map((left) => left.gone));
       }
     },
     close: () => {
+      closed = true;
       if (timer !== null) clearTimeout(timer);
+      timer = null;
       if (stateTimer !== null) clearTimeout(stateTimer);
-      for (const left of leaving.values()) clearTimeout(left.timer);
+      for (const left of leaving.values()) {
+        clearTimeout(left.timer);
+        left.finish();
+      }
+      leaving.clear();
+      for (const seen of markers.values()) seen();
+      markers.clear();
       watcher.close();
     },
   };

@@ -75,11 +75,13 @@ export async function saveTurnRecord(
   const file: TurnChangesFile = {
     pages: await linesOf(record.pages),
     files: record.files,
+    tooLarge: record.tooLarge,
     edits: await Promise.all(
       record.edits.map(async (edit) => ({
         editId: edit.editId,
         pages: await linesOf(edit.pages),
         files: edit.files,
+        tooLarge: edit.tooLarge,
         text: edit.text,
       })),
     ),
@@ -112,6 +114,7 @@ export async function readTurnRecord(
         after: docOf(page.after),
       })),
       files: set?.files ?? [],
+      tooLarge: set?.tooLarge ?? [],
     },
     text: set !== null && "text" in set ? set.text : null,
   };

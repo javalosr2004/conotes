@@ -202,13 +202,11 @@ function parsedGroup(group: TokenGroup): Node | null {
   }
 }
 
-function startsWithHtml(node: Node): boolean {
-  if (node.isTextblock) return node.firstChild?.type.name === "inline_html";
+function containsHtml(node: Node): boolean {
   let found = false;
   node.descendants((child) => {
-    if (child.isTextblock && child.firstChild?.type.name === "inline_html")
-      found = true;
-    return !found && !child.isTextblock;
+    if (child.type.name === "inline_html") found = true;
+    return !found;
   });
   return found;
 }
@@ -228,7 +226,7 @@ function readsBack(node: Node): boolean {
 
 function groupNode(group: TokenGroup): Node {
   const node = parsedGroup(group);
-  if (node === null || (startsWithHtml(node) && !readsBack(node)))
+  if (node === null || (containsHtml(node) && !readsBack(node)))
     return rawNode(group.source);
   return node;
 }

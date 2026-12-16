@@ -1,52 +1,16 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { FakeRuntime } from "../testing/fakeRuntime";
-import { TestClient, pageIdAt } from "../testing/testClient";
-import { makeWorkspace, readText } from "../testing/workspaceFolder";
-import { WorkspaceHost } from "../workspace/workspaceHost";
+import { startTurn } from "../testing/agentTurn";
+import { readText } from "../testing/workspaceFolder";
 
 const page = "## Q1\n\nShip the editor.\n\n## Notes\n\nKeep this.\n";
-const never = { saveDelayMs: 600_000, snapshotDelayMs: 600_000 };
-
-async function draftTurn(
-  files: Record<string, string> = { "Roadmap.md": page },
-) {
-  const folder = await makeWorkspace(files);
-  const host = await WorkspaceHost.open(folder, never);
-  const runtime = await FakeRuntime.attach(host, {
-    userId: "local",
-    name: "Ana",
-  });
-  const ana = new TestClient(host, "ana");
-  await ana.joined;
-  const pageId = pageIdAt(host, "Roadmap.md");
-  await ana.open(pageId);
-  const chatId = randomUUID();
-  const turnId = randomUUID();
-  await ana.request({
-    v: 1,
-    type: "chat.create",
-    chatId,
-    agent: { runtimeId: runtime.id, agent: "fake" },
-  });
-  await ana.request({
-    v: 1,
-    type: "chat.send",
-    chatId,
-    turnId,
-    text: "Go",
-    context: null,
-  });
-  await runtime.waitFor("turn.start");
-  const address = { v: 1, chatId, turnId } as const;
-  return { folder, host, runtime, ana, pageId, chatId, turnId, address };
-}
 
 test("a native edit's input streams into the page at its old text until its write lands", async () => {
-  const { folder, host, runtime, ana, pageId, address } = await draftTurn();
+  const { folder, host, runtime, ana, pageId, address } = await startTurn({
+    "Roadmap.md": page,
+  });
   await runtime.receive({
     ...address,
     type: "edit.draft",
@@ -106,7 +70,9 @@ test("a native edit's input streams into the page at its old text until its writ
 });
 
 test("a native edit that fails takes its preview away and leaves the page", async () => {
-  const { folder, host, runtime, ana, address } = await draftTurn();
+  const { folder, host, runtime, ana, address } = await startTurn({
+    "Roadmap.md": page,
+  });
   await runtime.receive({
     ...address,
     type: "edit.draft",
@@ -137,7 +103,9 @@ test("a native edit that fails takes its preview away and leaves the page", asyn
 });
 
 test("a draft still open when the turn ends is dropped, never written", async () => {
-  const { folder, host, runtime, ana, address } = await draftTurn();
+  const { folder, host, runtime, ana, address } = await startTurn({
+    "Roadmap.md": page,
+  });
   await runtime.receive({
     ...address,
     type: "edit.draft",
@@ -167,7 +135,9 @@ test("a draft still open when the turn ends is dropped, never written", async ()
 });
 
 test("a draft whose old text is not in the page shows nothing", async () => {
-  const { host, runtime, ana, address } = await draftTurn();
+  const { host, runtime, ana, address } = await startTurn({
+    "Roadmap.md": page,
+  });
   await runtime.receive({
     ...address,
     type: "edit.draft",

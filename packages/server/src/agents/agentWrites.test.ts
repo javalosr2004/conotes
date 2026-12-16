@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { mock, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Role } from "./agentContext";
+import { startTurn } from "../testing/agentTurn";
 import { FakeRuntime } from "../testing/fakeRuntime";
 import { TestClient, pageIdAt } from "../testing/testClient";
 import {
@@ -24,12 +25,14 @@ import { WorkspaceHost } from "../workspace/workspaceHost";
 
 const never = { saveDelayMs: 600_000, snapshotDelayMs: 600_000 };
 
-test("a rejected write is put back, for a page nobody has open and for any file", async () => {
+test("a rejected write is put back, for a page nobody has open and for any file the runtime kept", async () => {
   const files: Record<string, string> = {
     "Roadmap.md": "## Q1\n\nShip the editor.\n",
     "notes.txt": "kept\n",
     ".conotes/key": "secret\n",
+    "export.csv": "too large to keep\n",
   };
+  const unkept = "export.csv";
   const folder = await makeWorkspace(files);
   const roles = new Map<string, Role>([["ana", "editor"]]);
   const host = await WorkspaceHost.open(folder, {
@@ -61,7 +64,7 @@ test("a rejected write is put back, for a page nobody has open and for any file"
   const runtime = await FakeRuntime.attach(host, owner);
   const started = await runtime.waitFor("turn.start");
   assert.equal(started.role, "viewer");
-  const paths = ["Roadmap.md", "notes.txt", ".conotes/key"];
+  const paths = ["Roadmap.md", "notes.txt", ".conotes/key", unkept];
   await runtime.receive({
     v: 1,
     type: "turn.event",
@@ -83,15 +86,20 @@ test("a rejected write is put back, for a page nobody has open and for any file"
       path,
       baseVersion: null,
       content: "overwritten\n",
-      before: files[path],
+      ...(path === unkept ? {} : { before: files[path] }),
       by: { chatId, turnId, editId: "write" },
     });
-    const result = await runtime.waitFor(
+    const { result } = await runtime.waitFor(
       "file.result",
       (message) => message.path === path,
     );
-    assert.equal(result.result.kind, "rejected");
+    assert.equal(result.kind, "rejected");
+    assert.match(
+      result.reason,
+      path === unkept ? /could not be undone/ : /change was undone/,
+    );
   }
+  assert.equal(await readText(folder, unkept), "overwritten\n");
   assert.match(await readText(folder, "Roadmap.md"), /Ship the editor\.\n$/);
   assert.equal(await readText(folder, "notes.txt"), "kept\n");
   assert.equal(await readText(folder, ".conotes/key"), "secret\n");
@@ -262,5 +270,38 @@ test("putting back or undoing a write never writes through a link into .conotes 
       ana.of("chat.event").some((m) => m.event.type === "turn.undone"),
   );
   assert.equal(await readFile(join(outside, "kept.txt"), "utf8"), "written\n");
+  await host.close();
+});
+
+test("an agent's write reported after the server took it in still undoes with its turn", async () => {
+  const before = "Alpha.\n\nBravo.\n";
+  const written = "Alpha, agent.\n\nBravo.\n";
+  const { folder, host, runtime, ana, pageId, chatId, turnId } =
+    await startTurn({ "Roadmap.md": before });
+  await writeFile(join(folder, "Roadmap.md"), written);
+  await ana.request({ v: 1, type: "page.unsubscribe", pageId });
+  assert.notEqual(await readText(folder, "Roadmap.md"), written);
+  await runtime.receive({
+    v: 1,
+    type: "file.changed",
+    path: "Roadmap.md",
+    baseVersion: null,
+    content: written,
+    before,
+    by: { chatId, turnId, editId: "edit-1" },
+  });
+  await runtime.receive({
+    v: 1,
+    type: "turn.ended",
+    chatId,
+    turnId,
+    result: { kind: "finished", stopReason: "end_turn" },
+  });
+  await ana.request({ v: 1, type: "chat.undo", chatId, turnId, editId: null });
+  assert.deepEqual(ana.of("undo.refused"), []);
+  assert.match(
+    await readText(folder, "Roadmap.md"),
+    /^(---\n[\s\S]*?\n---\n)?Alpha\.\n\nBravo\.\n$/,
+  );
   await host.close();
 });

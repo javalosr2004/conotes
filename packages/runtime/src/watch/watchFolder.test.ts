@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
+import { heldTextLimit } from "./knownFiles";
 import { watchFolder } from "./watchFolder";
 
 const id = "4a7a4c1e-2f6b-4d3a-9c1e-5b6d7e8f9a0b";
@@ -118,4 +127,84 @@ test("a write in .conotes is reported by the time the watcher has settled", asyn
   await writeFile(join(folder, ".conotes", "log", "x.jsonl"), "agent\n");
   await watcher.settled();
   assert.ok(messages.some((message) => message.type === "state.changed"));
+});
+
+test("a change says the file was new with a null before, and leaves before out when the file was too large to keep", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "conotes-watch-"));
+  after(() => rm(folder, { recursive: true, force: true }));
+  const large = "x".repeat(heldTextLimit + 1);
+  await writeFile(join(folder, "export.csv"), large);
+  await writeFile(join(folder, "notes.txt"), "kept\n");
+  const messages: RuntimeToServerMessage[] = [];
+  const watcher = await watchFolder(
+    folder,
+    (message) => {
+      messages.push(message);
+    },
+    20,
+  );
+  after(() => {
+    watcher.close();
+  });
+  await writeFile(join(folder, "export.csv"), `${large}y`);
+  await writeFile(join(folder, "notes.txt"), "changed\n");
+  await writeFile(join(folder, "new.txt"), "new\n");
+  await watcher.settled();
+  const changes = new Map(
+    messages.flatMap((message) =>
+      message.type === "file.changed" ? [[message.path, message]] : [],
+    ),
+  );
+  assert.equal("before" in (changes.get("export.csv") ?? {}), false);
+  assert.equal(changes.get("notes.txt")?.before, "kept\n");
+  assert.equal(changes.get("new.txt")?.before, null);
+  assert.deepEqual(watcher.runtimeWrote("export.csv", "small"), {
+    version: null,
+  });
+  assert.deepEqual(watcher.runtimeWrote("export.csv", "smaller"), {
+    version: null,
+    before: "small",
+  });
+  assert.deepEqual(watcher.runtimeWrote("other.txt", "x"), {
+    version: null,
+    before: null,
+  });
+});
+
+test(
+  "waiting for the watcher to settle ends when it closes and leaves no marker",
+  { timeout: 10_000 },
+  async () => {
+    const folder = await mkdtemp(join(tmpdir(), "conotes-watch-"));
+    after(() => rm(folder, { recursive: true, force: true }));
+    const watcher = await watchFolder(folder, () => undefined, 20);
+    const settling = watcher.settled();
+    watcher.close();
+    await settling;
+    await watcher.settled();
+    assert.deepEqual(await readdir(join(folder, ".conotes", "tmp")), []);
+  },
+);
+
+test("settling waits for a file being written to go quiet before reading it", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "conotes-watch-"));
+  after(() => rm(folder, { recursive: true, force: true }));
+  await writeFile(join(folder, "Plan.md"), "Draft\n");
+  const contents: string[] = [];
+  const watcher = await watchFolder(
+    folder,
+    (message) => {
+      if (message.type === "file.changed") contents.push(message.content);
+    },
+    1000,
+  );
+  after(() => {
+    watcher.close();
+  });
+  await writeFile(join(folder, "Plan.md"), "");
+  const settling = watcher.settled();
+  await sleep(100);
+  await writeFile(join(folder, "Plan.md"), "Done\n");
+  await settling;
+  assert.deepEqual(contents, ["Done\n"]);
 });

@@ -122,7 +122,7 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
     path: workspacePathSchema,
     baseVersion: z.int().nonnegative().nullable(),
     content: z.string(),
-    before: z.string().optional(),
+    before: z.string().nullable().optional(),
     ...fileBy,
   }),
   z.strictObject({

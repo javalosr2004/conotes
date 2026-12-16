@@ -15,9 +15,16 @@ export interface FileChange {
   after: string;
 }
 
+export interface SeenFileChange {
+  path: string;
+  before: string | null | undefined;
+  after: string;
+}
+
 export interface Changes {
   pages: PageChange[];
   files: FileChange[];
+  tooLarge: string[];
 }
 
 export interface EditChanges extends Changes {
@@ -32,6 +39,7 @@ export interface TurnRecord extends Changes {
 interface ChangeSet {
   pages: Map<string, PageChange>;
   files: Map<string, FileChange>;
+  tooLarge: Set<string>;
 }
 
 interface RunningRecord {
@@ -41,7 +49,7 @@ interface RunningRecord {
 }
 
 function emptySet(): ChangeSet {
-  return { pages: new Map(), files: new Map() };
+  return { pages: new Map(), files: new Map(), tooLarge: new Set() };
 }
 
 function addPage(
@@ -64,18 +72,19 @@ function addPage(
   });
 }
 
-function addFile(set: ChangeSet, change: FileChange): void {
+function addFile(set: ChangeSet, change: SeenFileChange): void {
+  if (set.tooLarge.has(change.path)) return;
   const known = set.files.get(change.path);
-  set.files.set(change.path, {
-    ...change,
-    before: known === undefined ? change.before : known.before,
-  });
+  const before = known === undefined ? change.before : known.before;
+  if (before === undefined) set.tooLarge.add(change.path);
+  else set.files.set(change.path, { ...change, before });
 }
 
 function listed(set: ChangeSet | undefined): Changes {
   return {
     pages: [...(set?.pages.values() ?? [])],
     files: [...(set?.files.values() ?? [])],
+    tooLarge: [...(set?.tooLarge ?? [])],
   };
 }
 
@@ -96,7 +105,11 @@ export class TurnChanges {
     }
   }
 
-  fileChanged(turnId: string, editId: string | null, change: FileChange): void {
+  fileChanged(
+    turnId: string,
+    editId: string | null,
+    change: SeenFileChange,
+  ): void {
     const record = this.record(turnId);
     addFile(record.whole, change);
     if (editId !== null) addFile(this.editSet(record, editId), change);

@@ -26,10 +26,10 @@ function withoutEdit(text: string, diffs: readonly TextDiff[]): string | null {
 
 export function editLanded(
   diff: TextDiff,
-  write: { content: string; before?: string | undefined },
+  write: { content: string; before?: string | null | undefined },
 ): boolean {
   if (diff.newText !== "") return write.content.includes(diff.newText);
-  if (diff.oldText === null || write.before === undefined) return false;
+  if (diff.oldText === null || typeof write.before !== "string") return false;
   return (
     occurrences(write.before, diff.oldText) >
     occurrences(write.content, diff.oldText)
@@ -44,7 +44,7 @@ function wholeToNewest(
   const last = candidates.length - 1;
   return candidates.flatMap((candidate, index) => {
     if (index === last) return [{ ...report, by: candidate.by }];
-    return before === undefined
+    return typeof before !== "string"
       ? []
       : [{ ...report, content: before, by: candidate.by }];
   });

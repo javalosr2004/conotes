@@ -44,7 +44,8 @@ export class TurnUndo {
     const mayUndo =
       state.owner === listener.userId ||
       (canEdit(this.context.roleOf(listener.userId)) &&
-        changes.pages.length + changes.files.length > 0);
+        changes.pages.length + changes.files.length + changes.tooLarge.length >
+          0);
     if (!mayUndo) {
       throw new RequestError("forbidden", "Only the chat's owner can undo it");
     }
@@ -80,6 +81,10 @@ export class TurnUndo {
     );
     if (tangled.length > 0) {
       refuse("later-edits", tangled);
+      return;
+    }
+    if (changes.tooLarge.length > 0) {
+      refuse("too-large", changes.tooLarge);
       return;
     }
     const moved =

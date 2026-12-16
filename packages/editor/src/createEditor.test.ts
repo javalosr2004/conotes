@@ -79,7 +79,7 @@ test("a snapshot from the server keeps local edits and the editor", () => {
   assert.equal(editor.hasPending(), true);
   const snapshot: unknown = parseMarkdown("Before\n\nHello\n").doc.toJSON();
   editor.rebase(snapshot, 9);
-  assert.equal(place.querySelector(".conotes-prose"), prose);
+  assert.ok(place.querySelector(".conotes-prose") === prose);
   assert.equal(editor.version(), 9);
   assert.equal(place.querySelector(".conotes-prose p")?.textContent, "Before");
   assert.equal(place.querySelector(".conotes-prose h1")?.textContent, "Hello");

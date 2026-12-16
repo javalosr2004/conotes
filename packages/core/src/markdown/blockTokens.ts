@@ -356,9 +356,9 @@ export function createMarkdownTokenizer(): MarkdownParserEngine {
     let line = 0;
     const sourceOf = (range: LineRange): string =>
       lines.slice(range.from, range.to).join("\n");
-    const trimmed = (from: number, to: number): LineRange => {
+    const trimmed = (from: number, to: number, keep = from): LineRange => {
       let end = to;
-      while (end > from && isBlank(lines[end - 1])) end -= 1;
+      while (end > keep && isBlank(lines[end - 1])) end -= 1;
       return { from, to: end };
     };
     const addRaw = (range: LineRange): void => {
@@ -387,16 +387,22 @@ export function createMarkdownTokenizer(): MarkdownParserEngine {
       const startLine = token.map?.[0] ?? line;
       const endLine = tokens[end]?.map?.[1] ?? token.map?.[1] ?? startLine;
       coverUntil(startLine);
-      const range = trimmed(startLine, endLine);
       const group = tokens.slice(i, end + 1);
       if (everyTokenSupported(group)) {
+        const fenceEnd = Math.max(
+          startLine,
+          ...group
+            .filter((part) => part.type === "fence")
+            .map((part) => part.map?.[1] ?? 0),
+        );
+        const range = trimmed(startLine, endLine, fenceEnd);
         groups.push({
           tokens: convertTokens(state, group),
           range,
           source: sourceOf(range),
         });
       } else {
-        addRaw(range);
+        addRaw(trimmed(startLine, endLine));
       }
       line = endLine;
       i = end + 1;
