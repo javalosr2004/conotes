@@ -77,7 +77,8 @@ function codeFence(content: string, info: string): string {
   }
   const char = info.includes("`") ? "~" : "`";
   const fence = char.repeat(Math.max(3, longest + 1));
-  return `${fence}${info}\n${content === "" ? "" : `${content}\n`}${fence}`;
+  const space = info.startsWith(char) ? " " : "";
+  return `${fence}${space}${info}\n${content === "" ? "" : `${content}\n`}${fence}`;
 }
 
 export function serializeBlocks(

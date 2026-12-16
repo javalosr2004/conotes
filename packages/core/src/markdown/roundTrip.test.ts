@@ -208,6 +208,7 @@ test("known tricky inputs round-trip and never throw", () => {
     "word<!--\n***<!-- c -->\n\ufeff---\nid: 4\n---",
     "**word<strong>\nword**\n<em>\f</em>",
     "***<em>\n\ufeff*",
+    "~~~\t~~``",
   ];
   for (const file of files) {
     const page = readPage(file);
