@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
 import { heldTextLimit } from "./knownFiles";
 import { watchFolder } from "./watchFolder";
@@ -161,4 +169,42 @@ test("a change says the file was new with a null before, and leaves before out w
     version: null,
     before: null,
   });
+});
+
+test(
+  "waiting for the watcher to settle ends when it closes and leaves no marker",
+  { timeout: 10_000 },
+  async () => {
+    const folder = await mkdtemp(join(tmpdir(), "conotes-watch-"));
+    after(() => rm(folder, { recursive: true, force: true }));
+    const watcher = await watchFolder(folder, () => undefined, 20);
+    const settling = watcher.settled();
+    watcher.close();
+    await settling;
+    await watcher.settled();
+    assert.deepEqual(await readdir(join(folder, ".conotes", "tmp")), []);
+  },
+);
+
+test("settling waits for a file being written to go quiet before reading it", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "conotes-watch-"));
+  after(() => rm(folder, { recursive: true, force: true }));
+  await writeFile(join(folder, "Plan.md"), "Draft\n");
+  const contents: string[] = [];
+  const watcher = await watchFolder(
+    folder,
+    (message) => {
+      if (message.type === "file.changed") contents.push(message.content);
+    },
+    1000,
+  );
+  after(() => {
+    watcher.close();
+  });
+  await writeFile(join(folder, "Plan.md"), "");
+  const settling = watcher.settled();
+  await sleep(100);
+  await writeFile(join(folder, "Plan.md"), "Done\n");
+  await settling;
+  assert.deepEqual(contents, ["Done\n"]);
 });

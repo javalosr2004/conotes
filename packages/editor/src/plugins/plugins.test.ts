@@ -120,6 +120,6 @@ test("an empty page shows the page hint and an empty line shows the line hint", 
   );
   const page = mountView(docOf(paragraph("text"), paragraph()), 7);
   const hint = page.dom.querySelector(".is-hint");
-  assert.equal(hint, page.dom.lastElementChild);
+  assert.ok(hint === page.dom.lastElementChild);
   assert.match(hint?.getAttribute("data-hint") ?? "", /Type \//);
 });

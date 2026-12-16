@@ -4,9 +4,8 @@ import { parseMarkdown } from "@conotes/core";
 import type { StepJson } from "@conotes/protocol";
 import { EditorState, TextSelection } from "prosemirror-state";
 import { createEditor } from "./createEditor";
-import { revealTickMs } from "./plugins/reveal";
 import { selectionAnchor } from "./plugins/selectionAnchor";
-import "./testing/dom";
+import { browser } from "./testing/dom";
 
 function mount(markdown: string) {
   const place = document.createElement("main");
@@ -32,11 +31,6 @@ function insertText(at: number, text: string): StepJson {
   };
 }
 
-const wait = (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-
 test("a long edit streams as a read-only preview and goes when its steps land", () => {
   const { prose, editor } = mount("## Q1\n\nShip the editor.\n");
   const end = 21;
@@ -55,9 +49,8 @@ test("a long edit streams as a read-only preview and goes when its steps land", 
   editor.previewText("e1", "** and more.\n\nSec");
   const firstBlock = preview.querySelector(".agent-preview-body > p");
   editor.previewText("e1", "ond");
-  assert.equal(
-    preview.querySelector(".agent-preview-body > p"),
-    firstBlock,
+  assert.ok(
+    preview.querySelector(".agent-preview-body > p") === firstBlock,
     "the finished block keeps its node",
   );
   assert.equal(preview.querySelectorAll(".agent-preview-body > p").length, 2);
@@ -65,8 +58,8 @@ test("a long edit streams as a read-only preview and goes when its steps land", 
     turnId: "00000000-0000-4000-8000-000000000001",
     editId: "e1",
   });
-  assert.equal(prose.querySelector(".agent-preview"), null);
-  assert.equal(prose.querySelector(".reveal-pending"), null);
+  assert.equal(prose.querySelectorAll(".agent-preview").length, 0);
+  assert.equal(prose.querySelectorAll(".reveal-pending").length, 0);
   assert.match(prose.textContent, /Ship the editor\. Then the chat\./);
   editor.destroy();
 });
@@ -78,9 +71,9 @@ test("text an agent writes is revealed word by word with a caret leading", async
   });
   assert.ok(prose.querySelector(".reveal-pending"));
   assert.ok(prose.querySelector(".reveal-caret"));
-  await wait(revealTickMs * 20);
-  assert.equal(prose.querySelector(".reveal-pending"), null);
-  assert.equal(prose.querySelector(".reveal-caret"), null);
+  await browser.happyDOM.waitUntilComplete();
+  assert.equal(prose.querySelectorAll(".reveal-pending").length, 0);
+  assert.equal(prose.querySelectorAll(".reveal-caret").length, 0);
   editor.destroy();
 });
 

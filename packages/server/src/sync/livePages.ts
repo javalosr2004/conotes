@@ -158,6 +158,7 @@ export class LivePages {
       }
       const base = page.writtenDoc(baseVersion);
       const batch = await takeInFile(page, content, base, author);
+      if (batch === null) alreadyIn(page);
       const live = this.loaded.get(pageId);
       if (live !== undefined) {
         live.unreportedSince = null;

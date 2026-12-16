@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { watch } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { ignoreFileNames, isStatePath } from "@conotes/core";
 import type {
   RuntimeToServerMessage,
@@ -65,6 +66,7 @@ export async function watchFolder(
   const graceMs = Math.max(250, settleMs * 5);
   const leaving = new Map<string, Leaving>();
   let listening = false;
+  let closed = false;
   let timer: NodeJS.Timeout | null = null;
   let work: Promise<void> = Promise.resolve();
 
@@ -250,19 +252,28 @@ export async function watchFolder(
       return { version, ...beforeOf(before) };
     },
     settled: async () => {
+      if (closed) return;
       await markerSeen();
       reportState();
       for (;;) {
-        if (pending.size > 0) flushPending();
+        while (timer !== null) await sleep(settleMs);
         await work;
         if (leaving.size === 0) return;
         await Promise.all([...leaving.values()].map((left) => left.gone));
       }
     },
     close: () => {
+      closed = true;
       if (timer !== null) clearTimeout(timer);
+      timer = null;
       if (stateTimer !== null) clearTimeout(stateTimer);
-      for (const left of leaving.values()) clearTimeout(left.timer);
+      for (const left of leaving.values()) {
+        clearTimeout(left.timer);
+        left.finish();
+      }
+      leaving.clear();
+      for (const seen of markers.values()) seen();
+      markers.clear();
       watcher.close();
     },
   };

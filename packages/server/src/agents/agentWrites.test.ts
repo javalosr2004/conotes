@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { mock, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Role } from "./agentContext";
+import { startTurn } from "../testing/agentTurn";
 import { FakeRuntime } from "../testing/fakeRuntime";
 import { TestClient, pageIdAt } from "../testing/testClient";
 import {
@@ -269,5 +270,38 @@ test("putting back or undoing a write never writes through a link into .conotes 
       ana.of("chat.event").some((m) => m.event.type === "turn.undone"),
   );
   assert.equal(await readFile(join(outside, "kept.txt"), "utf8"), "written\n");
+  await host.close();
+});
+
+test("an agent's write reported after the server took it in still undoes with its turn", async () => {
+  const before = "Alpha.\n\nBravo.\n";
+  const written = "Alpha, agent.\n\nBravo.\n";
+  const { folder, host, runtime, ana, pageId, chatId, turnId } =
+    await startTurn({ "Roadmap.md": before });
+  await writeFile(join(folder, "Roadmap.md"), written);
+  await ana.request({ v: 1, type: "page.unsubscribe", pageId });
+  assert.notEqual(await readText(folder, "Roadmap.md"), written);
+  await runtime.receive({
+    v: 1,
+    type: "file.changed",
+    path: "Roadmap.md",
+    baseVersion: null,
+    content: written,
+    before,
+    by: { chatId, turnId, editId: "edit-1" },
+  });
+  await runtime.receive({
+    v: 1,
+    type: "turn.ended",
+    chatId,
+    turnId,
+    result: { kind: "finished", stopReason: "end_turn" },
+  });
+  await ana.request({ v: 1, type: "chat.undo", chatId, turnId, editId: null });
+  assert.deepEqual(ana.of("undo.refused"), []);
+  assert.match(
+    await readText(folder, "Roadmap.md"),
+    /^(---\n[\s\S]*?\n---\n)?Alpha\.\n\nBravo\.\n$/,
+  );
   await host.close();
 });
