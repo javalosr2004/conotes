@@ -2,7 +2,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { TreeEntry } from "@conotes/protocol";
 import { frontmatterField, frontmatterOf } from "./frontmatter";
-import type { IgnoreRule } from "./ignoreRules";
+import type { IgnoreRule } from "@conotes/core";
 import { orderedNames, readOrder } from "./order";
 import { derivedPageId, frontmatterPageId } from "./pageIds";
 

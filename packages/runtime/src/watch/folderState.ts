@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import ignore from "ignore";
+import { ignoreFileNames, ignoreRule } from "@conotes/core";
+import type { IgnoreRule } from "@conotes/core";
 
 export const maxSyncedBytes = 20 * 1024 * 1024;
 
@@ -29,15 +30,13 @@ export function idOf(path: string, text: string): string | null {
   return idLine.exec(text)?.[1]?.toLowerCase() ?? null;
 }
 
-export type Ignored = (path: string) => boolean;
-
-export async function loadIgnored(folder: string): Promise<Ignored> {
-  const rules = ignore();
-  for (const name of [".gitignore", ".conotesignore"]) {
-    rules.add(await readFile(join(folder, name), "utf8").catch(() => ""));
-  }
-  return (path) =>
-    path.split("/").some((part) => part.startsWith(".")) || rules.ignores(path);
+export async function loadIgnored(folder: string): Promise<IgnoreRule> {
+  const texts = await Promise.all(
+    ignoreFileNames.map((name) =>
+      readFile(join(folder, name), "utf8").catch(() => ""),
+    ),
+  );
+  return ignoreRule(texts);
 }
 
 export async function readForSync(
@@ -64,7 +63,7 @@ export async function readForSync(
 export async function filesUnder(
   folder: string,
   start: string,
-  ignored: Ignored,
+  ignored: IgnoreRule,
 ): Promise<string[]> {
   const entries = await readdir(join(folder, start), {
     withFileTypes: true,
@@ -72,7 +71,7 @@ export async function filesUnder(
   const files: string[] = [];
   for (const entry of entries) {
     const path = start === "" ? entry.name : `${start}/${entry.name}`;
-    if (ignored(entry.isDirectory() ? `${path}/` : path)) continue;
+    if (ignored(path, entry.isDirectory())) continue;
     if (entry.isDirectory())
       files.push(...(await filesUnder(folder, path, ignored)));
     else if (entry.isFile()) files.push(path);

@@ -93,6 +93,9 @@ importers:
       '@conotes/protocol':
         specifier: workspace:*
         version: link:../protocol
+      ignore:
+        specifier: 7.0.17
+        version: 7.0.17
       markdown-it:
         specifier: 15.0.3
         version: 15.0.3
@@ -185,12 +188,12 @@ importers:
       '@agentclientprotocol/sdk':
         specifier: 2.13.2
         version: 2.13.2(zod@4.6.7)
+      '@conotes/core':
+        specifier: workspace:*
+        version: link:../core
       '@conotes/protocol':
         specifier: workspace:*
         version: link:../protocol
-      ignore:
-        specifier: 7.0.17
-        version: 7.0.17
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -207,9 +210,6 @@ importers:
       '@conotes/protocol':
         specifier: workspace:*
         version: link:../protocol
-      ignore:
-        specifier: 7.0.17
-        version: 7.0.17
       prosemirror-model:
         specifier: 1.25.13
         version: 1.25.13

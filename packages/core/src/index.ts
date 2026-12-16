@@ -15,3 +15,5 @@ export { mergeBlocks } from "./blocks/merge.hot";
 export type { MergeChunk } from "./blocks/merge.hot";
 export { mergeDoc } from "./blocks/mergeDoc";
 export type { BlockConflict, DocMerge } from "./blocks/mergeDoc";
+export { ignoreFileNames, ignoreRule } from "./tree/ignoreRule";
+export type { IgnoreRule } from "./tree/ignoreRule";

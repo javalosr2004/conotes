@@ -1,4 +1,5 @@
 import { watch } from "node:fs";
+import { ignoreFileNames } from "@conotes/core";
 import type {
   RuntimeToServerMessage,
   ServerToRuntimeMessage,
@@ -59,9 +60,7 @@ export async function watchFolder(
   };
 
   const settle = async (paths: string[]): Promise<void> => {
-    if (
-      paths.some((path) => path === ".gitignore" || path === ".conotesignore")
-    ) {
+    if (paths.some((path) => ignoreFileNames.some((name) => name === path))) {
       ignored = await loadIgnored(folder);
     }
     const appeared = new Map<string, ReadFile>();
@@ -73,7 +72,7 @@ export async function watchFolder(
           const read = await readForSync(folder, inside);
           if (read !== null && read !== "folder") appeared.set(inside, read);
         }
-      } else if (file !== null && !ignored(path)) {
+      } else if (file !== null && !ignored(path, false)) {
         appeared.set(path, file);
       } else if (file === null) {
         for (const old of known.keys()) {
