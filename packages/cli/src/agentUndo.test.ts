@@ -254,8 +254,10 @@ async function runInterleaved(place: Place): Promise<{
   await passGate(tab, alpha.chatId, alpha.turnId, 1);
   await applied(alpha, 2);
   await passGate(tab, charlie.chatId, charlie.turnId, 2);
-  await turnEnded(tab, alpha.chatId, alpha.turnId);
-  await turnEnded(tab, charlie.chatId, charlie.turnId);
+  for (const turn of [alpha, charlie]) {
+    const ended = await turnEnded(tab, turn.chatId, turn.turnId);
+    assert.equal(ended.status, "finished", ended.error ?? "");
+  }
   await eventually(
     async () =>
       (await roadmapText(place)) === "Alpha2.+\n\nBravo.\n\nCharlie2.+\n",
@@ -344,7 +346,7 @@ test("two chats writing a page at the same moment each undo only their own edits
   });
   const server = await serveAgents(place, {
     alpha: atOnce("Alpha", 0),
-    charlie: atOnce("Charlie", 15),
+    charlie: atOnce("Charlie", 30),
   });
   const tab = await Tab.open(server);
   await tab.subscribe(roadmap);
@@ -355,8 +357,10 @@ test("two chats writing a page at the same moment each undo only their own edits
     chatId: charlieChat,
     turnId: sendMessage(tab, charlieChat),
   };
-  await turnEnded(tab, alpha.chatId, alpha.turnId);
-  await turnEnded(tab, charlie.chatId, charlie.turnId);
+  for (const turn of [alpha, charlie]) {
+    const ended = await turnEnded(tab, turn.chatId, turn.turnId);
+    assert.equal(ended.status, "finished", ended.error ?? "");
+  }
   await eventually(
     async () =>
       (await roadmapText(place)) === "Alpha2.+\n\nBravo.\n\nCharlie2.+\n",
