@@ -187,3 +187,16 @@ test("a long edit that cannot open or commit always answers the agent", async ()
   assert.equal(await readText(folder, "notes"), "A file where a folder was.\n");
   await host.close();
 });
+
+test("a long edit of a plain file whose find text changed meanwhile is rejected, not appended", async () => {
+  const { folder, host, start, write } = await turnWith({
+    "plan.svg": '<svg><rect id="a"/></svg>\n',
+  });
+  assert.equal(await start("moved", "plan.svg", '<rect id="a"/>'), "opened");
+  const changed = '<svg><rect id="b"/></svg>\n';
+  await writeFile(join(folder, "plan.svg"), changed);
+  const result = await write("moved", '<circle r="3"/>');
+  assert.equal(result.kind, "rejected");
+  assert.equal(await readText(folder, "plan.svg"), changed);
+  await host.close();
+});

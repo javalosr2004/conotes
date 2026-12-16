@@ -403,9 +403,12 @@ export class LongEdits {
       });
     }
     const before = await readTextOrNull(join(this.context.folder, edit.path));
-    const text = before ?? "";
-    const next =
-      splice(text, edit.find, edit.mode, edit.content) ?? text + edit.content;
+    const next = splice(before ?? "", edit.find, edit.mode, edit.content);
+    if (next === null) {
+      throw new Error(
+        `${edit.path} changed while you wrote and find no longer matches one place, so nothing was written; read it and try again`,
+      );
+    }
     await this.writes.writeFile(
       edit.turn,
       edit.editId,
