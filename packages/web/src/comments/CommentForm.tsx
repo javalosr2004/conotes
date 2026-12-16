@@ -12,7 +12,7 @@ export function CommentForm({
   label: string;
   placeholder: string;
   focusKey: number;
-  agentReady: boolean;
+  agentReady: boolean | null;
   onSubmit: (body: string, toAgent: boolean) => void;
   onCancel: (() => void) | null;
 }): ReactElement {
@@ -50,7 +50,7 @@ export function CommentForm({
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
             event.preventDefault();
-            submit(event.shiftKey && agentReady);
+            submit(event.shiftKey && agentReady === true);
           } else if (event.key === "Escape" && onCancel !== null) {
             event.preventDefault();
             onCancel();
@@ -63,17 +63,19 @@ export function CommentForm({
             Cancel
           </button>
         )}
-        <button
-          type="button"
-          className="button"
-          disabled={empty || !agentReady}
-          title={agentReady ? "Ctrl or ⌘ Shift Enter" : "No agent is set up"}
-          onClick={() => {
-            submit(true);
-          }}
-        >
-          Send to agent
-        </button>
+        {agentReady !== null && (
+          <button
+            type="button"
+            className="button"
+            disabled={empty || !agentReady}
+            title={agentReady ? "Ctrl or ⌘ Shift Enter" : "No agent is set up"}
+            onClick={() => {
+              submit(true);
+            }}
+          >
+            Send to agent
+          </button>
+        )}
         <button type="submit" className="button primary" disabled={empty}>
           Comment
         </button>

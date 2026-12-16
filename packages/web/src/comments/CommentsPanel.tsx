@@ -26,7 +26,10 @@ function PageComments({ session }: { session: PageSession }): ReactElement {
   const activeThread = useSide((panel) => panel.activeThread);
   const focus = useSide((panel) => panel.focus);
   const runtimes = useAgents((state) => state.runtimes);
-  const agentReady = agentOptions(runtimes).length > 0;
+  const agentReady =
+    workspace.account?.session.kind === "guest"
+      ? null
+      : agentOptions(runtimes).length > 0;
   const threads = comments.threads ?? [];
   const open = threads.filter((thread) => !isResolved(comments, thread));
   const resolved = threads.filter((thread) => isResolved(comments, thread));
