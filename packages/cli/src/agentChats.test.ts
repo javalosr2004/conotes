@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { appendFile, readFile } from "node:fs/promises";
+import { appendFile, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { foldChat } from "@conotes/core";
@@ -199,6 +199,50 @@ test("a comment sent to an agent before any session exists starts a chat", async
     () => tab.of("thread.changed").length > seen,
   );
   assert.equal(tab.chat(chatId).turns.length, 1);
+  await server.close();
+});
+
+test("a comment sent again after its chat could not be saved starts its turn", async () => {
+  const place = await makePlace();
+  const server = await serveAgents(place, {
+    commenter: { scenario: fakeScenarios.reply },
+  });
+  const tab = await Tab.open(server);
+  const pageId = await tab.subscribe("Roadmap.md");
+  const chats = join(place.folder, ".conotes", "chats");
+  await rm(chats, { recursive: true, force: true });
+  await writeFile(chats, "in the way\n");
+  const chatId = randomUUID();
+  const create = {
+    type: "comment.create",
+    pageId,
+    threadId: randomUUID(),
+    commentId: randomUUID(),
+    anchor: { quote: "Ship the editor.", before: "Q1\n", after: "" },
+    body: "Tighten this line",
+    toAgent: {
+      kind: "new",
+      chatId,
+      agent: { runtimeId: server.runtime.id, agent: "commenter" },
+    },
+  } as const;
+  tab.send(create);
+  await tab.wait("error", (message) => message.request === "comment.create");
+  await rm(chats);
+  tab.send(create);
+  const summary = await tab.wait(
+    "chat.changed",
+    (message) => message.chat.id === chatId,
+  );
+  assert.equal(summary.chat.title, "Tighten this line");
+  tab.send({ type: "chat.open", chatId });
+  await tab.wait("chat.opened", (message) => message.chatId === chatId);
+  const turn = await tab.until(
+    () => tab.chat(chatId).turns[0] ?? null,
+    "the comment's turn",
+  );
+  assert.equal(turn.trigger.kind, "comment");
+  assert.equal((await turnEnded(tab, chatId, turn.turnId)).status, "finished");
   await server.close();
 });
 

@@ -131,9 +131,14 @@ export class ChatBook {
       queue: Promise.resolve(),
       openers: new Set(),
     });
-    await this.inQueue(chatId, () =>
-      appendChatEvents(this.folder, chatId, [created]),
-    );
+    try {
+      await this.inQueue(chatId, () =>
+        appendChatEvents(this.folder, chatId, [created]),
+      );
+    } catch (error) {
+      this.chats.delete(chatId);
+      throw error;
+    }
     this.announce(chatId, "");
     return true;
   }

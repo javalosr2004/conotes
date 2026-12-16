@@ -268,22 +268,29 @@ export class Comments {
         ? {}
         : { sentTo: { chatId: message.toAgent.chatId, turnId } }),
     };
-    const outcome = { added: false };
+    const sent: { turnId: string | null } = {
+      turnId: message.toAgent === null ? null : turnId,
+    };
     await this.change(message.pageId, (threads, page) => {
       const known = threads.find((thread) =>
         thread.comments.some((item) => item.id === message.commentId),
       );
-      if (known !== undefined) return Promise.resolve(known);
-      outcome.added = true;
-      return Promise.resolve(place(threads, page, comment));
+      if (known === undefined) {
+        return Promise.resolve(place(threads, page, comment));
+      }
+      const earlier = known.comments.find(
+        (item) => item.id === message.commentId,
+      );
+      sent.turnId = earlier?.sentTo?.turnId ?? null;
+      return Promise.resolve(known);
     });
-    if (!outcome.added || message.toAgent === null) return;
+    if (sent.turnId === null || message.toAgent === null) return;
     await this.inbox.send(listener, message.toAgent, {
       pageId: message.pageId,
       threadId: message.threadId,
       commentId: message.commentId,
       body: message.body,
-      turnId,
+      turnId: sent.turnId,
     });
   }
 
