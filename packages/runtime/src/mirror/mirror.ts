@@ -89,7 +89,7 @@ export class Mirror implements FolderWatcher {
 
   serverWrote(message: ServerToRuntimeMessage): void {
     if (message.type === "file.update") {
-      void this.enqueue(() => this.update(message));
+      void this.enqueue(() => this.writing(() => this.update(message)));
     } else if (message.type === "file.listed") {
       void this.enqueue(() => this.listed(message));
     } else if (message.type === "mirror.caughtUp") {
@@ -106,6 +106,10 @@ export class Mirror implements FolderWatcher {
         version: this.state.record(path)?.version ?? null,
       }
     );
+  }
+
+  writing<T>(write: () => Promise<T>): Promise<T> {
+    return this.watcher === null ? write() : this.watcher.writing(write);
   }
 
   async settled(): Promise<void> {
@@ -203,32 +207,35 @@ export class Mirror implements FolderWatcher {
 
   private async listed(message: Of<"file.listed">): Promise<void> {
     const { path, size, sha256 } = message;
-    const disk = await readForSync(this.options.folder, path);
-    if (disk !== null && disk !== "folder" && disk.hash === sha256) {
-      this.watcher?.serverWrote(message);
-      await this.state.keep(path, { hash: sha256, version: null }, null);
-      return;
-    }
-    if (await this.changedHere(path)) await this.keepCopy(path);
-    if (size > mirrorFileLimit) {
+    const fetching = await this.writing(async () => {
+      const disk = await readForSync(this.options.folder, path);
+      if (disk !== null && disk !== "folder" && disk.hash === sha256) {
+        this.watcher?.serverWrote(message);
+        await this.state.keep(path, { hash: sha256, version: null }, null);
+        return false;
+      }
+      if (await this.changedHere(path)) await this.keepCopy(path);
+      if (size <= mirrorFileLimit) return true;
       this.state.list(path, size, sha256);
-      return;
-    }
-    await this.fetch(path, sha256);
+      return false;
+    });
+    if (fetching) await this.fetch(path, sha256);
   }
 
   private async fetch(path: string, sha256: string): Promise<void> {
     const bytes = await this.options.fetchFile(path);
     const hash = hashText(bytes);
-    this.watcher?.serverWrote({
-      v: 1,
-      type: "file.listed",
-      seq: this.state.seq,
-      path,
-      size: bytes.length,
-      sha256: hash === sha256 ? sha256 : hash,
+    await this.writing(async () => {
+      this.watcher?.serverWrote({
+        v: 1,
+        type: "file.listed",
+        seq: this.state.seq,
+        path,
+        size: bytes.length,
+        sha256: hash === sha256 ? sha256 : hash,
+      });
+      await this.write(path, bytes);
     });
-    await this.write(path, bytes);
     await this.state.keep(path, { hash, version: null }, null);
   }
 

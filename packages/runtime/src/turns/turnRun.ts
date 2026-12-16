@@ -42,6 +42,7 @@ export interface TurnContext {
   send: (message: RuntimeToServerMessage) => void;
   permissionDefault: () => PermissionDefault;
   runtimeWrote: FolderWatcher["runtimeWrote"];
+  writing: FolderWatcher["writing"];
   notes: string[];
 }
 
@@ -384,8 +385,11 @@ export class TurnRun {
     const editId = this.latestEdit;
     const result = this.resultOf(inside, editId);
     await mkdir(dirname(this.absolute(inside)), { recursive: true });
-    const { version, ...before } = this.context.runtimeWrote(inside, content);
-    await writeFile(this.absolute(inside), content);
+    const { version, ...before } = await this.context.writing(async () => {
+      const known = this.context.runtimeWrote(inside, content);
+      await writeFile(this.absolute(inside), content);
+      return known;
+    });
     this.context.send({
       v: 1,
       type: "file.changed",

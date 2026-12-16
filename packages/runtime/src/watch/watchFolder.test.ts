@@ -77,6 +77,41 @@ test("the watcher reports changes with the page they replaced, moves and removal
   ]);
 });
 
+test("a write the mirror makes is never seen half done, even when the disk is slow", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "conotes-watch-"));
+  after(() => rm(folder, { recursive: true, force: true }));
+  const page = `---\nid: ${id}\n---\n`;
+  await writeFile(join(folder, "Untitled.md"), page);
+  const messages: RuntimeToServerMessage[] = [];
+  const watcher = await watchFolder(
+    folder,
+    (message) => {
+      messages.push(message);
+    },
+    20,
+  );
+  after(() => {
+    watcher.close();
+  });
+  const update = (content: string | null) => ({
+    v: 1 as const,
+    type: "file.update" as const,
+    seq: 1,
+    path: "Untitled.md",
+    content,
+    version: null,
+  });
+  await watcher.writing(async () => {
+    watcher.serverWrote(update(null));
+    await rm(join(folder, "Untitled.md"));
+    watcher.serverWrote(update(page));
+    await sleep(200);
+    await writeFile(join(folder, "Untitled.md"), page);
+  });
+  await watcher.settled();
+  assert.deepEqual(messages, []);
+});
+
 test("steady writes in .conotes neither hold back a page's change nor go unreported", async () => {
   const folder = await mkdtemp(join(tmpdir(), "conotes-watch-"));
   after(() => rm(folder, { recursive: true, force: true }));

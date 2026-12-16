@@ -27,6 +27,7 @@ export interface FolderWatcher {
     path: string,
     content: string,
   ) => { version: number | null } & BeforeField;
+  writing: <T>(write: () => Promise<T>) => Promise<T>;
   settled: () => Promise<void>;
   close: () => void;
 }
@@ -283,6 +284,14 @@ export async function watchFolder(
       const version = before?.version ?? null;
       known.set(path, knownFile(textFile(path, content), version));
       return { version, ...beforeOf(before) };
+    },
+    writing: (write) => {
+      const result = work.then(write);
+      work = result.then(
+        () => undefined,
+        () => undefined,
+      );
+      return result;
     },
     settled: async () => {
       if (closed) return;
