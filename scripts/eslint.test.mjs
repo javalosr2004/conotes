@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
+import { workspaceDependencies } from "../eslint.config.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const eslint = new ESLint({ cwd: root });
@@ -71,15 +72,80 @@ test("imports stay inside the package and go through each package's index", asyn
   assert.equal(boundary.length, 3, found.join("\n"));
 });
 
-test("server may not import runtime even if listed", async () => {
+test("a package imports another only if its package.json lists it", async () => {
   const found = await problems(
     'import { x } from "@conotes/runtime";\nexport { x };\n',
     "packages/server/src/example.mjs",
   );
   assert.ok(
-    found.some((line) => line.includes("may not depend on @conotes/runtime")),
+    found.some((line) =>
+      line.includes("@conotes/runtime is not listed in @conotes/server"),
+    ),
     found.join("\n"),
   );
+});
+
+const architecture = {
+  protocol: [],
+  core: ["protocol"],
+  editor: ["core"],
+  web: ["editor"],
+  server: ["core"],
+  runtime: ["core"],
+  cli: ["server", "runtime"],
+  e2e: ["cli"],
+  bench: ["core"],
+};
+
+function reachable(graph, from) {
+  const found = new Set();
+  const visit = (name) => {
+    for (const next of graph[name] ?? []) {
+      if (!found.has(next)) {
+        found.add(next);
+        visit(next);
+      }
+    }
+  };
+  visit(from);
+  return found;
+}
+
+function directionProblems(graph) {
+  const problems = [];
+  for (const [name, dependencies] of Object.entries(graph)) {
+    if (!(name in architecture))
+      problems.push(`${name} is not in the architecture`);
+    for (const dependency of dependencies) {
+      if (!reachable(architecture, name).has(dependency))
+        problems.push(`${name} may not depend on ${dependency}`);
+    }
+  }
+  for (const [a, b] of [
+    ["server", "runtime"],
+    ["runtime", "server"],
+  ]) {
+    if (reachable(graph, a).has(b)) problems.push(`${a} reaches ${b}`);
+  }
+  return problems;
+}
+
+test("package.json dependencies follow the architecture's direction", () => {
+  assert.deepEqual(directionProblems(workspaceDependencies), []);
+  assert.deepEqual(
+    Object.keys(workspaceDependencies).sort(),
+    Object.keys(architecture).sort(),
+  );
+});
+
+test("a dependency against the direction is a problem", () => {
+  assert.deepEqual(
+    directionProblems({ ...architecture, server: ["core", "runtime"] }),
+    ["server may not depend on runtime", "server reaches runtime"],
+  );
+  assert.deepEqual(directionProblems({ ...architecture, core: ["editor"] }), [
+    "core may not depend on editor",
+  ]);
 });
 
 test("core never touches Node or the DOM", async () => {

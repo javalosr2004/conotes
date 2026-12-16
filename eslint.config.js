@@ -10,32 +10,6 @@ import globals from "globals";
 
 const root = dirname(fileURLToPath(import.meta.url));
 
-const allowedWorkspaceImports = {
-  protocol: [],
-  core: ["protocol"],
-  editor: ["core"],
-  web: ["editor"],
-  server: ["core"],
-  runtime: ["core"],
-  cli: ["server", "runtime"],
-  e2e: ["cli"],
-  bench: ["core"],
-};
-
-function reachable(folder) {
-  const found = new Set();
-  const visit = (name) => {
-    for (const next of allowedWorkspaceImports[name] ?? []) {
-      if (!found.has(next)) {
-        found.add(next);
-        visit(next);
-      }
-    }
-  };
-  visit(folder);
-  return found;
-}
-
 function readManifest(folder) {
   const manifest = JSON.parse(
     readFileSync(join(root, folder, "package.json"), "utf8"),
@@ -62,6 +36,17 @@ const workspacePackages = [
 const rootPackage = readManifest(".");
 const packageByName = new Map(
   workspacePackages.map((entry) => [entry.name, entry]),
+);
+
+const shortName = (entry) => entry.folder.split("/").pop();
+
+export const workspaceDependencies = Object.fromEntries(
+  workspacePackages.map((entry) => [
+    shortName(entry),
+    workspacePackages
+      .filter((target) => entry.dependencies.has(target.name))
+      .map(shortName),
+  ]),
 );
 
 function owningPackage(filename) {
@@ -91,13 +76,8 @@ function importProblem(filename, source) {
   }
   const name = bareName(source);
   const target = packageByName.get(name);
-  if (target) {
-    if (source !== name) return `import ${name} through its index only`;
-    const lastFolder = target.folder.split("/").pop();
-    const ownFolder = owner.folder.split("/").pop();
-    if (!reachable(ownFolder).has(lastFolder)) {
-      return `${owner.name} may not depend on ${name}`;
-    }
+  if (target && source !== name) {
+    return `import ${name} through its index only`;
   }
   if (!owner.dependencies.has(name)) {
     return `${name} is not listed in ${owner.name}'s package.json`;
