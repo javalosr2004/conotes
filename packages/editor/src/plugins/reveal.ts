@@ -4,7 +4,7 @@ import type { Transaction } from "prosemirror-state";
 import type { Mapping } from "prosemirror-transform";
 import { Decoration, DecorationSet } from "prosemirror-view";
 
-export const revealTickMs = 33;
+const revealTickMs = 33;
 const revealTicks = 30;
 const slowestWordsPerTick = 1 / 3;
 

@@ -65,5 +65,5 @@ test("the language field is out of the Tab order and has a shortcut", () => {
     pressKey(view, "l", false, { altKey: true, metaKey: true }) ||
     pressKey(view, "l", false, { altKey: true, ctrlKey: true });
   assert.equal(pressed, true);
-  assert.equal(document.activeElement, input);
+  assert.ok(document.activeElement === input);
 });
