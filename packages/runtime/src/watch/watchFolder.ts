@@ -20,6 +20,8 @@ import { beforeOf, KnownFiles } from "./knownFiles";
 import type { BeforeField } from "./knownFiles";
 
 export interface FolderWatcher {
+  ready: () => Promise<void>;
+  knownHash: (path: string) => string | null;
   serverWrote: (message: ServerToRuntimeMessage) => void;
   runtimeWrote: (
     path: string,
@@ -54,10 +56,16 @@ function isWatchedState(path: string): boolean {
   return isStatePath(top) && inside !== undefined && inside !== "tmp";
 }
 
+export interface WatchOptions {
+  seed?: ReadonlyMap<string, KnownFile>;
+  opaque?: (path: string) => void;
+}
+
 export async function watchFolder(
   folder: string,
   send: (message: FileReport) => void,
   settleMs = 50,
+  options: WatchOptions = {},
 ): Promise<FolderWatcher> {
   let ignored = await loadIgnored(folder);
   const known = new KnownFiles();
@@ -74,7 +82,10 @@ export async function watchFolder(
     const before = known.get(path);
     if (before?.hash === file.hash) return;
     known.set(path, knownFile(file, before?.version ?? null));
-    if (file.text === null) return;
+    if (file.text === null) {
+      options.opaque?.(path);
+      return;
+    }
     send({
       v: 1,
       type: "file.changed",
@@ -226,15 +237,37 @@ export async function watchFolder(
   await markerSeen(() => {
     listening = true;
   });
+  const seed = options.seed;
   for (const path of await filesUnder(folder, "", ignored)) {
     const file = await readForSync(folder, path);
-    if (file !== null && file !== "folder") {
-      known.set(path, knownFile(file, null));
+    if (file === null || file === "folder") continue;
+    const seeded = seed?.get(path);
+    if (seed === undefined || seeded?.hash === file.hash) {
+      known.set(path, knownFile(file, seeded?.version ?? null));
+    } else {
+      if (seeded !== undefined) known.set(path, seeded);
+      queue(path);
     }
+  }
+  for (const [path, seeded] of seed ?? []) {
+    if (known.has(path)) continue;
+    known.set(path, seeded);
+    queue(path);
   }
 
   return {
+    ready: () => Promise.resolve(),
+    knownHash: (path) => known.get(path)?.hash ?? null,
     serverWrote: (message) => {
+      if (message.type === "file.listed") {
+        known.set(message.path, {
+          hash: message.sha256,
+          version: null,
+          id: null,
+          text: null,
+        });
+        return;
+      }
       if (message.type !== "file.update") return;
       if (message.content === null) {
         known.delete(message.path);

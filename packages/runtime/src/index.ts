@@ -21,3 +21,12 @@ export { Runtime, type RuntimeOptions } from "./runtime";
 export type { ToolResult } from "./tools/conotesTools";
 export { sourceToolBridge } from "./tools/sourceToolBridge";
 export { bridgeTools, toolsUrlEnv, type ToolBridge } from "./tools/toolBridge";
+export { loadSettings, conotesHome } from "./settings/runtimeSettings";
+export { Mirror, type MirrorOptions } from "./mirror/mirror";
+export {
+  forgetConnection,
+  loadConnection,
+  saveConnection,
+} from "./connect/connections";
+export { pair, type PairingPrompt } from "./connect/pairing";
+export { linkToServer, type ServerLink } from "./connect/serverLink";

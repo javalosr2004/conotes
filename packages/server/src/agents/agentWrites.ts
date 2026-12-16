@@ -19,6 +19,7 @@ import {
   writeRefusal,
 } from "./agentContext";
 import type { AgentContext, PageRef, RunningTurn } from "./agentContext";
+import type { MirrorOwner } from "../mirror/mirrorFeed";
 import { now } from "../chats/chatBook";
 import { findText } from "./docText";
 import type { Range } from "./docText";
@@ -110,40 +111,80 @@ export class AgentWrites {
     turns: readonly RunningTurn[],
     writer: RunningTurn | null,
     message: Of<"file.changed">,
+    mirror: MirrorOwner | null,
   ): Promise<void> {
     if (writer !== null && message.by !== undefined) {
-      await this.write(writer, message.by, message);
+      await this.write(writer, message.by, message, mirror);
       return;
     }
-    const refusal = turns
-      .map((turn) =>
-        writeRefusal(
-          turnRoleAt(this.context, turn, message.path),
-          message.path,
-        ),
-      )
-      .find((reason) => reason !== null);
+    const refusal = this.refusalFor(turns, mirror, message.path);
     const only = turns.length === 1 ? turns[0] : undefined;
     if (only !== undefined && mayHaveWritten(only, message.path)) {
       await this.write(
         only,
         { chatId: only.chatId, turnId: only.turnId, editId: randomUUID() },
         message,
+        mirror,
       );
     } else if (refusal !== undefined) {
-      await this.restore(message.path, message.before);
+      await this.undoWrite(mirror, message.path, message.before);
     } else {
       const page = this.page(message.path);
       if (page !== null) {
         await this.context.pages.takeIn(
           page.pageId,
-          message.content,
-          message.baseVersion,
+          message,
           diskAuthor(runtimeUserId),
+          mirror !== null,
         );
+      } else if (mirror !== null) {
+        await this.context.mirrors.materialize(message.path, message.content);
       }
       await this.context.rescan();
     }
+  }
+
+  async mirrorRemoved(
+    turns: readonly RunningTurn[],
+    mirror: MirrorOwner,
+    path: string,
+  ): Promise<void> {
+    if (this.refusalFor(turns, mirror, path) !== undefined) {
+      await this.context.mirrors.resend(mirror.runtimeId, path);
+      return;
+    }
+    await this.context.mirrors.remove(path);
+  }
+
+  async mirrorMoved(
+    turns: readonly RunningTurn[],
+    mirror: MirrorOwner,
+    from: string,
+    to: string,
+  ): Promise<void> {
+    if (
+      this.refusalFor(turns, mirror, from) !== undefined ||
+      this.refusalFor(turns, mirror, to) !== undefined
+    ) {
+      await this.context.mirrors.resend(mirror.runtimeId, from);
+      await this.context.mirrors.resend(mirror.runtimeId, to);
+      return;
+    }
+    await this.context.mirrors.move(from, to);
+  }
+
+  private refusalFor(
+    turns: readonly RunningTurn[],
+    mirror: MirrorOwner | null,
+    path: string,
+  ): string | undefined {
+    const roles = turns.map((turn) => turnRoleAt(this.context, turn, path));
+    if (mirror !== null) roles.push(this.context.roleAt(mirror.ownerId, path));
+    return (
+      roles
+        .map((role) => writeRefusal(role, path))
+        .find((reason) => reason !== null) ?? undefined
+    );
   }
 
   async writeFile(
@@ -169,6 +210,16 @@ export class AgentWrites {
       after: content,
     });
     await this.context.rescan();
+  }
+
+  private async undoWrite(
+    mirror: MirrorOwner | null,
+    path: string,
+    before: string | null | undefined,
+  ): Promise<boolean> {
+    if (mirror === null) return this.restore(path, before);
+    await this.context.mirrors.resend(mirror.runtimeId, path);
+    return true;
   }
 
   private async restore(
@@ -217,6 +268,7 @@ export class AgentWrites {
     turn: RunningTurn,
     by: Writer,
     message: Of<"file.changed">,
+    mirror: MirrorOwner | null,
   ): Promise<void> {
     const editId = by.editId ?? randomUUID();
     if (turn.writingSteps.get(editId)?.kind === "edit") {
@@ -224,7 +276,11 @@ export class AgentWrites {
     }
     const refusal = await this.refusal(turn, message.path);
     if (refusal !== null) {
-      const reason = (await this.restore(message.path, message.before))
+      const reason = (await this.undoWrite(
+        mirror,
+        message.path,
+        message.before,
+      ))
         ? `${refusal}. The change was undone`
         : `${refusal}. The change could not be undone, so it is still in the file`;
       await this.context.chats.append(turn.chatId, {
@@ -245,8 +301,7 @@ export class AgentWrites {
       const before = message.before;
       version = await this.context.pages.takeIn(
         page.pageId,
-        message.content,
-        message.baseVersion,
+        message,
         turnAuthor(turn, editId),
         true,
         (live) => {
@@ -257,6 +312,9 @@ export class AgentWrites {
       );
       turn.touched.add(page.pageId);
     } else {
+      if (mirror !== null) {
+        await this.context.mirrors.materialize(message.path, message.content);
+      }
       this.changes.fileChanged(turn.turnId, editId, {
         path: message.path,
         before: message.before,

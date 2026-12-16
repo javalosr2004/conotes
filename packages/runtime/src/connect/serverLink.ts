@@ -1,0 +1,89 @@
+import {
+  runtimeToServerMessageSchema,
+  serverToRuntimeMessageSchema,
+} from "@conotes/protocol";
+import type {
+  RuntimeToServerMessage,
+  ServerToRuntimeMessage,
+} from "@conotes/protocol";
+import { WebSocket } from "ws";
+
+export interface ServerLinkOptions {
+  server: string;
+  token: string;
+  opened: () => void;
+  receive: (message: ServerToRuntimeMessage) => void;
+  ended: (reason: "revoked" | "closed") => void;
+  retryMs?: number;
+}
+
+export interface ServerLink {
+  send: (message: RuntimeToServerMessage) => void;
+  close: () => void;
+}
+
+const revokedCode = 4003;
+const maxRetryMs = 10_000;
+const maxMessageBytes = 128 * 1024 * 1024;
+
+export function linkToServer(options: ServerLinkOptions): ServerLink {
+  const url = `${options.server.replace(/^http/, "ws")}/runtime`;
+  const firstRetryMs = options.retryMs ?? 500;
+  let retryMs = firstRetryMs;
+  let socket: WebSocket | null = null;
+  let closed = false;
+  let timer: NodeJS.Timeout | null = null;
+
+  const end = (reason: "revoked" | "closed"): void => {
+    if (closed) return;
+    closed = true;
+    if (timer !== null) clearTimeout(timer);
+    socket?.close();
+    options.ended(reason);
+  };
+
+  const open = (): void => {
+    const current = new WebSocket(url, {
+      headers: { Authorization: `Bearer ${options.token}` },
+      maxPayload: maxMessageBytes,
+    });
+    socket = current;
+    current.on("open", () => {
+      retryMs = firstRetryMs;
+      options.opened();
+    });
+    current.on("message", (data) => {
+      const parsed = serverToRuntimeMessageSchema.safeParse(
+        JSON.parse(String(data)),
+      );
+      if (parsed.success) options.receive(parsed.data);
+    });
+    current.on("unexpected-response", (_request, response) => {
+      if (response.statusCode === 401) end("revoked");
+      else current.terminate();
+    });
+    current.on("error", () => undefined);
+    current.on("close", (code) => {
+      if (socket !== current) return;
+      socket = null;
+      if (code === revokedCode) {
+        end("revoked");
+        return;
+      }
+      if (closed) return;
+      timer = setTimeout(open, retryMs);
+      retryMs = Math.min(retryMs * 2, maxRetryMs);
+    });
+  };
+  open();
+
+  return {
+    send: (message) => {
+      if (socket?.readyState !== WebSocket.OPEN) return;
+      socket.send(JSON.stringify(runtimeToServerMessageSchema.parse(message)));
+    },
+    close: () => {
+      end("closed");
+    },
+  };
+}

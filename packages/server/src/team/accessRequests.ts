@@ -3,6 +3,7 @@ import { linkToken } from "../accounts/linkSecret";
 import type { MemberChange } from "../store/workspaces";
 import { RequestError } from "../workspace/requestError";
 import type { AccessRequest, Listener } from "../workspace/workspaceHost";
+import { forgetRuntimes } from "./runtimeRequests";
 import { endConnections, tellPerson } from "./team";
 import type { Team } from "./team";
 
@@ -70,8 +71,13 @@ export async function answerAccessRequest(
       );
       host.accessChanged(message.userId);
       break;
-    case "member.remove":
+    case "member.remove": {
+      const computers = store.runtimes
+        .inWorkspace(workspaceId)
+        .filter((runtime) => runtime.ownerId === message.userId)
+        .map((runtime) => runtime.id);
       memberChanged(store.workspaces.removeMember(workspaceId, message.userId));
+      await forgetRuntimes(team, workspaceId, computers);
       endConnections(
         team,
         (connection) =>
@@ -80,6 +86,7 @@ export async function answerAccessRequest(
       );
       tellPerson(team, message.userId);
       break;
+    }
     case "invitation.create": {
       const invitation = store.sharing.invite({
         workspaceId,

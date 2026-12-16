@@ -3,6 +3,7 @@ import { ownerAccess, withoutMarkdownExtension } from "@conotes/core";
 import type { ClientMessage, ServerMessage } from "@conotes/protocol";
 import { WorkspaceAccess } from "../access/workspaceAccess";
 import { AgentWork, isAgentRequest } from "../agents/agentWork";
+import { Computers } from "../agents/computers";
 import type { RuntimeConnection } from "../agents/runtimeInbox";
 import type { Person, RuntimeLink } from "../agents/runtimes";
 import { StateFiles } from "../disk/stateFiles";
@@ -18,6 +19,9 @@ import { PageTexts } from "../search/pageTexts";
 import type { LivePage } from "../sync/livePage";
 import { LivePages } from "../sync/livePages";
 import { WrittenStore } from "../sync/writtenStore";
+import { hostMirrors } from "../mirror/hostMirrors";
+import type { MirrorFeed } from "../mirror/mirrorFeed";
+import { MirrorIndex } from "../mirror/mirrorIndex";
 import { markFavorite, readFavorites } from "./favorites";
 import { loadIgnoreRule } from "./ignoreRules";
 import { takeLock } from "./lockFile";
@@ -26,14 +30,12 @@ import { Tabs } from "./tabs";
 import type { HostOptions, Listener } from "./tabs";
 import { RequestError } from "./requestError";
 import { MissingPages } from "./missingPages";
-import { pageFilePath, scanTree } from "./scanTree";
+import { emptyTree, pageFilePath, scanTree } from "./scanTree";
 import type { FileCache, Tree } from "./scanTree";
 import { treeChanges } from "./treeChanges";
 import { prepareWorkspaceFolder, statePath } from "./workspaceFolder";
 
 export type { AccessRequest, HostOptions, Listener } from "./tabs";
-
-const maxPagesPerTab = 32;
 
 export class WorkspaceHost {
   private tree: Tree;
@@ -50,6 +52,8 @@ export class WorkspaceHost {
   private readonly history: PageHistory;
   private readonly operations: OperationsContext;
   private readonly texts: PageTexts;
+  private readonly feed: MirrorFeed;
+  readonly computers: Computers;
   readonly access: WorkspaceAccess;
 
   private constructor(
@@ -58,6 +62,7 @@ export class WorkspaceHost {
     readonly name: string,
     readonly state: StateFiles,
     written: WrittenStore,
+    index: MirrorIndex,
     private readonly releaseLock: () => Promise<void>,
     private readonly options: HostOptions,
   ) {
@@ -76,13 +81,12 @@ export class WorkspaceHost {
         );
       },
     );
-    this.tree = {
-      items: [],
-      byPath: new Map(),
-      byId: new Map(),
-      order: new Map(),
-    };
+    this.tree = emptyTree();
     this.history = new PageHistory(state);
+    const filePathOf = (pageId: string): string | null => {
+      const item = this.tree.byId.get(pageId);
+      return item === undefined ? null : pageFilePath(item.entry.path);
+    };
     this.pages = new LivePages({
       files: {
         folder,
@@ -93,10 +97,7 @@ export class WorkspaceHost {
         },
       },
       history: this.history,
-      filePathOf: (pageId) => {
-        const item = this.tree.byId.get(pageId);
-        return item === undefined ? null : pageFilePath(item.entry.path);
-      },
+      filePathOf,
       announce: (message) => {
         this.broadcast(message);
       },
@@ -117,6 +118,22 @@ export class WorkspaceHost {
     this.texts = new PageTexts(folder, this.cache, (pageId) =>
       this.pages.liveDoc(pageId),
     );
+    const wroteFile = (path: string, content: string | null): void => {
+      this.wrote(path, content, null);
+    };
+    const mirrors = hostMirrors({
+      folder,
+      index,
+      state,
+      written,
+      cache: this.cache,
+      access: this.access,
+      tree: () => this.tree,
+      chatsRunOn: (mirror) => this.agents.chatsRunOn(mirror),
+      wrote: wroteFile,
+      rescan: () => this.rescanSoon(),
+    });
+    this.feed = mirrors.feed;
     this.agents = new AgentWork({
       folder,
       state,
@@ -124,10 +141,7 @@ export class WorkspaceHost {
       history: this.history,
       presence: this.presence,
       pageAt: (path) => this.pageAt(path),
-      pathOf: (pageId) => {
-        const item = this.tree.byId.get(pageId);
-        return item === undefined ? null : pageFilePath(item.entry.path);
-      },
+      pathOf: filePathOf,
       roleOf: (userId) => this.access.workspaceRole(userId),
       roleAt: (userId, path) => this.access.roleAt(userId, path),
       isMember: (userId) => this.access.readsAll(userId),
@@ -136,11 +150,11 @@ export class WorkspaceHost {
       broadcast: (message) => {
         this.broadcast(message);
       },
-      wrote: (path, content) => {
-        this.wrote(path, content, null);
-      },
+      wrote: wroteFile,
       rescan: () => this.rescanSoon(),
+      mirrors: mirrors.writes,
     });
+    this.computers = new Computers(this.agents, mirrors.writes, name);
     this.operations = {
       root: folder,
       state,
@@ -148,9 +162,7 @@ export class WorkspaceHost {
       cache: this.cache,
       pages: this.pages,
       rescan: () => this.rescanNow(),
-      wrote: (path, content) => {
-        this.wrote(path, content, null);
-      },
+      wrote: wroteFile,
     };
   }
 
@@ -168,6 +180,7 @@ export class WorkspaceHost {
         workspace.name,
         state,
         await WrittenStore.load(state),
+        await MirrorIndex.open(folder, state),
         releaseLock,
         options,
       );
@@ -227,7 +240,7 @@ export class WorkspaceHost {
   }
 
   attachRuntime(owner: Person, link: RuntimeLink): RuntimeConnection {
-    return this.agents.attach(owner, link);
+    return this.computers.attach(owner, link, false);
   }
 
   async handle(listener: Listener, message: ClientMessage): Promise<void> {
@@ -239,23 +252,11 @@ export class WorkspaceHost {
     switch (message.type) {
       case "workspace.join":
         throw new RequestError("bad-message", "Already joined");
-      case "page.subscribe": {
-        const open = this.tabs.pagesOf(listener);
-        if (
-          open !== undefined &&
-          !open.has(message.pageId) &&
-          open.size >= maxPagesPerTab
-        ) {
-          throw new RequestError(
-            "too-large",
-            "This tab has too many pages open",
-          );
-        }
-        open?.add(message.pageId);
+      case "page.subscribe":
+        this.tabs.addPage(listener, message.pageId);
         await this.pages.subscribe(listener, message.pageId, message.version);
         await this.agents.subscribed(listener, message.pageId);
         return;
-      }
       case "page.unsubscribe":
         this.tabs.pagesOf(listener)?.delete(message.pageId);
         for (const changed of this.presence.remove(
@@ -341,6 +342,11 @@ export class WorkspaceHost {
         throw new RequestError("forbidden", "This needs a team server");
       case "runtime.share":
       case "runtime.forget":
+        if (this.options.runtimeRequests !== undefined) {
+          await this.options.runtimeRequests(listener, message);
+          return;
+        }
+        throw new RequestError("forbidden", "This needs a team server");
       case "agent.signIn":
       case "agent.signInSecret":
         throw new RequestError("forbidden", "This needs a team server");
@@ -379,6 +385,7 @@ export class WorkspaceHost {
 
   async close(): Promise<void> {
     await this.ops.catch(() => undefined);
+    this.feed.close();
     this.agents.close();
     await this.pages.closeAll();
     await this.agents.idle();
@@ -418,6 +425,7 @@ export class WorkspaceHost {
       this.broadcast({ v: 1, type: "tree.changed", seq: this.seq, changes });
     }
     this.pages.syncPaths();
+    this.feed.refreshSoon();
   }
 
   private async settleMissing(pageId: string): Promise<void> {
@@ -472,7 +480,7 @@ export class WorkspaceHost {
     version: number | null,
   ): void {
     this.seq += 1;
-    this.agents.runtimes.sendAll({
+    this.agents.runtimes.sendLocal({
       v: 1,
       type: "file.update",
       seq: this.seq,
@@ -480,6 +488,7 @@ export class WorkspaceHost {
       content,
       version,
     });
+    this.feed.wrote(path, content, version);
   }
 
   private broadcast(message: ServerMessage): void {

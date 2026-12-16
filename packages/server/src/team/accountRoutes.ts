@@ -22,6 +22,7 @@ import {
 import { sessionLifetime } from "../store/accounts";
 import type { LinkRecord } from "../store/sharing";
 import { tellOwners } from "./accessRequests";
+import { answerPairing } from "./pairingRoutes";
 import { endConnections, sessionCookie, tellPerson, visitorOf } from "./team";
 import type { Team } from "./team";
 
@@ -30,9 +31,9 @@ type Respond = (
   token?: string | null,
 ) => void;
 
-function limited(
+export function limited(
   team: Team,
-  kind: "signIn" | "setup",
+  kind: keyof Team["limits"],
   request: IncomingMessage,
 ): void {
   if (!team.limits[kind].allow(request.socket.remoteAddress ?? "unknown")) {
@@ -40,7 +41,7 @@ function limited(
   }
 }
 
-function signedInUser(team: Team, request: IncomingMessage): string {
+export function signedInUser(team: Team, request: IncomingMessage): string {
   const visitor = visitorOf(team, request);
   if (visitor?.session.kind !== "user") {
     throw new ApiRefusal("signed-out", "Sign in first");
@@ -202,8 +203,13 @@ async function answer(
       respond({ workspaceId: workspace.id });
       return;
     }
-    default:
-      throw new ApiRefusal("not-found", "No such request");
+    default: {
+      const answered = await answerPairing(team, request, route);
+      if (answered === null) {
+        throw new ApiRefusal("not-found", "No such request");
+      }
+      respond(answered);
+    }
   }
 }
 

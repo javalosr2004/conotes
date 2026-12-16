@@ -39,7 +39,7 @@ export async function ignoreMissing(work: Promise<unknown>): Promise<void> {
 
 export async function writeDurably(
   path: string,
-  text: string,
+  text: string | Buffer,
   mode?: number,
 ): Promise<void> {
   const handle = await open(path, "w", mode);
@@ -54,7 +54,7 @@ export async function writeDurably(
 async function writeTemporary(
   scratchFolder: string,
   path: string,
-  text: string,
+  text: string | Buffer,
   mode?: number,
 ): Promise<string> {
   await mkdir(scratchFolder, { recursive: true });
@@ -67,7 +67,7 @@ async function writeTemporary(
 export async function writeAtomically(
   scratchFolder: string,
   path: string,
-  text: string,
+  text: string | Buffer,
   replacing: () => void = () => undefined,
   mode?: number,
 ): Promise<void> {

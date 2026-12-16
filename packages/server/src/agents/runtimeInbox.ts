@@ -7,6 +7,7 @@ import { noteWritingStep } from "./agentContext";
 import type { AgentContext, RunningTurn } from "./agentContext";
 import type { AgentWrites } from "./agentWrites";
 import type { LongEdits } from "./longEdits";
+import type { MirrorFeed } from "../mirror/mirrorFeed";
 import type { Person, RuntimeLink, RuntimeRecord } from "./runtimes";
 import type { Turns } from "./turns";
 
@@ -32,9 +33,14 @@ export class RuntimeInbox {
   constructor(
     private readonly context: AgentContext,
     private readonly parts: TurnParts,
+    private readonly feed: MirrorFeed,
   ) {}
 
-  attach(owner: Person, link: RuntimeLink): RuntimeConnection {
+  attach(
+    owner: Person,
+    link: RuntimeLink,
+    mirrored: boolean,
+  ): RuntimeConnection {
     let record: RuntimeRecord | null = null;
     let queue: Promise<unknown> = Promise.resolve();
     const inOrder = (work: () => Promise<void>): Promise<void> => {
@@ -54,6 +60,7 @@ export class RuntimeInbox {
             owner,
             link,
             message.status,
+            mirrored,
           );
           if (record === null) {
             console.error(
@@ -61,12 +68,19 @@ export class RuntimeInbox {
             );
             return;
           }
+          if (mirrored) {
+            this.feed.attach(
+              { runtimeId: record.id, ownerId: owner.userId },
+              link.send,
+            );
+          }
           await this.parts.turns.kick();
         }),
       detach: () =>
         inOrder(async () => {
           if (record === null) return;
           if (!this.context.runtimes.disconnect(record, link)) return;
+          if (mirrored) this.feed.detach(record.id);
           await this.parts.turns.disconnected(record.id);
         }),
     };
@@ -76,10 +90,16 @@ export class RuntimeInbox {
     record: RuntimeRecord,
     message: RuntimeToServerMessage,
   ): Promise<void> {
+    const mirror = record.mirrored
+      ? { runtimeId: record.id, ownerId: record.owner.userId }
+      : null;
+    const turns = this.parts.turns.onRuntime(record.id);
     switch (message.type) {
       case "runtime.hello":
-      case "mirror.since":
       case "agent.signInStep":
+        return;
+      case "mirror.since":
+        if (mirror !== null) await this.feed.since(record.id, message.seq);
         return;
       case "runtime.status":
         this.context.runtimes.update(record, message.status);
@@ -90,25 +110,32 @@ export class RuntimeInbox {
         const writer =
           by === undefined ? null : this.parts.turns.of(by.chatId, by.turnId);
         const own = writer?.runtimeId === record.id ? writer : null;
-        await this.parts.writes.fileChanged(
-          this.parts.turns.onRuntime(record.id),
-          own,
-          message,
-        );
+        await this.parts.writes.fileChanged(turns, own, message, mirror);
         if (own !== null && by?.editId != null) {
           this.parts.longEdits.dropDraft(own, by.editId);
         }
         return;
       }
       case "file.moved":
+        if (mirror === null) await this.context.rescan();
+        else {
+          await this.parts.writes.mirrorMoved(
+            turns,
+            mirror,
+            message.from,
+            message.to,
+          );
+        }
+        return;
       case "file.removed":
-        await this.context.rescan();
+        if (mirror === null) await this.context.rescan();
+        else await this.parts.writes.mirrorRemoved(turns, mirror, message.path);
         return;
       case "state.changed":
-        if (!isStatePath(message.path)) return;
+        if (mirror !== null || !isStatePath(message.path)) return;
         await this.context.state.changed(
           message.path.split("/").slice(1).join("/"),
-          this.parts.turns.onRuntime(record.id).length > 0,
+          turns.length > 0,
         );
         return;
       case "session.ready":
@@ -164,6 +191,7 @@ export class RuntimeInbox {
         return;
       case "turn.ended":
         await this.parts.turns.end(turn, message.result);
+        this.feed.refreshSoon();
         return;
       case "edit.target":
         await this.parts.writes.target(turn, message);

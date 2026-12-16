@@ -17,6 +17,12 @@ import type { PageFilesContext } from "./pageFiles";
 import { join } from "node:path";
 import { readTextOrNull, sha256 } from "../disk/files";
 
+export interface TakenFile {
+  content: string;
+  baseVersion: number | null;
+  before?: string | null | undefined;
+}
+
 export interface Subscriber {
   clientId: string;
   userId: string;
@@ -139,12 +145,12 @@ export class LivePages {
 
   async takeIn(
     pageId: string,
-    content: string,
-    baseVersion: number | null,
+    file: TakenFile,
     author: Author,
     fromAgent = false,
     alreadyIn: (page: LivePage) => void = () => undefined,
   ): Promise<number | null> {
+    const { content, baseVersion } = file;
     const session = this.loaded.get(pageId);
     if (session === undefined && !fromAgent) return null;
     const work = async (page: LivePage): Promise<number> => {
@@ -156,7 +162,7 @@ export class LivePages {
         alreadyIn(page);
         return page.version;
       }
-      const base = page.writtenDoc(baseVersion);
+      const base = page.writtenDoc(baseVersion, file.before);
       const batch = await takeInFile(page, content, base, author);
       if (batch === null) alreadyIn(page);
       const live = this.loaded.get(pageId);

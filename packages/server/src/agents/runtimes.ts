@@ -21,6 +21,7 @@ export interface RuntimeRecord {
   owner: Person;
   link: RuntimeLink | null;
   status: RuntimeStatus;
+  mirrored: boolean;
 }
 
 export class Runtimes {
@@ -36,15 +37,48 @@ export class Runtimes {
     owner: Person,
     link: RuntimeLink,
     status: RuntimeStatus,
+    mirrored: boolean,
   ): RuntimeRecord | null {
     const known = this.records.get(runtimeId);
     if (known !== undefined && known.owner.userId !== owner.userId) {
       return null;
     }
-    const record = known ?? { id: runtimeId, owner, link, status };
-    Object.assign(record, { owner, link, status });
+    const record = known ?? { id: runtimeId, owner, link, status, mirrored };
+    Object.assign(record, { owner, link, status, mirrored });
     this.records.set(runtimeId, record);
     this.changed(record);
+    return record;
+  }
+
+  paired(
+    runtimeId: string,
+    name: string,
+    owner: Person,
+    workspace: string,
+  ): void {
+    if (this.records.has(runtimeId)) return;
+    const status: RuntimeStatus = {
+      name,
+      local: false,
+      folder: `~/CoNotes/${workspace}`,
+      permissionDefault: "ask",
+      maxTurns: 4,
+      agents: [],
+    };
+    const record = { id: runtimeId, owner, link: null, status, mirrored: true };
+    this.records.set(runtimeId, record);
+    this.changed(record);
+  }
+
+  forget(runtimeId: string): RuntimeRecord | null {
+    const record = this.records.get(runtimeId);
+    if (record === undefined) return null;
+    this.records.delete(runtimeId);
+    this.tell(record.owner.userId, {
+      v: 1,
+      type: "runtimes.listed",
+      runtimes: this.summaries(record.owner.userId),
+    });
     return record;
   }
 
@@ -76,8 +110,10 @@ export class Runtimes {
     return true;
   }
 
-  sendAll(message: ServerToRuntimeMessage): void {
-    for (const record of this.records.values()) record.link?.send(message);
+  sendLocal(message: ServerToRuntimeMessage): void {
+    for (const record of this.records.values()) {
+      if (!record.mirrored) record.link?.send(message);
+    }
   }
 
   summaries(userId: string): RuntimeSummary[] {
