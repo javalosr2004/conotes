@@ -1,0 +1,80 @@
+.modal {
+  width: min(560px, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(640px, calc(100dvh - 48px));
+  margin: 12vh auto auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--shell);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 55%);
+  font: 14px/1.45 var(--sans);
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--enter-time) var(--ease-out),
+    transform var(--enter-time) var(--ease-out),
+    overlay var(--enter-time) allow-discrete,
+    display var(--enter-time) allow-discrete;
+}
+
+.modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.modal::backdrop {
+  background: rgb(0 0 0 / 45%);
+  transition:
+    background-color var(--enter-time) var(--ease-out),
+    overlay var(--enter-time) allow-discrete,
+    display var(--enter-time) allow-discrete;
+}
+
+@starting-style {
+  .modal[open] {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+
+  .modal[open]::backdrop {
+    background: rgb(0 0 0 / 0%);
+  }
+}
+
+.modal-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 10px 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.modal-title {
+  flex: 1;
+  min-width: 0;
+  font: 400 19px/1.3 var(--serif);
+}
+
+.modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.modal-empty {
+  padding: 28px 20px;
+  color: var(--muted);
+  text-align: center;
+}
+
+@media (max-width: 759px) {
+  .modal {
+    margin-top: 8px;
+    max-height: calc(100dvh - 16px);
+  }
+}

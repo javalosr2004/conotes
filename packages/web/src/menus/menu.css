@@ -1,0 +1,104 @@
+.menu {
+  position: fixed;
+  inset: auto;
+  z-index: 40;
+  min-width: 184px;
+  max-width: min(280px, calc(100vw - 16px));
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--soft);
+  background: var(--shell);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 50%);
+  font: 13px/1.35 var(--sans);
+  overscroll-behavior: contain;
+  animation: menu-in var(--enter-time) var(--ease-out);
+}
+
+.menu:focus {
+  outline: none;
+}
+
+.menu-highlight {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  left: 4px;
+  border-radius: 6px;
+  background: var(--hover);
+  pointer-events: none;
+  transition-duration: var(--slide-time);
+  transition-timing-function: var(--ease-out);
+}
+
+.menu:has(:focus-visible) .menu-highlight {
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+
+.menu-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--hover-time);
+}
+
+.menu-item:focus-visible {
+  outline: none;
+}
+
+.menu-item[data-active="true"] {
+  color: var(--ink);
+}
+
+.menu-item[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.menu-item .icon {
+  flex: none;
+  color: var(--muted);
+  transition: color var(--hover-time);
+}
+
+.menu-item[data-active="true"] .icon {
+  color: var(--ink);
+}
+
+.menu-item[data-danger="true"][data-active="true"] {
+  color: #e8a598;
+}
+
+.menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.98);
+  }
+}
+
+@media (max-width: 759px) {
+  .menu-item {
+    min-height: 40px;
+  }
+}

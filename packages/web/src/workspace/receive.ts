@@ -1,0 +1,64 @@
+import type { IncomingMessage } from "../connection/messages";
+import { forgetTabs, openTab } from "../tabs/tabsState";
+import { entryById, entryByUrl, firstPage, urlFor } from "./pageTree";
+import type { Workspace } from "./workspace";
+import { reduceWorkspace } from "./workspaceState";
+import type { WorkspaceState } from "./workspaceState";
+
+function pageIds(state: WorkspaceState): Set<string> {
+  const ids = new Set<string>();
+  for (const entry of state.entries.values()) {
+    if (entry.id !== null) ids.add(entry.id);
+  }
+  return ids;
+}
+
+function closeRemovedPages(
+  workspace: Workspace,
+  before: WorkspaceState,
+  after: WorkspaceState,
+): void {
+  const known = pageIds(after);
+  const removed = new Set([...pageIds(before)].filter((id) => !known.has(id)));
+  if (removed.size === 0) return;
+  workspace.tabs.update((tabs) => forgetTabs(tabs, (id) => !removed.has(id)));
+}
+
+function openPendingPage(workspace: Workspace): void {
+  const path = workspace.ui.get().pendingOpen;
+  if (path === null) return;
+  const id = workspace.state.get().entries.get(path)?.id ?? null;
+  if (id === null) return;
+  workspace.ui.update((ui) => ({ ...ui, pendingOpen: null }));
+  workspace.tabs.update((tabs) => openTab(tabs, id));
+}
+
+function openFirstPage(workspace: Workspace, urlPath: string): void {
+  if (workspace.tabs.get().active !== null) return;
+  const state = workspace.state.get();
+  const id = (entryByUrl(state, urlPath) ?? firstPage(state))?.id ?? null;
+  if (id === null) return;
+  workspace.tabs.update((tabs) => openTab(tabs, id));
+}
+
+export function receiveMessage(
+  workspace: Workspace,
+  message: IncomingMessage,
+  urlPath: string,
+): void {
+  const before = workspace.state.get();
+  workspace.state.update((state) => reduceWorkspace(state, message));
+  const after = workspace.state.get();
+  workspace.pages.receive(message);
+  if (before === after) return;
+  closeRemovedPages(workspace, before, after);
+  openPendingPage(workspace);
+  if (message.type === "workspace.joined") openFirstPage(workspace, urlPath);
+}
+
+export function activeUrl(workspace: Workspace): string | null {
+  const active = workspace.tabs.get().active;
+  if (active === null) return "/";
+  const entry = entryById(workspace.state.get(), active);
+  return entry === undefined ? null : urlFor(entry);
+}
