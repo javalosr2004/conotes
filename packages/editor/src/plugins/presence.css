@@ -17,7 +17,7 @@
   padding: 1px 6px;
   border-radius: 4px 4px 4px 0;
   background: var(--caret-color, var(--bar));
-  color: #f5f5f5;
+  color: #000;
   font: 500 11px/1.4 var(--sans);
   white-space: nowrap;
   user-select: none;
@@ -48,14 +48,13 @@
   max-width: min(60vw, 240px);
   overflow: hidden;
   border-radius: 4px;
-  color: #0c0c0c;
   text-overflow: ellipsis;
   transform: translateY(-50%);
   animation-duration: 3.2s;
 }
 
 .conotes-prose:has(.reveal-caret) .remote-caret.is-agent {
-  visibility: hidden;
+  display: none;
 }
 
 .remote-selection {

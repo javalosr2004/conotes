@@ -38,7 +38,7 @@
 }
 
 .reveal-pending {
-  opacity: 0;
+  display: none;
 }
 
 .reveal-caret {
