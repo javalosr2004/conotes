@@ -10,6 +10,9 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@conotes/cli": "workspace:*",
-    "@playwright/test": "1.61.1"
+    "@conotes/core": "workspace:*",
+    "@conotes/protocol": "workspace:*",
+    "@playwright/test": "1.61.1",
+    "zod": "4.6.7"
   }
 }

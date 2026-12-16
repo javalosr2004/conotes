@@ -5,12 +5,77 @@ import type { Page } from "@playwright/test";
 import { fileSlug, newRunFolder } from "./support/evidence";
 import { screenFor, screens } from "./support/screens";
 import { startApp } from "./support/startApp";
+import { startFakeServer } from "./support/fakeServer";
+import { fakeTimes } from "./support/fakeWorkspace";
+import { fixtureFolder } from "./support/test";
 
 const usage = "Usage: pnpm look <path> [--width <number>]... [--state <state>]";
+
+async function selectFirstWords(page: Page): Promise<void> {
+  const paragraph = page.locator(".page-view:not([hidden]) .prose p").first();
+  const box = await paragraph.boundingBox();
+  if (box === null) return;
+  await page.mouse.move(box.x + 1, box.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(box.x + Math.min(160, box.width), box.y + 6, {
+    steps: 4,
+  });
+  await page.mouse.up();
+}
+
+async function showSidebar(page: Page): Promise<void> {
+  const toggle = page.getByRole("button", { name: "Sidebar", exact: true });
+  if ((await toggle.getAttribute("aria-expanded")) === "false") {
+    await toggle.click();
+  }
+}
 
 const states: Record<string, (page: Page) => Promise<void>> = {
   "sidebar-toggled": async (page) => {
     await page.getByRole("button", { name: "Sidebar", exact: true }).click();
+  },
+  find: async (page) => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("combobox", { name: "Search pages" }).fill("tomato");
+    await page.getByText(/\d pages?$/).waitFor();
+  },
+  menu: async (page) => {
+    await showSidebar(page);
+    await page
+      .getByRole("treeitem", { name: "Garden" })
+      .click({ button: "right" });
+    await page.getByRole("menu").waitFor();
+  },
+  history: async (page) => {
+    await page.getByRole("button", { name: "Version history" }).click();
+    await page
+      .getByRole("region", { name: "Preview" })
+      .locator(".prose")
+      .waitFor();
+  },
+  selection: async (page) => {
+    await selectFirstWords(page);
+    await page.getByRole("toolbar", { name: "Selection" }).waitFor();
+  },
+  slash: async (page) => {
+    const editor = page.locator(".page-view:not([hidden]) .prose");
+    await editor.click();
+    await editor.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      range.collapse(false);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+    });
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("/");
+    await page.getByRole("listbox", { name: "Insert block" }).waitFor();
+  },
+  trash: async (page) => {
+    await showSidebar(page);
+    await page.getByRole("button", { name: "Trash", exact: true }).click();
+    await page.getByRole("dialog", { name: "Trash" }).waitFor();
   },
 };
 
@@ -48,10 +113,12 @@ async function capture(
   url: string,
   stateName: string | null,
 ): Promise<void> {
+  await page.clock.setFixedTime(new Date(fakeTimes.now));
   await page.goto(url);
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
+  await page.locator(".prose").first().waitFor();
   const applyState = stateName === null ? undefined : states[stateName];
   if (applyState) await applyState(page);
 }
@@ -67,7 +134,10 @@ async function look(args: string[]): Promise<void> {
         viewport: screenFor(width),
         colorScheme: "dark",
         deviceScaleFactor: 2,
+        locale: "en-US",
+        timezoneId: "UTC",
       });
+      await startFakeServer(page, fixtureFolder("notebook"));
       page.on("console", (message) => {
         if (message.type() === "error") {
           console.error(`console error at ${width}: ${message.text()}`);

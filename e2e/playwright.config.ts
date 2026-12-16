@@ -18,6 +18,8 @@ export default defineConfig({
   use: {
     browserName: "chromium",
     colorScheme: "dark",
+    locale: "en-US",
+    timezoneId: "UTC",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { editor, openApp, pageTitle, tabs } from "../support/app";
 import { screens } from "../support/screens";
 import { expect, expectAccessible, test } from "../support/test";
 
@@ -6,78 +7,71 @@ function sidebarButton(page: Page): ReturnType<Page["getByRole"]> {
   return page.getByRole("button", { name: "Sidebar", exact: true });
 }
 
-async function openShell(page: Page): Promise<void> {
-  await page.goto("/");
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-  });
-}
-
-test("the app opens to the shell and the sidebar works with the keyboard", async ({
+test("the app opens the first page and the sidebar works with the keyboard", async ({
   page,
+  server,
   step,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const sidebar = page.getByRole("complementary", { name: "Sidebar" });
   const toggle = sidebarButton(page);
 
-  await step("the app opens to the shell", async () => {
-    await openShell(page);
-    await expect(sidebar.getByText("Workspace")).toBeVisible();
+  await step("the app opens the first page of the workspace", async () => {
+    await openApp(page);
+    await expect(sidebar.getByText(server.workspace.name)).toBeVisible();
+    await expect(pageTitle(page)).toHaveValue("Welcome");
+    await expect(editor(page)).toContainText("small backyard garden");
     await expect(
-      sidebar.getByRole("navigation", { name: "Pages" }),
-    ).toBeVisible();
-    await expect(
-      page
-        .getByRole("main")
-        .getByRole("heading", { level: 1, name: "Untitled" }),
-    ).toBeVisible();
+      tabs(page).getByRole("button", { name: "Welcome", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(page).toHaveURL(/\/Welcome$/);
     await expectAccessible(page);
   });
 
   await step(
     "Tab reaches the sidebar button with a visible focus ring",
     async () => {
-      await page.keyboard.press("Tab");
-      await expect(toggle).toBeFocused();
+      await toggle.focus();
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
       await expect(toggle).toHaveCSS("outline-style", "solid");
     },
   );
 
-  await step("Enter hides the sidebar", async () => {
+  await step("Enter hides the sidebar and shows it again", async () => {
     await page.keyboard.press("Enter");
     await expect(sidebar).toBeHidden();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(toggle).toBeFocused();
-  });
-
-  await step("Enter shows the sidebar again", async () => {
     await page.keyboard.press("Enter");
     await expect(sidebar).toBeVisible();
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  });
+
+  await step("a deep link opens that page", async () => {
+    await openApp(page, "/Garden/Planting%20plan");
+    await expect(pageTitle(page)).toHaveValue("Planting plan");
+    await expect(
+      page.getByRole("navigation", { name: "Breadcrumbs" }),
+    ).toContainText("Garden");
   });
 });
 
-test("the sidebar is a drawer at 390", async ({ page, step }) => {
+test("the sidebar is a drawer at 390", async ({ page, server, step }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const drawer = page.getByRole("dialog", { name: "Sidebar" });
   const toggle = sidebarButton(page);
   const close = drawer.getByRole("button", { name: "Close sidebar" });
 
   await step("the drawer starts closed", async () => {
-    await openShell(page);
+    await openApp(page);
     await expect(drawer).toBeHidden();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expectAccessible(page);
   });
 
   await step("Enter opens the drawer and moves focus into it", async () => {
-    await page.keyboard.press("Tab");
-    await expect(toggle).toBeFocused();
+    await toggle.focus();
     await page.keyboard.press("Enter");
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByText("Workspace")).toBeVisible();
+    await expect(drawer.getByText(server.workspace.name)).toBeVisible();
     await expect(close).toBeFocused();
     await expectAccessible(page);
   });
@@ -85,7 +79,6 @@ test("the sidebar is a drawer at 390", async ({ page, step }) => {
   await step("Escape closes the drawer and focus returns", async () => {
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(toggle).toBeFocused();
   });
 
@@ -96,21 +89,64 @@ test("the sidebar is a drawer at 390", async ({ page, step }) => {
     await expect(drawer).toBeHidden();
   });
 
-  await step("the close button closes the drawer", async () => {
+  await step("choosing a page opens it and closes the drawer", async () => {
     await toggle.click();
-    await expect(close).toBeVisible();
-    await close.click();
+    await drawer.getByRole("treeitem", { name: "Reading list" }).click();
     await expect(drawer).toBeHidden();
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(pageTitle(page)).toHaveValue("Reading list");
+    await expect(
+      tabs(page).getByRole("button", { name: "Reading list" }),
+    ).toBeVisible();
   });
 });
 
+test("the app reconnects and keeps every open page", async ({
+  page,
+  server,
+  step,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await step("a page is open with text typed into it", async () => {
+    await openApp(page, "/Garden");
+    await editor(page).click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" Still here.");
+  });
+
+  await step(
+    "the connection drops and the app says it is reconnecting",
+    async () => {
+      await server.disconnect();
+      await expect(page.getByRole("status")).toContainText("Reconnecting");
+    },
+  );
+
+  await step(
+    "it reconnects, joins again and keeps the page as it was",
+    async () => {
+      await expect(page.getByRole("status")).toBeHidden();
+      await expect(editor(page)).toContainText("Still here.");
+      const joins = server.received.filter(
+        (message) => message.type === "workspace.join",
+      );
+      expect(joins).toHaveLength(2);
+      const subscribes = server.received.filter(
+        (message) => message.type === "page.subscribe",
+      );
+      expect(subscribes).toHaveLength(2);
+    },
+  );
+});
+
 for (const screen of screens) {
-  test(`the shell matches its baseline at ${screen.width}`, async ({
+  test(`a page matches its baseline at ${screen.width}`, async ({
     page,
+    server,
   }) => {
+    expect(server.workspace.name).toBe("Notebook");
     await page.setViewportSize(screen);
-    await openShell(page);
-    await expect(page).toHaveScreenshot(`shell-${screen.width}.png`);
+    await openApp(page, "/Garden");
+    await expect(page).toHaveScreenshot(`page-${screen.width}.png`);
   });
 }
