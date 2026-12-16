@@ -1,0 +1,37 @@
+.conotes-prose .page-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px 10px 4px 8px;
+  margin-left: -8px;
+  border-radius: 6px;
+  color: var(--ink);
+  font: 500 15px/1.5 var(--sans);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--hover-time, 120ms);
+}
+
+.conotes-prose .page-chip::before {
+  flex: none;
+  width: 12px;
+  height: 15px;
+  border: 1.5px solid var(--muted);
+  border-radius: 2px;
+  content: "";
+}
+
+.conotes-prose .page-chip:hover {
+  background: var(--hover);
+}
+
+.conotes-prose .page-chip.ProseMirror-selectednode {
+  background: var(--hover);
+  outline: 1px solid var(--edge);
+}
+
+.conotes-prose .page-chip + .page-chip {
+  margin-top: 2px;
+}

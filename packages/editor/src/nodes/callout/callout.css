@@ -1,0 +1,36 @@
+.conotes-prose .callout {
+  --callout-color: #5b82a6;
+  margin: 1.25em 0;
+  padding: 10px 16px 12px 14px;
+  border-left: 2px solid var(--callout-color);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--callout-color) 9%, transparent);
+}
+
+.conotes-prose .callout[data-callout="tip"] {
+  --callout-color: #5d8f72;
+}
+
+.conotes-prose .callout[data-callout="important"] {
+  --callout-color: #8d6b94;
+}
+
+.conotes-prose .callout[data-callout="warning"] {
+  --callout-color: #a8844c;
+}
+
+.conotes-prose .callout[data-callout="caution"] {
+  --callout-color: #a6685b;
+}
+
+.callout-label {
+  margin-bottom: 2px;
+  color: color-mix(in srgb, var(--callout-color) 55%, var(--ink));
+  font: 500 12.5px/1.6 var(--sans);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.conotes-prose .callout-body > * + * {
+  margin-top: 0.6em;
+}

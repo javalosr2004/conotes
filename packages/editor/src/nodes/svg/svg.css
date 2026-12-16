@@ -1,0 +1,30 @@
+.conotes-prose .svg-block {
+  margin: 1.5em 0;
+}
+
+.svg-preview {
+  cursor: text;
+}
+
+.svg-frame {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  background: transparent;
+  color-scheme: dark;
+  pointer-events: none;
+}
+
+.svg-frame:not([style*="aspect-ratio"]) {
+  height: 240px;
+}
+
+.conotes-prose .svg-source {
+  display: none;
+  margin-top: 10px;
+}
+
+.conotes-prose .svg-block.is-editing .svg-source {
+  display: block;
+}

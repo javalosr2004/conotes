@@ -1,0 +1,56 @@
+.conotes-prose .toggle {
+  position: relative;
+  padding-left: 26px;
+}
+
+.toggle-arrow {
+  position: absolute;
+  top: 0.2em;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color var(--hover-time, 120ms),
+    color var(--hover-time, 120ms);
+}
+
+.toggle-arrow::before {
+  width: 0;
+  height: 0;
+  border-top: 4.5px solid transparent;
+  border-bottom: 4.5px solid transparent;
+  border-left: 7px solid currentcolor;
+  content: "";
+  transition: transform 180ms ease-out;
+}
+
+.toggle-arrow:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.toggle[data-open] > .toggle-arrow::before {
+  transform: rotate(90deg);
+}
+
+.toggle:not([data-open]) > .toggle-content > :not(.toggle-summary) {
+  display: none;
+}
+
+.conotes-prose .toggle-content > * + * {
+  margin-top: 0.6em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle-arrow::before {
+    transition: none;
+  }
+}

@@ -1,0 +1,56 @@
+.conotes-prose .task-item {
+  display: flex;
+  margin-left: -26px;
+  list-style: none;
+}
+
+.conotes-prose .task-item > label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 26px;
+  height: 1.7em;
+}
+
+.conotes-prose .task-item > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.conotes-prose .task-item input {
+  display: grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid var(--edge);
+  border-radius: 4px;
+  appearance: none;
+  cursor: pointer;
+  transition:
+    background-color var(--hover-time, 120ms),
+    border-color var(--hover-time, 120ms);
+}
+
+.conotes-prose .task-item input:hover {
+  border-color: var(--ink);
+}
+
+.conotes-prose .task-item input:checked {
+  border-color: var(--soft);
+  background: var(--soft);
+}
+
+.conotes-prose .task-item input:checked::before {
+  width: 10px;
+  height: 10px;
+  background: var(--paper);
+  clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 37% 70%);
+  content: "";
+}
+
+.conotes-prose .task-item[data-checked="true"] > div > p {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--edge);
+}
