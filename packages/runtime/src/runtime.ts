@@ -364,7 +364,10 @@ export class Runtime {
       send: this.options.send,
       permissionDefault: () => this.settings.permissionDefault,
       runtimeWrote: (path, content) =>
-        this.watcher?.runtimeWrote(path, content) ?? null,
+        this.watcher?.runtimeWrote(path, content) ?? {
+          version: null,
+          before: null,
+        },
       notes: chat.notes,
     });
     this.turns.set(message.turnId, turn);

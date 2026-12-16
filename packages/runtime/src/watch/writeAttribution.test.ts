@@ -8,6 +8,7 @@ const report = {
   path: "Roadmap.md",
   baseVersion: 3,
   content: "Alpha2.\n\nBravo.\n\nCharlie2.\n",
+  before: "Alpha.\n\nBravo.\n\nCharlie.\n",
 } as const;
 
 const byOf = (editId: string) => ({ chatId: "c", turnId: "t", editId });
@@ -16,16 +17,16 @@ test("a write nobody announced stays unattributed", () => {
   assert.deepEqual(attributeWrite(report, []), [report]);
 });
 
-test("a write holding two edits is split into one report per edit", () => {
+test("a write holding two edits is split into one report per edit, each with the text it replaced", () => {
   const reports = attributeWrite(report, [
     { by: byOf("a"), diffs: [{ oldText: "Alpha.", newText: "Alpha2." }] },
     { by: byOf("c"), diffs: [{ oldText: "Charlie.", newText: "Charlie2." }] },
   ]);
   assert.deepEqual(
-    reports.map((item) => [item.by?.editId, item.content]),
+    reports.map((item) => [item.by?.editId, item.before, item.content]),
     [
-      ["a", "Alpha2.\n\nBravo.\n\nCharlie.\n"],
-      ["c", "Alpha2.\n\nBravo.\n\nCharlie2.\n"],
+      ["a", report.before, "Alpha2.\n\nBravo.\n\nCharlie.\n"],
+      ["c", "Alpha2.\n\nBravo.\n\nCharlie.\n", report.content],
     ],
   );
 });

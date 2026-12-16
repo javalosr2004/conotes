@@ -37,9 +37,13 @@ export function attributeWrite(
     if (earlier === null) return [{ ...report, by: newest.by }];
     contents.unshift(earlier);
   }
-  return candidates.map((candidate, index) => ({
-    ...report,
-    content: contents[index] ?? report.content,
-    by: candidate.by,
-  }));
+  return candidates.map((candidate, index) => {
+    const before = index === 0 ? report.before : contents[index - 1];
+    return {
+      ...report,
+      content: contents[index] ?? report.content,
+      ...(before === undefined ? {} : { before }),
+      by: candidate.by,
+    };
+  });
 }

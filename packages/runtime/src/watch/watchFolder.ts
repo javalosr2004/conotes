@@ -9,16 +9,19 @@ import type {
 } from "@conotes/protocol";
 import {
   filesUnder,
-  hashText,
-  idOf,
+  knownFile,
   loadIgnored,
   readForSync,
+  textFile,
 } from "./folderState";
 import type { KnownFile, ReadFile } from "./folderState";
 
 export interface FolderWatcher {
   serverWrote: (message: ServerToRuntimeMessage) => void;
-  runtimeWrote: (path: string, content: string) => number | null;
+  runtimeWrote: (
+    path: string,
+    content: string,
+  ) => { version: number | null; before: string | null };
   settled: () => Promise<void>;
   close: () => void;
 }
@@ -61,18 +64,16 @@ export async function watchFolder(
   const changed = (path: string, file: ReadFile): void => {
     const before = known.get(path);
     if (before?.hash === file.hash) return;
-    known.set(path, {
-      hash: file.hash,
-      version: before?.version ?? null,
-      id: file.id,
-    });
+    known.set(path, knownFile(path, file, before?.version ?? null));
     if (file.text === null) return;
+    const page = before?.page ?? null;
     send({
       v: 1,
       type: "file.changed",
       path,
       baseVersion: before?.version ?? null,
       content: file.text,
+      ...(page === null ? {} : { before: page }),
     });
   };
 
@@ -203,7 +204,7 @@ export async function watchFolder(
   for (const path of await filesUnder(folder, "", ignored)) {
     const file = await readForSync(folder, path);
     if (file !== null && file !== "folder") {
-      known.set(path, { hash: file.hash, version: null, id: file.id });
+      known.set(path, knownFile(path, file, null));
     }
   }
 
@@ -214,20 +215,20 @@ export async function watchFolder(
         known.delete(message.path);
         return;
       }
-      known.set(message.path, {
-        hash: hashText(message.content),
-        version: message.version,
-        id: idOf(message.path, message.content),
-      });
+      known.set(
+        message.path,
+        knownFile(
+          message.path,
+          textFile(message.path, message.content),
+          message.version,
+        ),
+      );
     },
     runtimeWrote: (path, content) => {
-      const version = known.get(path)?.version ?? null;
-      known.set(path, {
-        hash: hashText(content),
-        version,
-        id: idOf(path, content),
-      });
-      return version;
+      const before = known.get(path);
+      const version = before?.version ?? null;
+      known.set(path, knownFile(path, textFile(path, content), version));
+      return { version, before: before?.page ?? null };
     },
     settled: async () => {
       await markerSeen();

@@ -38,7 +38,10 @@ export interface TurnContext {
   folder: string;
   send: (message: RuntimeToServerMessage) => void;
   permissionDefault: () => PermissionDefault;
-  runtimeWrote: (path: string, content: string) => number | null;
+  runtimeWrote: (
+    path: string,
+    content: string,
+  ) => { version: number | null; before: string | null };
   notes: string[];
 }
 
@@ -390,14 +393,15 @@ export class TurnRun {
     const editId = this.latestEdit;
     const result = this.resultOf(inside, editId);
     await mkdir(dirname(this.absolute(inside)), { recursive: true });
-    const baseVersion = this.context.runtimeWrote(inside, content);
+    const known = this.context.runtimeWrote(inside, content);
     await writeFile(this.absolute(inside), content);
     this.context.send({
       v: 1,
       type: "file.changed",
       path: inside,
-      baseVersion,
+      baseVersion: known.version,
       content,
+      ...(known.before === null ? {} : { before: known.before }),
       by: { chatId: this.chatId, turnId: this.turnId, editId },
     });
     const settled = await result;

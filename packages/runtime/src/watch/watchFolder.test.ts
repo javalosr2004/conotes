@@ -8,7 +8,7 @@ import { watchFolder } from "./watchFolder";
 
 const id = "4a7a4c1e-2f6b-4d3a-9c1e-5b6d7e8f9a0b";
 
-test("the watcher reports changes, moves and removals but not the server's writes", async () => {
+test("the watcher reports changes with the page they replaced, moves and removals but not the server's writes", async () => {
   const folder = await mkdtemp(join(tmpdir(), "conotes-watch-"));
   after(() => rm(folder, { recursive: true, force: true }));
   await writeFile(join(folder, "Plan.md"), `---\nid: ${id}\n---\nPlan\n`);
@@ -50,6 +50,7 @@ test("the watcher reports changes, moves and removals but not the server's write
       path: "Plan.md",
       baseVersion: 7,
       content: `${serverCopy}\nAgent line\n`,
+      before: serverCopy,
     },
   ]);
 

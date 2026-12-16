@@ -108,8 +108,18 @@ test("after a restart, undo is refused when later edits touched the same text", 
   await second.close();
 });
 
-function editOf(id: string, oldText: string, newText: string): ScenarioStep[] {
+function editOf(
+  id: string,
+  oldText: string,
+  newText: string,
+  announced: "before" | "after" = "before",
+): ScenarioStep[] {
   const diff = { type: "diff", path: roadmap, oldText, newText } as const;
+  const details = {
+    rawInput: { file_path: roadmap, old_string: oldText, new_string: newText },
+    content: [diff],
+    locations: [{ path: roadmap }],
+  };
   return [
     {
       type: "toolCall",
@@ -117,20 +127,14 @@ function editOf(id: string, oldText: string, newText: string): ScenarioStep[] {
       title: `Edit ${roadmap}`,
       kind: "edit",
       name: "Edit",
-      rawInput: {
-        file_path: roadmap,
-        old_string: oldText,
-        new_string: newText,
-      },
-      content: [diff],
-      locations: [{ path: roadmap }],
+      ...(announced === "before" ? details : {}),
     },
     { type: "editFile", path: roadmap, oldText, newText },
     {
       type: "toolCallUpdate",
       toolCallId: id,
       status: "completed",
-      content: [diff],
+      ...(announced === "before" ? { content: [diff] } : details),
     },
   ];
 }
@@ -376,5 +380,73 @@ test("two chats writing a page at the same moment each undo only their own edits
   await eventually(
     async () => (await roadmapText(place)) === blocks,
     "both undone",
+  );
+});
+
+for (const restart of [false, true]) {
+  test(`an agent's edit to a page nobody has open undoes${restart ? ", after a restart" : ""}`, async () => {
+    const place = await makePlace({ [roadmap]: blocks });
+    const agent: Record<string, FakeAgent> = {
+      claude: {
+        directWrites: true,
+        scenario: { steps: editOf("edit-1", "Alpha.", "Alpha2.", "after") },
+      },
+    };
+    const first = await serveAgents(place, agent);
+    let tab = await Tab.open(first);
+    const chatId = await newChat(tab, first, "claude");
+    const turnId = sendMessage(tab, chatId);
+    assert.equal((await turnEnded(tab, chatId, turnId)).status, "finished");
+    await eventually(
+      async () =>
+        (await roadmapText(place)) === "Alpha2.\n\nBravo.\n\nCharlie.\n",
+      "the edit on disk",
+    );
+    if (restart) {
+      await first.close();
+      tab = await Tab.open(await serveAgents(place, agent));
+    }
+    await undoTurn(tab, { chatId, turnId });
+    await eventually(
+      async () => (await roadmapText(place)) === blocks,
+      "the edit undone",
+    );
+  });
+}
+
+test("a person's save to a page nobody has open during a turn stays theirs", async () => {
+  const place = await makePlace({ [roadmap]: blocks });
+  const server = await serveAgents(place, {
+    claude: {
+      directWrites: true,
+      scenario: {
+        steps: [
+          gate("gate"),
+          ...editOf("edit-1", "Alpha.", "Alpha2.", "after"),
+        ],
+      },
+    },
+  });
+  const tab = await Tab.open(server);
+  const chatId = await newChat(tab, server, "claude");
+  const turnId = sendMessage(tab, chatId);
+  await tab.wait(
+    "chat.event",
+    (message) => message.event.type === "permission.asked",
+  );
+  const mine = blocks.replace("Bravo.", "Bravo, mine.");
+  await writeFile(join(place.folder, roadmap), mine);
+  await server.runtime.settled();
+  await passGate(tab, chatId, turnId);
+  assert.equal((await turnEnded(tab, chatId, turnId)).status, "finished");
+  await eventually(
+    async () =>
+      (await roadmapText(place)) === mine.replace("Alpha.", "Alpha2."),
+    "the agent's edit on disk",
+  );
+  await undoTurn(tab, { chatId, turnId });
+  await eventually(
+    async () => (await roadmapText(place)) === mine,
+    "only the agent's edit undone",
   );
 });

@@ -10,6 +10,7 @@ export interface KnownFile {
   hash: string;
   version: number | null;
   id: string | null;
+  page: string | null;
 }
 
 export interface ReadFile {
@@ -23,6 +24,19 @@ const idLine =
 
 export function hashText(text: string): string {
   return createHash("sha256").update(text).digest("hex");
+}
+
+export function textFile(path: string, text: string): ReadFile {
+  return { hash: hashText(text), text, id: idOf(path, text) };
+}
+
+export function knownFile(
+  path: string,
+  file: ReadFile,
+  version: number | null,
+): KnownFile {
+  const page = isMarkdownName(path) ? file.text : null;
+  return { hash: file.hash, version, id: file.id, page };
 }
 
 export function idOf(path: string, text: string): string | null {
@@ -53,8 +67,7 @@ export async function readForSync(
         id: null,
       };
     }
-    const text = await readFile(join(folder, path), "utf8");
-    return { hash: hashText(text), text, id: idOf(path, text) };
+    return textFile(path, await readFile(join(folder, path), "utf8"));
   } catch {
     return null;
   }

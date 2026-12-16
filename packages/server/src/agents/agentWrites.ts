@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { isMarkdownName } from "@conotes/core";
+import { isMarkdownName, readPage } from "@conotes/core";
 import type {
   RuntimeToServerMessage,
   ServerToRuntimeMessage,
   Writer,
 } from "@conotes/protocol";
 import { readTextOrNull, writeAtomically } from "../disk/files";
+import type { LivePage } from "../sync/livePage";
 import { diskAuthor } from "../sync/pageFiles";
 import { statePath } from "../workspace/workspaceFolder";
 import {
@@ -21,6 +22,7 @@ import { now } from "../chats/chatBook";
 import { findText } from "./docText";
 import type { Range } from "./docText";
 import type { TurnChanges } from "./turnChanges";
+import { snapshotBeforeTurn } from "./turnHistory";
 
 type Of<T extends RuntimeToServerMessage["type"]> = Extract<
   RuntimeToServerMessage,
@@ -225,12 +227,18 @@ export class AgentWrites {
     let version: number | null = null;
     if (page !== null) {
       await this.hold(turn, message.path);
+      const before = message.before;
       version = await this.context.pages.takeIn(
         page.pageId,
         message.content,
         message.baseVersion,
         turnAuthor(turn, editId),
         true,
+        (live) => {
+          if (before !== undefined && before !== message.content) {
+            this.tookInBefore(turn, editId, live, before);
+          }
+        },
       );
       turn.touched.add(page.pageId);
     } else {
@@ -253,6 +261,26 @@ export class AgentWrites {
       version,
     });
     this.answer(turn, message.path, by, { kind: "applied", version });
+  }
+
+  private tookInBefore(
+    turn: RunningTurn,
+    editId: string,
+    page: LivePage,
+    before: string,
+  ): void {
+    const doc = readPage(before).markdown.doc;
+    if (!turn.touched.has(page.id)) {
+      turn.touched.add(page.id);
+      snapshotBeforeTurn(this.context, turn, page, doc, 0);
+    }
+    this.changes.pageChanged(
+      turn.turnId,
+      editId,
+      { pageId: page.id, path: page.path },
+      doc,
+      page.disk.doc,
+    );
   }
 
   private answer(

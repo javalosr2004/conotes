@@ -143,6 +143,7 @@ export class LivePages {
     baseVersion: number | null,
     author: Author,
     fromAgent = false,
+    alreadyIn: (page: LivePage) => void = () => undefined,
   ): Promise<number | null> {
     const session = this.loaded.get(pageId);
     if (session === undefined && !fromAgent) return null;
@@ -150,7 +151,9 @@ export class LivePages {
       const onDisk = fromAgent
         ? content
         : await readTextOrNull(join(this.context.files.folder, page.path));
-      if (onDisk !== content || sha256(content) === page.disk.hash) {
+      if (onDisk !== content) return page.version;
+      if (sha256(content) === page.disk.hash) {
+        alreadyIn(page);
         return page.version;
       }
       const base = page.writtenDoc(baseVersion);
