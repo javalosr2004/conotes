@@ -179,7 +179,6 @@ test("a long edit streams into the page with the agent's caret", async ({
   page,
   step,
 }) => {
-  test.fixme(true, "needs MCP transport");
   await openApp(page, "/Roadmap");
   await openChat(page);
 

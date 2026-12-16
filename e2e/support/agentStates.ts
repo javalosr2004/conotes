@@ -42,6 +42,12 @@ async function selectText(page: Page, wanted: string): Promise<void> {
     }, wanted);
 }
 
+async function openRoadmap(page: Page): Promise<void> {
+  if (new URL(page.url()).pathname === "/Roadmap") return;
+  await page.goto(new URL("/Roadmap", page.url()).href);
+  await page.locator(".conotes-prose").first().waitFor();
+}
+
 export const agentStates: Record<string, (page: Page) => Promise<void>> = {
   chat: async (page) => {
     await ask(page, "Look something up");
@@ -50,10 +56,7 @@ export const agentStates: Record<string, (page: Page) => Promise<void>> = {
     await panel(page).getByText("Here is a streamed reply.").waitFor();
   },
   "live-edit": async (page) => {
-    if (new URL(page.url()).pathname !== "/Roadmap") {
-      await page.goto(new URL("/Roadmap", page.url()).href);
-      await page.locator(".conotes-prose").first().waitFor();
-    }
+    await openRoadmap(page);
     await ask(page, "Rewrite the Q1 line");
     await panel(page)
       .getByRole("region", { name: "Editing Roadmap" })
@@ -63,6 +66,16 @@ export const agentStates: Record<string, (page: Page) => Promise<void>> = {
     await caret.waitFor();
     await page.locator(".reveal-caret").waitFor();
     await page.waitForTimeout(400);
+  },
+  "long-edit": async (page) => {
+    await openRoadmap(page);
+    await ask(page, "Add a Q2 section");
+    await page
+      .getByRole("group", { name: /Fake agent is writing/ })
+      .getByText("Ship comments")
+      .waitFor();
+    if (narrow(page)) await page.keyboard.press("Escape");
+    await page.locator(".remote-caret.is-agent").waitFor();
   },
   permission: async (page) => {
     await ask(page, "Ask before editing the roadmap");

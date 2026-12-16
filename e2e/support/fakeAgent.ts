@@ -58,12 +58,21 @@ const liveEdit: Scenario = {
   ],
 };
 
+const longEdit: Scenario = {
+  steps: fakeScenarios.longEdit.steps.flatMap((step): Scenario["steps"] => {
+    if (step.type === "text") return [step, { type: "pause", ms: 500 }];
+    return step.tool === "edit_end"
+      ? [{ type: "pause", ms: 2000 }, step]
+      : [step];
+  }),
+};
+
 export const fakeAgent: FakeAgent = {
   directWrites: true,
   scenario: fakeScenarios.reply,
   byPrompt: {
     "for a while": fakeScenarios.slow,
-    "Q2 section": fakeScenarios.longEdit,
+    "Q2 section": longEdit,
     "Mention the chat": fakeScenarios.edit,
     "Rewrite the Q1 line": liveEdit,
     "Ask before": fakeScenarios.permission,
