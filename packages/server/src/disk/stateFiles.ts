@@ -39,6 +39,7 @@ async function readOrNull(path: string): Promise<string | null> {
 export class StateFiles {
   private readonly copies = new Map<string, string>();
   private readonly queues = new Map<string, Promise<unknown>>();
+  private written: () => void = () => undefined;
 
   private constructor(readonly folder: string) {}
 
@@ -62,6 +63,10 @@ export class StateFiles {
     return join(this.folder, stateFolderName, ...parts);
   }
 
+  onWrite(listener: () => void): void {
+    this.written = listener;
+  }
+
   read(path: string): Promise<string | null> {
     return readTextOrNull(this.path(path));
   }
@@ -76,6 +81,7 @@ export class StateFiles {
         privateFiles.has(path) ? 0o600 : undefined,
       );
       if (isKept(path)) this.copies.set(path, text);
+      this.written();
     });
   }
 

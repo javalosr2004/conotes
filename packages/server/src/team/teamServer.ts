@@ -18,6 +18,9 @@ import { WorkspaceHost } from "../workspace/workspaceHost";
 import type { HostOptions } from "../workspace/workspaceHost";
 import { answerAccessRequest } from "./accessRequests";
 import { answerAccountRequest } from "./accountRoutes";
+import { Pairings } from "./pairings";
+import { bearerOf, pairedRuntimeOf, runtimeLinks } from "./runtimeSockets";
+import { forgetRuntime } from "./runtimeRequests";
 import { accessOf, visitorOf, workspacesOf } from "./team";
 import type { Team } from "./team";
 
@@ -61,6 +64,35 @@ export async function startTeamServer(
   });
   const hosts = new Map<string, Promise<WorkspaceHost>>();
   let connections: ReadonlySet<Connection> = new Set();
+  const open = (workspaceId: string): Promise<WorkspaceHost> => {
+    const known = hosts.get(workspaceId);
+    if (known !== undefined) return known;
+    const record = store.workspaces.get(workspaceId);
+    if (record === null) throw new Error(`No workspace ${workspaceId}`);
+    const opening = WorkspaceHost.open(
+      join(dataFolder, "workspaces", workspaceId),
+      {
+        ...options.hostOptions,
+        identity: { id: record.id, name: record.name },
+        accessOf: (userId) => accessOf(store, workspaceId, userId),
+        accessRequests: (listener, message) =>
+          answerAccessRequest(team, workspaceId, listener, message),
+        runtimeRequests: (listener, message) =>
+          forgetRuntime(team, workspaceId, listener, message),
+      },
+    ).then((host) => {
+      for (const paired of store.runtimes.inWorkspace(workspaceId)) {
+        host.computers.paired(paired.id, paired.name, {
+          userId: paired.ownerId,
+          name: store.accounts.user(paired.ownerId)?.name ?? "Someone",
+        });
+      }
+      return host;
+    });
+    hosts.set(workspaceId, opening);
+    opening.catch(() => hosts.delete(workspaceId));
+    return opening;
+  };
   const team: Team = {
     store,
     secret: await readOrCreateSecret(join(dataFolder, "secret")),
@@ -69,27 +101,12 @@ export async function startTeamServer(
       signIn: new RateLimit(10, 60_000),
       setup: new RateLimit(10, 60_000),
       accept: new RateLimit(10, 60_000),
+      pairing: new RateLimit(30, 60_000),
     },
     trustedProxy: options.trustedProxy ?? null,
-    open: (workspaceId) => {
-      const known = hosts.get(workspaceId);
-      if (known !== undefined) return known;
-      const record = store.workspaces.get(workspaceId);
-      if (record === null) throw new Error(`No workspace ${workspaceId}`);
-      const opening = WorkspaceHost.open(
-        join(dataFolder, "workspaces", workspaceId),
-        {
-          ...options.hostOptions,
-          identity: { id: record.id, name: record.name },
-          accessOf: (userId) => accessOf(store, workspaceId, userId),
-          accessRequests: (listener, message) =>
-            answerAccessRequest(team, workspaceId, listener, message),
-        },
-      );
-      hosts.set(workspaceId, opening);
-      opening.catch(() => hosts.delete(workspaceId));
-      return opening;
-    },
+    pairings: new Pairings(options.now ?? Date.now),
+    runtimeLinks: runtimeLinks(store, open),
+    open,
   };
   const setupCode = store.accounts.needsSetup()
     ? (options.setupCode ?? newSetupCode())
@@ -111,20 +128,38 @@ export async function startTeamServer(
       return;
     }
     const workspaceId = pathname.split("/")[2] ?? "";
-    const visitor = visitorOf(team, request);
+    const paired = pairedRuntimeOf(store, request);
+    if (paired === null && bearerOf(request) !== null) {
+      throw new ApiRefusal("signed-out", "This computer was removed");
+    }
+    const userId =
+      paired === null
+        ? (visitorOf(team, request)?.person.userId ?? null)
+        : paired.workspaceId === workspaceId
+          ? paired.ownerId
+          : null;
     const host =
-      visitor === null || store.workspaces.get(workspaceId) === null
+      userId === null || store.workspaces.get(workspaceId) === null
         ? null
         : await team.open(workspaceId);
-    if (visitor === null || host === null) {
+    if (userId === null || host === null) {
       throw new ApiRefusal("not-found", "No such file");
+    }
+    if (paired !== null && request.method === "PUT") {
+      await host.computers.upload(
+        paired.id,
+        request,
+        pathname.split("/").slice(3),
+      );
+      response.writeHead(204).end();
+      return;
     }
     await respondWithWorkspaceFile(
       host.folder,
       request,
       response,
       `/files/${workspaceId}/`,
-      (path) => host.access.roleAt(visitor.person.userId, path) !== null,
+      (path) => host.access.roleAt(userId, path) !== null,
     );
   };
   const server = createServer((request, response) => {
@@ -141,15 +176,19 @@ export async function startTeamServer(
       sendRefusal(response, new ApiRefusal("bad-request", "That did not work"));
     });
   });
-  const sockets = acceptSockets(server, {
-    identify: (request) => visitorOf(team, request)?.person ?? null,
-    signedIn: (person) => store.accounts.sessionLive(person.session),
-    workspacesOf: (person) => workspacesOf(store, person),
-    open: async (person, workspaceId) =>
-      workspacesOf(store, person).some((item) => item.id === workspaceId)
-        ? team.open(workspaceId)
-        : null,
-  });
+  const sockets = acceptSockets(
+    server,
+    {
+      identify: (request) => visitorOf(team, request)?.person ?? null,
+      signedIn: (person) => store.accounts.sessionLive(person.session),
+      workspacesOf: (person) => workspacesOf(store, person),
+      open: async (person, workspaceId) =>
+        workspacesOf(store, person).some((item) => item.id === workspaceId)
+          ? team.open(workspaceId)
+          : null,
+    },
+    new Map([["/runtime", team.runtimeLinks.upgrade]]),
+  );
   connections = sockets.connections;
   await new Promise<void>((done, fail) => {
     server.once("error", fail);
@@ -168,6 +207,7 @@ export async function startTeamServer(
     close: async () => {
       for (const socket of sockets.sockets.clients) socket.terminate();
       sockets.sockets.close();
+      team.runtimeLinks.close();
       await new Promise<void>((done) => {
         server.close(() => {
           done();

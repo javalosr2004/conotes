@@ -1,4 +1,4 @@
-import { isMarkdownName } from "@conotes/core";
+import { isMarkdownName, withoutMarkdownExtension } from "@conotes/core";
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, posix } from "node:path";
@@ -55,6 +55,16 @@ export async function trashContent(
 ): Promise<void> {
   const files = await newTrashItem(root, path, title);
   await writeFile(join(files, posix.basename(pageFilePath(path))), content);
+}
+
+export async function trashFile(
+  root: string,
+  path: string,
+  absolute: string,
+): Promise<void> {
+  const name = posix.basename(path);
+  const files = await newTrashItem(root, path, withoutMarkdownExtension(name));
+  await moveIfPresent(absolute, join(files, name));
 }
 
 export async function trashItem(

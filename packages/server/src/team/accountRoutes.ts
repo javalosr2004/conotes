@@ -23,6 +23,7 @@ import {
 import { normalEmail, sessionLifetime } from "../store/accounts";
 import type { LinkRecord } from "../store/sharing";
 import { tellOwners } from "./accessRequests";
+import { answerPairing } from "./pairingRoutes";
 import { endConnections, sessionCookie, tellPerson, visitorOf } from "./team";
 import type { Team } from "./team";
 
@@ -31,7 +32,7 @@ type Respond = (
   token?: string | null,
 ) => void;
 
-async function limited<T>(
+export async function limited<T>(
   team: Team,
   kind: keyof Team["limits"],
   key: string,
@@ -46,11 +47,11 @@ async function limited<T>(
   return result;
 }
 
-function addressOf(team: Team, request: IncomingMessage): string {
+export function addressOf(team: Team, request: IncomingMessage): string {
   return clientAddress(request, team.trustedProxy);
 }
 
-function signedInUser(team: Team, request: IncomingMessage): string {
+export function signedInUser(team: Team, request: IncomingMessage): string {
   const visitor = visitorOf(team, request);
   if (visitor?.session.kind !== "user") {
     throw new ApiRefusal("signed-out", "Sign in first");
@@ -246,8 +247,13 @@ async function answer(
       respond({ workspaceId: workspace.id });
       return;
     }
-    default:
-      throw new ApiRefusal("not-found", "No such request");
+    default: {
+      const answered = await answerPairing(team, request, route);
+      if (answered === null) {
+        throw new ApiRefusal("not-found", "No such request");
+      }
+      respond(answered);
+    }
   }
 }
 

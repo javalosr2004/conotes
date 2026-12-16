@@ -3,6 +3,7 @@ import type { AgentTarget, ClientMessage } from "@conotes/protocol";
 import type { Step } from "prosemirror-transform";
 import { ChatBook, now, untitledChat } from "../chats/chatBook";
 import { Comments } from "../comments/comments";
+import type { MirrorFeed, MirrorOwner } from "../mirror/mirrorFeed";
 import type { CommentToAgent } from "../comments/comments";
 import type { Author, LivePage } from "../sync/livePage";
 import type { Subscriber } from "../sync/livePages";
@@ -68,7 +69,10 @@ export class AgentWork {
   private readonly context: AgentContext;
   private readonly chats: ChatBook;
 
+  private readonly feed: MirrorFeed;
+
   constructor(base: Omit<AgentContext, "chats" | "runtimes">) {
+    this.feed = base.mirrors.feed;
     this.chats = new ChatBook(base.state, (userId) =>
       [...base.tabs()].filter((tab) => tab.userId === userId),
     );
@@ -110,12 +114,16 @@ export class AgentWork {
           ),
     );
     this.undo = new TurnUndo(context);
-    this.inbox = new RuntimeInbox(context, {
-      turns: this.turns,
-      writes: this.writes,
-      longEdits: this.longEdits,
-      comments: this.comments,
-    });
+    this.inbox = new RuntimeInbox(
+      context,
+      {
+        turns: this.turns,
+        writes: this.writes,
+        longEdits: this.longEdits,
+        comments: this.comments,
+      },
+      this.feed,
+    );
   }
 
   async load(): Promise<void> {
@@ -178,8 +186,27 @@ export class AgentWork {
     );
   }
 
-  attach(owner: Person, link: RuntimeLink): RuntimeConnection {
-    return this.inbox.attach(owner, link);
+  attach(
+    owner: Person,
+    link: RuntimeLink,
+    mirrored: boolean,
+  ): RuntimeConnection {
+    return this.inbox.attach(owner, link, mirrored);
+  }
+
+  chatsRunOn(mirror: MirrorOwner): Set<string> {
+    return new Set(
+      this.chats
+        .summaries(mirror.ownerId)
+        .filter((chat) => chat.agent.runtimeId === mirror.runtimeId)
+        .map((chat) => chat.id),
+    );
+  }
+
+  async forgetRuntime(runtimeId: string): Promise<void> {
+    if (this.runtimes.forget(runtimeId) === null) return;
+    this.feed.detach(runtimeId);
+    await this.turns.disconnected(runtimeId);
   }
 
   async handle(listener: Subscriber, message: AgentRequest): Promise<void> {

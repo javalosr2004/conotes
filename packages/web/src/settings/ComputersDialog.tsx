@@ -31,8 +31,9 @@ export function ComputersDialog(): ReactElement {
       </div>
       <div className="modal-body computers-body">
         <p className="computers-intro">
-          Agents run on computers you operate. Turn agents on or off and choose
-          what they may do without asking.
+          Agents run on computers you operate. A paired computer keeps a copy of
+          this workspace for its agents. Turn agents on or off and choose what
+          they may do without asking.
         </p>
         {sorted.length === 0 ? (
           <p className="modal-empty">

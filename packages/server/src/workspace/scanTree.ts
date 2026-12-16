@@ -37,6 +37,10 @@ interface Candidate {
   birthtimeMs: number;
 }
 
+export function emptyTree(): Tree {
+  return { items: [], byPath: new Map(), byId: new Map(), order: new Map() };
+}
+
 export function joinPath(folder: string, name: string): string {
   return folder === "" ? name : `${folder}/${name}`;
 }

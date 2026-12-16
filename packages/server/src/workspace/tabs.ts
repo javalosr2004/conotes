@@ -23,6 +23,11 @@ export type AccessRequest = Extract<
   }
 >;
 
+export type RuntimeRequest = Extract<
+  ClientMessage,
+  { type: "runtime.share" | "runtime.forget" }
+>;
+
 export interface HostOptions {
   saveDelayMs?: number;
   snapshotDelayMs?: number;
@@ -34,6 +39,10 @@ export interface HostOptions {
   accessRequests?: (
     listener: Listener,
     message: AccessRequest,
+  ) => Promise<void>;
+  runtimeRequests?: (
+    listener: Listener,
+    message: RuntimeRequest,
   ) => Promise<void>;
 }
 

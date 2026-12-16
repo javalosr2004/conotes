@@ -13,6 +13,10 @@ test("account links keep their secret in the fragment", () => {
     kind: "invite",
     token: "token",
   });
+  assert.deepEqual(routeOf("/pair", "#7k2m-q9xd"), {
+    kind: "pair",
+    code: "7K2M-Q9XD",
+  });
   const url = new URL(shareUrl("https://team.example", linkId, "secret"));
   assert.deepEqual(routeOf(url.pathname, url.hash), {
     kind: "share",

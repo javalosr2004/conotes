@@ -33,6 +33,7 @@ const attempts: Record<string, string> = {
   "comment.reply": "reply",
   "thread.resolve": "change the thread",
   "runtime.configure": "change that computer's settings",
+  "runtime.forget": "remove that computer",
 };
 
 const nextSteps: Record<ErrorMessage["code"], string> = {

@@ -117,20 +117,24 @@ export class Tab {
   static async open(server: Served): Promise<Tab> {
     const link = await fetch(server.link, { redirect: "manual" });
     const cookie = link.headers.get("set-cookie")?.split(";")[0] ?? "";
-    const socket = new WebSocket(`${server.url.replace("http", "ws")}/socket`, {
+    const tab = Tab.connect(server.url, cookie, server.sockets);
+    const listed = await tab.wait("workspaces.listed");
+    await tab.join(listed.workspaces[0]?.id ?? "");
+    return tab;
+  }
+
+  static connect(url: string, cookie: string, sockets: Set<WebSocket>): Tab {
+    const socket = new WebSocket(`${url.replace("http", "ws")}/socket`, {
       headers: { Cookie: cookie },
     });
-    server.sockets.add(socket);
-    const tab = new Tab(socket);
-    const listed = await tab.wait("workspaces.listed");
-    tab.workspaceId = listed.workspaces[0]?.id ?? "";
-    tab.send({
-      type: "workspace.join",
-      workspaceId: tab.workspaceId,
-      clientId: tab.clientId,
-    });
-    await tab.wait("chats.listed");
-    return tab;
+    sockets.add(socket);
+    return new Tab(socket);
+  }
+
+  async join(workspaceId: string): Promise<void> {
+    this.workspaceId = workspaceId;
+    this.send({ type: "workspace.join", workspaceId, clientId: this.clientId });
+    await this.wait("chats.listed");
   }
 
   send(message: Outgoing): void {

@@ -1,0 +1,81 @@
+import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { connectionsFileSchema } from "@conotes/protocol";
+import type { Connection, ConnectionsFile } from "@conotes/protocol";
+import { conotesHome } from "../settings/runtimeSettings";
+
+export interface KeyPair {
+  publicKey: string;
+  privateKey: string;
+}
+
+function connectionsPath(home: string): string {
+  return join(conotesHome(home), "connections.json");
+}
+
+export function serverOrigin(server: string): string {
+  return new URL(server).origin;
+}
+
+export function newKeyPair(): KeyPair {
+  const pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  return {
+    publicKey: pair.publicKey
+      .export({ type: "spki", format: "der" })
+      .toString("base64"),
+    privateKey: pair.privateKey
+      .export({ type: "pkcs8", format: "der" })
+      .toString("base64"),
+  };
+}
+
+async function readConnections(home: string): Promise<ConnectionsFile> {
+  const text = await readFile(connectionsPath(home), "utf8").catch(() => null);
+  return text === null ? {} : connectionsFileSchema.parse(JSON.parse(text));
+}
+
+async function writeConnections(
+  home: string,
+  connections: ConnectionsFile,
+): Promise<void> {
+  await mkdir(conotesHome(home), { recursive: true, mode: 0o700 });
+  const temporary = `${connectionsPath(home)}.${randomUUID()}`;
+  await writeFile(temporary, `${JSON.stringify(connections, null, 2)}\n`, {
+    mode: 0o600,
+  });
+  await chmod(temporary, 0o600);
+  await rename(temporary, connectionsPath(home));
+}
+
+export async function loadConnection(
+  home: string,
+  server: string,
+): Promise<Connection | null> {
+  return (await readConnections(home))[serverOrigin(server)] ?? null;
+}
+
+export async function saveConnection(
+  home: string,
+  connection: Connection,
+): Promise<void> {
+  const connections = await readConnections(home);
+  await writeConnections(home, {
+    ...connections,
+    [serverOrigin(connection.server)]: connection,
+  });
+}
+
+export async function forgetConnection(
+  home: string,
+  server: string,
+): Promise<void> {
+  const connections = await readConnections(home);
+  const origin = serverOrigin(server);
+  await writeConnections(
+    home,
+    Object.fromEntries(
+      Object.entries(connections).filter(([known]) => known !== origin),
+    ),
+  );
+}

@@ -12,6 +12,7 @@ import type { StateFiles } from "../disk/stateFiles";
 import type { PageHistory } from "../history/pageHistory";
 import type { Author } from "../sync/livePage";
 import type { LivePages, Subscriber } from "../sync/livePages";
+import type { MirrorWrites } from "../mirror/mirrorWrites";
 import type { Presence } from "../workspace/presence";
 import type { Person, Runtimes } from "./runtimes";
 
@@ -40,6 +41,7 @@ export interface AgentContext {
   broadcast: (message: ServerMessage) => void;
   wrote: (path: string, content: string | null) => void;
   rescan: () => Promise<void>;
+  mirrors: MirrorWrites;
 }
 
 export interface WritingStep {

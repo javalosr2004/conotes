@@ -8,7 +8,9 @@ import {
   openAsGuest,
   openShare,
   openSwitcher,
+  pairComputer,
   setUpOwner,
+  showSidebar,
 } from "./teamSteps";
 
 export async function openContextPage(
@@ -57,6 +59,31 @@ export const teamLooks: Record<string, TeamLook> = {
     const dialog = await openShare(owner);
     await createViewLink(dialog);
     await createInvitation(dialog);
+    return owner;
+  },
+  "team-pair": async (owner, team) => {
+    await ownerWithPage(owner, team);
+    let shown: () => void = () => undefined;
+    const ready = new Promise<void>((resolve) => {
+      shown = resolve;
+    });
+    team
+      .connectComputer(async (link) => {
+        await owner.goto(link);
+        await owner.getByRole("button", { name: /^Connect / }).waitFor();
+        shown();
+        await new Promise<never>(() => undefined);
+      })
+      .catch(() => undefined);
+    await ready;
+    return owner;
+  },
+  "team-computers": async (owner, team) => {
+    await ownerWithPage(owner, team);
+    await pairComputer(owner, team, "Studio");
+    await showSidebar(owner);
+    await owner.getByRole("button", { name: "Computers" }).click();
+    await owner.getByRole("dialog", { name: "Computers" }).waitFor();
     return owner;
   },
   "team-guest": async (owner, team, browser) => {

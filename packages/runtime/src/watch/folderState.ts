@@ -22,8 +22,19 @@ export interface ReadFile {
 const idLine =
   /^\ufeff?---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?id:[ \t]*["']?([0-9a-f-]{36})["']?[ \t]*\r?\n/i;
 
-export function hashText(text: string): string {
+const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+export function hashText(text: string | Buffer): string {
   return createHash("sha256").update(text).digest("hex");
+}
+
+export function utf8OrNull(bytes: Buffer): string | null {
+  if (bytes.includes(0)) return null;
+  try {
+    return strictUtf8.decode(bytes);
+  } catch {
+    return null;
+  }
 }
 
 export function textFile(path: string, text: string): ReadFile {
@@ -62,7 +73,11 @@ export async function readForSync(
         id: null,
       };
     }
-    return textFile(path, await readFile(join(folder, path), "utf8"));
+    const bytes = await readFile(join(folder, path));
+    const text = utf8OrNull(bytes);
+    return text === null
+      ? { hash: hashText(bytes), text: null, id: null }
+      : textFile(path, text);
   } catch {
     return null;
   }

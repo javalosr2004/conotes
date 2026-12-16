@@ -6,6 +6,7 @@ import { RequestError } from "../workspace/requestError";
 import { parseSteps } from "./livePage";
 import type { AppliedListener, Author, StepsBatch, LivePage } from "./livePage";
 import {
+  docJson,
   loadPage,
   savePage,
   serverAuthor,
@@ -16,6 +17,12 @@ import {
 import type { PageFilesContext } from "./pageFiles";
 import { join } from "node:path";
 import { readTextOrNull, sha256 } from "../disk/files";
+
+export interface TakenFile {
+  content: string;
+  baseVersion: number | null;
+  before?: string | null | undefined;
+}
 
 export interface Subscriber {
   clientId: string;
@@ -48,16 +55,6 @@ export interface LivePagesContext {
   snapshotDelayMs: number;
   saveMaxWaitMs: number;
   snapshotMaxWaitMs: number;
-}
-
-type DocJson = Extract<ServerMessage, { type: "page.snapshot" }>["doc"];
-
-export function docJson(doc: Node): DocJson {
-  const json: unknown = doc.toJSON();
-  if (typeof json === "object" && json !== null && !Array.isArray(json)) {
-    return { ...json, type: "doc" };
-  }
-  throw new Error("A document did not serialize to an object");
 }
 
 export class LivePages {
@@ -139,25 +136,32 @@ export class LivePages {
 
   async takeIn(
     pageId: string,
-    content: string,
-    baseVersion: number | null,
+    file: TakenFile,
     author: Author,
-    fromAgent = false,
+    origin: "folder" | "agent" | "mirror" = "folder",
     alreadyIn: (page: LivePage) => void = () => undefined,
   ): Promise<number | null> {
+    const { content, baseVersion } = file;
     const session = this.loaded.get(pageId);
-    if (session === undefined && !fromAgent) return null;
+    if (session === undefined && origin === "folder") return null;
     const work = async (page: LivePage): Promise<number> => {
-      const onDisk = fromAgent
-        ? content
-        : await readTextOrNull(join(this.context.files.folder, page.path));
+      const onDisk =
+        origin === "folder"
+          ? await readTextOrNull(join(this.context.files.folder, page.path))
+          : content;
       if (onDisk !== content) return page.version;
       if (sha256(content) === page.disk.hash) {
         alreadyIn(page);
         return page.version;
       }
-      const base = page.writtenDoc(baseVersion);
-      const batch = await takeInFile(page, content, base, author);
+      const base = page.writtenDoc(baseVersion, file.before);
+      const batch = await takeInFile(
+        page,
+        content,
+        base,
+        author,
+        origin !== "mirror",
+      );
       if (batch === null) alreadyIn(page);
       const live = this.loaded.get(pageId);
       if (live !== undefined) {

@@ -59,3 +59,35 @@
 .text-button:hover {
   text-decoration-color: var(--ink);
 }
+
+.pair-code {
+  padding: 14px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--shell);
+  font: 500 28px/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-align: center;
+}
+
+.pair-select {
+  appearance: none;
+  padding-right: 34px;
+  background: var(--paper)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 6.25 8 9.75l3.5-3.5' fill='none' stroke='%239b9b9b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 10px center / 16px;
+}
+
+.pair-terms {
+  display: grid;
+  gap: 6px;
+  padding-left: 18px;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.account-card > .pair-open {
+  height: 40px;
+}

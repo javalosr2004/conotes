@@ -1,0 +1,133 @@
+import type { IncomingMessage } from "node:http";
+import type { Duplex } from "node:stream";
+import {
+  runtimeToServerMessageSchema,
+  serverToRuntimeMessageSchema,
+} from "@conotes/protocol";
+import { WebSocketServer } from "ws";
+import type { WebSocket } from "ws";
+import type { RuntimeConnection } from "../agents/runtimeInbox";
+import { accessEnded } from "../socket/acceptSockets";
+import type { PairedRuntime } from "../store/pairedRuntimes";
+import type { Store } from "../store/store";
+import type { WorkspaceHost } from "../workspace/workspaceHost";
+
+export interface RuntimeLinks {
+  upgrade: (request: IncomingMessage, stream: Duplex, head: Buffer) => void;
+  drop: (runtimeId: string) => void;
+  dropForgotten: () => void;
+  close: () => void;
+}
+
+const maxMessageBytes = 64 * 1024 * 1024;
+
+export function bearerOf(request: IncomingMessage): string | null {
+  const header = request.headers.authorization ?? "";
+  return /^Bearer ([\w-]{43})$/.exec(header)?.[1] ?? null;
+}
+
+export function pairedRuntimeOf(
+  store: Store,
+  request: IncomingMessage,
+): PairedRuntime | null {
+  const token = bearerOf(request);
+  return token === null ? null : store.runtimes.byToken(token);
+}
+
+export function runtimeLinks(
+  store: Store,
+  open: (workspaceId: string) => Promise<WorkspaceHost>,
+): RuntimeLinks {
+  const sockets = new WebSocketServer({
+    noServer: true,
+    maxPayload: maxMessageBytes,
+  });
+  const byRuntime = new Map<string, Set<WebSocket>>();
+
+  const connect = (socket: WebSocket, paired: PairedRuntime): void => {
+    const links = byRuntime.get(paired.id) ?? new Set();
+    links.add(socket);
+    byRuntime.set(paired.id, links);
+    const owner = store.accounts.user(paired.ownerId);
+    const connection: Promise<RuntimeConnection> = open(
+      paired.workspaceId,
+    ).then((host) =>
+      host.computers.attach(
+        { userId: paired.ownerId, name: owner?.name ?? "Someone" },
+        {
+          send: (message) => {
+            const checked = serverToRuntimeMessageSchema.safeParse(message);
+            if (!checked.success) {
+              console.error("Refused to send a malformed message");
+              return;
+            }
+            if (socket.readyState === socket.OPEN) {
+              socket.send(JSON.stringify(checked.data));
+            }
+          },
+        },
+        true,
+      ),
+    );
+    let queue: Promise<void> = Promise.resolve();
+    const inOrder = (work: () => Promise<void>): void => {
+      queue = queue.then(work).catch((error: unknown) => {
+        console.error("Could not handle a computer's message", error);
+      });
+    };
+    socket.on("message", (data) => {
+      if (!Buffer.isBuffer(data)) return;
+      inOrder(async () => {
+        const parsed = runtimeToServerMessageSchema.safeParse(
+          JSON.parse(data.toString()),
+        );
+        if (!parsed.success) return;
+        const message = parsed.data;
+        if (
+          message.type === "runtime.hello" &&
+          message.runtimeId !== paired.id
+        ) {
+          socket.close(1008, "That is not this computer");
+          return;
+        }
+        await (await connection).receive(message);
+      });
+    });
+    socket.on("close", () => {
+      links.delete(socket);
+      if (links.size === 0) byRuntime.delete(paired.id);
+      inOrder(async () => {
+        await (await connection).detach();
+      });
+    });
+  };
+
+  const drop = (runtimeId: string): void => {
+    for (const socket of byRuntime.get(runtimeId) ?? []) {
+      socket.close(accessEnded, "This computer was removed");
+    }
+  };
+
+  return {
+    upgrade: (request, stream, head) => {
+      const paired = pairedRuntimeOf(store, request);
+      if (paired === null) {
+        stream.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+        return;
+      }
+      sockets.handleUpgrade(request, stream, head, (socket) => {
+        connect(socket, paired);
+      });
+    },
+    drop,
+    dropForgotten: () => {
+      for (const runtimeId of byRuntime.keys()) {
+        if (store.runtimes.get(runtimeId) === null) drop(runtimeId);
+      }
+    },
+    close: () => {
+      for (const socket of sockets.clients) socket.terminate();
+      sockets.close();
+    },
+  };
+}

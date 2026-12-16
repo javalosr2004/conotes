@@ -24,6 +24,7 @@ import { callConotesTool } from "./tools/conotesTools";
 import type { ToolResult } from "./tools/conotesTools";
 import { promptText, systemPrompt } from "./turns/turnPrompt";
 import { rejectionNote, TurnRun } from "./turns/turnRun";
+import type { Mirror } from "./mirror/mirror";
 import { watchFolder } from "./watch/watchFolder";
 import { attributeWrite } from "./watch/writeAttribution";
 import type { FileReport, FolderWatcher } from "./watch/watchFolder";
@@ -36,6 +37,8 @@ export interface RuntimeOptions {
   send: (message: RuntimeToServerMessage) => void;
   toolBridge: ToolBridge;
   catalog?: readonly CatalogAgent[];
+  id?: string;
+  mirror?: Mirror;
 }
 
 interface ChatSession {
@@ -67,32 +70,39 @@ export class Runtime {
       options,
       options.catalog ?? defaultCatalog,
     );
-    runtime.watcher = await watchFolder(options.folder, (report) => {
-      for (const message of runtime.attributed(report)) {
+    const report = (file: FileReport): void => {
+      for (const message of runtime.attributed(file)) {
         runtime.options.send(message);
       }
-    });
+    };
+    runtime.watcher =
+      options.mirror?.reportingTo(report) ??
+      (await watchFolder(options.folder, report));
     runtime.tools = await ConotesMcp.start((chatId, name, input) =>
       runtime.callTool(chatId, name, input),
     );
     await runtime.refresh();
-    options.send({
-      v: 1,
-      type: "runtime.hello",
-      runtimeId: runtime.id,
-      status: runtime.status(),
-    });
+    runtime.hello();
     return runtime;
   }
 
   get id(): string {
-    return this.settings.id;
+    return this.options.id ?? this.settings.id;
+  }
+
+  hello(): void {
+    this.options.send({
+      v: 1,
+      type: "runtime.hello",
+      runtimeId: this.id,
+      status: this.status(),
+    });
   }
 
   status(): RuntimeStatus {
     return {
       name: this.settings.name,
-      local: true,
+      local: this.options.mirror === undefined,
       folder: this.options.folder,
       permissionDefault: this.settings.permissionDefault,
       maxTurns: this.settings.maxTurns,
@@ -147,10 +157,10 @@ export class Runtime {
         void this.configure(message.change);
         return;
       case "file.update":
+      case "file.listed":
+      case "mirror.caughtUp":
         this.watcher?.serverWrote(message);
         return;
-      case "mirror.caughtUp":
-      case "file.listed":
       case "agent.signIn":
       case "agent.signInSecret":
         return;
@@ -397,6 +407,7 @@ export class Runtime {
   }
 
   private async runTurn(message: TurnStart): Promise<void> {
+    await this.watcher?.ready();
     const chat = this.chat(message.chatId);
     const turn = new TurnRun(message.chatId, message.turnId, {
       folder: this.options.folder,

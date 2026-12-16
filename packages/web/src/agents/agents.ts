@@ -48,6 +48,7 @@ export interface Agents {
   ) => void;
   dismissRefusal: (turnId: string, editId: string | null) => void;
   configure: (runtimeId: string, change: RuntimeChange) => void;
+  forget: (runtimeId: string) => void;
 }
 
 export function createAgents(transport: AgentsTransport): Agents {
@@ -179,6 +180,9 @@ export function createAgents(transport: AgentsTransport): Agents {
     dismissRefusal: clearRefusal,
     configure: (runtimeId, change) => {
       send({ type: "runtime.configure", runtimeId, change });
+    },
+    forget: (runtimeId) => {
+      send({ type: "runtime.forget", runtimeId });
     },
   };
 }

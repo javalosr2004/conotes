@@ -44,7 +44,52 @@
 }
 
 .runtime-text {
+  flex: 1;
   min-width: 0;
+}
+
+.runtime-remove {
+  margin: -4px -6px 0 0;
+}
+
+.runtime-confirm {
+  display: flex;
+  flex: 0 1 280px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--soft);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.runtime-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.button.danger {
+  color: #e8a598;
+  border: 1px solid #5a3a33;
+}
+
+.button.danger:hover:enabled {
+  color: #f3c3b8;
+  background: #3a2622;
+}
+
+@media (max-width: 759px) {
+  .runtime-head {
+    flex-wrap: wrap;
+  }
+
+  .runtime-confirm {
+    flex-basis: 100%;
+  }
 }
 
 .runtime-name {
@@ -65,7 +110,8 @@
 
 .runtime-meta {
   display: flex;
-  gap: 0.3em;
+  flex-wrap: wrap;
+  gap: 0 0.3em;
   min-width: 0;
   color: var(--muted);
   font-size: 12.5px;
@@ -74,6 +120,7 @@
 
 .runtime-folder {
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   direction: rtl;
   text-align: left;

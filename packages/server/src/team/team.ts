@@ -12,6 +12,8 @@ import { accessEnded } from "../socket/acceptSockets";
 import { hashToken } from "../store/database";
 import type { Store } from "../store/store";
 import type { WorkspaceHost } from "../workspace/workspaceHost";
+import type { Pairings } from "./pairings";
+import type { RuntimeLinks } from "./runtimeSockets";
 
 export const sessionCookie = "conotes_session";
 
@@ -20,8 +22,15 @@ export interface Team {
   secret: Buffer;
   open: (workspaceId: string) => Promise<WorkspaceHost>;
   connections: () => ReadonlySet<Connection>;
-  limits: { signIn: RateLimit; setup: RateLimit; accept: RateLimit };
+  limits: {
+    signIn: RateLimit;
+    setup: RateLimit;
+    accept: RateLimit;
+    pairing: RateLimit;
+  };
   trustedProxy: string | null;
+  pairings: Pairings;
+  runtimeLinks: RuntimeLinks;
 }
 
 export interface Visitor {

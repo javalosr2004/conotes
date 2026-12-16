@@ -1,4 +1,4 @@
-import { schema } from "@conotes/core";
+import { readPage, schema } from "@conotes/core";
 import type { PageSource } from "@conotes/core";
 import { stepJsonSchema } from "@conotes/protocol";
 import type { StepJson } from "@conotes/protocol";
@@ -164,11 +164,15 @@ export class LivePage {
       : this.recent.slice(start).map((kept) => kept.batch);
   }
 
-  writtenDoc(version: number | null): Node {
-    if (version === null || version === this.writtenVersion) {
+  writtenDoc(version: number | null, before?: string | null): Node {
+    if (version !== null && version === this.writtenVersion) {
       return this.disk.doc;
     }
-    return this.written.get(version) ?? this.disk.doc;
+    const kept = version === null ? undefined : this.written.get(version);
+    if (kept !== undefined) return kept;
+    return typeof before === "string"
+      ? readPage(before).markdown.doc
+      : this.disk.doc;
   }
 
   tookIn(source: PageSource, hash: string): void {

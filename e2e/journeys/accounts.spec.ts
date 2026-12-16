@@ -12,6 +12,7 @@ import {
   openShare,
   openSwitcher,
   owner,
+  pairComputer,
   setUpOwner,
   shareDialog,
   signIn,
@@ -53,6 +54,7 @@ teamTest(
       "the owner starts a teamspace with a page",
       async () => {
         await newTeamspace(ana, "Studio");
+        await pairComputer(ana, team, "Studio");
         await newPage(ana, "Roadmap", "First goal");
         await expect(editor(ana)).toContainText("First goal");
         await expect(ana).toHaveURL(/\/w\/[0-9a-f-]+\/Roadmap$/);
@@ -156,6 +158,7 @@ teamTest(
     await teamTest.step("the owner shares a comment link", async () => {
       await setUpOwner(ana, team.setupLink);
       await newTeamspace(ana, "Studio");
+      await pairComputer(ana, team, "Studio");
       await newPage(ana, "Roadmap", "Ship the plan");
       const dialog = await openShare(ana);
       await dialog

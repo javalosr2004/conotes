@@ -1,4 +1,5 @@
 import type { IncomingMessage, Server } from "node:http";
+import type { Duplex } from "node:stream";
 import {
   clientMessageSchema,
   protocolVersion,
@@ -184,9 +185,16 @@ function connect(
   });
 }
 
+export type Upgrade = (
+  request: IncomingMessage,
+  stream: Duplex,
+  head: Buffer,
+) => void;
+
 export function acceptSockets(
   server: Server,
   door: SocketDoor,
+  routes: ReadonlyMap<string, Upgrade> = new Map(),
 ): { sockets: WebSocketServer; connections: ReadonlySet<Connection> } {
   const connections = new Set<Connection>();
   const sockets = new WebSocketServer({
@@ -195,6 +203,11 @@ export function acceptSockets(
   });
   server.on("upgrade", (request, stream, head) => {
     const { pathname } = new URL(request.url ?? "/", "http://localhost");
+    const route = routes.get(pathname);
+    if (route !== undefined) {
+      route(request, stream, head);
+      return;
+    }
     const person = pathname === "/socket" ? door.identify(request) : null;
     if (person === null) {
       stream.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
