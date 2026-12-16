@@ -1,4 +1,4 @@
-import { fakeScenarios } from "@conotes/runtime";
+import { fakeScenarios, nativeCall } from "@conotes/runtime";
 import type { FakeAgent, Scenario } from "@conotes/runtime";
 
 const roadmap = "Roadmap.md";
@@ -65,6 +65,36 @@ const longEdit: Scenario = {
       ? [{ type: "pause", ms: 2000 }, step]
       : [step];
   }),
+};
+
+export const writtenQ2 = [
+  "## Q1\n\nShip the editor.\n\n## Q2\n\n",
+  "Comments reach agents, and agents answer in the thread they were asked in.\n\n",
+  "Agents write into pages while everyone watches, with \u201cUndo\u201d for each turn.\n",
+].join("");
+
+const nativeWrite: Scenario = {
+  steps: [
+    { type: "text", text: "Writing the Q2 plan." },
+    ...nativeCall(
+      {
+        toolCallId: "toolu_write",
+        tool: "Write",
+        path: roadmap,
+        input: { file_path: roadmap, content: writtenQ2 },
+        newText: writtenQ2,
+      },
+      14,
+      { pauseMs: 300 },
+    ),
+    { type: "text", text: "Wrote the Q2 plan." },
+  ],
+};
+
+export const claudeLikeAgent: FakeAgent = {
+  directWrites: true,
+  claudeCode: true,
+  scenario: nativeWrite,
 };
 
 export const fakeAgent: FakeAgent = {

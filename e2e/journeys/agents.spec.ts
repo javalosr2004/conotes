@@ -206,6 +206,45 @@ test("a long edit streams into the page with the agent's caret", async ({
   });
 });
 
+test("an agent's own Write streams into the page with its caret and lands", async ({
+  page,
+  step,
+}) => {
+  await openApp(page, "/Roadmap");
+  await openChat(page);
+  await chatPanel(page)
+    .getByRole("button", { name: "Fake agent", exact: true })
+    .click();
+  await page.getByRole("menuitemcheckbox", { name: "Fake claude" }).click();
+
+  await step("the agent's Write streams into the page", async () => {
+    await ask(page, "Write the Q2 plan");
+    const preview = page.getByRole("group", { name: /Fake claude is writing/ });
+    await expect(preview).toContainText("Comments reach agents");
+    await expect(preview).not.toContainText("for each turn");
+    await expect(page.locator(".remote-caret.is-agent")).toBeVisible();
+    await expect(page.locator(".remote-caret.is-agent")).toContainText(
+      "Fake claude",
+    );
+  });
+
+  await step("the written page lands and the preview goes", async () => {
+    await expect(
+      chatPanel(page)
+        .getByRole("paragraph")
+        .filter({ hasText: "Wrote the Q2 plan." }),
+    ).toBeVisible();
+    await expect(page.locator(".agent-preview")).toHaveCount(0);
+    await expect(editor(page)).toContainText("\u201cUndo\u201d for each turn.");
+    await expect(editor(page)).toContainText("Ship the editor.");
+    await expect(
+      chatPanel(page).getByRole("region", { name: /Edited Roadmap/ }),
+    ).toBeVisible();
+    await expect(chatPanel(page)).not.toContainText("Comments reach agents");
+    await expectAccessible(page);
+  });
+});
+
 test("a long edit with nothing written says so and leaves the page alone", async ({
   page,
   step,
