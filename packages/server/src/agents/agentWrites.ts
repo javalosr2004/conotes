@@ -135,7 +135,7 @@ export class AgentWrites {
           page.pageId,
           message,
           diskAuthor(runtimeUserId),
-          mirror !== null,
+          mirror === null ? "folder" : "mirror",
         );
       } else if (mirror !== null) {
         await this.context.mirrors.materialize(message.path, message.content);
@@ -303,7 +303,7 @@ export class AgentWrites {
         page.pageId,
         message,
         turnAuthor(turn, editId),
-        true,
+        mirror === null ? "agent" : "mirror",
         (live) => {
           if (typeof before === "string" && before !== message.content) {
             this.tookInBefore(turn, editId, live, before);

@@ -1,7 +1,7 @@
 import { readPage } from "@conotes/core";
 import type { ClientMessage } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
-import { docJson } from "../sync/livePages";
+import { docJson } from "../sync/pageFiles";
 import type { LivePages, Subscriber } from "../sync/livePages";
 import type { PageHistory } from "./pageHistory";
 

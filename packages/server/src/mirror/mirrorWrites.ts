@@ -1,10 +1,12 @@
 import { mkdir, rename } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
 import { dirname } from "node:path";
+import { isMarkdownName } from "@conotes/core";
 import { mirrorFileLimit, workspacePathSchema } from "@conotes/protocol";
 import type { Role } from "@conotes/protocol";
 import { writeRefusal } from "../agents/agentContext";
 import { writeAtomically } from "../disk/files";
+import { ApiRefusal } from "../http/apiMessages";
 import { realTarget } from "../disk/realTarget";
 import { trashFile } from "../pages/trash";
 import { RequestError } from "../workspace/requestError";
@@ -34,8 +36,8 @@ async function bodyOf(request: IncomingMessage): Promise<Buffer> {
     if (!Buffer.isBuffer(chunk)) continue;
     size += chunk.length;
     if (size > mirrorFileLimit) {
-      throw new RequestError(
-        "too-large",
+      throw new ApiRefusal(
+        "bad-request",
         "Files over 20 MB stay on their computer",
       );
     }
@@ -49,10 +51,13 @@ function uploadedPath(parts: readonly string[]): string {
   try {
     path = parts.map((part) => decodeURIComponent(part)).join("/");
   } catch {
-    throw new RequestError("bad-message", "That is not a file path");
+    throw new ApiRefusal("bad-request", "That is not a file path");
   }
   if (!workspacePathSchema.safeParse(path).success) {
-    throw new RequestError("bad-message", "That is not a file path");
+    throw new ApiRefusal("bad-request", "That is not a file path");
+  }
+  if (isMarkdownName(path)) {
+    throw new ApiRefusal("bad-request", "Pages sync over the live link");
   }
   return path;
 }
@@ -87,7 +92,7 @@ export class MirrorWrites {
   ): Promise<void> {
     const path = uploadedPath(parts);
     const refusal = writeRefusal(this.disk.roleAt(ownerId, path), path);
-    if (refusal !== null) throw new RequestError("forbidden", refusal);
+    if (refusal !== null) throw new ApiRefusal("forbidden", refusal);
     await this.materialize(path, await bodyOf(request));
     await this.disk.rescan();
   }

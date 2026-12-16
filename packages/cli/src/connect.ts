@@ -126,6 +126,7 @@ export async function connect(
     close: async () => {
       link?.close();
       await runtime.close();
+      await mirror.saved();
     },
   };
 }

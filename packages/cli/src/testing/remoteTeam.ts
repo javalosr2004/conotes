@@ -28,6 +28,7 @@ export interface RemoteTeam {
   workspaceId: string;
   folder: string;
   sockets: Set<WebSocket>;
+  cleanups: (() => Promise<void>)[];
   call: (
     path: string,
     body?: unknown,
@@ -86,7 +87,9 @@ export async function startRemoteTeam(
     hostOptions: { saveDelayMs: 20, snapshotDelayMs: 600_000 },
   });
   const sockets = new Set<WebSocket>();
+  const cleanups: (() => Promise<void>)[] = [];
   after(async () => {
+    for (const cleanup of cleanups.reverse()) await cleanup();
     for (const socket of sockets) socket.terminate();
     await server.close();
     await rm(root, { recursive: true, force: true });
@@ -135,6 +138,7 @@ export async function startRemoteTeam(
     workspaceId,
     folder,
     sockets,
+    cleanups,
     call,
   };
 }
@@ -222,7 +226,13 @@ export async function pairComputer(
       void approve(team, options.cookie ?? team.ownerCookie, prompt);
     },
   });
-  after(() => connected.close());
+  let closed = false;
+  const close = async (): Promise<void> => {
+    if (closed) return;
+    closed = true;
+    await connected.close();
+  };
+  team.cleanups.push(close);
   await connected.mirror.ready();
-  return { ...connected, home, mirrorRoot };
+  return { ...connected, close, home, mirrorRoot };
 }

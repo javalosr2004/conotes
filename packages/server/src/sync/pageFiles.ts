@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { mergeDoc, readPage, writePage } from "@conotes/core";
+import type { ServerMessage } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
 import {
   readTextOrNull,
@@ -114,10 +115,12 @@ export async function takeInFile(
   content: string,
   base: Node,
   author: Author,
+  onDisk = true,
 ): Promise<StepsBatch | null> {
   const source = readPage(content);
   const merged = mergeDoc(base, page.doc, source.markdown.doc);
-  page.tookIn(source, sha256(content));
+  if (onDisk) page.tookIn(source, sha256(content));
+  else page.source = source;
   return page.applyDoc(
     merged.doc,
     author,
@@ -216,4 +219,14 @@ export async function writeBack(
     },
   );
   await recordWrite(context, page, content);
+}
+
+type DocJson = Extract<ServerMessage, { type: "page.snapshot" }>["doc"];
+
+export function docJson(doc: Node): DocJson {
+  const json: unknown = doc.toJSON();
+  if (typeof json === "object" && json !== null && !Array.isArray(json)) {
+    return { ...json, type: "doc" };
+  }
+  throw new Error("A document did not serialize to an object");
 }

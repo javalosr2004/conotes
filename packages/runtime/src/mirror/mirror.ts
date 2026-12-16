@@ -119,6 +119,11 @@ export class Mirror implements FolderWatcher {
     void this.state.flush();
   }
 
+  async saved(): Promise<void> {
+    await this.work;
+    await this.state.flush();
+  }
+
   fetchLarge(path: string): Promise<void> {
     return this.enqueue(async () => {
       const listed = this.state.listed(path);
