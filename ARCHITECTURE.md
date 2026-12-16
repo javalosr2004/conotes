@@ -149,7 +149,7 @@ idle 1 s (at most 5 s while edits keep coming), agent turn ends, or page closes
 - **Block ids** are assigned when a page opens and kept in memory and in the log. They are not written to Markdown.
 - **Comment anchors** store the quoted text with some text before and after it. While the page is open, anchors map through every step. When a page opens, the quote is found again using the text around it, and only if that fails is the comment shown as detached.
 - **History.** A snapshot is saved after 2 minutes without edits (at most 5 minutes apart while edits keep coming), when a page closes, and at the end of each agent turn. Version history lists snapshots. Restoring saves the current page as a version first.
-- **Undoing a turn.** Each turn records only what it changed, per page, in `history/turns/<turn-id>.json`. The runtime sends with each change the text it last saw of the page, so a write to a page the server loads with the write already in is still recorded. Undo merges the reverse of that change into the current page block by block, and refuses with `later-edits` when later edits touch the same blocks or when another writer changed the page inside the same write. Undoing one chat's turn never reverts another chat's work.
+- **Undoing a turn.** Each turn records only what it changed, per page, in `history/turns/<turn-id>.json`. The runtime sends with each change the text it last saw of the file, page or not. The server records a change from that text and never reads a before text from disk after the fact, so a write to a page the server loads with the write already in is still recorded. Undo merges the reverse of that change into the current page block by block, and refuses with `later-edits` when later edits touch the same blocks or when another writer changed the page inside the same write. Undoing one chat's turn never reverts another chat's work.
 - **Limits.** A tab subscribes to at most 32 pages. Kept steps per page are bounded by count and by 4 MB. Page size, file size, connections per workspace and agent sessions per runtime have hard caps. A busy workspace cannot slow down another.
 
 ### Markdown for each block
@@ -189,7 +189,7 @@ A chat is an append-only file of events, `.conotes/chats/<id>.jsonl`:
 - The reply renderer splits streamed Markdown into blocks, closes open syntax at the edge, keeps blocks that did not change, and fades in new ones. Only the last block is parsed again on each delta.
 - Agents can read their own chats because they are files.
 - **Memory.** The server keeps a short summary of every chat for the list. A chat's full state stays in memory only while it is open, busy, mid-change or among the most recently used, and is read back from its file when needed.
-- **Deleting a chat** is permanent. It ends the chat's turn and any open long edit, whose preview disappears for everyone.
+- **Deleting a chat** is permanent. It ends the chat's turn and any open long edit, whose preview disappears for everyone, and tells every computer that ran one of its sessions to forget it (`chat.deleted`).
 
 ## Agents
 
@@ -244,7 +244,7 @@ The same screen works from a phone.
 
 ### What agents get
 
-The working directory is the mirror. Files are the main interface. CoNotes adds five tools, for what files cannot express, through an MCP server the runtime serves on 127.0.0.1 over streamable HTTP. Each ACP session gets its own address holding a secret, and opening a new session for the chat revokes the old one. A call acts in that chat's running turn and is refused when none is running. Agents that do not support MCP over HTTP get the same tools as a stdio server, `conotes mcp`, a bridge that relays every message to the session's address. It reads that address from the `CONOTES_TOOLS_URL` environment variable, so the secret never appears in a command line, and exits when its input closes:
+The working directory is the mirror. Files are the main interface. CoNotes adds five tools, for what files cannot express, through an MCP server the runtime serves on 127.0.0.1 over streamable HTTP. Each ACP session gets its own address holding a secret. A new session for the chat on the same agent revokes the old one, a session on another agent keeps its own, and an address is forgotten when its agent process stops or its chat is deleted. A call acts in that chat's running turn and is refused when none is running. Agents that do not support MCP over HTTP get the same tools as a stdio server, `conotes mcp`, a bridge that relays every message to the session's address. It reads that address from the `CONOTES_TOOLS_URL` environment variable, so the secret never appears in a command line, and exits when its input closes:
 
 | Tool      | For                                                                    |
 | --------- | ---------------------------------------------------------------------- |
@@ -267,12 +267,14 @@ Agents change files with their own tools, such as Edit and Write. They need no C
    - **Which turn wrote it.**
      - A write reported by an ACP session, or matched to a tool call's `diff`, belongs to that edit. When the watcher coalesces several edits into one change, the runtime reports one write per edit.
      - Any other write belongs to the one running turn only if one of its announced steps named that path. An edit step's claim ends when its own write lands.
+     - A deletion, an edit whose new text is empty, has landed when its old text occurs fewer times in the write than before it. When the runtime cannot take coalesced edits apart, the newest edit gets the whole change and each older one a report with no change.
      - Everything else is the person's change, outside any turn's undo. A person saving from another editor while an agent works keeps their edit.
    - **`.conotes` is never written by agents.**
      - The runtime refuses, without asking, a write, or an edit, delete, move or execute step, whose path lands in `.conotes` after resolving links, case and Unicode forms.
      - The server writes its own files there through one door that keeps a copy of the small ones: `key`, `workspace.json`, `written.json`, `order.json`, `favorites.json`, `.gitignore` and `threads/`. The runtime reports changes inside `.conotes` as `state.changed`, flushed before a turn ends. While a turn runs, the server puts those copies back and removes files it did not make there. With no turn running, the change is the person's.
+     - The server also resolves links, case and Unicode forms before every write it makes for an agent: long edits, undo and reverts. A write whose real path lands in `.conotes` or outside the workspace is refused.
      - Chats, history and logs are not copied, because they grow with the workspace. The refusal above and the permission prompt for commands are what protect them.
-   - **A rejected write** is reverted from a copy of each path the step named, taken when the step started, so unopened pages and plain files are restored too. The turn gets an `edit.rejected` event that tells the agent why.
+   - **A rejected write** is reverted to the text the runtime last saw at that path, sent with the write, so unopened pages and plain files are restored too. A revert inside `.conotes` restores the server's own copies, never the runtime's text, and one that resolves outside the workspace is skipped. The turn gets an `edit.rejected` event that tells the agent why.
 3. **Show it arriving.**
    - The editor reveals the new text at its place, word by word, over at most about a second, with the agent's caret leading.
    - New SVG elements draw in one after another the same way.
@@ -295,7 +297,7 @@ For agents whose tool input does not stream, a native edit only shows once the a
 2. **Content.** The runtime routes the agent's message text into the open edit instead of the chat. Everyone on the page sees it stream in as a preview at the agent's caret, sent as `edit.writing` events, not as document steps. SVG and HTML files draw live the same way. The chat shows a card for the edit.
 3. `edit_end()` closes it. It succeeds only when content was written, and whitespace alone counts as nothing. The first empty `edit_end` keeps the edit open and asks for the content as visible reply text; a second closes it with nothing applied, saved as an `edit.empty` chat event and shown as "Nothing written". With content, the server applies the whole content as one change in the turn at the edit's own range, mapped through everything typed meanwhile, so text around it is never touched. The agent goes back to writing its reply.
 
-**Order comes from the ACP stream.** An MCP call reaches the runtime directly, while message text comes through the agent's ACP stream and can lag behind it. So `edit_start` and `edit_end` take effect when their own `tool_call` notice arrives on the ACP stream, not when the MCP call arrives. Calls and notices pair in order for each tool. An agent that never reports its MCP calls as tool calls still works after a short wait. A call still waiting when the turn ends or is cancelled does nothing.
+**Order comes from the ACP stream.** An MCP call reaches the runtime directly, while message text comes through the agent's ACP stream and can lag behind it. So `edit_start` and `edit_end` take effect when their own `tool_call` notice arrives on the ACP stream, not when the MCP call arrives. Calls and notices pair in order for each tool. An agent that never reports its MCP calls as tool calls still works after a short wait. A call still waiting when the turn ends or is cancelled does nothing and says the turn was cancelled. Every `edit_start` gets an answer: a folder, or a path that resolves into `.conotes` or out of the workspace, is an error the agent gets back. If content cannot be applied, such as a plain file whose `find` no longer matches one place, `edit_end` returns the reason and nothing is written.
 
 **If the agent forgets to close it.** An open edit also closes when:
 
@@ -335,6 +337,7 @@ If no runtime with that agent is online, the turn waits and the thread or chat s
   - a viewer's agent can only read.
 - The server enforces this for live edits, comments and mirror writes alike. A runtime's mirror only receives what its owner can open.
 - The model picker lists the agents on the person's own runtimes first, then agents others have shared with the workspace. A turn on a shared runtime still acts as the person who started it.
+- **Reconnecting.** A computer that reconnects replaces its old link. Only the current link's drop marks it offline or fails its turns, and messages from a replaced link are ignored.
 - **Until sharing ships, only a computer's owner can see it or use it.** A runtime id belongs to the first person who connects it. The server refuses a hello claiming someone else's runtime, chats on another person's computer, and a `file.changed` naming a turn that runs elsewhere.
 
 ### Permissions
