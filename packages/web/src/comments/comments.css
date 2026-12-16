@@ -124,7 +124,7 @@ p.thread-quote {
   cursor: pointer;
 }
 
-.sent-to span {
+.sent-to-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

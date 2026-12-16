@@ -27,6 +27,14 @@ export interface PageLinks {
   showThread: (pageId: string, threadId: string) => void;
 }
 
+const shortTitleLength = 24;
+
+function shortTitle(title: string): string {
+  return title.length <= shortTitleLength
+    ? title
+    : `${title.slice(0, shortTitleLength - 1).trimEnd()}…`;
+}
+
 export interface TurnLabel {
   agent: string;
   chat: string | null;
@@ -165,7 +173,7 @@ export function createPageSession(
         const chat = turn?.chat ?? null;
         return chat === null
           ? peer
-          : { ...peer, name: `${peer.name} · ${chat}` };
+          : { ...peer, name: `${peer.name} · ${shortTitle(chat)}` };
       });
 
   const showThreads = (message: ServerMessage): void => {
@@ -197,7 +205,7 @@ export function createPageSession(
         label:
           turn?.chat == null
             ? `${agent} is writing`
-            : `${agent} is writing · ${turn.chat}`,
+            : `${agent} is writing · ${shortTitle(turn.chat)}`,
         color: peer?.color ?? agentColor,
       });
     } else if (message.type === "preview.text") {

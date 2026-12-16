@@ -1,3 +1,4 @@
+import type { TurnState } from "@conotes/core";
 import type { ChatContext, TurnTrigger } from "@conotes/protocol";
 import type { ReactElement, ReactNode } from "react";
 import { Icon } from "../ui/icons";
@@ -42,16 +43,32 @@ export function ContextLine({
   );
 }
 
+function pageOf(turn: TurnState | undefined): string | null {
+  const trigger = turn?.trigger;
+  if (trigger?.kind !== "message" || trigger.context === null) return null;
+  return trigger.context.selection === null ? trigger.context.pageId : null;
+}
+
+export function sameContext(
+  previous: TurnState | undefined,
+  turn: TurnState,
+): boolean {
+  const page = pageOf(turn);
+  return page !== null && page === pageOf(previous);
+}
+
 export function TriggerView({
   trigger,
+  contextShown,
 }: {
   trigger: TurnTrigger;
+  contextShown: boolean;
 }): ReactElement {
   switch (trigger.kind) {
     case "message":
       return (
         <div className="you">
-          {trigger.context !== null && (
+          {trigger.context !== null && contextShown && (
             <ContextLine context={trigger.context} />
           )}
           <p className="you-text">{trigger.text}</p>

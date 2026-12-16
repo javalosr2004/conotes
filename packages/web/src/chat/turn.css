@@ -210,12 +210,12 @@
 }
 
 .edit-card {
-  border-left: 2px solid var(--agent);
+  border-left: 2px solid var(--line);
+  transition: border-color var(--hover-time);
 }
 
-.edit-card[data-status="rejected"],
-.edit-card[data-status="moved"] {
-  border-left-color: var(--line);
+.edit-card[data-status="open"] {
+  border-left-color: var(--agent);
 }
 
 .edit-head,
@@ -235,7 +235,7 @@
   white-space: nowrap;
 }
 
-.edit-card[data-status="rejected"] .edit-title {
+.edit-card:is([data-status="rejected"], [data-status="undone"]) .edit-title {
   color: var(--muted);
 }
 

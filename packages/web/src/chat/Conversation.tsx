@@ -7,7 +7,7 @@ import { useAgents } from "../agents/useAgents";
 import { Icon } from "../ui/icons";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { useSendMessage } from "./chatContext";
-import { ContextLine } from "./TriggerView";
+import { ContextLine, sameContext } from "./TriggerView";
 import { TurnView } from "./TurnView";
 import { useAnnouncement } from "./useAnnouncement";
 
@@ -141,8 +141,13 @@ export function Conversation({
           <p className="chat-loading">Opening the chat…</p>
         )}
         {chatId !== null &&
-          turns.map((turn) => (
-            <TurnView key={turn.turnId} chatId={chatId} turn={turn} />
+          turns.map((turn, index) => (
+            <TurnView
+              key={turn.turnId}
+              chatId={chatId}
+              turn={turn}
+              contextShown={!sameContext(turns[index - 1], turn)}
+            />
           ))}
         {mine.map((item) => (
           <PendingView key={item.turnId} pending={item} />

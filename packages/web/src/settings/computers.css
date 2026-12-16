@@ -64,14 +64,20 @@
 }
 
 .runtime-meta {
+  display: flex;
+  gap: 0.3em;
+  min-width: 0;
   color: var(--muted);
   font-size: 12.5px;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .runtime-folder {
-  font-family: var(--mono);
-  font-size: 12px;
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
 }
 
 .runtime-label {

@@ -12,7 +12,7 @@ import { PermissionPrompt, QuestionPrompt } from "./parts/Prompts";
 import { StepGroup } from "./parts/StepGroup";
 import { Reply } from "./Reply";
 import { TriggerView } from "./TriggerView";
-import { hasUndoableEdits, turnSegments } from "./turnSegments";
+import { turnSegments, undoableEdits } from "./turnSegments";
 import type { Segment } from "./turnSegments";
 
 const refusalText: Record<UndoRefusal["reason"], string> = {
@@ -77,10 +77,11 @@ function Status({
       <div className="turn-status" data-status={turn.status}>
         {turn.status === "running" && !asking && <WorkingDots />}
         <span>{label}</span>
-        <button type="button" className="button" onClick={cancel}>
-          <Icon name="stop" />
-          {turn.status === "queued" ? "Cancel" : "Stop"}
-        </button>
+        {turn.status === "queued" && (
+          <button type="button" className="button" onClick={cancel}>
+            Cancel
+          </button>
+        )}
       </div>
     );
   }
@@ -90,7 +91,7 @@ function Status({
       : turn.status === "cancelled"
         ? "Stopped."
         : (stopNotes[turn.stopReason ?? ""] ?? null);
-  const undoable = hasUndoableEdits(turn);
+  const undoable = undoableEdits(turn) > 0;
   if (note === null && !undoable && turn.undone === null) return null;
   return (
     <div className="turn-status" data-status={turn.status}>
@@ -141,6 +142,7 @@ function SegmentView({
         <EditCard
           part={segment.part}
           turnEnded={turn.status !== "running" && turn.status !== "queued"}
+          ownUndo={undoableEdits(turn) > 1}
           onUndo={() => {
             agents.undo(chatId, turnId, editId);
           }}
@@ -192,9 +194,11 @@ function SegmentView({
 export function TurnView({
   chatId,
   turn,
+  contextShown,
 }: {
   chatId: string;
   turn: TurnState;
+  contextShown: boolean;
 }): ReactElement {
   const { agents } = useWorkspace();
   const runtimes = useAgents((state) => state.runtimes);
@@ -203,7 +207,7 @@ export function TurnView({
   const mine = refusals.filter((refusal) => refusal.turnId === turn.turnId);
   return (
     <article className="turn" data-status={turn.status}>
-      <TriggerView trigger={turn.trigger} />
+      <TriggerView trigger={turn.trigger} contextShown={contextShown} />
       <div className="turn-body" aria-busy={turn.status === "running"}>
         {turnSegments(turn).map((segment) => (
           <SegmentView

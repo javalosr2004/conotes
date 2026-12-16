@@ -33,8 +33,37 @@
   box-shadow: inset 0 -1px var(--line);
 }
 
-.button.chat-toggle {
-  padding: 0 10px 0 8px;
+.panel-toggle {
+  position: relative;
+}
+
+.panel-working {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--agent);
+  box-shadow: 0 0 0 2px var(--shell);
+  animation: working-pulse var(--pulse-time, 1.6s) ease-in-out infinite;
+}
+
+@keyframes working-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-working {
+    animation: none;
+  }
 }
 
 .connection-status {

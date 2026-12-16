@@ -205,11 +205,15 @@ export function RuntimeCard({
             )}
           </h3>
           <p className="runtime-meta">
-            {runtime.online ? "Online" : "Offline"}
-            {runtime.working > 0 &&
-              ` · working on ${runtime.working} ${runtime.working === 1 ? "chat" : "chats"}`}
-            {" · "}
-            <span className="runtime-folder">{runtime.folder}</span>
+            <span>
+              {runtime.online ? "Online" : "Offline"}
+              {runtime.working > 0 &&
+                ` · working on ${runtime.working} ${runtime.working === 1 ? "chat" : "chats"}`}
+              {" ·"}
+            </span>
+            <span className="runtime-folder" title={runtime.folder}>
+              <bdi>{runtime.folder}</bdi>
+            </span>
           </p>
         </div>
       </header>

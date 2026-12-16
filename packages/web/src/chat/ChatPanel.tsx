@@ -74,9 +74,7 @@ function ChatView(): ReactElement {
       agents.setAgent(chatId, agent);
     }
   };
-  const running = chat?.turns.findLast(
-    (turn) => turn.status === "running" || turn.status === "queued",
-  );
+  const running = chat?.turns.findLast((turn) => turn.status === "running");
 
   return (
     <div className="chat-view">

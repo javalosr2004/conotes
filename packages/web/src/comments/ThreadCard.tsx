@@ -1,10 +1,12 @@
 import type { Thread } from "@conotes/protocol";
 import { useState } from "react";
 import type { ReactElement } from "react";
+import { agentName } from "../agents/agentChoice";
 import { useAgents } from "../agents/useAgents";
 import type { PageSession } from "../page/pageSession";
 import { showChat } from "../side/panelState";
 import { Icon } from "../ui/icons";
+import { WorkingDots } from "../ui/WorkingDots";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import {
   agentTarget,
@@ -27,17 +29,23 @@ const timeFormat = new Intl.DateTimeFormat("en-US", {
 
 function SentTo({ chatId }: { chatId: string }): ReactElement {
   const workspace = useWorkspace();
-  const title = useAgents((state) => state.chats.get(chatId)?.title);
+  const chat = useAgents((state) => state.chats.get(chatId));
+  const agent = useAgents((state) =>
+    chat === undefined ? "an agent" : agentName(state.runtimes, chat.agent),
+  );
+  const working = chat?.status === "running" || chat?.status === "asking";
   return (
     <button
       type="button"
       className="sent-to"
+      title={chat === undefined ? "Open the chat" : `Open “${chat.title}”`}
       onClick={() => {
         workspace.side.update((panel) => showChat(panel, chatId));
       }}
     >
       <Icon name="chat" />
-      <span>Sent to {title ?? "a chat"}</span>
+      <span className="sent-to-label">Sent to {agent}</span>
+      {working && <WorkingDots />}
     </button>
   );
 }

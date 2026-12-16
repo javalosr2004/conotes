@@ -68,8 +68,8 @@ export function turnSegments(turn: TurnState): Segment[] {
   return segments;
 }
 
-export function hasUndoableEdits(turn: TurnState): boolean {
-  return turn.parts.some(
+export function undoableEdits(turn: TurnState): number {
+  return turn.parts.filter(
     (part) => part.kind === "edit" && part.status === "applied",
-  );
+  ).length;
 }

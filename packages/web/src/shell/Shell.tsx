@@ -2,6 +2,7 @@ import "../ui/button.css";
 import "./shell.css";
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
+import { useAgents } from "../agents/useAgents";
 import { OpenPages } from "../page/OpenPages";
 import { SidePanel } from "../side/SidePanel";
 import { toggled } from "../side/panelState";
@@ -21,6 +22,11 @@ export function Shell(): ReactElement {
   const workspace = useWorkspace();
   const narrow = useNarrowScreen();
   const side = useSide((panel) => panel.open);
+  const working = useAgents((state) =>
+    [...state.chats.values()].some(
+      (chat) => chat.status === "running" || chat.status === "asking",
+    ),
+  );
   const [choice, setChoice] = useState<{
     narrow: boolean;
     open: boolean;
@@ -93,33 +99,21 @@ export function Shell(): ReactElement {
           </button>
           <TabBar />
           <ConnectionStatus />
-          {!narrow && (
-            <button
-              type="button"
-              className="button icon"
-              aria-label="Comments"
-              title="Comments"
-              aria-pressed={side === "comments"}
-              onClick={() => {
-                workspace.side.update((panel) => toggled(panel, "comments"));
-              }}
-            >
-              <Icon name="comment" />
-            </button>
-          )}
           <button
             type="button"
-            className={narrow ? "button icon" : "button chat-toggle"}
-            aria-label="Chat with agents"
-            title="Chat (⌘J)"
+            className="button icon panel-toggle"
+            aria-label="Chat and comments"
+            title="Chat and comments (⌘J)"
             aria-keyshortcuts="Meta+J Control+J"
-            aria-pressed={side === "chat"}
+            aria-expanded={side !== null}
             onClick={() => {
-              workspace.side.update((panel) => toggled(panel, "chat"));
+              workspace.side.update((panel) => toggled(panel, null));
             }}
           >
-            <Icon name="chat" />
-            {!narrow && <span aria-hidden="true">Chat</span>}
+            <Icon name="panel" />
+            {side === null && working && (
+              <span className="panel-working" aria-hidden="true" />
+            )}
           </button>
           {narrow && (
             <button

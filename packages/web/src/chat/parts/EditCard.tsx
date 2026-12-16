@@ -1,8 +1,13 @@
 import type { EditPart } from "@conotes/core";
 import type { ReactElement } from "react";
+import { useNarrowScreen } from "../../shell/useNarrowScreen";
 import { Icon } from "../../ui/icons";
 import { openWorkspacePath } from "../../workspace/actions";
-import { useWorkspace } from "../../workspace/WorkspaceContext";
+import {
+  useEntryById,
+  useTabs,
+  useWorkspace,
+} from "../../workspace/WorkspaceContext";
 import { Reply } from "../Reply";
 import { ArtifactView, LiveSvg, WritingTail } from "./Artifacts";
 
@@ -21,7 +26,7 @@ function headline(part: EditPart, name: string): string {
     case "moved":
       return `Moved out of ${name}`;
     case "undone":
-      return `Undid the change to ${name}`;
+      return `Undid edit to ${name}`;
   }
 }
 
@@ -36,20 +41,34 @@ function Writing({ part }: { part: EditPart }): ReactElement | null {
   );
 }
 
+function usePageInView(path: string): boolean {
+  const narrow = useNarrowScreen();
+  const active = useEntryById(useTabs((tabs) => tabs.active));
+  return (
+    !narrow &&
+    active !== undefined &&
+    (active.path === path || `${active.path}.md` === path)
+  );
+}
+
 export function EditCard({
   part,
   turnEnded,
+  ownUndo,
   onUndo,
   onMoveToChat,
 }: {
   part: EditPart;
   turnEnded: boolean;
+  ownUndo: boolean;
   onUndo: () => void;
   onMoveToChat: () => void;
 }): ReactElement {
   const workspace = useWorkspace();
+  const inView = usePageInView(part.path);
   const name = fileTitle(part.path);
   const applied = part.status === "applied";
+  const moveable = part.via === "stream" && !part.artifact;
   return (
     <section
       className="edit-card"
@@ -71,7 +90,9 @@ export function EditCard({
           <span className="visually-hidden"> {name}</span>
         </button>
       </header>
-      {part.status === "open" && <Writing part={part} />}
+      {part.status === "open" && !(inView && !part.artifact) && (
+        <Writing part={part} />
+      )}
       {applied && part.artifact && (
         <ArtifactView path={part.path} version={part.editId} />
       )}
@@ -81,13 +102,15 @@ export function EditCard({
       {part.status === "moved" && part.movedText !== null && (
         <Reply text={part.movedText} streaming={false} />
       )}
-      {applied && turnEnded && (
+      {applied && turnEnded && (ownUndo || moveable) && (
         <div className="edit-actions">
-          <button type="button" className="button" onClick={onUndo}>
-            <Icon name="undo" />
-            Undo
-          </button>
-          {part.via === "stream" && !part.artifact && (
+          {ownUndo && (
+            <button type="button" className="button" onClick={onUndo}>
+              <Icon name="undo" />
+              Undo
+            </button>
+          )}
+          {moveable && (
             <button type="button" className="button" onClick={onMoveToChat}>
               <Icon name="chat" />
               Move to chat
