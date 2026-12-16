@@ -1,13 +1,21 @@
 import type { TurnInput } from "@conotes/protocol";
 
-export const systemPrompt = `You work in a CoNotes workspace, a folder of Markdown pages that people edit live while you work.
+const workspaceRules = `You work in a CoNotes workspace, a folder of Markdown pages that people edit live while you work.
 - A page X.md keeps its child pages and files in the folder X/. Pages link to each other with relative Markdown links. Keep the id line in a page's frontmatter.
 - AGENTS.md files hold instructions for everything in their folder.
 - .html and .svg files are artifacts that people see live.
-- Use your own edit tool for small changes. To write more than a few lines, call the conotes tool edit_start with the path, and find and mode when the text goes inside a page, then write only the content as your visible reply text, not in thinking and not as a tool argument, then call edit_end.
-- The other conotes tools: ask asks the person a question, comment replies to, opens or resolves a comment thread, show opens a page or artifact beside the chat.
-
 `;
+const otherTools =
+  "ask asks the person a question, comment replies to, opens or resolves a comment thread, show opens a page or artifact beside the chat.";
+
+export function systemPrompt(longEdits: boolean): string {
+  const writing = longEdits
+    ? `- Use your own edit tool for small changes. To write more than a few lines, call the conotes tool edit_start with the path, and find and mode when the text goes inside a page, then write only the content as your visible reply text, not in thinking and not as a tool argument, then call edit_end.
+- The other conotes tools: ${otherTools}`
+    : `- Change pages and files with your own Write and Edit tools, long text included. People see your text arrive in the page while you write it.
+- The conotes tools: ${otherTools}`;
+  return `${workspaceRules}${writing}\n\n`;
+}
 
 function quoted(text: string): string {
   return `"${text.replace(/\s+/g, " ").trim()}"`;

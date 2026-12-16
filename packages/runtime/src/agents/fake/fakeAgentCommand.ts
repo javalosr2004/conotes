@@ -7,12 +7,14 @@ export const byPromptEnv = "CONOTES_FAKE_AGENT_BY_PROMPT";
 export const stateDirEnv = "CONOTES_FAKE_AGENT_STATE";
 export const directWritesEnv = "CONOTES_FAKE_AGENT_DIRECT_WRITES";
 export const noHttpMcpEnv = "CONOTES_FAKE_AGENT_NO_HTTP_MCP";
+export const claudeCodeEnv = "CONOTES_FAKE_AGENT_CLAUDE_CODE";
 
 export interface FakeAgent {
   scenario: Scenario;
   byPrompt?: Record<string, Scenario>;
   directWrites?: boolean;
   mcpOverHttp?: boolean;
+  claudeCode?: boolean;
 }
 
 export function fakeAgentCommand(
@@ -34,6 +36,7 @@ export function fakeAgentCommand(
       ...(stateDir === undefined ? {} : { [stateDirEnv]: stateDir }),
       ...(agent.directWrites === true ? { [directWritesEnv]: "1" } : {}),
       ...(agent.mcpOverHttp === false ? { [noHttpMcpEnv]: "1" } : {}),
+      ...(agent.claudeCode === true ? { [claudeCodeEnv]: "1" } : {}),
     },
   };
 }

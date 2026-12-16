@@ -4,6 +4,7 @@ import { z } from "zod";
 import { fakeAgent } from "./fakeAgent";
 import {
   byPromptEnv,
+  claudeCodeEnv,
   directWritesEnv,
   noHttpMcpEnv,
   scenarioEnv,
@@ -31,6 +32,7 @@ const connection = fakeAgent({
   stateDir: process.env[stateDirEnv],
   directWrites: process.env[directWritesEnv] === "1",
   mcpOverHttp: process.env[noHttpMcpEnv] !== "1",
+  claudeCode: process.env[claudeCodeEnv] === "1",
 }).connect(
   ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)),
 );

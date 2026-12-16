@@ -88,6 +88,10 @@ const actionStepSchema = z.discriminatedUnion("type", [
     input: z.record(z.string(), z.unknown()),
   }),
   z.strictObject({ type: z.literal("fail"), message: z.string().min(1) }),
+  z.strictObject({
+    type: z.literal("rawEvent"),
+    event: z.looseObject({ type: z.string() }),
+  }),
 ]);
 
 export const scenarioSchema = z.strictObject({

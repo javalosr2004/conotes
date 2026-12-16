@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fakeScenarios } from "@conotes/runtime";
+import { fakeScenarios, nativeCall, q2Edit } from "@conotes/runtime";
 import type { ScenarioStep } from "@conotes/runtime";
 import {
   Tab,
@@ -299,5 +299,55 @@ test("deleting a chat mid long edit ends its preview for everyone", async () => 
   await later.subscribe(roadmap);
   assert.deepEqual(later.of("preview.started"), []);
   assert.equal(await roadmapText(place), "## Q1\n\nShip the editor.\n");
+  await server.close();
+});
+
+test("a Claude Code edit streams into the page as a preview at its old text and gives way to its write", async () => {
+  const place = await makePlace();
+  const server = await serveAgents(place, {
+    claude: {
+      scenario: {
+        steps: [
+          ...nativeCall(q2Edit, 6, { pauseMs: 80 }),
+          { type: "text", text: "Added Q2." },
+        ],
+      },
+      claudeCode: true,
+      directWrites: true,
+    },
+  });
+  const tab = await Tab.open(server);
+  const pageId = await tab.subscribe(roadmap);
+  const chatId = await newChat(tab, server, "claude");
+  const turnId = sendMessage(tab, chatId);
+  const started = await tab.wait("preview.started");
+  assert.deepEqual(
+    { pageId: started.pageId, editId: started.editId, turnId: started.turnId },
+    { pageId, editId: q2Edit.toolCallId, turnId },
+  );
+  assert.ok(started.from < started.to);
+  const turn = await turnEnded(tab, chatId, turnId);
+  const texts = tab.of("preview.text").map((message) => message.delta);
+  assert.ok(texts.length > 1);
+  assert.equal(texts.join(""), q2Edit.newText);
+  const steps = tab
+    .of("page.steps")
+    .find((message) => message.editId === q2Edit.toolCallId);
+  assert.ok(steps !== undefined);
+  const ended = tab.of("preview.ended");
+  assert.equal(ended.length, 1);
+  assert.ok(
+    tab.messages.indexOf(steps) < tab.messages.indexOf(ended[0] ?? steps),
+  );
+  assert.deepEqual(
+    turn.parts.flatMap((part) =>
+      part.kind === "edit" ? [[part.editId, part.via, part.status]] : [],
+    ),
+    [[q2Edit.toolCallId, "tool", "applied"]],
+  );
+  await eventually(
+    async () => (await roadmapText(place)).includes("## Q2"),
+    "the edit on disk",
+  );
   await server.close();
 });

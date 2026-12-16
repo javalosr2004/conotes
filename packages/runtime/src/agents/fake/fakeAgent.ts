@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { z } from "zod";
 import {
   agent,
   methods,
@@ -28,6 +29,7 @@ interface Session extends SessionRecord {
   turn: AbortController | undefined;
   mcpServers: McpServer[];
   updateDelayMs: number;
+  rawStream: boolean;
 }
 
 interface FakeAgentOptions {
@@ -35,11 +37,30 @@ interface FakeAgentOptions {
   stateDir: string | undefined;
   directWrites?: boolean;
   mcpOverHttp?: boolean;
+  claudeCode?: boolean;
 }
 
 type ToolStep = Extract<UpdateStep, { type: "toolCall" | "toolCallUpdate" }>;
 
 const allowOptionId = "allow";
+const rawMessageMethod = "_claude/sdkMessage";
+const rawStreamRequest = z.object({
+  claudeCode: z.object({
+    emitRawSDKMessages: z.union([
+      z.literal(true),
+      z.array(z.object({ type: z.string() })),
+    ]),
+  }),
+});
+
+function asksForStream(meta: unknown): boolean {
+  const wanted = rawStreamRequest.safeParse(meta).data?.claudeCode;
+  if (wanted === undefined) return false;
+  return (
+    wanted.emitRawSDKMessages === true ||
+    wanted.emitRawSDKMessages.some((filter) => filter.type === "stream_event")
+  );
+}
 const sessionIdPattern = /^[0-9a-f-]{36}$/;
 
 function toolCallFields(step: ToolStep, cwd: string) {
@@ -117,6 +138,7 @@ export function fakeAgent({
   stateDir,
   directWrites = false,
   mcpOverHttp = true,
+  claudeCode = false,
 }: FakeAgentOptions): AgentApp {
   const sessions = new Map<string, Session>();
   let clientCapabilities: ClientCapabilities = {};
@@ -145,23 +167,38 @@ export function fakeAgent({
     const text = await readFile(path, "utf8").catch(() => undefined);
     if (text === undefined) return undefined;
     const record = sessionRecordSchema.parse(JSON.parse(text));
-    return { ...record, turn: undefined, mcpServers: [], updateDelayMs: 0 };
+    return {
+      ...record,
+      turn: undefined,
+      mcpServers: [],
+      updateDelayMs: 0,
+      rawStream: false,
+    };
   };
 
-  const send = async (
+  const deliver = async (
+    session: Session,
+    notify: () => Promise<void>,
+  ): Promise<void> => {
+    const due = Date.now() + session.updateDelayMs;
+    const sent = delivered.then(async () => {
+      if (due > Date.now()) await sleep(due - Date.now());
+      await notify();
+    });
+    delivered = sent.catch(() => undefined);
+    if (session.updateDelayMs === 0) await sent;
+  };
+
+  const send = (
     client: AgentContext,
     sessionId: string,
     session: Session,
     step: UpdateStep,
   ): Promise<void> => {
-    const due = Date.now() + session.updateDelayMs;
     const update = sessionUpdateFor(step, session.cwd);
-    const sent = delivered.then(async () => {
-      if (due > Date.now()) await sleep(due - Date.now());
-      await client.notify(methods.client.session.update, { sessionId, update });
-    });
-    delivered = sent.catch(() => undefined);
-    if (session.updateDelayMs === 0) await sent;
+    return deliver(session, () =>
+      client.notify(methods.client.session.update, { sessionId, update }),
+    );
   };
 
   const readText = async (
@@ -290,6 +327,21 @@ export function fakeAgent({
       }
       case "fail":
         throw RequestError.internalError(undefined, step.message);
+      case "rawEvent":
+        if (!session.rawStream) return undefined;
+        await deliver(session, () =>
+          client.notify(rawMessageMethod, {
+            sessionId,
+            message: {
+              type: "stream_event",
+              event: step.event,
+              parent_tool_use_id: null,
+              uuid: randomUUID(),
+              session_id: sessionId,
+            },
+          }),
+        );
+        return undefined;
     }
   };
 
@@ -301,6 +353,9 @@ export function fakeAgent({
         agentCapabilities: {
           loadSession: true,
           mcpCapabilities: { http: mcpOverHttp, sse: false },
+          ...(claudeCode
+            ? { _meta: { claudeCode: { promptQueueing: true } } }
+            : {}),
         },
         authMethods: [],
         agentInfo: { name: "conotes-fake-agent", version: "0.0.0" },
@@ -314,6 +369,7 @@ export function fakeAgent({
         turn: undefined,
         mcpServers: params.mcpServers,
         updateDelayMs: 0,
+        rawStream: asksForStream(params._meta),
       };
       sessions.set(sessionId, session);
       await save(sessionId, session);
@@ -327,6 +383,7 @@ export function fakeAgent({
       }
       session.cwd = params.cwd;
       session.mcpServers = params.mcpServers;
+      session.rawStream = asksForStream(params._meta);
       sessions.set(params.sessionId, session);
       for (const step of session.history) {
         await send(client, params.sessionId, session, step);

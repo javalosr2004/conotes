@@ -15,6 +15,8 @@ import {
   type SessionUpdate,
   type StopReason,
 } from "@agentclientprotocol/sdk";
+import { z } from "zod";
+import { rawMessageMethod, streamToolInput } from "../turns/toolDrafts";
 import type { AgentCommand } from "./catalog";
 
 export interface SessionHandler {
@@ -24,6 +26,7 @@ export interface SessionHandler {
   ) => Promise<RequestPermissionResponse>;
   readFile: (path: string) => Promise<string>;
   writeFile: (path: string, content: string) => Promise<void>;
+  toolInput: (message: unknown) => void;
 }
 
 export interface OpenedSession {
@@ -32,6 +35,10 @@ export interface OpenedSession {
 }
 
 const authRequiredCode = -32000;
+const rawMessageSchema = z.object({
+  sessionId: z.string(),
+  message: z.unknown(),
+});
 
 export function isAuthRequired(error: unknown): boolean {
   return error instanceof RequestError && error.code === authRequiredCode;
@@ -55,6 +62,7 @@ export class AgentHost {
   private connection: ClientConnection | null = null;
   canLoad = false;
   speaksMcpOverHttp = false;
+  streamsToolInput = false;
   readonly stopped: Promise<string>;
 
   private constructor(
@@ -90,6 +98,8 @@ export class AgentHost {
     host.canLoad = initialized.agentCapabilities?.loadSession === true;
     host.speaksMcpOverHttp =
       initialized.agentCapabilities?.mcpCapabilities?.http === true;
+    host.streamsToolInput =
+      typeof initialized.agentCapabilities?._meta?.claudeCode === "object";
     return host;
   }
 
@@ -101,6 +111,7 @@ export class AgentHost {
     const opened = await this.agent().request(methods.agent.session.new, {
       cwd,
       mcpServers,
+      ...this.meta(),
     });
     this.handlers.set(opened.sessionId, handler);
     return {
@@ -120,6 +131,7 @@ export class AgentHost {
       sessionId,
       cwd,
       mcpServers,
+      ...this.meta(),
     });
     this.handlers.set(sessionId, handler);
     return { sessionId, configOptions: loaded.configOptions ?? [] };
@@ -165,6 +177,10 @@ export class AgentHost {
     this.child.kill();
   }
 
+  private meta(): { _meta?: typeof streamToolInput } {
+    return this.streamsToolInput ? { _meta: streamToolInput } : {};
+  }
+
   private agent(): ClientConnection["agent"] {
     if (this.connection === null) throw new Error("The agent is not connected");
     return this.connection.agent;
@@ -181,6 +197,13 @@ export class AgentHost {
       .onNotification(methods.client.session.update, ({ params }) => {
         this.handlers.get(params.sessionId)?.update(params.update);
       })
+      .onNotification(
+        rawMessageMethod,
+        (params) => rawMessageSchema.parse(params),
+        ({ params }) => {
+          this.handlers.get(params.sessionId)?.toolInput(params.message);
+        },
+      )
       .onRequest(methods.client.session.requestPermission, ({ params }) =>
         this.handler(params.sessionId).permission(params),
       )

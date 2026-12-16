@@ -6,6 +6,12 @@ export {
 export type { AgentCommand, CatalogAgent } from "./agents/catalog";
 export { fakeScenarios, fakeWorkspaceFiles } from "./agents/fake/scenarios";
 export {
+  nativeCall,
+  nativeScenarios,
+  q2Edit,
+  type NativeCall,
+} from "./agents/fake/nativeScenarios";
+export {
   scenarioSchema,
   type Scenario,
   type ScenarioStep,

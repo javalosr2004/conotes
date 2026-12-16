@@ -21,11 +21,15 @@ type CallTool = (
 
 const pathPattern = /^\/mcp\/([\w-]{43})$/;
 
+const longEditTools = new Set(["edit_start", "edit_end"]);
+
 function toolServer(
   call: (name: string, input: unknown) => Promise<ToolResult>,
+  longEdits: boolean,
 ) {
   const server = new McpServer({ name: "conotes", version: "0.0.0" });
   for (const [name, tool] of Object.entries(conotesToolList)) {
+    if (!longEdits && longEditTools.has(name)) continue;
     server.registerTool(
       name,
       { description: tool.description, inputSchema: tool.input },
@@ -42,7 +46,10 @@ function toolServer(
 }
 
 export class ConotesMcp {
-  private readonly chatBySecret = new Map<string, string>();
+  private readonly chatBySecret = new Map<
+    string,
+    { chatId: string; longEdits: boolean }
+  >();
   private readonly secretByChat = new Map<string, string>();
 
   private constructor(
@@ -66,10 +73,13 @@ export class ConotesMcp {
     return mcp;
   }
 
-  serverFor(chatId: string): Extract<McpServerAddress, { type: "http" }> {
+  serverFor(
+    chatId: string,
+    longEdits = true,
+  ): Extract<McpServerAddress, { type: "http" }> {
     this.forget(chatId);
     const secret = randomBytes(32).toString("base64url");
-    this.chatBySecret.set(secret, chatId);
+    this.chatBySecret.set(secret, { chatId, longEdits });
     this.secretByChat.set(chatId, secret);
     return {
       type: "http",
@@ -98,14 +108,15 @@ export class ConotesMcp {
     response: ServerResponse,
   ): Promise<void> {
     const secret = pathPattern.exec(request.url ?? "")?.[1];
-    const chatId =
+    const session =
       secret === undefined ? undefined : this.chatBySecret.get(secret);
-    if (chatId === undefined) {
+    if (session === undefined) {
       response.writeHead(404).end();
       return;
     }
-    const server = toolServer((name, input) =>
-      this.callTool(chatId, name, input),
+    const server = toolServer(
+      (name, input) => this.callTool(session.chatId, name, input),
+      session.longEdits,
     );
     const transport = new StreamableHTTPServerTransport({
       enableJsonResponse: true,

@@ -27,6 +27,7 @@ import {
 import type { TextDiff, ToolState } from "./toolCalls";
 import { writesState } from "./stateWrites";
 import { LongEdit } from "./longEdit";
+import { ToolDrafts } from "./toolDrafts";
 
 type Message<T extends ServerToRuntimeMessage["type"]> = Extract<
   ServerToRuntimeMessage,
@@ -84,13 +85,22 @@ export class TurnRun {
       this.event({ type: "text.delta", delta });
     },
   });
+  private readonly drafts: ToolDrafts;
   cancelled = false;
 
   constructor(
     readonly chatId: string,
     readonly turnId: string,
     private readonly context: TurnContext,
-  ) {}
+  ) {
+    this.drafts = new ToolDrafts({
+      folder: context.folder,
+      address: () => this.address(),
+      send: (message) => {
+        context.send(message);
+      },
+    });
+  }
 
   handler(): SessionHandler {
     return {
@@ -100,6 +110,9 @@ export class TurnRun {
       permission: (request) => this.permission(request),
       readFile: (path) => readFile(this.absolute(path), "utf8"),
       writeFile: (path, content) => this.writeFile(path, content),
+      toolInput: (message) => {
+        this.drafts.raw(message);
+      },
     };
   }
 
@@ -171,6 +184,7 @@ export class TurnRun {
       this.longEdit.finished(known.id);
       return;
     }
+    this.drafts.settled(known.id, status);
     this.event({ type: "step.finished", stepId: known.id, status });
   }
 
@@ -323,6 +337,7 @@ export class TurnRun {
 
   finish(): void {
     this.longEdit.finish();
+    this.drafts.finish();
   }
 
   private resultOf(path: string, editId: string | null): Promise<FileResult> {

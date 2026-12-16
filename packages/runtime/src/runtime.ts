@@ -319,7 +319,7 @@ export class Runtime {
 
   private toolsFor(host: AgentHost, chatId: string): McpServer[] {
     if (this.tools === null) return [];
-    const server = this.tools.serverFor(chatId);
+    const server = this.tools.serverFor(chatId, !host.streamsToolInput);
     if (host.speaksMcpOverHttp) return [server];
     return [bridgeServer(this.options.toolBridge, server.url)];
   }
@@ -412,7 +412,7 @@ export class Runtime {
         ? "cancelled"
         : await host.prompt(
             session.sessionId,
-            (session.resumed ? "" : systemPrompt) +
+            (session.resumed ? "" : systemPrompt(!host.streamsToolInput)) +
               turn.takeNotes() +
               promptText(message.input),
           );
