@@ -1,0 +1,307 @@
+import { join } from "node:path";
+import { isArtifactPath, readPage, writePage } from "@conotes/core";
+import type { RuntimeToServerMessage, ServerMessage } from "@conotes/protocol";
+import type { Node } from "prosemirror-model";
+import type { Step } from "prosemirror-transform";
+import { readTextOrNull } from "../disk/files";
+import { now } from "../chats/chatBook";
+import type { Subscriber } from "../sync/livePages";
+import { turnAuthor, writeRefusal } from "./agentContext";
+import type { AgentContext, PageRef, RunningTurn } from "./agentContext";
+import type { AgentWrites } from "./agentWrites";
+import { findText } from "./docText";
+
+type Of<T extends RuntimeToServerMessage["type"]> = Extract<
+  RuntimeToServerMessage,
+  { type: T }
+>;
+
+interface OpenEdit {
+  turn: RunningTurn;
+  editId: string;
+  path: string;
+  page: PageRef | null;
+  find: string | undefined;
+  mode: "replace" | "after";
+  content: string;
+  from: number;
+  to: number;
+}
+
+function countOf(text: string, find: string): number {
+  let count = 0;
+  for (
+    let index = text.indexOf(find);
+    index !== -1 && count < 3;
+    index = text.indexOf(find, index + 1)
+  ) {
+    count += 1;
+  }
+  return count;
+}
+
+function locationProblem(
+  text: string | null,
+  find: string | undefined,
+  path: string,
+): string | null {
+  if (find === undefined) return null;
+  const count = text === null ? 0 : countOf(text, find);
+  if (count === 0) return `find matches nothing in ${path}`;
+  if (count > 1) {
+    return `find matches ${count === 3 ? "3 or more" : String(count)} places in ${path}; include more text around it`;
+  }
+  return null;
+}
+
+export function splice(
+  text: string,
+  find: string | undefined,
+  mode: "replace" | "after",
+  content: string,
+): string | null {
+  if (find === undefined) return content;
+  if (countOf(text, find) !== 1) return null;
+  const at = text.indexOf(find);
+  const end = at + find.length;
+  return mode === "after"
+    ? text.slice(0, end) + content + text.slice(end)
+    : text.slice(0, at) + content + text.slice(end);
+}
+
+function insertBlocks(
+  doc: Node,
+  from: number,
+  to: number,
+  content: string,
+): Node {
+  const blocks: Node[] = [];
+  readPage(content).markdown.doc.forEach((block) => blocks.push(block));
+  const children: Node[] = [];
+  doc.forEach((block) => children.push(block));
+  const first = doc.resolve(Math.min(from, doc.content.size)).index(0);
+  const last = doc.resolve(Math.min(to, doc.content.size)).index(0);
+  const keepUntil = from === to ? first + 1 : first;
+  const resumeAt = from === to ? first + 1 : last + 1;
+  return (
+    doc.type.createAndFill(null, [
+      ...children.slice(0, keepUntil),
+      ...blocks,
+      ...children.slice(resumeAt),
+    ]) ?? doc
+  );
+}
+
+export class LongEdits {
+  private readonly open = new Map<string, OpenEdit>();
+
+  constructor(
+    private readonly context: AgentContext,
+    private readonly writes: AgentWrites,
+  ) {}
+
+  async start(turn: RunningTurn, message: Of<"edit.start">): Promise<void> {
+    const page = this.writes.page(message.path);
+    const doc =
+      page === null
+        ? null
+        : await this.context.pages.withPage(page.pageId, (live) =>
+            Promise.resolve(live),
+          );
+    const text =
+      doc === null
+        ? await readTextOrNull(join(this.context.folder, message.path))
+        : writePage(doc.source, doc.doc);
+    const error =
+      writeRefusal(turn.role, message.path) ??
+      locationProblem(text, message.find, message.path);
+    if (error !== null) {
+      this.context.runtimes.send(turn.runtimeId, {
+        v: 1,
+        type: "edit.refused",
+        chatId: turn.chatId,
+        turnId: turn.turnId,
+        editId: message.editId,
+        error,
+      });
+      return;
+    }
+    await this.writes.hold(turn, message.path);
+    await this.writes.startEdit(
+      turn,
+      message.editId,
+      message.path,
+      "stream",
+      null,
+    );
+    const live = page === null ? null : this.context.pages.liveDoc(page.pageId);
+    const found =
+      live === null || message.find === undefined
+        ? null
+        : findText(live, message.find);
+    const range =
+      live === null
+        ? { from: 0, to: 0 }
+        : message.find === undefined
+          ? { from: 0, to: live.content.size }
+          : found === null
+            ? { from: 0, to: 0 }
+            : message.mode === "after"
+              ? { from: found.to, to: found.to }
+              : found;
+    const edit: OpenEdit = {
+      turn,
+      editId: message.editId,
+      path: message.path,
+      page,
+      find: message.find,
+      mode: message.mode,
+      content: "",
+      ...range,
+    };
+    this.open.set(message.editId, edit);
+    if (page !== null) {
+      for (const tab of this.context.pages.subscribers(page.pageId)) {
+        tab.send(this.started(edit));
+      }
+      this.writes.caret(turn, page.pageId, {
+        from: range.from,
+        to: range.from,
+      });
+    }
+    this.context.runtimes.send(turn.runtimeId, {
+      v: 1,
+      type: "edit.opened",
+      chatId: turn.chatId,
+      turnId: turn.turnId,
+      editId: message.editId,
+    });
+  }
+
+  async chunk(turn: RunningTurn, message: Of<"edit.chunk">): Promise<void> {
+    const edit = this.open.get(message.editId);
+    if (edit?.turn !== turn) return;
+    edit.content += message.delta;
+    await this.context.chats.live(turn.chatId, {
+      type: isArtifactPath(edit.path) ? "artifact.writing" : "edit.writing",
+      turnId: turn.turnId,
+      at: now(),
+      editId: edit.editId,
+      path: edit.path,
+      delta: message.delta,
+    });
+    if (edit.page === null) return;
+    for (const tab of this.context.pages.subscribers(edit.page.pageId)) {
+      tab.send({
+        v: 1,
+        type: "preview.text",
+        pageId: edit.page.pageId,
+        editId: edit.editId,
+        delta: message.delta,
+      });
+    }
+  }
+
+  async end(turn: RunningTurn, editId: string): Promise<void> {
+    const edit = this.open.get(editId);
+    if (edit?.turn !== turn) return;
+    this.open.delete(editId);
+    const version = await this.commit(edit);
+    if (edit.page !== null) {
+      for (const tab of this.context.pages.subscribers(edit.page.pageId)) {
+        tab.send({
+          v: 1,
+          type: "preview.ended",
+          pageId: edit.page.pageId,
+          editId,
+        });
+      }
+    }
+    this.writes.changes.wroteText(turn.turnId, editId, edit.content);
+    await this.context.chats.append(turn.chatId, {
+      type: "edit.applied",
+      turnId: turn.turnId,
+      at: now(),
+      editId,
+      path: edit.path,
+      version,
+    });
+    this.context.runtimes.send(turn.runtimeId, {
+      v: 1,
+      type: "file.result",
+      path: edit.path,
+      by: { chatId: turn.chatId, turnId: turn.turnId, editId },
+      result: { kind: "applied", version },
+    });
+  }
+
+  async closeFor(turn: RunningTurn): Promise<void> {
+    for (const edit of [...this.open.values()]) {
+      if (edit.turn === turn) await this.end(turn, edit.editId);
+    }
+  }
+
+  subscribed(listener: Subscriber, pageId: string): void {
+    for (const edit of this.open.values()) {
+      if (edit.page?.pageId !== pageId) continue;
+      listener.send(this.started(edit));
+      if (edit.content === "") continue;
+      listener.send({
+        v: 1,
+        type: "preview.text",
+        pageId,
+        editId: edit.editId,
+        delta: edit.content,
+      });
+    }
+  }
+
+  mapThrough(pageId: string, steps: readonly Step[]): void {
+    for (const edit of this.open.values()) {
+      if (edit.page?.pageId !== pageId) continue;
+      for (const step of steps) {
+        const map = step.getMap();
+        edit.from = map.map(edit.from, -1);
+        edit.to = Math.max(edit.from, map.map(edit.to, 1));
+      }
+    }
+  }
+
+  private started(edit: OpenEdit): ServerMessage {
+    const pageId = edit.page?.pageId ?? "";
+    return {
+      v: 1,
+      type: "preview.started",
+      pageId,
+      editId: edit.editId,
+      turnId: edit.turn.turnId,
+      version: this.context.pages.liveVersion(pageId) ?? 0,
+      from: edit.from,
+      to: edit.to,
+    };
+  }
+
+  private async commit(edit: OpenEdit): Promise<number | null> {
+    const author = turnAuthor(edit.turn, edit.editId);
+    if (edit.page !== null) {
+      edit.turn.touched.add(edit.page.pageId);
+      return this.context.pages.applyAs(edit.page.pageId, author, (page) => {
+        const spliced = splice(
+          writePage(page.source, page.doc),
+          edit.find,
+          edit.mode,
+          edit.content,
+        );
+        return spliced === null
+          ? insertBlocks(page.doc, edit.from, edit.to, edit.content)
+          : readPage(spliced).markdown.doc;
+      });
+    }
+    const text =
+      (await readTextOrNull(join(this.context.folder, edit.path))) ?? "";
+    const next =
+      splice(text, edit.find, edit.mode, edit.content) ?? text + edit.content;
+    await this.writes.writeFile(edit.turn, edit.editId, edit.path, next);
+    return null;
+  }
+}

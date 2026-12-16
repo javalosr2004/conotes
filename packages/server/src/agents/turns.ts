@@ -1,0 +1,297 @@
+import type { TurnState } from "@conotes/core";
+import type {
+  AgentChoice,
+  RuntimeToServerMessage,
+  SavedChatEvent,
+  TurnInput,
+  TurnTrigger,
+} from "@conotes/protocol";
+import { now } from "../chats/chatBook";
+import { RequestError } from "../workspace/requestError";
+import { caretPeer } from "./agentContext";
+import type { AgentContext, RunningTurn } from "./agentContext";
+import type { LongEdits } from "./longEdits";
+import type { Person } from "./runtimes";
+
+const cancelTimeoutMs = 10_000;
+
+export type InputOf = (
+  trigger: TurnTrigger,
+  turn: TurnState,
+) => Promise<TurnInput | null>;
+
+type Ending = Extract<RuntimeToServerMessage, { type: "turn.ended" }>["result"];
+
+function resumeOf(
+  turns: readonly TurnState[],
+  agent: AgentChoice,
+): { sessionId: string } | null {
+  for (const turn of [...turns].reverse()) {
+    const session = turn.session;
+    if (
+      session !== null &&
+      session.runtimeId === agent.runtimeId &&
+      session.agent === agent.agent
+    ) {
+      return { sessionId: session.sessionId };
+    }
+  }
+  return null;
+}
+
+export class Turns {
+  readonly running = new Map<string, RunningTurn>();
+  private kicking: Promise<void> = Promise.resolve();
+
+  constructor(
+    private readonly context: AgentContext,
+    private readonly longEdits: LongEdits,
+    private readonly inputOf: InputOf,
+  ) {}
+
+  async recover(): Promise<void> {
+    for (const state of this.context.chats.states()) {
+      for (const turn of state.turns) {
+        if (turn.status !== "running") continue;
+        await this.context.chats.append(state.chatId, {
+          type: "turn.failed",
+          turnId: turn.turnId,
+          at: now(),
+          error: "The server restarted",
+        });
+      }
+    }
+  }
+
+  of(chatId: string, turnId: string): RunningTurn | null {
+    const turn = this.running.get(turnId);
+    return turn?.chatId === chatId ? turn : null;
+  }
+
+  onRuntime(runtimeId: string): RunningTurn[] {
+    return [...this.running.values()].filter(
+      (turn) => turn.runtimeId === runtimeId,
+    );
+  }
+
+  async queue(
+    chatId: string,
+    turnId: string,
+    startedBy: string,
+    trigger: TurnTrigger,
+  ): Promise<void> {
+    const state = this.context.chats.state(chatId);
+    if (state?.agent == null) {
+      throw new RequestError("not-found", "No such chat");
+    }
+    if (state.turns.some((turn) => turn.turnId === turnId)) return;
+    const events: SavedChatEvent[] = [
+      {
+        type: "turn.queued",
+        turnId,
+        at: now(),
+        startedBy,
+        agent: state.agent,
+        trigger,
+      },
+    ];
+    const text = trigger.kind === "message" ? trigger.text : null;
+    if (
+      text !== null &&
+      state.turns.length === 0 &&
+      state.title === "New chat"
+    ) {
+      const title = (text.split("\n")[0] ?? "").trim().slice(0, 80);
+      if (title !== "") events.push({ type: "chat.renamed", at: now(), title });
+    }
+    await this.context.chats.append(chatId, ...events);
+    await this.kick();
+  }
+
+  async cancel(chatId: string, turnId: string): Promise<void> {
+    const turn = this.context.chats.turn(chatId, turnId);
+    if (turn?.status === "queued") {
+      await this.context.chats.append(chatId, {
+        type: "turn.finished",
+        turnId,
+        at: now(),
+        stopReason: "cancelled",
+      });
+      return;
+    }
+    const running = this.of(chatId, turnId);
+    if (running?.stopTimer !== null) return;
+    running.stopTimer = setTimeout(() => {
+      this.end(running, { kind: "finished", stopReason: "cancelled" }).catch(
+        (error: unknown) => {
+          console.error("Could not stop a turn", error);
+        },
+      );
+    }, cancelTimeoutMs);
+    this.context.runtimes.send(running.runtimeId, {
+      v: 1,
+      type: "turn.cancel",
+      chatId,
+      turnId,
+    });
+  }
+
+  async cancelChat(chatId: string): Promise<void> {
+    for (const turn of this.context.chats.state(chatId)?.turns ?? []) {
+      if (turn.status === "queued" || turn.status === "running") {
+        await this.cancel(chatId, turn.turnId);
+      }
+    }
+  }
+
+  async drop(chatId: string): Promise<void> {
+    for (const turn of [...this.running.values()]) {
+      if (turn.chatId !== chatId) continue;
+      this.running.delete(turn.turnId);
+      if (turn.stopTimer !== null) clearTimeout(turn.stopTimer);
+      this.context.runtimes.send(turn.runtimeId, {
+        v: 1,
+        type: "turn.cancel",
+        chatId,
+        turnId: turn.turnId,
+      });
+      await this.release(turn);
+    }
+  }
+
+  async disconnected(runtimeId: string): Promise<void> {
+    for (const turn of this.onRuntime(runtimeId)) {
+      await this.end(turn, {
+        kind: "failed",
+        error: "The computer disconnected",
+      });
+    }
+  }
+
+  async end(turn: RunningTurn, ending: Ending): Promise<void> {
+    if (this.running.get(turn.turnId) !== turn) return;
+    this.running.delete(turn.turnId);
+    if (turn.stopTimer !== null) clearTimeout(turn.stopTimer);
+    await this.longEdits.closeFor(turn);
+    await this.context.chats.append(
+      turn.chatId,
+      ending.kind === "finished"
+        ? {
+            type: "turn.finished",
+            turnId: turn.turnId,
+            at: now(),
+            stopReason: ending.stopReason,
+          }
+        : {
+            type: "turn.failed",
+            turnId: turn.turnId,
+            at: now(),
+            error: ending.error,
+          },
+    );
+    for (const pageId of turn.touched) {
+      await this.context.pages.snapshotNow(pageId, turn.startedBy.userId, {
+        chatId: turn.chatId,
+        turnId: turn.turnId,
+      });
+    }
+    await this.release(turn);
+  }
+
+  private async release(turn: RunningTurn): Promise<void> {
+    for (const message of this.context.presence.remove(
+      caretPeer(turn).clientId,
+    )) {
+      this.context.broadcast(message);
+    }
+    for (const hold of turn.holds.values()) {
+      const release = await hold.catch(() => null);
+      await release?.();
+    }
+    this.context.runtimes.workingChanged(turn.runtimeId);
+    void this.kick();
+  }
+
+  kick(): Promise<void> {
+    this.kicking = this.kicking
+      .then(() => this.startReady())
+      .catch((error: unknown) => {
+        console.error("Could not start a turn", error);
+      });
+    return this.kicking;
+  }
+
+  private async startReady(): Promise<void> {
+    for (const state of this.context.chats.states()) {
+      if (state.turns.some((turn) => turn.status === "running")) continue;
+      const turn = state.turns.find((item) => item.status === "queued");
+      if (turn === undefined) continue;
+      const runtime = this.context.runtimes.online(turn.agent.runtimeId);
+      if (runtime === null) continue;
+      if (this.onRuntime(runtime.id).length >= runtime.status.maxTurns) {
+        continue;
+      }
+      await this.start(
+        state.chatId,
+        turn,
+        runtime.status,
+        resumeOf(state.turns, turn.agent),
+      );
+    }
+  }
+
+  private async start(
+    chatId: string,
+    turn: TurnState,
+    status: { agents: readonly { id: string; name: string }[] },
+    resume: { sessionId: string } | null,
+  ): Promise<void> {
+    const startedBy: Person = {
+      userId: turn.startedBy,
+      name: this.context.nameOf(turn.startedBy),
+    };
+    const role = this.context.roleOf(turn.startedBy);
+    const running: RunningTurn = {
+      chatId,
+      turnId: turn.turnId,
+      runtimeId: turn.agent.runtimeId,
+      agent: turn.agent,
+      agentName:
+        status.agents.find((agent) => agent.id === turn.agent.agent)?.name ??
+        turn.agent.agent,
+      startedBy,
+      role,
+      edits: new Set(),
+      holds: new Map(),
+      fileBefore: new Map(),
+      touched: new Set(),
+      stopTimer: null,
+    };
+    this.running.set(turn.turnId, running);
+    await this.context.chats.append(chatId, {
+      type: "turn.started",
+      turnId: turn.turnId,
+      at: now(),
+    });
+    const input = await this.inputOf(turn.trigger, turn);
+    if (input === null) {
+      await this.end(running, {
+        kind: "failed",
+        error: "The comment this turn answers is gone",
+      });
+      return;
+    }
+    this.context.runtimes.send(running.runtimeId, {
+      v: 1,
+      type: "turn.start",
+      chatId,
+      turnId: turn.turnId,
+      agent: turn.agent,
+      startedBy,
+      role,
+      input,
+      resume,
+    });
+    this.context.runtimes.workingChanged(running.runtimeId);
+  }
+}

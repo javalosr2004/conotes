@@ -7,7 +7,7 @@ import { withFrontmatterField } from "../workspace/frontmatter";
 import { frontmatterPageId } from "../workspace/pageIds";
 import { statePath } from "../workspace/workspaceFolder";
 import { LivePage, parseSteps } from "./livePage";
-import type { Conflict, StepsBatch } from "./livePage";
+import type { Author, Conflict, StepsBatch } from "./livePage";
 import { PageLog } from "./pageLog";
 import type { WrittenStore } from "./writtenStore";
 
@@ -17,8 +17,15 @@ export interface PageFilesContext {
   wrote: (path: string, content: string, version: number) => void;
 }
 
-const externalClientId = "disk";
 export const serverUserId = "conotes";
+export const serverAuthor: Author = {
+  clientId: serverUserId,
+  userId: serverUserId,
+};
+
+export function diskAuthor(userId: string): Author {
+  return { clientId: "disk", userId };
+}
 
 function replayLog(
   base: Node,
@@ -74,7 +81,7 @@ export async function loadPage(
   });
   page.savedVersion = logged.lines[0]?.version ?? page.version;
   if (disk !== null && diskHash !== page.disk.hash) {
-    await takeInFile(page, disk, page.disk.doc, serverUserId);
+    await takeInFile(page, disk, page.disk.doc, diskAuthor(serverUserId));
   }
   return page;
 }
@@ -100,15 +107,14 @@ export async function takeInFile(
   page: LivePage,
   content: string,
   base: Node,
-  userId: string,
+  author: Author,
 ): Promise<StepsBatch | null> {
   const source = readPage(content);
   const merged = mergeDoc(base, page.doc, source.markdown.doc);
   page.tookIn(source, sha256(content));
   return page.applyDoc(
     merged.doc,
-    externalClientId,
-    userId,
+    author,
     conflictRanges(merged.doc, merged.conflicts),
   );
 }
@@ -140,12 +146,14 @@ export async function savePage(
       return { tookIn, wrote: false };
     if (disk !== null && diskHash !== page.disk.hash) {
       tookIn =
-        (await takeInFile(page, disk, page.disk.doc, serverUserId)) ?? tookIn;
+        (await takeInFile(
+          page,
+          disk,
+          page.disk.doc,
+          diskAuthor(serverUserId),
+        )) ?? tookIn;
     }
-    const withId =
-      frontmatterPageId(page.source.frontmatter) === page.id
-        ? page.source.frontmatter
-        : withFrontmatterField(page.source.frontmatter, "id", page.id);
+    const withId = frontmatterWithId(page);
     const frontmatter = editFrontmatter?.(withId) ?? withId;
     const edited =
       editFrontmatter !== null && frontmatter !== page.source.frontmatter;
@@ -169,9 +177,44 @@ export async function savePage(
       );
       if (!renamed) continue;
     }
-    await context.written.set(page.id, { hash, version: page.version });
-    await page.wrote(readPage(content), hash, content);
+    await recordWrite(context, page, content);
     return { tookIn, wrote: hash !== diskHash };
   }
   throw new Error(`The file ${page.path} keeps changing; save skipped`);
+}
+
+function frontmatterWithId(page: LivePage): string {
+  return frontmatterPageId(page.source.frontmatter) === page.id
+    ? page.source.frontmatter
+    : withFrontmatterField(page.source.frontmatter, "id", page.id);
+}
+
+async function recordWrite(
+  context: PageFilesContext,
+  page: LivePage,
+  content: string,
+): Promise<void> {
+  const hash = sha256(content);
+  await context.written.set(page.id, { hash, version: page.version });
+  await page.wrote(readPage(content), hash, content);
+}
+
+export async function writeBack(
+  context: PageFilesContext,
+  page: LivePage,
+): Promise<void> {
+  const content = writePage(
+    { ...page.source, frontmatter: frontmatterWithId(page) },
+    page.doc,
+  );
+  await writeAtomically(
+    statePath(context.folder, "tmp"),
+    join(context.folder, page.path),
+    content,
+    () => {
+      context.wrote(page.path, content, page.version);
+      return true;
+    },
+  );
+  await recordWrite(context, page, content);
 }

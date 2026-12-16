@@ -25,7 +25,7 @@ export class Presence {
 
   update(
     pageId: string,
-    peer: { clientId: string; name: string },
+    peer: { clientId: string; name: string; turnId?: string },
     selection: Peer["selection"],
   ): PresenceMessage {
     const peers = this.pages.get(pageId) ?? new Map<string, Peer>();
@@ -33,7 +33,8 @@ export class Presence {
       clientId: peer.clientId,
       name: peer.name,
       color: colorFor(peer.clientId),
-      agent: false,
+      agent: peer.turnId !== undefined,
+      ...(peer.turnId === undefined ? {} : { turnId: peer.turnId }),
       selection,
     });
     this.pages.set(pageId, peers);
@@ -49,6 +50,10 @@ export class Presence {
       if (peers.size === 0) this.pages.delete(id);
     }
     return changed;
+  }
+
+  of(pageId: string): PresenceMessage | null {
+    return this.pages.has(pageId) ? this.message(pageId) : null;
   }
 
   all(): PresenceMessage[] {

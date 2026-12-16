@@ -1,0 +1,119 @@
+import type {
+  RuntimeChange,
+  RuntimeStatus,
+  RuntimeSummary,
+  ServerMessage,
+  ServerToRuntimeMessage,
+} from "@conotes/protocol";
+import { RequestError } from "../workspace/requestError";
+
+export interface RuntimeLink {
+  send: (message: ServerToRuntimeMessage) => void;
+}
+
+export interface Person {
+  userId: string;
+  name: string;
+}
+
+export interface RuntimeRecord {
+  id: string;
+  owner: Person;
+  link: RuntimeLink | null;
+  status: RuntimeStatus;
+}
+
+export class Runtimes {
+  private readonly records = new Map<string, RuntimeRecord>();
+
+  constructor(
+    private readonly broadcast: (message: ServerMessage) => void,
+    private readonly working: (runtimeId: string) => number,
+  ) {}
+
+  hello(
+    runtimeId: string,
+    owner: Person,
+    link: RuntimeLink,
+    status: RuntimeStatus,
+  ): RuntimeRecord {
+    const record = { id: runtimeId, owner, link, status };
+    this.records.set(runtimeId, record);
+    this.changed(record);
+    return record;
+  }
+
+  update(record: RuntimeRecord, status: RuntimeStatus): void {
+    record.status = status;
+    this.changed(record);
+  }
+
+  disconnect(record: RuntimeRecord): void {
+    record.link = null;
+    this.changed(record);
+  }
+
+  get(runtimeId: string): RuntimeRecord | null {
+    return this.records.get(runtimeId) ?? null;
+  }
+
+  online(runtimeId: string): RuntimeRecord | null {
+    const record = this.records.get(runtimeId);
+    return record?.link == null ? null : record;
+  }
+
+  send(runtimeId: string, message: ServerToRuntimeMessage): boolean {
+    const link = this.records.get(runtimeId)?.link;
+    if (link == null) return false;
+    link.send(message);
+    return true;
+  }
+
+  sendAll(message: ServerToRuntimeMessage): void {
+    for (const record of this.records.values()) record.link?.send(message);
+  }
+
+  summaries(): RuntimeSummary[] {
+    return [...this.records.values()].map((record) => this.summary(record));
+  }
+
+  configure(userId: string, runtimeId: string, change: RuntimeChange): void {
+    const record = this.records.get(runtimeId);
+    if (record === undefined) {
+      throw new RequestError("not-found", "No such computer");
+    }
+    if (record.owner.userId !== userId) {
+      throw new RequestError(
+        "forbidden",
+        "Only the computer's owner can change it",
+      );
+    }
+    if (record.link === null) {
+      throw new RequestError("not-found", "That computer is offline");
+    }
+    record.link.send({ v: 1, type: "runtime.configure", change });
+  }
+
+  workingChanged(runtimeId: string): void {
+    const record = this.records.get(runtimeId);
+    if (record !== undefined) this.changed(record);
+  }
+
+  private summary(record: RuntimeRecord): RuntimeSummary {
+    return {
+      ...record.status,
+      id: record.id,
+      owner: record.owner.userId,
+      online: record.link !== null,
+      working: this.working(record.id),
+    };
+  }
+
+  private changed(record: RuntimeRecord): void {
+    this.broadcast({
+      v: 1,
+      type: "runtime.changed",
+      runtime: this.summary(record),
+    });
+  }
+}

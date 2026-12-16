@@ -7,6 +7,7 @@ import {
   eventually,
   makeWorkspace,
   readText,
+  reportFile,
 } from "../testing/workspaceFolder";
 import { WorkspaceHost } from "../workspace/workspaceHost";
 
@@ -110,7 +111,7 @@ test("an agent's edit merges in while a client types", async () => {
   ana.type("!", endOfFirstBlock);
   const agentWrite = "# Plan\n\nFirst\n\nSecond, revised\n\nThird\n";
   await writeFile(join(folder, "Plan.md"), agentWrite);
-  await host.receive({
+  await reportFile(host, {
     v: 1,
     type: "file.changed",
     path: "Plan.md",
@@ -140,7 +141,7 @@ test("a block changed live and on disk keeps both and is marked", async () => {
   ana.type(" live", endOfFirstBlock);
   await ana.pushUntilConfirmed();
   await writeFile(join(folder, "Plan.md"), "First on disk\n\nSecond\n");
-  await host.receive({
+  await reportFile(host, {
     v: 1,
     type: "file.changed",
     path: "Plan.md",
@@ -169,7 +170,7 @@ test("a save takes in a write that the watcher has not reported yet", async () =
   const expected = `---\nid: ${id}\n---\nFirst live\n\nSecond by agent\n`;
   assert.equal(await readText(folder, "Plan.md"), expected);
   await ana.open(id);
-  await host.receive({
+  await reportFile(host, {
     v: 1,
     type: "file.changed",
     path: "Plan.md",
@@ -196,7 +197,7 @@ test("a client that resubscribes from its version gets only the missed steps", a
   await ben.request({ v: 1, type: "page.subscribe", pageId: id, version: 0 });
   assert.deepEqual(
     ben.messages.slice(seen).map((message) => message.type),
-    ["page.steps"],
+    ["page.steps", "threads.listed"],
   );
   assert.equal(ben.text(), "Hi!");
   await host.close();

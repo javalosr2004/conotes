@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import type { RuntimeToServerMessage } from "@conotes/protocol";
+import { Runtime } from "../runtime";
+import { temporaryFolder } from "../testing/runtimeHarness";
+
+test("agents that are missing show how to get them, and an adapter installs into the home folder", async () => {
+  const home = await temporaryFolder("conotes-install-home-");
+  const folder = await temporaryFolder("conotes-install-folder-");
+  const adapter = join(await temporaryFolder("conotes-adapter-"), "adapter");
+  await mkdir(adapter);
+  await writeFile(
+    join(adapter, "package.json"),
+    JSON.stringify({
+      name: "conotes-test-adapter",
+      version: "1.0.0",
+      bin: { "conotes-test-adapter": "bin.js" },
+    }),
+  );
+  await writeFile(join(adapter, "bin.js"), "#!/usr/bin/env node\n");
+  const sent: RuntimeToServerMessage[] = [];
+  let installed = (): void => undefined;
+  const ready = new Promise<void>((resolve) => {
+    installed = resolve;
+  });
+  const runtime = await Runtime.start({
+    folder,
+    home,
+    send: (message) => {
+      sent.push(message);
+      if (
+        message.type === "runtime.status" &&
+        message.status.agents[1]?.state === "ready"
+      ) {
+        installed();
+      }
+    },
+    catalog: [
+      {
+        id: "absent",
+        name: "Absent",
+        finds: "conotes-no-such-program",
+        launch: (found) => ({ command: found, args: [], env: {} }),
+      },
+      {
+        id: "adapted",
+        name: "Adapted",
+        finds: process.execPath,
+        adapter: { package: adapter, bin: "conotes-test-adapter" },
+        launch: (found, path) => ({
+          command: path ?? found,
+          args: [],
+          env: {},
+        }),
+      },
+    ],
+  });
+  after(() => runtime.close());
+  const states = () =>
+    runtime.status().agents.map(({ id, state, message, installable }) => ({
+      id,
+      state,
+      message,
+      installable,
+    }));
+  assert.deepEqual(states(), [
+    {
+      id: "absent",
+      state: "not-installed",
+      message: "Install conotes-no-such-program on this computer",
+      installable: false,
+    },
+    {
+      id: "adapted",
+      state: "not-installed",
+      message: "Install the Adapted adapter",
+      installable: true,
+    },
+  ]);
+  runtime.receive({
+    v: 1,
+    type: "runtime.configure",
+    change: { kind: "agent.install", agent: "adapted" },
+  });
+  await ready;
+  assert.equal(states()[1]?.state, "ready");
+  const reported = sent.flatMap((message) =>
+    message.type === "runtime.status" ? [message.status.agents[1]?.state] : [],
+  );
+  assert.deepEqual(reported, ["installing", "ready"]);
+});

@@ -22,7 +22,12 @@ export async function startApp(
   const temporary = await mkdtemp(join(tmpdir(), "conotes-e2e-"));
   const folder = join(temporary, fixture);
   await cp(fixtureFolder(fixture), folder, { recursive: true });
-  const server = await serve({ folder, port: 0, hostOptions });
+  const server = await serve({
+    folder,
+    port: 0,
+    hostOptions,
+    home: join(temporary, "home"),
+  });
   return {
     url: server.url,
     link: server.link,

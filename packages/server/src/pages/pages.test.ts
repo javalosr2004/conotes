@@ -7,6 +7,7 @@ import {
   eventually,
   makeWorkspace,
   readText,
+  reportFile,
 } from "../testing/workspaceFolder";
 import { WorkspaceHost } from "../workspace/workspaceHost";
 
@@ -109,7 +110,7 @@ test("a copied page with a duplicate id gets its own id", async () => {
   });
   const host = await WorkspaceHost.open(folder, quick);
   await cp(join(folder, "Plan.md"), join(folder, "Plan copy.md"));
-  await host.receive({
+  await reportFile(host, {
     v: 1,
     type: "file.changed",
     path: "Plan copy.md",
@@ -331,7 +332,7 @@ test("an agent moving a page keeps its id and its live edits", async () => {
   await host.idle();
   await mkdir(join(folder, "Archive"));
   await rename(join(folder, "Plan.md"), join(folder, "Archive", "Plan.md"));
-  await host.receive({
+  await reportFile(host, {
     v: 1,
     type: "file.moved",
     from: "Plan.md",

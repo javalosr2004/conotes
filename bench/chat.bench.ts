@@ -39,7 +39,37 @@ function chatOf(turns: number, deltas: number): ChatEvent[] {
   return events;
 }
 
+function longEditOf(chunks: number): ChatEvent[] {
+  const base = { turnId: turnId(0), at };
+  const edit = { ...base, editId: "edit-1", path: "Roadmap.md" };
+  const events: ChatEvent[] = [
+    { type: "chat.created", at, title: "Chat", owner: "ana", agent },
+    {
+      type: "turn.queued",
+      ...base,
+      startedBy: "ana",
+      agent,
+      trigger: { kind: "message", text: "Go", context: null },
+    },
+    { type: "turn.started", ...base },
+    { type: "edit.started", ...edit, via: "stream", stepId: null },
+  ];
+  for (let index = 0; index < chunks; index += 1) {
+    events.push({ type: "edit.writing", ...edit, delta: "- a line\n" });
+  }
+  events.push({ type: "edit.applied", ...edit, version: 1 });
+  return events;
+}
+
 export function benchChat(): void {
+  for (const chunks of [2000, 20_000]) {
+    const events = longEditOf(chunks);
+    measure(
+      `reduceChat.hot: long edit, ${String(chunks)} chunks`,
+      () => foldChat(chatId, events),
+      5,
+    );
+  }
   for (const turns of [50, 200]) {
     const events = chatOf(turns, 500);
     const saved = events.filter((event) => event.type !== "text.delta");
