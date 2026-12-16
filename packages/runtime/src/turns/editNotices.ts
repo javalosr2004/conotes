@@ -24,6 +24,10 @@ export class EditNotices {
     if (index !== -1) this.unclaimed.splice(index, 1);
   }
 
+  awaiting(tool: EditTool): boolean {
+    return this.unclaimed.some((item) => item.tool === tool);
+  }
+
   reached<T>(tool: EditTool, act: () => T, otherwise: T): Promise<T> {
     if (this.released) return Promise.resolve(otherwise);
     const index = this.unclaimed.findIndex((item) => item.tool === tool);

@@ -145,7 +145,7 @@ export class TurnRun {
       this.longEdit.noticed(state.id, state.conotes);
       return;
     }
-    this.longEdit.close("tool");
+    if (!this.longEdit.ending()) this.longEdit.close("tool");
     this.event({
       type: "step.started",
       stepId: state.id,

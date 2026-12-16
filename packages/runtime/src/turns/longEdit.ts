@@ -51,6 +51,10 @@ export class LongEdit {
     this.notices.finished(id);
   }
 
+  ending(): boolean {
+    return this.open !== null && this.notices.awaiting("edit_end");
+  }
+
   text(text: string): void {
     const open = this.open;
     if (open === null) {

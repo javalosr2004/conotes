@@ -403,6 +403,40 @@ test("an edit another tool closes with nothing written is reported in the next t
   await harness.wait("turn.ended");
 });
 
+test("a tool call reported while edit_end is on its way leaves the edit open", async () => {
+  const { harness, turnId, reached, passGate, call } = await gatedTurn([
+    notice("start-1", "edit_start"),
+    gate("gate-1"),
+    { type: "text", text: "Body" },
+    notice("end-1", "edit_end"),
+    {
+      type: "toolCall",
+      toolCallId: "review-1",
+      title: "Guardian Review",
+      kind: "think",
+    },
+    gate("gate-2"),
+  ]);
+  opensAndApplies(harness);
+  await reached(1);
+  await call("edit_start", { path: "Roadmap.md" });
+  await passGate(1);
+  await reached(2);
+  assert.deepEqual(await call("edit_end", {}), {
+    isError: false,
+    text: "Applied to Roadmap.md.",
+  });
+  await passGate(2);
+  await harness.wait("turn.ended");
+  assert.deepEqual(trail(harness, turnId), [
+    "start Roadmap.md",
+    "chunk Body",
+    "step review-1",
+    "end edit_end",
+    "ended",
+  ]);
+});
+
 test("ask waits for the answer, comment for the server and show returns at once", async () => {
   const { harness, chatId, turnId, passGate, call } = await gatedTurn([
     gate("gate-1"),
