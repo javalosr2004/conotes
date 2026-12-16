@@ -359,9 +359,9 @@ ACP `session/request_permission` goes to the person who started the turn, inline
 | Team  | Email and password, hashed with `node:crypto` scrypt, and an HTTP-only session cookie. SMTP is optional. Without it, invitations and password resets are links an owner copies |
 
 - **First run.** A new team server has no owner until someone enters its one-time setup code. The server prints a setup link holding the code when it starts. A one-click template has the host generate the code as a variable, so it is in the host's dashboard. The code stops working once the owner account exists.
-- **Sessions.** The cookie is HTTP-only, `SameSite=Lax`, and `Secure` except when the server is reached on localhost, 127.0.0.1 or [::1]. The database stores only a hash of each session token, so a leaked database or backup signs no one in. Signing out, removal from a workspace and a revoked link close the affected sockets with code 4003, and clients do not reconnect after it.
+- **Sessions.** The cookie is HTTP-only, `SameSite=Lax`, and `Secure` except when the server is reached on localhost, 127.0.0.1 or [::1]. The database stores only a hash of each session token, so a leaked database or backup signs no one in. Signing out, removal from a workspace and a revoked link close the affected sockets with code 4003, and clients do not reconnect after it. A socket whose session has expired is closed with 4003 on its next message.
 - **Share links.** A link's token is an HMAC-SHA256 of its id under a secret in `secret` in the data folder (mode 0600, made at first start, never in the database). The server recomputes it, so an owner can copy a link again at any time, and the `links` table stores no token. Invitation links are shown once and stored only as a hash.
-- **Requests.** Queries are always parameterized. The WebSocket checks its origin. Sign-in and setup are rate-limited. The database file is readable only by its owner.
+- **Requests.** Queries are always parameterized. The WebSocket checks its origin. Sign-in, setup and invitation acceptance are rate-limited by failures, keyed on the account and client address; the client address comes from X-Forwarded-For only when the peer is `CONOTES_TRUSTED_PROXY`. Codes and tokens are checked before any password is hashed. The database file is readable only by its owner.
 
 - **Roles** are owner, editor, commenter and viewer, per workspace member.
 - **Page access.**
@@ -369,6 +369,9 @@ ACP `session/request_permission` goes to the person who started the turn, inline
   - Rules attach to page ids, so moves and renames keep them. The nearest rule up the tree wins, as in Notion, and can raise or lower a member's role.
   - Owners always have full access. A guest reaches only its link's page and the pages under it, and its session ends when the link is revoked.
   - A read-only page can still be focused and selected, so commenters comment through the selection bubble.
+  - Every message, agent action and undo is checked against the person's current role on each page it touches. Trashing or moving a page needs edit on every page under it.
+  - When a move or access change leaves someone unable to read an open page, the server drops it and sends `page.gone` with reason `unshared`.
+  - An invitation sent to an email can only be accepted for that email. `/files` checks access on the file's real path.
 - **Restrict, when it ships.** A restricted page is open only to the people listed on it, overriding workspace access. Everything that reads files must respect it:
   - mirrors receive only what their owner can open, and writes elsewhere are rejected;
   - a shared runtime keeps a separate filtered mirror for each person who uses it;
@@ -376,11 +379,11 @@ ACP `session/request_permission` goes to the person who started the turn, inline
   - chats are visible only to the person who started them unless shared;
   - moving a page says who gains or loses access before it happens.
 - **Checks.** Every message is checked on the server against the user, the workspace and the page path. Runtimes authenticate with their key.
-- **Storage.** Tables: `users`, `sessions`, `workspaces`, `members`, `grants`, `invitations`, `links`, `runtimes`, `preferences`. One SQLite file through `node:sqlite`, in WAL mode.
+- **Storage.** Tables: `users`, `sessions`, `workspaces`, `members`, `grants`, `invitations`, `links`, `runtimes`, `preferences`. One SQLite file through `node:sqlite`, in WAL mode. The team server creates its data and workspace folders 0700 and files 0600.
 
 ## Running a server
 
-- **`conotes serve --team <data folder> [--port] [--host]`** runs a team server. `CONOTES_SETUP_CODE` sets the setup code instead of a printed one.
+- **`conotes serve --team <data folder> [--port] [--host]`** runs a team server. `CONOTES_SETUP_CODE` sets the setup code instead of a printed one. `CONOTES_TRUSTED_PROXY` names the reverse proxy whose X-Forwarded-For is trusted; the Caddy compose file sets it.
 - **One data folder** holds `conotes.db`, `secret`, `lock` and `workspaces/<workspace id>/`. Hosting needs one machine with a persistent volume. Serverless hosts cannot run it.
 - **One image.** The Docker image, for amd64 and arm64, is the product, configured only by environment variables and its volume. Everything else wraps it:
   - a `docker-compose.yml` with Caddy for automatic HTTPS, for a VPS, a home server, Coolify or Dokploy;
