@@ -96,7 +96,7 @@ idle 1 s, agent turn ends, or page closes
 
 - **Sync** uses `prosemirror-collab`: a version number and a list of steps. No CRDT. The server confirms an edit only after it is in the log, so a crash loses nothing that was confirmed.
 - **Edits made outside the app.** A file watcher sees `X.md` change. If the content equals what the server last wrote, nothing happens. Otherwise the server compares the file with that last written version block by block and applies the difference as normal steps, so everyone sees it arrive. If the same block also changed live, both versions are kept and the block is marked for the person to choose.
-- **Markdown.** `prosemirror-markdown` with `markdown-it` parses. Our own serializer writes one canonical form, so `write(read(file)) === file` for anything CoNotes wrote. Property tests guard this round trip.
+- **Markdown.** `prosemirror-markdown` with `markdown-it` parses. Our own serializer writes one canonical form, so `write(read(file)) === file` for anything CoNotes wrote. The serializer also returns where each block starts and ends in the text, which is how a quoted `find` maps to the live page. Property tests guard the round trip and the position map.
 - **Block ids** are assigned when a page opens and kept in memory and in the log. They are not written to Markdown.
 - **Comment anchors** store the quoted text, its block id and offsets. When the block is gone, the quote is searched again, and only if that fails is the comment shown as detached.
 - **History.** A snapshot is saved after 2 minutes without edits, when a page closes, and at the end of each agent turn. Version history lists snapshots. Undoing an agent turn merges the page from before and after the turn into the current page block by block, and refuses when later edits touch the same blocks.
@@ -185,32 +185,40 @@ The working directory is the mirror. Files are the main interface. CoNotes adds 
 
 Every ACP agent streams its message text, but few stream tool input. So live writing travels in the message text, and works the same for every agent.
 
-An agent writes a fenced block whose info string is `write`:
+An agent writes a fenced block whose info string is `write`. To change part of a file, it quotes the exact text to find, then the replacement. This is the same edit agents already make with their own tools:
 
 ````
-```write path="Roadmap.md" section="Risks"
-## Risks
-
+```write path="Roadmap.md"
+<<<<<<< find
 Supplier delays could move the launch.
+=======
+Supplier delays could move the launch by two weeks. We are asking a second supplier for a quote.
+>>>>>>> replace
 ```
 ````
 
-| Attributes                          | Effect                                                   |
-| ----------------------------------- | -------------------------------------------------------- |
-| `path` only                         | Create the file, or replace all of it                    |
-| `path` and `section="Heading"`      | Replace the section under that heading, or add it at the end |
-| `path` and `after="Heading"`        | Insert a new section after that heading's section        |
+| Block                                   | Effect                                                         |
+| --------------------------------------- | -------------------------------------------------------------- |
+| One or more `find` and `replace` pairs  | Replace each found text. To insert, find the text before the spot and repeat it in the replacement |
+| No markers                              | Create the file, or replace all of it                          |
+| No markers, with `append`               | Add the content at the end of the file                         |
 
-- **Streaming.** The runtime splits the message stream as it arrives. Text outside `write` blocks is the reply. Text inside goes straight to its target:
-  - pages stream in live with the agent's caret;
-  - `.svg` and `.html` files draw as they are written.
-- **Chat.** The chat shows a compact card for each write, not the raw block.
+- **Finding.**
+  - The `find` text must match the page's current Markdown exactly once.
+  - The match is taken in the server's canonical Markdown, which is the same text the agent read from disk. The serializer records where every block starts and ends, so a match maps to exact positions in the live page.
+  - If the text appears more than once, the agent includes more surrounding text, as it would with its own edit tool.
+- **Streaming.**
+  - The runtime splits the message stream as it arrives. Text outside `write` blocks is the reply.
+  - While `find` streams, nothing changes. When it closes, the server locates the text and the agent's caret moves there.
+  - The replacement then streams into place live. Whole-file writes stream from the top, and `.svg` and `.html` files draw as they are written.
+- **Chat.** The chat shows a compact card for each write, with the changed lines, not the raw block.
 - **Applying.**
-  - When the block closes, the server applies it as one change in the turn. Undo and history treat it like any other change.
-  - If the target changed since the agent read it, the server rechecks the section and merges block by block.
+  - Each pair is applied when its replacement closes, as part of one change for the turn. Undo and history treat it like any other change.
+  - If someone edited the page while the agent was writing, their steps are rebased as usual. A `find` is always checked against the page as it is when that `find` closes.
 - **Failure.**
-  - If the target cannot be found, or the block never closes, nothing is applied.
-  - The card says so and keeps the content, so it can be copied or retried.
+  - If a `find` matches nothing or more than one place, that pair is not applied, and the card shows why.
+  - A block that never closes applies only the pairs that finished.
+  - The card keeps the failed content, so it can be copied or retried.
   - The file on disk is always the truth. The system prompt tells agents to read a file back when they need to confirm a write.
 - **Nested code.** Content that contains code fences uses a longer outer fence, as CommonMark allows.
 
