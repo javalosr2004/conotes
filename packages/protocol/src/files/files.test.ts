@@ -3,6 +3,8 @@ import { orderFileSchema } from "./orderFile";
 import { writtenFileSchema } from "./writtenFile";
 import { threadsFileSchema } from "./threadsFile";
 import { logLineSchema } from "./logLine";
+import { historyIndexSchema } from "./historyIndex";
+import { trashItemSchema } from "./trashItem";
 import { ids, testExamples } from "../testing/examples";
 
 testExamples("workspace.json", workspaceFileSchema, {
@@ -123,5 +125,29 @@ testExamples("log line", logLineSchema, {
       steps: [{ stepType: "x" }],
     },
     { version: 1, clientId: "", userId: "ana", steps: [{ stepType: "x" }] },
+  ],
+});
+
+testExamples("history index", historyIndexSchema, {
+  accepts: [
+    { entries: [] },
+    {
+      entries: [
+        { id: "h1", at: ids.at, by: "ana", kind: "snapshot", version: 12 },
+      ],
+    },
+  ],
+  rejects: [
+    { entries: [{ id: "h1", at: ids.at, by: "ana", kind: "snapshot" }] },
+    { entries: [{ id: "", at: ids.at, by: "ana", kind: "turn", version: 1 }] },
+    [],
+  ],
+});
+
+testExamples("trash item", trashItemSchema, {
+  accepts: [{ path: "Roadmap.md", title: "Roadmap", at: ids.at }],
+  rejects: [
+    { path: "../Roadmap.md", title: "Roadmap", at: ids.at },
+    { path: "Roadmap.md", title: "Roadmap" },
   ],
 });

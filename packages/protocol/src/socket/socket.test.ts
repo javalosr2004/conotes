@@ -11,8 +11,32 @@ import { ids, testExamples, typesOf } from "../testing/examples";
 const step = { stepType: "replace", from: 3, to: 3, slice: { content: [] } };
 
 const clientMessages = [
-  { v: 1, type: "workspace.join", workspaceId: ids.workspace },
+  {
+    v: 1,
+    type: "workspace.join",
+    workspaceId: ids.workspace,
+    clientId: "tab-1",
+  },
   { v: 1, type: "page.subscribe", pageId: ids.page },
+  { v: 1, type: "page.subscribe", pageId: ids.page, version: 7 },
+  {
+    v: 1,
+    type: "page.create",
+    pageId: ids.page,
+    parent: "Roadmap.md",
+    title: "Q2 plan",
+  },
+  { v: 1, type: "page.create", pageId: ids.page, parent: null, title: "Hi" },
+  { v: 1, type: "page.rename", path: "Roadmap.md", title: "Plan: 2027" },
+  { v: 1, type: "page.move", path: "Roadmap.md", parent: "Research", index: 0 },
+  { v: 1, type: "page.move", path: "notes.txt", parent: null, index: 3 },
+  { v: 1, type: "page.trash", path: "Roadmap.md" },
+  { v: 1, type: "trash.list" },
+  { v: 1, type: "trash.restore", trashId: ids.thread },
+  { v: 1, type: "search.query", query: "march" },
+  { v: 1, type: "history.list", pageId: ids.page },
+  { v: 1, type: "history.read", pageId: ids.page, entryId: "h1" },
+  { v: 1, type: "history.restore", pageId: ids.page, entryId: "h1" },
   { v: 1, type: "page.unsubscribe", pageId: ids.page },
   {
     v: 1,
@@ -59,7 +83,14 @@ const entry = {
   kind: "page",
 };
 
+const historyEntry = { id: "h1", at: ids.at, by: "ana", kind: "turn" };
+
 const serverMessages = [
+  {
+    v: 1,
+    type: "workspaces.listed",
+    workspaces: [{ id: ids.workspace, name: "Team notes" }],
+  },
   {
     v: 1,
     type: "workspace.joined",
@@ -78,6 +109,8 @@ const serverMessages = [
     changes: [
       { kind: "upserted", entry: { ...entry, icon: "🗺️" } },
       { kind: "removed", path: "Old.md" },
+      { kind: "ordered", folder: "", names: ["Roadmap.md", "Research"] },
+      { kind: "ordered", folder: "Research", names: [] },
     ],
   },
   {
@@ -130,11 +163,44 @@ const serverMessages = [
       ],
     },
   },
+  { v: 1, type: "history.added", pageId: ids.page, entry: historyEntry },
   {
     v: 1,
-    type: "history.added",
+    type: "history.listed",
     pageId: ids.page,
-    entry: { id: "h1", at: ids.at, by: "ana", kind: "turn" },
+    entries: [historyEntry],
+  },
+  {
+    v: 1,
+    type: "history.version",
+    pageId: ids.page,
+    entryId: "h1",
+    doc: { type: "doc", content: [{ type: "paragraph" }] },
+  },
+  {
+    v: 1,
+    type: "page.conflicts",
+    pageId: ids.page,
+    version: 9,
+    conflicts: [{ ours: { from: 0, to: 7 }, theirs: { from: 7, to: 15 } }],
+  },
+  {
+    v: 1,
+    type: "trash.listed",
+    items: [{ id: ids.thread, path: "Old.md", title: "Old", at: ids.at }],
+  },
+  {
+    v: 1,
+    type: "search.results",
+    query: "march",
+    results: [
+      {
+        path: "Roadmap.md",
+        pageId: ids.page,
+        title: "Roadmap",
+        snippet: "ship in March",
+      },
+    ],
   },
   { v: 1, type: "error", code: "forbidden", message: "Viewers cannot edit" },
 ];
@@ -164,6 +230,7 @@ const runtimeMessages = [
     content: "",
   },
   { v: 1, type: "file.removed", path: "notes.txt" },
+  { v: 1, type: "file.moved", from: "A.md", to: "Archive/A.md" },
   {
     v: 1,
     type: "chat.event",
@@ -256,7 +323,24 @@ testExamples("client message", clientMessageSchema, {
       text: "Hi",
       agent: "Claude Code",
     },
-    { v: 1, type: "workspace.join", workspaceId: ids.workspace, admin: true },
+    {
+      v: 1,
+      type: "workspace.join",
+      workspaceId: ids.workspace,
+      clientId: "tab-1",
+      admin: true,
+    },
+    { v: 1, type: "workspace.join", workspaceId: ids.workspace },
+    {
+      v: 1,
+      type: "page.create",
+      pageId: ids.page,
+      parent: null,
+      title: "   ",
+    },
+    { v: 1, type: "page.move", path: "../a.md", parent: null, index: 0 },
+    { v: 1, type: "page.move", path: "a.md", parent: null, index: -1 },
+    { v: 1, type: "trash.restore", trashId: "old" },
   ],
 });
 
@@ -281,6 +365,12 @@ testExamples("server message", serverMessageSchema, {
       steps: [step],
     },
     { v: 1, type: "error", code: "teapot", message: "x" },
+    {
+      v: 1,
+      type: "tree.changed",
+      seq: 1,
+      changes: [{ kind: "ordered", folder: "/abs", names: [] }],
+    },
   ],
 });
 

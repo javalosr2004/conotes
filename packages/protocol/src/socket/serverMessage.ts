@@ -4,7 +4,6 @@ import {
   chatIdSchema,
   pageIdSchema,
   runtimeIdSchema,
-  timestampSchema,
   userIdSchema,
   workspaceIdSchema,
   workspacePathSchema,
@@ -12,6 +11,8 @@ import {
 import { chatEventSchema } from "../chat/chatEvent";
 import { stepJsonSchema } from "../files/logLine";
 import { threadSchema } from "../files/threadsFile";
+import { historyEntrySchema } from "../files/historyIndex";
+import { trashItemSchema } from "../files/trashItem";
 import { treeEntrySchema } from "./treeEntry";
 import { versionField } from "./envelope";
 
@@ -48,9 +49,28 @@ export const runtimeSummarySchema = z.strictObject({
 export const treeChangeSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("upserted"), entry: treeEntrySchema }),
   z.strictObject({ kind: z.literal("removed"), path: workspacePathSchema }),
+  z.strictObject({
+    kind: z.literal("ordered"),
+    folder: z.union([z.literal(""), workspacePathSchema]),
+    names: z.array(z.string().min(1)),
+  }),
 ]);
 
+const rangeSchema = z.strictObject({
+  from: z.int().nonnegative(),
+  to: z.int().nonnegative(),
+});
+
+const docSchema = z.looseObject({ type: z.literal("doc") });
+
 export const serverMessageSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    ...versionField,
+    type: z.literal("workspaces.listed"),
+    workspaces: z.array(
+      z.strictObject({ id: workspaceIdSchema, name: z.string().min(1) }),
+    ),
+  }),
   z.strictObject({
     ...versionField,
     type: z.literal("workspace.joined"),
@@ -76,7 +96,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("page.snapshot"),
     pageId: pageIdSchema,
     version: z.int().nonnegative(),
-    doc: z.looseObject({ type: z.literal("doc") }),
+    doc: docSchema,
   }),
   z.strictObject({
     ...versionField,
@@ -107,12 +127,47 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
     ...versionField,
     type: z.literal("history.added"),
     pageId: pageIdSchema,
-    entry: z.strictObject({
-      id: z.string().min(1),
-      at: timestampSchema,
-      by: userIdSchema,
-      kind: z.enum(["snapshot", "turn"]),
-    }),
+    entry: historyEntrySchema,
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("history.listed"),
+    pageId: pageIdSchema,
+    entries: z.array(historyEntrySchema),
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("history.version"),
+    pageId: pageIdSchema,
+    entryId: z.string().min(1),
+    doc: docSchema,
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("page.conflicts"),
+    pageId: pageIdSchema,
+    version: z.int().nonnegative(),
+    conflicts: z.array(
+      z.strictObject({ ours: rangeSchema, theirs: rangeSchema }),
+    ),
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("trash.listed"),
+    items: z.array(trashItemSchema.extend({ id: z.uuid() })),
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("search.results"),
+    query: z.string(),
+    results: z.array(
+      z.strictObject({
+        path: workspacePathSchema,
+        pageId: pageIdSchema,
+        title: z.string(),
+        snippet: z.string(),
+      }),
+    ),
   }),
   z.strictObject({
     ...versionField,
@@ -123,6 +178,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
       "not-found",
       "too-large",
       "unsupported-version",
+      "server-error",
     ]),
     message: z.string().min(1),
   }),

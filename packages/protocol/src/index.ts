@@ -18,6 +18,13 @@ export { workspaceFileSchema, type WorkspaceFile } from "./files/workspaceFile";
 export { orderFileSchema, type OrderFile } from "./files/orderFile";
 export { writtenFileSchema, type WrittenFile } from "./files/writtenFile";
 export {
+  historyEntrySchema,
+  historyIndexSchema,
+  type HistoryEntry,
+  type HistoryIndex,
+} from "./files/historyIndex";
+export { trashItemSchema, type TrashItem } from "./files/trashItem";
+export {
   anchorContextLength,
   authorSchema,
   commentAnchorSchema,
