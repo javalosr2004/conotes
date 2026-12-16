@@ -2,6 +2,19 @@
 
 Read this first, then `ARCHITECTURE.md`. This file explains why the design is what it is, what must be kept from the old app, and where to look for ideas. `ARCHITECTURE.md` is the contract for what to build.
 
+## How firm this is
+
+Better ideas are welcome. This file holds three kinds of rules:
+
+- **Outcomes** must hold. Change one only by asking the owner. They are:
+  - the look and motion under "The look to keep";
+  - pages stay readable `.md` files that agents edit with their own tools;
+  - the fixes in "Problems in the old app".
+- **Decisions** in this file and in `ARCHITECTURE.md` are the current best answer, not sacred. To change one, show evidence such as a measurement, a failing test or a simpler design that keeps every outcome. Then update the decisions table with the reason and get the owner's agreement before building on it.
+- **How** a behavior is implemented is up to whoever builds it. Do it better if you can.
+
+"Patterns not to repeat" each name the problem they caused. Another approach is fine if it avoids that problem.
+
 ## The goal
 
 Rebuild CoNotes from scratch, as an exercise in how simple and fast it can be when the boundaries are right from the start.
