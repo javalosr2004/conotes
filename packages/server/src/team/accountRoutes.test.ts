@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import crypto from "node:crypto";
+import { syncBuiltinESMExports } from "node:module";
+import { mock, test } from "node:test";
 import {
   joinedTab,
   owner,
+  setupCodeOf,
   signUpOwner,
   startTestTeam,
   teamspace,
@@ -52,9 +55,7 @@ test("someone else's failed sign-ins do not lock the owner out", async () => {
 test("behind a trusted proxy each client's failures count apart", async () => {
   const team = await startTestTeam({ trustedProxy: "127.0.0.1" });
   await signUpOwner(team);
-  const attacker = await times(11, () =>
-    signIn(team, wrong, "203.0.113.1"),
-  );
+  const attacker = await times(11, () => signIn(team, wrong, "203.0.113.1"));
   assert.deepEqual(attacker.slice(-2), [401, 429]);
   assert.equal(await signIn(team, right, "203.0.113.2"), 200);
   const direct = await startTestTeam();
@@ -117,9 +118,50 @@ test("an invitation sent to an email is accepted only for that email", async () 
     401,
   );
   assert.equal(
-    (await team.call("/api/invitations/accept", { token, account: null }, cookie))
-      .status,
+    (
+      await team.call(
+        "/api/invitations/accept",
+        { token, account: null },
+        cookie,
+      )
+    ).status,
     403,
   );
   assert.equal((await as("Ben@Example.com")).status, 200);
+});
+
+test("a wrong setup code or invitation token never reaches the password hash", async () => {
+  const team = await startTestTeam();
+  const scrypt = mock.method(crypto, "scrypt");
+  syncBuiltinESMExports();
+  try {
+    const account = {
+      name: "Eve",
+      email: "eve@example.com",
+      password: "a long password",
+    };
+    assert.equal(
+      (await team.call("/api/setup", { ...account, code: "nope" })).status,
+      403,
+    );
+    assert.equal(
+      (
+        await team.call("/api/invitations/accept", {
+          token: "x".repeat(43),
+          account,
+        })
+      ).status,
+      410,
+    );
+    assert.equal(scrypt.mock.callCount(), 0);
+    assert.equal(
+      (await team.call("/api/setup", { ...owner, code: setupCodeOf(team) }))
+        .status,
+      200,
+    );
+    assert.equal(scrypt.mock.callCount(), 1);
+  } finally {
+    scrypt.mock.restore();
+    syncBuiltinESMExports();
+  }
 });

@@ -94,7 +94,14 @@ async function startTurn(
     chatId,
     agent: { runtimeId: runtime.id, agent: "fake" },
   });
-  tab.send({ v: 1, type: "chat.send", chatId, turnId, text: "Go", context: null });
+  tab.send({
+    v: 1,
+    type: "chat.send",
+    chatId,
+    turnId,
+    text: "Go",
+    context: null,
+  });
   await runtime.waitFor("turn.start");
   return { runtime, chatId, turnId };
 }
@@ -234,7 +241,13 @@ test("trashing or moving a page needs edit on every page under it", async () => 
   for (const message of [
     { v: 1, type: "page.trash", path: "Team/Payroll.md" },
     { v: 1, type: "page.trash", path: "Team.md" },
-    { v: 1, type: "page.move", path: "Team.md", parent: "Roadmap.md", index: 0 },
+    {
+      v: 1,
+      type: "page.move",
+      path: "Team.md",
+      parent: "Roadmap.md",
+      index: 0,
+    },
   ] as const) {
     assert.equal(await refusal(cyTab, message), "forbidden", message.type);
   }

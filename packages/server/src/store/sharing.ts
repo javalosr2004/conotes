@@ -142,9 +142,7 @@ export class Sharing {
         return "wrong-email";
       }
       const user =
-        "userId" in joiner
-          ? existing
-          : insertUser(this.db, this.now(), joiner);
+        "userId" in joiner ? existing : insertUser(this.db, this.now(), joiner);
       if (user === null) return "invalid";
       if (user === "email-taken") return "email-taken";
       const workspaceId = textOf(invitation, "workspace_id");
