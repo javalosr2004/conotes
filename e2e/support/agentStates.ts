@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { selectText } from "./app";
 
 function panel(page: Page) {
   return page.locator('[aria-label="Agents and comments"]');
@@ -21,25 +22,6 @@ async function ask(page: Page, text: string): Promise<void> {
   const composer = panel(page).getByRole("textbox", { name: /^Message/ });
   await composer.fill(text);
   await composer.press("Enter");
-}
-
-async function selectText(page: Page, wanted: string): Promise<void> {
-  await page
-    .getByRole("textbox", { name: "Page content" })
-    .evaluate((element, text) => {
-      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const at = node.textContent?.indexOf(text) ?? -1;
-        if (at === -1) continue;
-        if (element instanceof HTMLElement) element.focus();
-        const range = document.createRange();
-        range.setStart(node, at);
-        range.setEnd(node, at + text.length);
-        window.getSelection()?.removeAllRanges();
-        window.getSelection()?.addRange(range);
-        return;
-      }
-    }, wanted);
 }
 
 async function openRoadmap(page: Page): Promise<void> {

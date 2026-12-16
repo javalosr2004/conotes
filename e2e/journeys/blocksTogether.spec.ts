@@ -53,6 +53,7 @@ async function caretAtCodeStart(page: Page): Promise<void> {
       if (prose instanceof HTMLElement) prose.focus();
       window.getSelection()?.removeAllRanges();
       window.getSelection()?.addRange(range);
+      document.dispatchEvent(new Event("selectionchange"));
     });
 }
 

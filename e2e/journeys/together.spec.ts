@@ -25,6 +25,7 @@ async function caretAfter(page: Page, text: string): Promise<void> {
       range.collapse(true);
       window.getSelection()?.removeAllRanges();
       window.getSelection()?.addRange(range);
+      document.dispatchEvent(new Event("selectionchange"));
       return;
     }
     throw new Error(`No text ${wanted}`);

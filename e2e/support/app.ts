@@ -55,6 +55,7 @@ export async function selectText(page: Page, text: string): Promise<void> {
       if (element instanceof HTMLElement) element.focus();
       window.getSelection()?.removeAllRanges();
       window.getSelection()?.addRange(range);
+      document.dispatchEvent(new Event("selectionchange"));
       return;
     }
     throw new Error(`No text ${wanted}`);
@@ -69,5 +70,6 @@ export async function caretAtEnd(page: Page): Promise<void> {
     range.collapse(false);
     window.getSelection()?.removeAllRanges();
     window.getSelection()?.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
   });
 }

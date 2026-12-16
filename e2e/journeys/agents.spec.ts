@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { editor, openApp } from "../support/app";
+import { editor, openApp, selectText } from "../support/app";
 import { liveLine } from "../support/fakeAgent";
 import { expect, expectAccessible, test } from "../support/test";
 
@@ -22,24 +22,6 @@ async function openChat(page: Page): Promise<void> {
 async function ask(page: Page, text: string): Promise<void> {
   await composer(page).fill(text);
   await composer(page).press("Enter");
-}
-
-async function selectText(page: Page, wanted: string): Promise<void> {
-  await editor(page).evaluate((element, text) => {
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const at = node.textContent?.indexOf(text) ?? -1;
-      if (at === -1) continue;
-      if (element instanceof HTMLElement) element.focus();
-      const range = document.createRange();
-      range.setStart(node, at);
-      range.setEnd(node, at + text.length);
-      window.getSelection()?.removeAllRanges();
-      window.getSelection()?.addRange(range);
-      return;
-    }
-    throw new Error(`No text ${text}`);
-  }, wanted);
 }
 
 test.beforeEach(async ({ page }) => {
