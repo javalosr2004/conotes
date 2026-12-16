@@ -161,6 +161,16 @@ Every way an agent starts working is one shape: an event with a payload starts a
 
 If no runtime with that agent is online, the turn waits and the thread or chat says which computer it is waiting for. Sending a comment never fails because a session did not exist yet.
 
+### Whose agent
+
+- Any member with an account can pair their own runtime and use their own agents and sign-ins. Guests who joined through a share link cannot pair one.
+- An agent acts as the person who started the turn, with that person's role:
+  - an editor's agent can change pages;
+  - a commenter's agent can only comment;
+  - a viewer's agent can only read.
+- The server enforces this for live edits, comments and mirror writes alike. A runtime's mirror only receives what its owner can open.
+- The model picker lists the agents on the person's own runtimes first, then agents others have shared with the workspace. A turn on a shared runtime still acts as the person who started it.
+
 ### Permissions
 
 ACP `session/request_permission` goes to the person who started the turn, inline in the chat, and can be answered from any device. Each runtime owner chooses a default: ask every time, allow changes inside the workspace, or allow everything.
