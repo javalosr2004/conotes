@@ -112,7 +112,7 @@ Rules:
 - **Instructions** are `AGENTS.md` files. Agents already read them, so a folder's instructions apply to everything inside it without CoNotes code.
 - **Scripts run on runtimes, never on the server.** Mirrors do not sync the executable bit. A script that arrives from someone else's agent runs only when an agent runs it through its normal permission prompt.
 - **Scratch.** Each chat may use `.conotes/scratch/<chat-id>/` for throwaway work. It stays on the runtime that made it.
-- **`.conotes/` is not shown** in the sidebar. Only the server writes `log/`, `history/` and `written.json`. Mirrors receive `workspace.json`, `order.json`, `threads/`, `jobs/` and the chats that the runtime runs, never `log/`, `history/`, `trash/` or other people's chats.
+- **`.conotes/` is not shown** in the sidebar. Only the server writes `.conotes`, except `tmp/` and `scratch/`. Mirrors receive `workspace.json`, `order.json`, `threads/`, `jobs/` and the chats that the runtime runs, never `log/`, `history/`, `trash/` or other people's chats.
 - **Private and shared.** Each person has a private workspace. Teams share workspaces. The workspace switcher shows both, the way Notion separates Private from Teamspaces.
 
 ## Live editing and saving
@@ -138,7 +138,7 @@ idle 1 s (at most 5 s while edits keep coming), agent turn ends, or page closes
   - A changed `X.md` goes to the server with the version it was based on: the version recorded when that copy of the file was last written.
   - If the content equals what that version holds, nothing happens. Otherwise the server compares the file with that version block by block and merges the difference into the live page as normal steps, so everyone sees it arrive.
   - If the same block also changed live, both versions are kept and the block is marked for the person to choose.
-- **A save never replaces a write it has not seen.** A write that lands in the file while a page is saving stays on disk and arrives through the watcher's report. A save takes a disk change in as the runtime's own only after half a second, counted from the last report, without its report arriving.
+- **A save never replaces a write it has not seen.** A write that lands in the file while a page is saving stays on disk and arrives through the watcher's report. That includes a writer that renames a new file over the page: the save checks the file's identity again just before its own rename and gives way if it changed. A save takes a disk change in as the runtime's own only after half a second, counted from the last report, without its report arriving.
 - **A file that disappears** while its page is live keeps the session and the log and is not saved while missing. If it comes back at the same path, it is the same page. After a grace period, unsaved content goes to the trash and subscribers get `page.gone`.
 - **Recovery.** On start, the server replays each page's log onto its `.base` content, then takes in any change on disk the same way. The base is kept beside the log because an agent may have changed the file while the server was down.
 - **Markdown.**
@@ -149,7 +149,7 @@ idle 1 s (at most 5 s while edits keep coming), agent turn ends, or page closes
 - **Block ids** are assigned when a page opens and kept in memory and in the log. They are not written to Markdown.
 - **Comment anchors** store the quoted text with some text before and after it. While the page is open, anchors map through every step. When a page opens, the quote is found again using the text around it, and only if that fails is the comment shown as detached.
 - **History.** A snapshot is saved after 2 minutes without edits (at most 5 minutes apart while edits keep coming), when a page closes, and at the end of each agent turn. Version history lists snapshots. Restoring saves the current page as a version first.
-- **Undoing a turn.** Each turn records only what it changed, per page, in `history/turns/<turn-id>.json`. Undo merges the reverse of that change into the current page block by block, and refuses with `later-edits` when later edits touch the same blocks or when another writer changed the page inside the same write. Undoing one chat's turn never reverts another chat's work.
+- **Undoing a turn.** Each turn records only what it changed, per page, in `history/turns/<turn-id>.json`. The runtime sends with each change the text it last saw of the page, so a write to a page the server loads with the write already in is still recorded. Undo merges the reverse of that change into the current page block by block, and refuses with `later-edits` when later edits touch the same blocks or when another writer changed the page inside the same write. Undoing one chat's turn never reverts another chat's work.
 - **Limits.** A tab subscribes to at most 32 pages. Kept steps per page are bounded by count and by 4 MB. Page size, file size, connections per workspace and agent sessions per runtime have hard caps. A busy workspace cannot slow down another.
 
 ### Markdown for each block
@@ -268,7 +268,10 @@ Agents change files with their own tools, such as Edit and Write. They need no C
      - A write reported by an ACP session, or matched to a tool call's `diff`, belongs to that edit. When the watcher coalesces several edits into one change, the runtime reports one write per edit.
      - Any other write belongs to the one running turn only if one of its announced steps named that path. An edit step's claim ends when its own write lands.
      - Everything else is the person's change, outside any turn's undo. A person saving from another editor while an agent works keeps their edit.
-   - **`.conotes` is never written by agents.** The runtime refuses a write whose path, after resolving links, case and Unicode forms, lands in `.conotes`, before it happens.
+   - **`.conotes` is never written by agents.**
+     - The runtime refuses, without asking, a write, or an edit, delete, move or execute step, whose path lands in `.conotes` after resolving links, case and Unicode forms.
+     - The server writes its own files there through one door that keeps a copy of the small ones: `key`, `workspace.json`, `written.json`, `order.json`, `favorites.json`, `.gitignore` and `threads/`. The runtime reports changes inside `.conotes` as `state.changed`, flushed before a turn ends. While a turn runs, the server puts those copies back and removes files it did not make there. With no turn running, the change is the person's.
+     - Chats, history and logs are not copied, because they grow with the workspace. The refusal above and the permission prompt for commands are what protect them.
    - **A rejected write** is reverted from a copy of each path the step named, taken when the step started, so unopened pages and plain files are restored too. The turn gets an `edit.rejected` event that tells the agent why.
 3. **Show it arriving.**
    - The editor reveals the new text at its place, word by word, over at most about a second, with the agent's caret leading.
