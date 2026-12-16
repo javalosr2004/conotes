@@ -1,0 +1,124 @@
+import { randomBytes } from "node:crypto";
+import { once } from "node:events";
+import {
+  createServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
+import type { McpServer as McpServerAddress } from "@agentclientprotocol/sdk";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { conotesToolList } from "./conotesTools";
+import type { ToolResult } from "./conotesTools";
+
+type CallTool = (
+  chatId: string,
+  name: string,
+  input: unknown,
+) => Promise<ToolResult>;
+
+const pathPattern = /^\/mcp\/([\w-]{43})$/;
+
+function toolServer(
+  call: (name: string, input: unknown) => Promise<ToolResult>,
+) {
+  const server = new McpServer({ name: "conotes", version: "0.0.0" });
+  for (const [name, tool] of Object.entries(conotesToolList)) {
+    server.registerTool(
+      name,
+      { description: tool.description, inputSchema: tool.input },
+      async (input: object): Promise<CallToolResult> => {
+        const result = await call(name, input);
+        return {
+          content: [{ type: "text", text: result.text }],
+          isError: result.isError,
+        };
+      },
+    );
+  }
+  return server;
+}
+
+export class ConotesMcp {
+  private readonly chatBySecret = new Map<string, string>();
+  private readonly secretByChat = new Map<string, string>();
+
+  private constructor(
+    private readonly http: Server,
+    private readonly port: number,
+    private readonly callTool: CallTool,
+  ) {}
+
+  static async start(callTool: CallTool): Promise<ConotesMcp> {
+    const http = createServer();
+    http.listen(0, "127.0.0.1");
+    await once(http, "listening");
+    const address = http.address();
+    if (address === null || typeof address === "string") {
+      throw new Error("The CoNotes tools have no port");
+    }
+    const mcp = new ConotesMcp(http, address.port, callTool);
+    http.on("request", (request: IncomingMessage, response: ServerResponse) => {
+      void mcp.answer(request, response);
+    });
+    return mcp;
+  }
+
+  serverFor(chatId: string): McpServerAddress {
+    this.forget(chatId);
+    const secret = randomBytes(32).toString("base64url");
+    this.chatBySecret.set(secret, chatId);
+    this.secretByChat.set(chatId, secret);
+    return {
+      type: "http",
+      name: "conotes",
+      url: `http://127.0.0.1:${String(this.port)}/mcp/${secret}`,
+      headers: [],
+    };
+  }
+
+  forget(chatId: string): void {
+    const secret = this.secretByChat.get(chatId);
+    if (secret === undefined) return;
+    this.secretByChat.delete(chatId);
+    this.chatBySecret.delete(secret);
+  }
+
+  async close(): Promise<void> {
+    const closed = once(this.http, "close");
+    this.http.close();
+    this.http.closeAllConnections();
+    await closed;
+  }
+
+  private async answer(
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<void> {
+    const secret = pathPattern.exec(request.url ?? "")?.[1];
+    const chatId =
+      secret === undefined ? undefined : this.chatBySecret.get(secret);
+    if (chatId === undefined) {
+      response.writeHead(404).end();
+      return;
+    }
+    const server = toolServer((name, input) =>
+      this.callTool(chatId, name, input),
+    );
+    const transport = new StreamableHTTPServerTransport({
+      enableJsonResponse: true,
+    });
+    response.on("close", () => {
+      void server.close();
+    });
+    try {
+      await server.connect(transport);
+      await transport.handleRequest(request, response);
+    } catch {
+      if (!response.headersSent) response.writeHead(500);
+      response.end();
+    }
+  }
+}

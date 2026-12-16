@@ -1,3 +1,4 @@
+import type { McpServer } from "@agentclientprotocol/sdk";
 import type {
   AgentChoice,
   RuntimeChange,
@@ -17,6 +18,7 @@ import type {
 import { catalog as defaultCatalog } from "./agents/catalog";
 import type { CatalogAgent } from "./agents/catalog";
 import { loadSettings, saveSettings } from "./settings/runtimeSettings";
+import { ConotesMcp } from "./tools/conotesMcp";
 import { callConotesTool } from "./tools/conotesTools";
 import type { ToolResult } from "./tools/conotesTools";
 import { promptText, systemPrompt } from "./turns/turnPrompt";
@@ -48,6 +50,7 @@ export class Runtime {
   private readonly learned = new Map<string, AgentOptions>();
   private agents: ResolvedAgent[] = [];
   private watcher: FolderWatcher | null = null;
+  private tools: ConotesMcp | null = null;
   private closed = false;
 
   private constructor(
@@ -67,6 +70,9 @@ export class Runtime {
         runtime.options.send(message);
       }
     });
+    runtime.tools = await ConotesMcp.start((chatId, name, input) =>
+      runtime.callTool(chatId, name, input),
+    );
     await runtime.refresh();
     options.send({
       v: 1,
@@ -164,6 +170,7 @@ export class Runtime {
     this.closed = true;
     for (const turn of this.turns.values()) turn.cancel();
     this.watcher?.close();
+    await this.tools?.close();
     const hosts = await Promise.allSettled(this.hosts.values());
     for (const host of hosts) {
       if (host.status === "fulfilled") host.value.close();
@@ -308,6 +315,11 @@ export class Runtime {
     return starting;
   }
 
+  private toolsFor(host: AgentHost, chatId: string): McpServer[] {
+    if (this.tools === null || !host.speaksMcpOverHttp) return [];
+    return [this.tools.serverFor(chatId)];
+  }
+
   private async openSession(
     host: AgentHost,
     message: TurnStart,
@@ -326,6 +338,7 @@ export class Runtime {
             resume,
             this.options.folder,
             turn.handler(),
+            this.toolsFor(host, message.chatId),
           );
           return { ...loaded, resumed: true };
         } catch {
@@ -333,7 +346,11 @@ export class Runtime {
         }
       }
     }
-    const opened = await host.newSession(this.options.folder, turn.handler());
+    const opened = await host.newSession(
+      this.options.folder,
+      turn.handler(),
+      this.toolsFor(host, message.chatId),
+    );
     return { ...opened, resumed: false };
   }
 

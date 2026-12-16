@@ -318,23 +318,13 @@ test("the next turn of a chat resumes its session, also after a restart", async 
   assert.deepEqual(harness.events(third), harness.events(first));
 });
 
-test("a long edit opens, streams the agent's text into the edit and closes", async () => {
+test("a long edit opens through the agent's tools, streams its text into the edit and closes", async () => {
   const harness = await RuntimeHarness.start({
-    fake: {
-      scenario: {
-        steps: [
-          { type: "permission", toolCallId: "gate-1", title: "Gate" },
-          { type: "text", text: "## Q2\n\n" },
-          { type: "text", text: "- Ship comments\n" },
-          { type: "permission", toolCallId: "gate-2", title: "Gate" },
-          { type: "text", text: "Added a Q2 section." },
-        ],
-      },
-    },
+    fake: { scenario: fakeScenarios.longEdit },
   });
   harness.answer = (message) => {
     if (message.type === "edit.start") {
-      return { ...message, type: "edit.opened", editId: message.editId };
+      return { ...message, type: "edit.opened" };
     }
     if (message.type === "edit.end") {
       return {
@@ -347,51 +337,14 @@ test("a long edit opens, streams the agent's text into the edit and closes", asy
     }
     return null;
   };
-  const chatId = randomUUID();
-  const turnId = harness.startTurn(chatId, "fake");
-  const allowGate = async (count: number): Promise<void> => {
-    const requests = (): string[] =>
-      harness
-        .ofTurn(turnId)
-        .flatMap((message) =>
-          message.type === "turn.event" &&
-          message.event.type === "permission.asked"
-            ? [message.event.requestId]
-            : [],
-        );
-    await harness.wait("turn.event", () => requests().length >= count);
-    harness.send({
-      v: 1,
-      type: "permission.answer",
-      chatId,
-      turnId,
-      requestId: requests()[count - 1] ?? "",
-      optionId: "allow",
-    });
-  };
-  await harness.wait("session.ready");
-  const opened = await harness.runtime?.callTool(chatId, "edit_start", {
-    ...roadmapEdit,
-    mode: "after",
-  });
-  assert.deepEqual(opened, {
-    isError: false,
-    text: "Everything you write now goes into Roadmap.md until you call edit_end. Write only the content.",
-  });
+  const turnId = harness.startTurn(randomUUID(), "fake");
+  const ready = await harness.wait("session.ready");
+  await harness.wait("turn.ended", (message) => message.turnId === turnId);
   const start = await harness.wait("edit.start");
   assert.deepEqual(
     { path: start.path, find: start.find, mode: start.mode },
     { ...roadmapEdit, mode: "after" },
   );
-  await allowGate(1);
-  await harness.wait(
-    "edit.chunk",
-    (message) => message.delta === "- Ship comments\n",
-  );
-  const closed = await harness.runtime?.callTool(chatId, "edit_end", {});
-  assert.deepEqual(closed, { isError: false, text: "Applied to Roadmap.md." });
-  await allowGate(2);
-  await harness.wait("turn.ended", (message) => message.turnId === turnId);
   assert.deepEqual(
     harness
       .ofTurn(turnId)
@@ -406,10 +359,21 @@ test("a long edit opens, streams the agent's text into the edit and closes", asy
               : [],
       ),
     [
-      "chunk ## Q2\n\n",
+      "text Adding a Q2 section.",
+      "chunk \n## Q2\n\n",
       "chunk - Ship comments\n",
+      "chunk - Ship history\n",
       "end edit_end",
       "text Added a Q2 section.",
     ],
   );
+  const record = await readFile(
+    join(harness.stateDir, `${ready.sessionId}.json`),
+    "utf8",
+  );
+  assert.match(
+    record,
+    /Everything you write now goes into Roadmap.md until you call edit_end/,
+  );
+  assert.match(record, /Applied to Roadmap.md/);
 });

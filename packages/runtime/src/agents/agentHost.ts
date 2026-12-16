@@ -8,6 +8,7 @@ import {
   PROTOCOL_VERSION,
   RequestError,
   type ClientConnection,
+  type McpServer,
   type RequestPermissionRequest,
   type RequestPermissionResponse,
   type SessionConfigOption,
@@ -53,6 +54,7 @@ export class AgentHost {
   private readonly handlers = new Map<string, SessionHandler>();
   private connection: ClientConnection | null = null;
   canLoad = false;
+  speaksMcpOverHttp = false;
   readonly stopped: Promise<string>;
 
   private constructor(
@@ -86,16 +88,19 @@ export class AgentHost {
       stopped.then((reason) => Promise.reject(new Error(reason))),
     ]);
     host.canLoad = initialized.agentCapabilities?.loadSession === true;
+    host.speaksMcpOverHttp =
+      initialized.agentCapabilities?.mcpCapabilities?.http === true;
     return host;
   }
 
   async newSession(
     cwd: string,
     handler: SessionHandler,
+    mcpServers: McpServer[],
   ): Promise<OpenedSession> {
     const opened = await this.agent().request(methods.agent.session.new, {
       cwd,
-      mcpServers: [],
+      mcpServers,
     });
     this.handlers.set(opened.sessionId, handler);
     return {
@@ -108,12 +113,13 @@ export class AgentHost {
     sessionId: string,
     cwd: string,
     handler: SessionHandler,
+    mcpServers: McpServer[],
   ): Promise<OpenedSession> {
     this.handlers.delete(sessionId);
     const loaded = await this.agent().request(methods.agent.session.load, {
       sessionId,
       cwd,
-      mcpServers: [],
+      mcpServers,
     });
     this.handlers.set(sessionId, handler);
     return { sessionId, configOptions: loaded.configOptions ?? [] };

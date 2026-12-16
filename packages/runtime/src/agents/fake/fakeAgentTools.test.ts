@@ -14,12 +14,13 @@ import {
   withAgent,
   workspace,
 } from "./testing/fakeAgentHarness";
-import {
-  echoStdioServer,
-  startMcpHttpServer,
-  type ToolAnswer,
-  type ToolCall,
-} from "./testing/mcpTestServer";
+import { ConotesMcp } from "../../tools/conotesMcp";
+import type { ToolResult } from "../../tools/conotesTools";
+
+interface ToolCall {
+  name: string;
+  arguments: unknown;
+}
 
 const opening =
   "Everything you write now goes into Roadmap.md until edit_end. Write only the content.";
@@ -45,35 +46,34 @@ function toolDone(id: string, result: string, status = "completed"): unknown {
   };
 }
 
-async function runWithServers(
-  scenario: Scenario,
-  servers: (calls: ToolCall[]) => Promise<McpServer[]>,
-) {
+async function runWithServers(scenario: Scenario, servers: McpServer[]) {
   const { cwd, roadmap } = await workspace();
-  const calls: ToolCall[] = [];
-  const { result, messages } = await withAgent(scenario, {}, async (agent) =>
-    promptOnce(agent, cwd, "Go", await servers(calls)),
+  const { result, messages } = await withAgent(scenario, {}, (agent) =>
+    promptOnce(agent, cwd, "Go", servers),
   );
-  return { ...result, messages, calls, roadmap };
+  return { ...result, messages, roadmap };
 }
 
-async function runOverHttp(
+async function runWithTools(
   scenario: Scenario,
-  answer: (call: ToolCall) => ToolAnswer,
+  answer: (call: ToolCall) => Partial<ToolResult> & { text: string },
 ) {
-  const server = await startMcpHttpServer(answer);
+  const calls: ToolCall[] = [];
+  const tools = await ConotesMcp.start((_chatId, name, input) => {
+    const call = { name, arguments: input };
+    calls.push(call);
+    return Promise.resolve({ isError: false, ...answer(call) });
+  });
   try {
-    const run = await runWithServers(scenario, () =>
-      Promise.resolve([server.declaration]),
-    );
-    return { ...run, calls: server.calls };
+    const run = await runWithServers(scenario, [tools.serverFor("chat-1")]);
+    return { ...run, calls };
   } finally {
-    await server.close();
+    await tools.close();
   }
 }
 
 test("opens a long edit through the conotes MCP server and streams its content", async () => {
-  const run = await runOverHttp(fakeScenarios.longEdit, (call) => ({
+  const run = await runWithTools(fakeScenarios.longEdit, (call) => ({
     text: call.name === "edit_start" ? opening : "Applied to Roadmap.md",
   }));
   const startInput = {
@@ -82,12 +82,8 @@ test("opens a long edit through the conotes MCP server and streams its content",
     mode: "after",
   };
   assert.deepEqual(run.calls, [
-    {
-      name: "edit_start",
-      arguments: startInput,
-      authorization: "Bearer session-1",
-    },
-    { name: "edit_end", arguments: {}, authorization: "Bearer session-1" },
+    { name: "edit_start", arguments: startInput },
+    { name: "edit_end", arguments: {} },
   ]);
   assert.equal(run.stopReason, "end_turn");
   assert.deepEqual(
@@ -107,10 +103,10 @@ test("opens a long edit through the conotes MCP server and streams its content",
   assert.equal(await readFile(run.roadmap, "utf8"), originalRoadmap);
 });
 
-test("calls a stdio MCP server to stream and show an artifact", async () => {
-  const run = await runWithServers(fakeScenarios.longEditArtifact, () =>
-    Promise.resolve([echoStdioServer]),
-  );
+test("streams an artifact and shows it through the conotes tools", async () => {
+  const run = await runWithTools(fakeScenarios.longEditArtifact, (call) => ({
+    text: `${call.name} ${JSON.stringify(call.arguments)}`,
+  }));
   const chart = { path: "Roadmap/chart.svg" };
   const results = run.messages.flatMap((message) => {
     const update = updateOf(message);
@@ -125,7 +121,7 @@ test("calls a stdio MCP server to stream and show an artifact", async () => {
 });
 
 test("reports a tool error from the server as a failed tool call", async () => {
-  const run = await runOverHttp(fakeScenarios.conotesTools, (call) =>
+  const run = await runWithTools(fakeScenarios.conotesTools, (call) =>
     call.name === "ask"
       ? { text: "Q2" }
       : { text: "find matches nothing in Roadmap.md", isError: true },
@@ -153,9 +149,7 @@ test("reports a tool error from the server as a failed tool call", async () => {
 });
 
 test("fails the tool call when the session has no conotes server", async () => {
-  const run = await runWithServers(fakeScenarios.longEdit, () =>
-    Promise.resolve([]),
-  );
+  const run = await runWithServers(fakeScenarios.longEdit, []);
   assert.deepEqual(
     run.messages[2],
     updates(run.sessionId, [
@@ -165,9 +159,7 @@ test("fails the tool call when the session has no conotes server", async () => {
 });
 
 test("reports reads and fetches as tool calls", async () => {
-  const run = await runWithServers(fakeScenarios.toolCalls, () =>
-    Promise.resolve([]),
-  );
+  const run = await runWithServers(fakeScenarios.toolCalls, []);
   const kinds = run.messages.map((message) => {
     const update = updateOf(message);
     return [update.sessionUpdate, update.kind ?? update.status];

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { z } from "zod";
 import type { Scenario } from "../agents/fake/scenario";
 import { RuntimeHarness } from "../testing/runtimeHarness";
 
@@ -60,27 +65,56 @@ function trail(harness: RuntimeHarness, turnId: string): string[] {
   });
 }
 
+function conotesCall(
+  id: string,
+  tool: string,
+  input: Record<string, unknown>,
+): Scenario["steps"][number] {
+  return { type: "callTool", toolCallId: id, server: "conotes", tool, input };
+}
+
+async function fakeSession(harness: RuntimeHarness, sessionId: string) {
+  const record = z
+    .object({
+      history: z.array(z.looseObject({ type: z.string() })),
+      mcpServers: z.array(z.object({ url: z.url() })),
+    })
+    .parse(
+      JSON.parse(
+        await readFile(join(harness.stateDir, `${sessionId}.json`), "utf8"),
+      ),
+    );
+  const results = record.history.flatMap((step) =>
+    step.type === "toolCallUpdate" && Array.isArray(step.content)
+      ? [JSON.stringify(step.content)]
+      : [],
+  );
+  return { url: record.mcpServers[0]?.url ?? "", results };
+}
+
 test("a forgotten edit_end is closed by the next tool call and by the end of the turn", async () => {
-  const { harness, turnId, reached, passGate, call } = await gatedTurn([
-    gate("gate-1"),
-    { type: "text", text: "One" },
-    {
-      type: "toolCall",
-      toolCallId: "read-1",
-      title: "Read Roadmap.md",
-      kind: "read",
+  const harness = await RuntimeHarness.start({
+    fake: {
+      scenario: {
+        steps: [
+          conotesCall("start-1", "edit_start", { path: "Roadmap.md" }),
+          { type: "text", text: "One" },
+          {
+            type: "toolCall",
+            toolCallId: "read-1",
+            title: "Read Roadmap.md",
+            kind: "read",
+          },
+          { type: "text", text: "Back in chat" },
+          conotesCall("start-2", "edit_start", { path: "Notes.md" }),
+          { type: "text", text: "Two" },
+        ],
+      },
     },
-    { type: "text", text: "Back in chat" },
-    gate("gate-2"),
-    { type: "text", text: "Two" },
-  ]);
+  });
   harness.answer = (message) =>
     message.type === "edit.start" ? { ...message, type: "edit.opened" } : null;
-  await call("edit_start", { path: "Roadmap.md" });
-  await passGate(1);
-  await reached(2);
-  await call("edit_start", { path: "Notes.md" });
-  await passGate(2);
+  const turnId = harness.startTurn(randomUUID(), "fake");
   await harness.wait("turn.ended");
   assert.deepEqual(trail(harness, turnId), [
     "start Roadmap.md",
@@ -93,6 +127,43 @@ test("a forgotten edit_end is closed by the next tool call and by the end of the
     "end turn_end",
     "ended",
   ]);
+});
+
+test("a session's tools are refused once its turn has ended", async () => {
+  const harness = await RuntimeHarness.start({
+    fake: {
+      scenario: {
+        steps: [conotesCall("show-1", "show", { path: "Roadmap.md" })],
+      },
+    },
+  });
+  const chatId = randomUUID();
+  harness.startTurn(chatId, "fake");
+  const ready = await harness.wait("session.ready");
+  await harness.wait("turn.ended");
+  const session = await fakeSession(harness, ready.sessionId);
+  assert.match(session.results.join(), /Showing Roadmap.md/);
+  const client = new Client({ name: "late", version: "0.0.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(session.url)));
+  const late = await client.callTool({
+    name: "show",
+    arguments: { path: "Roadmap.md" },
+  });
+  await client.close();
+  assert.equal(late.isError, true);
+  assert.match(JSON.stringify(late.content), /No turn is running in this chat/);
+  assert.equal(
+    harness
+      .events(ready.turnId)
+      .filter(
+        (event) =>
+          typeof event === "object" &&
+          event !== null &&
+          "type" in event &&
+          event.type === "page.shown",
+      ).length,
+    1,
+  );
 });
 
 test("a refused edit_start and an edit_end with no open edit return errors", async () => {

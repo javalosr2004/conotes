@@ -124,6 +124,7 @@ export function fakeAgent({
     const record: SessionRecord = {
       cwd: session.cwd,
       history: session.history,
+      mcpServers: session.mcpServers,
     };
     await mkdir(stateDir, { recursive: true });
     await writeFile(path, JSON.stringify(record));

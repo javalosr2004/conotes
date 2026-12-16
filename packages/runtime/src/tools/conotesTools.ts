@@ -11,29 +11,55 @@ export interface ToolResult {
 
 const text = z.string().min(1);
 
-const inputSchemas = {
-  edit_start: z.object({
-    path: text,
-    find: text.optional(),
-    mode: z.enum(["replace", "after"]).optional(),
-  }),
-  edit_end: z.object({}),
-  ask: z.object({
-    question: text.max(5000),
-    choices: z.array(text.max(500)).max(20).optional(),
-  }),
-  comment: z.discriminatedUnion("action", [
-    z.object({ action: z.literal("reply"), threadId: z.uuid(), body: text }),
-    z.object({
-      action: z.literal("open"),
-      path: text,
-      find: text,
-      body: text,
+const optionalText = text.optional();
+
+export const conotesToolList = {
+  comment: {
+    description:
+      "Reply to, open or resolve a comment thread. reply needs threadId and body, open needs path, find and body, resolve needs threadId.",
+    input: z.object({
+      action: z.enum(["reply", "open", "resolve"]),
+      threadId: z.uuid().optional(),
+      path: optionalText.describe("The page to comment on"),
+      find: optionalText.describe("The exact text the comment is about"),
+      body: optionalText,
     }),
-    z.object({ action: z.literal("resolve"), threadId: z.uuid() }),
-  ]),
-  show: z.object({ path: text }),
+  },
+  ask: {
+    description:
+      "Ask the person who started the turn a question and wait for their answer.",
+    input: z.object({
+      question: text.max(5000),
+      choices: z.array(text.max(500)).max(20).optional(),
+    }),
+  },
+  show: {
+    description: "Open an artifact beside the chat, or bring a page into view.",
+    input: z.object({ path: text }),
+  },
+  edit_start: {
+    description:
+      "Start a long edit of a page or file. Then write only the content as your message, and call edit_end. find is the exact text where the edit goes, and mode replace (the default) replaces it while after writes after it. With no find the content replaces the whole file, or creates it.",
+    input: z.object({
+      path: text,
+      find: optionalText,
+      mode: z.enum(["replace", "after"]).optional(),
+    }),
+  },
+  edit_end: {
+    description: "Close the open edit and apply what you wrote as one change.",
+    input: z.object({}),
+  },
 };
+
+function given(
+  value: string | undefined,
+  field: string,
+  action: string,
+): string {
+  if (value === undefined) throw new Error(`comment ${action} needs ${field}`);
+  return value;
+}
 
 function ok(text: string): ToolResult {
   return { text, isError: false };
@@ -57,7 +83,8 @@ async function run(
 ): Promise<ToolResult> {
   switch (name) {
     case "edit_start": {
-      const { path, find, mode } = inputSchemas.edit_start.parse(input);
+      const { path, find, mode } =
+        conotesToolList.edit_start.input.parse(input);
       const target = inside(folder, path);
       const error = await turn.startEdit(target, find, mode ?? "replace");
       return error === null
@@ -67,7 +94,7 @@ async function run(
         : failed(error);
     }
     case "edit_end": {
-      inputSchemas.edit_end.parse(input);
+      conotesToolList.edit_end.input.parse(input);
       const ended = turn.endEdit();
       if (ended === null)
         return failed("No edit is open. Call edit_start first.");
@@ -77,22 +104,32 @@ async function run(
         : failed(rejectionNote(ended.path, result.reason));
     }
     case "ask": {
-      const { question, choices } = inputSchemas.ask.parse(input);
+      const { question, choices } = conotesToolList.ask.input.parse(input);
       const answer = await turn.ask(question, choices);
       return answer === null ? failed("The turn was cancelled.") : ok(answer);
     }
     case "comment": {
-      const parsed = inputSchemas.comment.parse(input);
+      const {
+        action: kind,
+        threadId,
+        path,
+        find,
+        body,
+      } = conotesToolList.comment.input.parse(input);
       const action: CommentAction =
-        parsed.action === "reply"
-          ? { kind: "reply", threadId: parsed.threadId, body: parsed.body }
-          : parsed.action === "resolve"
-            ? { kind: "resolve", threadId: parsed.threadId }
+        kind === "reply"
+          ? {
+              kind,
+              threadId: given(threadId, "threadId", kind),
+              body: given(body, "body", kind),
+            }
+          : kind === "resolve"
+            ? { kind, threadId: given(threadId, "threadId", kind) }
             : {
-                kind: "open",
-                path: inside(folder, parsed.path),
-                find: parsed.find,
-                body: parsed.body,
+                kind,
+                path: inside(folder, given(path, "path", kind)),
+                find: given(find, "find", kind),
+                body: given(body, "body", kind),
               };
       const result = await turn.comment(action);
       return result.kind === "done"
@@ -100,7 +137,7 @@ async function run(
         : failed(result.error);
     }
     case "show": {
-      const path = inside(folder, inputSchemas.show.parse(input).path);
+      const path = inside(folder, conotesToolList.show.input.parse(input).path);
       turn.event({ type: "page.shown", path });
       return ok(`Showing ${path}.`);
     }

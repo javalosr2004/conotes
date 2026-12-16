@@ -96,6 +96,7 @@ export const scenarioSchema = z.strictObject({
 export const sessionRecordSchema = z.strictObject({
   cwd: z.string().min(1),
   history: z.array(updateStepSchema),
+  mcpServers: z.array(z.unknown()),
 });
 
 export type Scenario = z.infer<typeof scenarioSchema>;
