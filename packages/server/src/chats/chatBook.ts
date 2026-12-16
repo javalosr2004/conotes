@@ -242,8 +242,9 @@ export class ChatBook {
     const chat = this.chats.get(chatId);
     if (chat === undefined) return;
     const owner = chat.brief.owner;
-    await this.inQueue(chatId, () => deleteChatFile(this.files, chatId));
     this.chats.delete(chatId);
+    await chat.queue;
+    await deleteChatFile(this.files, chatId);
     if (owner === null) return;
     for (const tab of this.tabsOf(owner)) {
       tab.send({ v: 1, type: "chat.removed", chatId });

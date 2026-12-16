@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { StateFiles } from "../disk/stateFiles";
 import { makeWorkspace } from "../testing/workspaceFolder";
 import { ChatBook, now } from "./chatBook";
+import { listChatIds } from "./chatFiles";
 
 const agent = { runtimeId: "mac", agent: "fake" };
 
@@ -62,4 +63,22 @@ test("only open, busy and recently used chats stay in memory", async () => {
     [["finished", 1]],
   );
   assert.equal(old.title, "Chat 1");
+});
+
+test("an event that arrives while a chat is being deleted does not bring its file back", async () => {
+  const folder = await makeWorkspace({});
+  const files = await StateFiles.load(folder);
+  const book = new ChatBook(files, () => []);
+  const chatId = randomUUID();
+  await book.create(
+    chatId,
+    { type: "chat.created", at: now(), title: "Gone", owner: "ana", agent },
+    true,
+  );
+  const removing = book.remove(chatId);
+  const appending = book
+    .append(chatId, { type: "chat.renamed", at: now(), title: "Late" })
+    .catch(() => undefined);
+  await Promise.all([removing, appending]);
+  assert.deepEqual(await listChatIds(files), []);
 });
