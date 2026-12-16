@@ -430,7 +430,7 @@ Each phase ends when its exit check passes in `pnpm check` and `pnpm e2e`.
 - **Scope:**
   - the runtime in-process, with the catalog and Settings → Computers;
   - chat with streamed replies, steps, sources and artifacts;
-  - the four CoNotes tools;
+  - `write` blocks and the three CoNotes tools;
   - the per-chat queue and permission prompts;
   - comments with Send to agent;
   - undoing a turn.
