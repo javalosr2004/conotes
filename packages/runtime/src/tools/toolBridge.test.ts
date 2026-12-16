@@ -28,8 +28,10 @@ async function bridged(url: string) {
 
 test("the bridge lists the five tools and its calls reach only its session's chat", async () => {
   const { mcp, received } = await tools();
-  mcp.serverFor("chat-b");
-  const { client } = await bridged(mcp.serverFor("chat-a").url);
+  mcp.serverFor({ chatId: "chat-b", agent: "fake" });
+  const { client } = await bridged(
+    mcp.serverFor({ chatId: "chat-a", agent: "fake" }).url,
+  );
   const { tools: listed } = await client.listTools();
   assert.deepEqual(listed.map((tool) => tool.name).sort(), [
     "ask",
@@ -47,12 +49,12 @@ test("the bridge lists the five tools and its calls reach only its session's cha
 
 test("through the bridge a guessed address and a replaced session's address are refused", async () => {
   const { mcp, received } = await tools();
-  const old = mcp.serverFor("chat-a").url;
+  const old = mcp.serverFor({ chatId: "chat-a", agent: "fake" }).url;
   const guessed = new URL(old);
   guessed.pathname = "/mcp/guessed";
   await assert.rejects(bridged(guessed.href), /not reachable/);
   const { client } = await bridged(old);
-  mcp.serverFor("chat-a");
+  mcp.serverFor({ chatId: "chat-a", agent: "fake" });
   await assert.rejects(
     client.callTool({ name: "edit_end", arguments: {} }),
     /not reachable/,
@@ -62,7 +64,9 @@ test("through the bridge a guessed address and a replaced session's address are 
 
 test("the bridge stops when its input closes", async () => {
   const { mcp } = await tools();
-  const { bridging, stop } = await bridged(mcp.serverFor("chat-a").url);
+  const { bridging, stop } = await bridged(
+    mcp.serverFor({ chatId: "chat-a", agent: "fake" }).url,
+  );
   stop();
   await bridging;
 });

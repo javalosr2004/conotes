@@ -234,11 +234,23 @@ export class AgentWork {
           agent: message.agent,
         });
         return;
-      case "chat.delete":
+      case "chat.delete": {
         this.chats.ownedBy(message.chatId, listener.userId);
+        const state = await this.chats.state(message.chatId);
         await this.turns.drop(message.chatId);
         await this.chats.remove(message.chatId);
+        const runtimeIds = new Set(
+          (state?.turns ?? []).flatMap((turn) => turn.session?.runtimeId ?? []),
+        );
+        for (const runtimeId of runtimeIds) {
+          this.runtimes.send(runtimeId, {
+            v: 1,
+            type: "chat.deleted",
+            chatId: message.chatId,
+          });
+        }
         return;
+      }
       case "chat.undo":
       case "edit.moveToChat":
         await this.undo.undo(listener, {

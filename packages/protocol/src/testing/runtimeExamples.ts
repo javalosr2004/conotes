@@ -151,6 +151,7 @@ export const serverToRuntimeMessages = [
     resume: null,
   },
   { ...turn, type: "turn.cancel" },
+  { v: 1, type: "chat.deleted", chatId: ids.chat },
   { ...turn, type: "permission.answer", requestId: "p1", optionId: "deny" },
   { ...turn, type: "question.answer", questionId: "q1", answer: "yes" },
   { ...edit, type: "edit.opened" },

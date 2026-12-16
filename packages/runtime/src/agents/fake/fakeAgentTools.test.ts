@@ -65,7 +65,9 @@ async function runWithTools(
     return Promise.resolve({ isError: false, ...answer(call) });
   });
   try {
-    const run = await runWithServers(scenario, [tools.serverFor("chat-1")]);
+    const run = await runWithServers(scenario, [
+      tools.serverFor({ chatId: "chat-1", agent: "fake" }),
+    ]);
     return { ...run, calls };
   } finally {
     await tools.close();

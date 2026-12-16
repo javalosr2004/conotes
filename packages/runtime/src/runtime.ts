@@ -108,6 +108,10 @@ export class Runtime {
       case "turn.cancel":
         this.cancel(message.chatId, message.turnId);
         return;
+      case "chat.deleted":
+        this.chats.delete(message.chatId);
+        this.tools?.forget({ chatId: message.chatId });
+        return;
       case "permission.answer":
         this.turns
           .get(message.turnId)
@@ -290,6 +294,7 @@ export class Runtime {
   private async stopHost(agent: string): Promise<void> {
     const host = this.hosts.get(agent);
     this.hosts.delete(agent);
+    this.tools?.forget({ agent });
     (await host?.catch(() => null))?.close();
   }
 
@@ -309,7 +314,9 @@ export class Runtime {
     starting.then(
       (host) => {
         void host.stopped.then(() => {
-          if (this.hosts.get(agent) === starting) this.hosts.delete(agent);
+          if (this.hosts.get(agent) !== starting) return;
+          this.hosts.delete(agent);
+          this.tools?.forget({ agent });
         });
       },
       () => {
@@ -319,9 +326,12 @@ export class Runtime {
     return starting;
   }
 
-  private toolsFor(host: AgentHost, chatId: string): McpServer[] {
+  private toolsFor(
+    host: AgentHost,
+    session: { chatId: string; agent: string },
+  ): McpServer[] {
     if (this.tools === null) return [];
-    const server = this.tools.serverFor(chatId, !host.streamsToolInput);
+    const server = this.tools.serverFor(session, !host.streamsToolInput);
     if (host.speaksMcpOverHttp) return [server];
     return [bridgeServer(this.options.toolBridge, server.url)];
   }
@@ -344,7 +354,10 @@ export class Runtime {
             resume,
             this.options.folder,
             turn.handler(),
-            this.toolsFor(host, message.chatId),
+            this.toolsFor(host, {
+              chatId: message.chatId,
+              agent: message.agent.agent,
+            }),
           );
           return { ...loaded, resumed: true };
         } catch {
@@ -355,7 +368,10 @@ export class Runtime {
     const opened = await host.newSession(
       this.options.folder,
       turn.handler(),
-      this.toolsFor(host, message.chatId),
+      this.toolsFor(host, {
+        chatId: message.chatId,
+        agent: message.agent.agent,
+      }),
     );
     return { ...opened, resumed: false };
   }

@@ -323,6 +323,70 @@ test("the next turn of a chat resumes its session, also after a restart", async 
   assert.deepEqual(harness.events(third), harness.events(first));
 });
 
+test("a chat that switches to another agent and back keeps the first session's CoNotes tools", async () => {
+  const show: FakeAgent = {
+    scenario: {
+      steps: [
+        {
+          type: "callTool",
+          toolCallId: "show-1",
+          server: "conotes",
+          tool: "show",
+          input: { path: "Roadmap.md" },
+        },
+      ],
+    },
+  };
+  const harness = await RuntimeHarness.start({ a: show, b: show });
+  const chatId = randomUUID();
+  const shown = async (agent: string, resume?: string) => {
+    const turnId = harness.startTurn(
+      chatId,
+      agent,
+      resume === undefined ? {} : { resume },
+    );
+    const ready = await harness.wait(
+      "session.ready",
+      (message) => message.turnId === turnId,
+    );
+    await harness.wait("turn.ended", (message) => message.turnId === turnId);
+    const shown = harness
+      .ofTurn(turnId)
+      .some(
+        (message) =>
+          message.type === "turn.event" && message.event.type === "page.shown",
+      );
+    return { ready, shown };
+  };
+  const first = await shown("a");
+  assert.equal(first.shown, true);
+  assert.equal((await shown("b")).shown, true);
+  const back = await shown("a", first.ready.sessionId);
+  assert.equal(back.ready.resumed, true);
+  assert.equal(back.shown, true);
+});
+
+test("a deleted chat's CoNotes tools address is forgotten", async () => {
+  const harness = await RuntimeHarness.start({
+    fake: { scenario: fakeScenarios.reply },
+  });
+  const chatId = randomUUID();
+  const turnId = harness.startTurn(chatId, "fake");
+  const ready = await harness.wait("session.ready");
+  await harness.wait("turn.ended", (message) => message.turnId === turnId);
+  const record = sessionRecordSchema.parse(
+    JSON.parse(
+      await readFile(join(harness.stateDir, `${ready.sessionId}.json`), "utf8"),
+    ),
+  );
+  const { url } = z.object({ url: z.url() }).parse(record.mcpServers[0]);
+  const status = async () =>
+    (await fetch(url, { method: "POST", body: "{}" })).status;
+  assert.notEqual(await status(), 404);
+  harness.send({ v: 1, type: "chat.deleted", chatId });
+  assert.equal(await status(), 404);
+});
+
 async function runLongEdit(agent: FakeAgent): Promise<string> {
   const harness = await RuntimeHarness.start({ fake: agent });
   harness.answer = (message) => {

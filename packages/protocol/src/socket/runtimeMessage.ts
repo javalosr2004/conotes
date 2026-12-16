@@ -224,6 +224,11 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
     resume: z.strictObject({ sessionId: sessionIdSchema }).nullable(),
   }),
   z.strictObject({ ...turnAddress, type: z.literal("turn.cancel") }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("chat.deleted"),
+    chatId: chatIdSchema,
+  }),
   permissionAnswerMessageSchema,
   questionAnswerMessageSchema,
   z.strictObject({ ...editAddress, type: z.literal("edit.opened") }),

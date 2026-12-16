@@ -54,8 +54,8 @@ async function textOf(
 
 test("each session gets its own loopback address that lists the five tools", async () => {
   const { mcp } = await started();
-  const first = mcp.serverFor("chat-a");
-  const second = mcp.serverFor("chat-b");
+  const first = mcp.serverFor({ chatId: "chat-a", agent: "fake" });
+  const second = mcp.serverFor({ chatId: "chat-b", agent: "fake" });
   assert.equal(first.name, "conotes");
   assert.equal(urlOf(first).hostname, "127.0.0.1");
   assert.notEqual(urlOf(first).pathname, urlOf(second).pathname);
@@ -84,8 +84,12 @@ test("each session gets its own loopback address that lists the five tools", asy
 
 test("a call reaches only the chat its address belongs to", async () => {
   const { mcp, received } = await started();
-  const first = await connected(mcp.serverFor("chat-a"));
-  const second = await connected(mcp.serverFor("chat-b"));
+  const first = await connected(
+    mcp.serverFor({ chatId: "chat-a", agent: "fake" }),
+  );
+  const second = await connected(
+    mcp.serverFor({ chatId: "chat-b", agent: "fake" }),
+  );
   assert.equal(
     await textOf(first, "show", { path: "Roadmap.md" }),
     "chat-a ran show",
@@ -99,7 +103,7 @@ test("a call reaches only the chat its address belongs to", async () => {
 
 test("a guessed address and the address of a replaced session are refused", async () => {
   const { mcp, received } = await started();
-  const old = mcp.serverFor("chat-a");
+  const old = mcp.serverFor({ chatId: "chat-a", agent: "fake" });
   const guessed = new URL(urlOf(old));
   guessed.pathname = "/mcp/guessed";
   await assert.rejects(
@@ -110,16 +114,31 @@ test("a guessed address and the address of a replaced session are refused", asyn
       headers: [],
     }),
   );
-  mcp.serverFor("chat-a");
+  mcp.serverFor({ chatId: "chat-a", agent: "fake" });
   await assert.rejects(connected(old));
   const answer = await fetch(urlOf(old), { method: "POST", body: "{}" });
   assert.equal(answer.status, 404);
   assert.deepEqual(received, []);
 });
 
+test("a chat's session on another agent keeps its address until its agent stops", async () => {
+  const { mcp } = await started();
+  const first = mcp.serverFor({ chatId: "chat-a", agent: "a" });
+  mcp.serverFor({ chatId: "chat-a", agent: "b" });
+  const client = await connected(first);
+  assert.equal(
+    await textOf(client, "show", { path: "Roadmap.md" }),
+    "chat-a ran show",
+  );
+  mcp.forget({ agent: "a" });
+  await assert.rejects(connected(first));
+});
+
 test("input that does not fit a tool is an error the agent can read", async () => {
   const { mcp, received } = await started();
-  const client = await connected(mcp.serverFor("chat-a"));
+  const client = await connected(
+    mcp.serverFor({ chatId: "chat-a", agent: "fake" }),
+  );
   const result = await client.callTool({
     name: "edit_start",
     arguments: { find: "x" },

@@ -45,12 +45,16 @@ function toolServer(
   return server;
 }
 
+export interface ToolSession {
+  chatId: string;
+  agent: string;
+}
+
 export class ConotesMcp {
-  private readonly chatBySecret = new Map<
+  private readonly sessions = new Map<
     string,
-    { chatId: string; longEdits: boolean }
+    ToolSession & { longEdits: boolean }
   >();
-  private readonly secretByChat = new Map<string, string>();
 
   private constructor(
     private readonly http: Server,
@@ -74,13 +78,12 @@ export class ConotesMcp {
   }
 
   serverFor(
-    chatId: string,
+    session: ToolSession,
     longEdits = true,
   ): Extract<McpServerAddress, { type: "http" }> {
-    this.forget(chatId);
+    this.forget(session);
     const secret = randomBytes(32).toString("base64url");
-    this.chatBySecret.set(secret, { chatId, longEdits });
-    this.secretByChat.set(chatId, secret);
+    this.sessions.set(secret, { ...session, longEdits });
     return {
       type: "http",
       name: "conotes",
@@ -89,11 +92,14 @@ export class ConotesMcp {
     };
   }
 
-  forget(chatId: string): void {
-    const secret = this.secretByChat.get(chatId);
-    if (secret === undefined) return;
-    this.secretByChat.delete(chatId);
-    this.chatBySecret.delete(secret);
+  forget(which: Partial<ToolSession>): void {
+    for (const [secret, session] of this.sessions) {
+      if (which.chatId !== undefined && which.chatId !== session.chatId) {
+        continue;
+      }
+      if (which.agent !== undefined && which.agent !== session.agent) continue;
+      this.sessions.delete(secret);
+    }
   }
 
   async close(): Promise<void> {
@@ -109,7 +115,7 @@ export class ConotesMcp {
   ): Promise<void> {
     const secret = pathPattern.exec(request.url ?? "")?.[1];
     const session =
-      secret === undefined ? undefined : this.chatBySecret.get(secret);
+      secret === undefined ? undefined : this.sessions.get(secret);
     if (session === undefined) {
       response.writeHead(404).end();
       return;
