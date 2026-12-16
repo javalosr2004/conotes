@@ -106,8 +106,8 @@ const serverMessages = [
     type: "page.steps",
     pageId: ids.page,
     version: 5,
+    clientId: "tab-1",
     steps: [step],
-    clientIds: ["tab-1"],
   },
   {
     v: 1,
@@ -272,6 +272,14 @@ testExamples("server message", serverMessageSchema, {
       doc: { type: "paragraph" },
     },
     { v: 1, type: "tree.changed", seq: 1, changes: [] },
+    {
+      v: 1,
+      type: "page.steps",
+      pageId: ids.page,
+      version: 5,
+      clientIds: ["tab-1"],
+      steps: [step],
+    },
     { v: 1, type: "error", code: "teapot", message: "x" },
   ],
 });

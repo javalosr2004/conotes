@@ -83,8 +83,8 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("page.steps"),
     pageId: pageIdSchema,
     version: z.int().nonnegative(),
+    clientId: z.string().min(1),
     steps: z.array(stepJsonSchema).min(1),
-    clientIds: z.array(z.string().min(1)).min(1),
   }),
   z.strictObject({
     ...versionField,
