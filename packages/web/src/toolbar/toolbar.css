@@ -1,0 +1,70 @@
+.toolbar-dock {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 12;
+  display: flex;
+  justify-content: center;
+  padding: 24px 12px max(14px, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, var(--paper) 24px);
+  pointer-events: none;
+}
+
+.toolbar,
+.bubble {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--shell);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 40%);
+  pointer-events: auto;
+}
+
+.bubble {
+  position: fixed;
+  z-index: 30;
+  animation: menu-in var(--enter-time) var(--ease-out);
+}
+
+.button.tool-button {
+  border-radius: 8px;
+}
+
+.button.block-button {
+  gap: 4px;
+  padding: 0 6px 0 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.block-button .icon {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+
+.tool-separator {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: var(--line);
+}
+
+.slash-menu {
+  width: 224px;
+}
+
+.menu-empty {
+  padding: 8px 10px;
+  color: var(--muted);
+}
+
+@media (max-width: 759px) {
+  .button.tool-button.icon {
+    width: 40px;
+  }
+}

@@ -1,17 +1,20 @@
 import "../ui/button.css";
 import "./shell.css";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import { SidebarIcon } from "../ui/icons";
-import { Sidebar } from "./Sidebar";
+import { OpenPages } from "../page/OpenPages";
+import { Sidebar } from "../sidebar/Sidebar";
+import { TabBar } from "../tabs/TabBar";
+import { Icon } from "../ui/icons";
+import { openDialog } from "../workspace/actions";
+import { useWorkspace } from "../workspace/WorkspaceContext";
+import { ConnectionStatus } from "./ConnectionStatus";
+import { Dialogs } from "./Dialogs";
 import { SidebarDrawer } from "./SidebarDrawer";
 import { useNarrowScreen } from "./useNarrowScreen";
 
-export function Shell({
-  workspaceName,
-}: {
-  workspaceName: string;
-}): ReactElement {
+export function Shell(): ReactElement {
+  const workspace = useWorkspace();
   const narrow = useNarrowScreen();
   const [choice, setChoice] = useState<{
     narrow: boolean;
@@ -21,6 +24,22 @@ export function Shell({
   const setSidebarOpen = (open: boolean): void => {
     setChoice({ narrow, open });
   };
+  const closeOnNarrow = (): void => {
+    if (narrow) setSidebarOpen(false);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        openDialog(workspace, { kind: "find" });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [workspace]);
 
   return (
     <div className="shell">
@@ -32,10 +51,10 @@ export function Shell({
           }}
         >
           <Sidebar
-            workspaceName={workspaceName}
             onClose={() => {
               setSidebarOpen(false);
             }}
+            onNavigate={closeOnNarrow}
           />
         </SidebarDrawer>
       ) : (
@@ -45,7 +64,7 @@ export function Shell({
           aria-label="Sidebar"
           hidden={!sidebarOpen}
         >
-          <Sidebar workspaceName={workspaceName} onClose={null} />
+          <Sidebar onClose={null} onNavigate={closeOnNarrow} />
         </aside>
       )}
       <div className="workspace">
@@ -54,23 +73,36 @@ export function Shell({
             type="button"
             className="button icon"
             aria-label="Sidebar"
+            title="Sidebar"
             aria-expanded={sidebarOpen}
             aria-controls="sidebar"
             onClick={() => {
               setSidebarOpen(!sidebarOpen);
             }}
           >
-            <SidebarIcon />
+            <Icon name="sidebar" />
           </button>
+          <TabBar />
+          <ConnectionStatus />
+          {narrow && (
+            <button
+              type="button"
+              className="button icon"
+              aria-label="Search"
+              title="Search"
+              onClick={() => {
+                openDialog(workspace, { kind: "find" });
+              }}
+            >
+              <Icon name="search" />
+            </button>
+          )}
         </header>
-        <main className="page-pane">
-          <article className="page">
-            <h1 className="page-title" data-placeholder="true">
-              Untitled
-            </h1>
-          </article>
+        <main className="pages">
+          <OpenPages />
         </main>
       </div>
+      <Dialogs />
     </div>
   );
 }

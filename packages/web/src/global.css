@@ -18,7 +18,10 @@ h2,
 h3,
 p,
 ul,
-ol {
+ol,
+pre,
+blockquote,
+figure {
   margin: 0;
   padding: 0;
 }
@@ -45,4 +48,29 @@ ol {
     animation: none !important;
     transition: none !important;
   }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font: 11px/1.4 var(--sans);
+}
+
+.starting {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  height: 100dvh;
 }

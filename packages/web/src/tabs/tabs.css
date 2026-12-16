@@ -1,0 +1,167 @@
+.tabs {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.tabs ul {
+  display: flex;
+  height: 100%;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 96px;
+  max-width: 200px;
+  height: 100%;
+  padding: 0 4px 0 0;
+  color: var(--muted);
+  transition:
+    color var(--hover-time),
+    background-color var(--hover-time);
+}
+
+.tab::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: var(--accent);
+  content: "";
+  opacity: 0;
+  transform: scaleX(0.6);
+  transition:
+    opacity var(--slide-time) var(--ease-out),
+    transform var(--slide-time) var(--ease-out);
+}
+
+.tab + .tab::after {
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: 0;
+  width: 1px;
+  background: var(--line);
+  content: "";
+}
+
+.tab:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.tab[data-active="true"] {
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.tab[data-active="true"]::before {
+  opacity: 1;
+  transform: none;
+}
+
+.tab:hover::after,
+.tab:hover + .tab::after,
+.tab[data-active="true"]::after,
+.tab[data-active="true"] + .tab::after {
+  opacity: 0;
+}
+
+.tab-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 12px;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: 13px var(--sans);
+  cursor: pointer;
+}
+
+.tab-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-name:focus-visible {
+  outline-offset: -2px;
+}
+
+.tab-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  color: var(--muted);
+  background: none;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--hover-time),
+    color var(--hover-time),
+    background-color var(--hover-time);
+}
+
+.tab-close .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.tab:hover .tab-close,
+.tab[data-active="true"] .tab-close,
+.tab-close:focus-visible {
+  opacity: 1;
+}
+
+.tab-close:hover {
+  color: var(--ink);
+  background: var(--pressed);
+}
+
+.tab-close:active {
+  background: var(--edge);
+}
+
+@media (max-width: 759px) {
+  .tab {
+    display: none;
+  }
+
+  .tab[data-active="true"] {
+    display: flex;
+    flex: 1;
+    max-width: none;
+    background: none;
+  }
+
+  .tab[data-active="true"]::before,
+  .tab-close {
+    display: none;
+  }
+
+  .tab-name {
+    padding-left: 6px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+}
+
+@media (hover: none) {
+  .tab-close {
+    opacity: 1;
+  }
+}

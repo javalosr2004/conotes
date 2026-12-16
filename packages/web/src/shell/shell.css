@@ -6,7 +6,7 @@
 
 .sidebar-panel {
   flex: none;
-  width: 240px;
+  width: 248px;
   border-right: 1px solid var(--line);
   background: var(--shell);
 }
@@ -26,47 +26,37 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   height: 44px;
-  padding: 0 8px;
+  padding: 0 8px 0 6px;
+  background: var(--shell);
+  box-shadow: inset 0 -1px var(--line);
 }
 
-.page-pane {
+.connection-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pages {
+  position: relative;
   flex: 1;
   min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
 }
 
-.page {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 72px 36px 50vh;
-}
-
-.page-title {
-  color: var(--ink);
-  font: 400 36px/1.22 var(--serif);
-  letter-spacing: -0.015em;
-  overflow-wrap: anywhere;
-}
-
-.page-title[data-placeholder="true"] {
-  color: var(--muted);
-}
-
-@media (max-width: 1099px) {
-  .page {
-    padding: 40px 28px 50vh;
-  }
+.no-page {
+  display: grid;
+  place-items: center;
+  height: 100%;
 }
 
 @media (max-width: 759px) {
   .topbar {
     padding: 0 4px;
-  }
-
-  .page {
-    padding: 28px 18px 50vh;
   }
 }

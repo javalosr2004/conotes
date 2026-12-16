@@ -3,5 +3,9 @@
   "compilerOptions": { "types": ["node"], "lib": ["ES2023", "DOM"] },
   "include": ["**/*.ts"],
   "exclude": ["fixtures", "node_modules"],
-  "references": [{ "path": "../packages/cli" }]
+  "references": [
+    { "path": "../packages/cli" },
+    { "path": "../packages/core" },
+    { "path": "../packages/protocol" }
+  ]
 }

@@ -1,0 +1,140 @@
+.page-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
+
+.page-view[hidden] {
+  display: none;
+}
+
+.page-pane {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scroll-padding-top: 32px;
+}
+
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 72px 36px 45vh;
+  animation: page-in var(--enter-time) var(--ease-out);
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: -32px 0 10px -8px;
+}
+
+.button.breadcrumb {
+  min-height: 26px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.breadcrumb + .breadcrumb::before {
+  margin-right: 8px;
+  color: var(--bar);
+  content: "/";
+}
+
+.page-title {
+  display: block;
+  width: 100%;
+  margin: 0 0 20px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  color: var(--ink);
+  background: none;
+  font: 400 36px/1.22 var(--serif);
+  letter-spacing: -0.015em;
+  resize: none;
+  field-sizing: content;
+  overflow-wrap: anywhere;
+}
+
+.page-title:focus,
+.page-title:focus-visible {
+  outline: none;
+}
+
+.page-files {
+  display: grid;
+  gap: 22px;
+  margin-top: 48px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.page-files-label {
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.page-files ul {
+  list-style: none;
+}
+
+.button.page-files-item {
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  margin-left: -8px;
+  color: var(--soft);
+  font-size: 14.5px;
+}
+
+.button.page-files-item .icon {
+  color: var(--muted);
+}
+
+.page-files-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-preview .prose {
+  pointer-events: none;
+}
+
+@media (max-width: 1099px) {
+  .page {
+    padding: 40px 28px 45vh;
+  }
+
+  .breadcrumbs {
+    margin-top: -16px;
+  }
+}
+
+@media (max-width: 759px) {
+  .page {
+    padding: 24px 18px 45vh;
+  }
+
+  .breadcrumbs {
+    margin-top: -6px;
+  }
+
+  .page-title {
+    font-size: 30px;
+  }
+}

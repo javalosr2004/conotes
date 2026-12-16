@@ -49,3 +49,28 @@
     width: 38px;
   }
 }
+
+a.button {
+  text-decoration: none;
+}
+
+.button.primary {
+  color: var(--paper);
+  background: var(--ink);
+  font-weight: 500;
+  padding: 0 14px;
+}
+
+.button.primary:hover:enabled {
+  color: var(--paper);
+  background: #ffffff;
+}
+
+.button.primary:active:enabled {
+  background: var(--soft);
+}
+
+.button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--hover);
+}
