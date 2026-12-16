@@ -2,12 +2,14 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { agentStates } from "./support/agentStates";
 import { fileSlug, newRunFolder } from "./support/evidence";
 import { screenFor, screens } from "./support/screens";
 import { startApp } from "./support/startApp";
 import { now } from "./support/times";
 
-const usage = "Usage: pnpm look <path> [--width <number>]... [--state <state>]";
+const usage =
+  "Usage: pnpm look <path> [--width <number>]... [--state <state>] [--fixture <name>]";
 
 async function selectFirstWords(page: Page): Promise<void> {
   const paragraph = page
@@ -72,6 +74,7 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await page.keyboard.type("/");
     await page.getByRole("listbox", { name: "Insert block" }).waitFor();
   },
+  ...agentStates,
   trash: async (page) => {
     await showSidebar(page);
     await page.getByRole("button", { name: "Trash", exact: true }).click();
@@ -83,6 +86,7 @@ function readArgs(args: string[]): {
   path: string;
   widths: number[];
   stateName: string | null;
+  fixture: string;
 } {
   const { positionals, values } = parseArgs({
     args: args.filter((arg) => arg !== "--"),
@@ -90,6 +94,7 @@ function readArgs(args: string[]): {
     options: {
       width: { type: "string", multiple: true },
       state: { type: "string" },
+      fixture: { type: "string", default: "notebook" },
     },
   });
   const path = positionals[0] ?? "/";
@@ -105,7 +110,7 @@ function readArgs(args: string[]): {
       `${usage}\nKnown states: ${Object.keys(states).join(", ")}`,
     );
   }
-  return { path, widths, stateName };
+  return { path, widths, stateName, fixture: values.fixture };
 }
 
 async function capture(
@@ -124,12 +129,12 @@ async function capture(
 }
 
 async function look(args: string[]): Promise<void> {
-  const { path, widths, stateName } = readArgs(args);
+  const { path, widths, stateName, fixture } = readArgs(args);
   const folder = newRunFolder("look");
   const browser = await chromium.launch();
   try {
     for (const width of widths) {
-      const app = await startApp("notebook");
+      const app = await startApp(fixture);
       const page = await browser.newPage({
         viewport: screenFor(width),
         colorScheme: "dark",

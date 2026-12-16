@@ -1,16 +1,61 @@
 import { fakeScenarios } from "@conotes/runtime";
-import type { FakeAgent, Scenario, ScenarioStep } from "@conotes/runtime";
+import type { FakeAgent, Scenario } from "@conotes/runtime";
 
-export const fakeAgentName = "Fake agent";
+const roadmap = "Roadmap.md";
+const oldLine = "Ship the editor.";
+export const liveLine =
+  "Ship the editor, then the chat with streamed replies, comments that reach agents and undo for every turn.";
+const diff = {
+  type: "diff",
+  path: roadmap,
+  oldText: oldLine,
+  newText: liveLine,
+} as const;
 
 const liveEdit: Scenario = {
-  steps: fakeScenarios.streamedInput.steps.flatMap((step): ScenarioStep[] =>
-    step.type === "editFile"
-      ? [{ type: "pause", ms: 1500 }, step, { type: "pause", ms: 1500 }]
-      : step.type === "toolCallUpdate" && step.status === "completed"
-        ? [step, { type: "text", text: "Edited the roadmap live." }]
-        : [step],
-  ),
+  steps: [
+    { type: "text", text: "Rewriting the Q1 line." },
+    {
+      type: "toolCall",
+      toolCallId: "live-1",
+      title: "Edit",
+      kind: "edit",
+      name: "Edit",
+      rawInput: {},
+    },
+    {
+      type: "toolCallUpdate",
+      toolCallId: "live-1",
+      title: `Edit ${roadmap}`,
+      rawInput: { file_path: roadmap },
+      locations: [{ path: roadmap }],
+    },
+    {
+      type: "toolCallUpdate",
+      toolCallId: "live-1",
+      rawInput: { file_path: roadmap, old_string: oldLine },
+    },
+    { type: "pause", ms: 1200 },
+    {
+      type: "toolCallUpdate",
+      toolCallId: "live-1",
+      rawInput: {
+        file_path: roadmap,
+        old_string: oldLine,
+        new_string: liveLine,
+      },
+      content: [diff],
+    },
+    { type: "editFile", path: roadmap, oldText: oldLine, newText: liveLine },
+    { type: "pause", ms: 1500 },
+    {
+      type: "toolCallUpdate",
+      toolCallId: "live-1",
+      status: "completed",
+      content: [diff],
+    },
+    { type: "text", text: "Rewrote the Q1 line." },
+  ],
 };
 
 export const fakeAgent: FakeAgent = {
@@ -20,7 +65,7 @@ export const fakeAgent: FakeAgent = {
     "for a while": fakeScenarios.slow,
     "Q2 section": fakeScenarios.longEdit,
     "Mention the chat": fakeScenarios.edit,
-    "Edit the roadmap live": liveEdit,
+    "Rewrite the Q1 line": liveEdit,
     "Ask before": fakeScenarios.permission,
     "Look something up": fakeScenarios.toolCalls,
   },

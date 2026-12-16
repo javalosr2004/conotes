@@ -1,9 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { editor, openApp } from "../support/app";
+import { liveLine } from "../support/fakeAgent";
 import { expect, expectAccessible, test } from "../support/test";
-
-const waitingForIntegration =
-  "Needs the phase 2 server and runtime with the fake agent connected; enable at integration.";
 
 test.use({ fixture: "agents" });
 
@@ -16,7 +14,8 @@ function composer(page: Page): Locator {
 }
 
 async function openChat(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Chat with agents" }).click();
+  await page.getByRole("button", { name: "Chat and comments" }).click();
+  await chatPanel(page).getByRole("tab", { name: "Chat" }).click();
   await expect(composer(page)).toBeVisible();
 }
 
@@ -51,13 +50,14 @@ test("two chats run at once and each keeps its own reply", async ({
   page,
   step,
 }) => {
-  test.fixme(true, waitingForIntegration);
   await openApp(page, "/Roadmap");
   await openChat(page);
 
   await step("the first chat starts a slow turn", async () => {
     await ask(page, "Think about the roadmap for a while");
-    await expect(chatPanel(page).getByText("is working")).toBeVisible();
+    await expect(
+      chatPanel(page).getByText("Fake agent is working"),
+    ).toBeVisible();
   });
 
   await step("a second chat replies while the first still runs", async () => {
@@ -80,8 +80,13 @@ test("two chats run at once and each keeps its own reply", async ({
     await chatPanel(page)
       .getByRole("button", { name: /Think about the roadmap/ })
       .click();
-    await chatPanel(page).getByRole("button", { name: "Stop" }).first().click();
-    await expect(chatPanel(page).getByText("Stopped.")).toBeVisible();
+    await chatPanel(page).getByRole("button", { name: "Stop" }).click();
+    await expect(
+      chatPanel(page).getByText("Stopped.", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      chatPanel(page).getByRole("button", { name: "Stop" }),
+    ).toHaveCount(0);
   });
 });
 
@@ -89,7 +94,6 @@ test("a comment sent to an agent with no chat yet starts one", async ({
   page,
   step,
 }) => {
-  test.fixme(true, waitingForIntegration);
   await openApp(page, "/Roadmap");
 
   await step("a comment on the roadmap goes to the agent", async () => {
@@ -99,7 +103,7 @@ test("a comment sent to an agent with no chat yet starts one", async ({
       .getByRole("textbox", { name: "Comment" })
       .fill("Add the chat to this line");
     await page.getByRole("button", { name: "Send to agent" }).click();
-    await expect(page.getByText(/^Sent to/)).toBeVisible();
+    await expect(page.getByText("Sent to Fake agent")).toBeVisible();
     await expect(page.locator(".comment-highlight")).toHaveText(
       "Ship the editor.",
     );
@@ -108,10 +112,22 @@ test("a comment sent to an agent with no chat yet starts one", async ({
   await step(
     "the new chat shows the comment and the agent's reply",
     async () => {
-      await page.getByText(/^Sent to/).click();
-      await expect(chatPanel(page).getByText("Comment")).toBeVisible();
+      await page.getByText("Sent to Fake agent").click();
       await expect(
-        chatPanel(page).getByText("Add the chat to this line"),
+        chatPanel(page).getByText("Comment", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        chatPanel(page).getByRole("heading", {
+          name: "Add the chat to this line",
+        }),
+      ).toBeVisible();
+      await expect(
+        chatPanel(page).locator(".you-text", {
+          hasText: "Add the chat to this line",
+        }),
+      ).toBeVisible();
+      await expect(
+        chatPanel(page).getByText("Here is a streamed reply."),
       ).toBeVisible();
       await expect(
         chatPanel(page).getByRole("button", { name: "Stop" }),
@@ -120,18 +136,58 @@ test("a comment sent to an agent with no chat yet starts one", async ({
   );
 });
 
+test("an agent's live edit streams into the page behind its caret", async ({
+  page,
+  step,
+}) => {
+  await openApp(page, "/Roadmap");
+  await openChat(page);
+
+  await step(
+    "the agent's caret marks the line it is about to edit",
+    async () => {
+      await ask(page, "Rewrite the Q1 line");
+      const caret = page.locator(".remote-caret.is-agent");
+      await expect(caret).toBeVisible();
+      await expect(caret).toContainText("Fake agent");
+      await expect(
+        chatPanel(page).getByRole("region", { name: "Editing Roadmap" }),
+      ).toBeVisible();
+    },
+  );
+
+  await step("the new words are revealed with the caret leading", async () => {
+    await page.locator(".reveal-caret").waitFor();
+    await expect(page.locator(".reveal-pending").first()).toBeAttached();
+    await expect(editor(page)).toContainText(liveLine);
+    await expect(page.locator(".reveal-pending")).toHaveCount(0);
+  });
+
+  await step("the caret leaves when the turn ends", async () => {
+    await expect(
+      chatPanel(page).getByText("Rewrote the Q1 line."),
+    ).toBeVisible();
+    await expect(page.locator(".remote-caret.is-agent")).toHaveCount(0);
+    await expect(
+      chatPanel(page).getByRole("region", { name: "Edited Roadmap" }),
+    ).toBeVisible();
+    await expectAccessible(page);
+  });
+});
+
 test("a long edit streams into the page with the agent's caret", async ({
   page,
   step,
 }) => {
-  test.fixme(true, waitingForIntegration);
+  test.fixme(true, "needs MCP transport");
   await openApp(page, "/Roadmap");
   await openChat(page);
 
   await step("the agent writes a Q2 section", async () => {
     await ask(page, "Add a Q2 section");
-    const preview = page.locator(".agent-preview");
-    await expect(preview).toContainText("is writing");
+    await expect(
+      page.getByRole("group", { name: /Fake agent is writing/ }),
+    ).toContainText("Ship comments");
     await expect(page.locator(".remote-caret.is-agent")).toBeVisible();
     await expect(
       chatPanel(page).getByRole("region", { name: /Writing Roadmap/ }),
@@ -152,7 +208,6 @@ test("a long edit streams into the page with the agent's caret", async ({
 });
 
 test("a turn is undone from the chat", async ({ page, step }) => {
-  test.fixme(true, waitingForIntegration);
   await openApp(page, "/Roadmap");
   await openChat(page);
 
@@ -177,7 +232,7 @@ test("a turn is undone from the chat", async ({ page, step }) => {
     ).toHaveCount(0);
     await expect(
       chatPanel(page).getByRole("region", {
-        name: /Undid the change to Roadmap/,
+        name: /Undid edit to Roadmap/,
       }),
     ).toBeVisible();
   });
