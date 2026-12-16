@@ -148,22 +148,26 @@ test("replacing one block keeps every block before it byte for byte", () => {
   );
 });
 
+function assertDeletingReadsBack(body: string, at: number): void {
+  const source = parseMarkdown(body);
+  const index = at % source.doc.childCount;
+  const children: Node[] = [];
+  source.doc.forEach((child, _offset, position) => {
+    if (position !== index) children.push(child);
+  });
+  const doc = source.doc.copy(Fragment.from(children));
+  const written = writeMarkdown(source, doc);
+  assert.ok(
+    parseMarkdown(written).doc.eq(normalizeDoc(doc)),
+    JSON.stringify({ body, written }),
+  );
+}
+
 test("deleting one block reads back as the document without it", () => {
   fc.assert(
     fc.property(markdownArbitrary, fc.nat(), (body, at) => {
       fc.pre(!body.includes("]:"));
-      const source = parseMarkdown(body);
-      const index = at % source.doc.childCount;
-      const children: Node[] = [];
-      source.doc.forEach((child, _offset, position) => {
-        if (position !== index) children.push(child);
-      });
-      const doc = source.doc.copy(Fragment.from(children));
-      const written = writeMarkdown(source, doc);
-      assert.ok(
-        parseMarkdown(written).doc.eq(normalizeDoc(doc)),
-        JSON.stringify({ body, written }),
-      );
+      assertDeletingReadsBack(body, at);
     }),
     runs,
   );
@@ -199,6 +203,12 @@ test("known tricky inputs round-trip and never throw", () => {
     "[a](<x y\\\\&b>)",
     "> <!-- c\n>\n> \n",
     "a\v\\\n\vb",
+    "  2) \n 1. <em></em><kbd>",
+    "1. &#32;</div>\n3) ",
+    "word<!--\n***<!-- c -->\n\ufeff---\nid: 4\n---",
+    "**word<strong>\nword**\n<em>\f</em>",
+    "***<em>\n\ufeff*",
+    "~~~\t~~``",
   ];
   for (const file of files) {
     const page = readPage(file);
@@ -224,6 +234,12 @@ test("known tricky inputs round-trip and never throw", () => {
     0,
     emptyNestedList,
   );
+  assertDeletingReadsBack("1. ```\n\n\n\n<!-- c", 1);
+  assertDeletingReadsBack(
+    " 1. ````\n\n- [ ] \n<details>\n<summary>More</summary>\n\nInside\n\n</details>",
+    1,
+  );
+  assertDeletingReadsBack("+ word\n\nfoo\\\nbar\n===\n  &#32;", 1);
   assert.equal(
     writeMarkdown(
       null,
