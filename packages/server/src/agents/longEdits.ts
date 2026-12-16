@@ -211,16 +211,7 @@ export class LongEdits {
     if (edit?.turn !== turn) return;
     this.open.delete(editId);
     const version = await this.commit(edit);
-    if (edit.page !== null) {
-      for (const tab of this.context.pages.subscribers(edit.page.pageId)) {
-        tab.send({
-          v: 1,
-          type: "preview.ended",
-          pageId: edit.page.pageId,
-          editId,
-        });
-      }
-    }
+    this.previewEnded(edit);
     this.writes.changes.wroteText(turn.turnId, editId, edit.content);
     await this.context.chats.append(turn.chatId, {
       type: "edit.applied",
@@ -242,6 +233,26 @@ export class LongEdits {
   async closeFor(turn: RunningTurn): Promise<void> {
     for (const edit of [...this.open.values()]) {
       if (edit.turn === turn) await this.end(turn, edit.editId);
+    }
+  }
+
+  abortFor(turn: RunningTurn): void {
+    for (const edit of [...this.open.values()]) {
+      if (edit.turn !== turn) continue;
+      this.open.delete(edit.editId);
+      this.previewEnded(edit);
+    }
+  }
+
+  private previewEnded(edit: OpenEdit): void {
+    if (edit.page === null) return;
+    for (const tab of this.context.pages.subscribers(edit.page.pageId)) {
+      tab.send({
+        v: 1,
+        type: "preview.ended",
+        pageId: edit.page.pageId,
+        editId: edit.editId,
+      });
     }
   }
 

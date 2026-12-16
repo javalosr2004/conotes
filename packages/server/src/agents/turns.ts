@@ -152,6 +152,7 @@ export class Turns {
       if (turn.chatId !== chatId) continue;
       this.running.delete(turn.turnId);
       this.changes.finish(turn.turnId);
+      this.longEdits.abortFor(turn);
       if (turn.stopTimer !== null) clearTimeout(turn.stopTimer);
       this.context.runtimes.send(turn.runtimeId, {
         v: 1,

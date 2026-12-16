@@ -240,3 +240,25 @@ test("a turn is undone, and undo is refused after a later edit of the same text"
   );
   await server.close();
 });
+
+test("deleting a chat mid long edit ends its preview for everyone", async () => {
+  const place = await makePlace();
+  const server = await serveAgents(place, {
+    long: { scenario: { steps: longEditSteps } },
+  });
+  const tab = await Tab.open(server);
+  await tab.subscribe(roadmap);
+  const { chatId } = await openLongEdit(tab, server);
+  const started = await tab.wait("preview.started");
+  tab.send({ type: "chat.delete", chatId });
+  await tab.wait("chat.removed");
+  await tab.wait(
+    "preview.ended",
+    (message) => message.editId === started.editId,
+  );
+  const later = await Tab.open(server);
+  await later.subscribe(roadmap);
+  assert.deepEqual(later.of("preview.started"), []);
+  assert.equal(await roadmapText(place), "## Q1\n\nShip the editor.\n");
+  await server.close();
+});
