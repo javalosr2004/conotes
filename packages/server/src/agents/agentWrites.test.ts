@@ -34,7 +34,7 @@ test("a rejected write is put back, for a page nobody has open and for any file"
   const roles = new Map<string, Role>([["ana", "editor"]]);
   const host = await WorkspaceHost.open(folder, {
     ...never,
-    roleOf: (userId) => roles.get(userId) ?? "viewer",
+    accessOf: (userId) => ({ role: roles.get(userId) ?? "viewer", pages: [] }),
   });
   const owner = { userId: "ana", name: "Ana" };
   const ana = new TestClient(host, "ana-tab", "Ana", "ana");
@@ -173,7 +173,7 @@ test("putting back or undoing a write never writes through a link into .conotes 
   const roles = new Map<string, Role>();
   const host = await WorkspaceHost.open(folder, {
     ...never,
-    roleOf: (userId) => roles.get(userId) ?? "viewer",
+    accessOf: (userId) => ({ role: roles.get(userId) ?? "viewer", pages: [] }),
   });
   const owner = { userId: "ana", name: "Ana" };
   const ana = new TestClient(host, "ana-tab", "Ana", "ana");

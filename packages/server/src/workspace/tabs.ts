@@ -1,0 +1,95 @@
+import type { ClientMessage, ServerMessage } from "@conotes/protocol";
+import type { Access } from "@conotes/core";
+import type { WorkspaceAccess } from "../access/workspaceAccess";
+import type { Subscriber } from "../sync/livePages";
+
+export interface Listener extends Subscriber {
+  name: string;
+  close?: () => void;
+}
+
+export type AccessRequest = Extract<
+  ClientMessage,
+  {
+    type:
+      | "access.list"
+      | "member.setRole"
+      | "member.remove"
+      | "invitation.create"
+      | "invitation.revoke"
+      | "link.create"
+      | "link.revoke"
+      | "grant.set";
+  }
+>;
+
+export interface HostOptions {
+  saveDelayMs?: number;
+  snapshotDelayMs?: number;
+  saveMaxWaitMs?: number;
+  snapshotMaxWaitMs?: number;
+  missingGraceMs?: number;
+  accessOf?: (userId: string) => Access;
+  identity?: { id: string; name: string };
+  accessRequests?: (
+    listener: Listener,
+    message: AccessRequest,
+  ) => Promise<void>;
+}
+
+export class Tabs {
+  private readonly open = new Map<Listener, Set<string>>();
+
+  constructor(private readonly access: WorkspaceAccess) {}
+
+  all(): IterableIterator<Listener> {
+    return this.open.keys();
+  }
+
+  ofUser(userId: string): Listener[] {
+    return [...this.open.keys()].filter((tab) => tab.userId === userId);
+  }
+
+  add(listener: Listener): void {
+    this.open.set(listener, new Set());
+  }
+
+  remove(listener: Listener): Set<string> {
+    const pageIds = this.open.get(listener) ?? new Set();
+    this.open.delete(listener);
+    return pageIds;
+  }
+
+  pagesOf(listener: Listener): Set<string> | undefined {
+    return this.open.get(listener);
+  }
+
+  sendAccess(listener: Listener): void {
+    const access = this.access.of(listener.userId);
+    listener.send({
+      v: 1,
+      type: "myAccess.changed",
+      role: access.role,
+      pages: [...access.pages],
+    });
+  }
+
+  accessChanged(userId: string): void {
+    for (const listener of this.ofUser(userId)) this.sendAccess(listener);
+  }
+
+  sendTo(listener: Listener, message: ServerMessage): void {
+    const visible = this.access.visibleTo(listener.userId, message);
+    if (visible !== null) listener.send(visible);
+  }
+
+  broadcast(message: ServerMessage): void {
+    for (const listener of this.open.keys()) {
+      try {
+        this.sendTo(listener, message);
+      } catch (error) {
+        console.error("Could not send to one tab", error);
+      }
+    }
+  }
+}

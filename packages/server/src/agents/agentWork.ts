@@ -7,7 +7,6 @@ import type { CommentToAgent } from "../comments/comments";
 import type { Author, LivePage } from "../sync/livePage";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
-import { canEdit } from "./agentContext";
 import type { AgentContext } from "./agentContext";
 import { AgentWrites } from "./agentWrites";
 import { LongEdits } from "./longEdits";
@@ -351,7 +350,7 @@ export class AgentWork {
   }
 
   private mayStartTurns(userId: string): void {
-    if (!canEdit(this.context.roleOf(userId))) {
+    if (!this.context.isMember(userId)) {
       throw new RequestError("forbidden", "Guests cannot use agents");
     }
   }

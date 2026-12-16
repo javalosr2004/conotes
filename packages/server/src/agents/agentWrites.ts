@@ -15,9 +15,10 @@ import {
   caretPeer,
   mayHaveWritten,
   turnAuthor,
+  turnRoleAt,
   writeRefusal,
 } from "./agentContext";
-import type { AgentContext, PageRef, Role, RunningTurn } from "./agentContext";
+import type { AgentContext, PageRef, RunningTurn } from "./agentContext";
 import { now } from "../chats/chatBook";
 import { findText } from "./docText";
 import type { Range } from "./docText";
@@ -115,7 +116,12 @@ export class AgentWrites {
       return;
     }
     const refusal = turns
-      .map((turn) => writeRefusal(turn.role, message.path))
+      .map((turn) =>
+        writeRefusal(
+          turnRoleAt(this.context, turn, message.path),
+          message.path,
+        ),
+      )
       .find((reason) => reason !== null);
     const only = turns.length === 1 ? turns[0] : undefined;
     if (only !== undefined && mayHaveWritten(only, message.path)) {
@@ -193,9 +199,12 @@ export class AgentWrites {
     await this.context.rescan();
   }
 
-  private async refusal(role: Role, path: string): Promise<string | null> {
+  private async refusal(
+    turn: RunningTurn,
+    path: string,
+  ): Promise<string | null> {
     return (
-      writeRefusal(role, path) ??
+      writeRefusal(turnRoleAt(this.context, turn, path), path) ??
       targetRefusal(path, await realTarget(this.context.folder, path))
     );
   }
@@ -209,7 +218,7 @@ export class AgentWrites {
     if (turn.writingSteps.get(editId)?.kind === "edit") {
       turn.writingSteps.delete(editId);
     }
-    const refusal = await this.refusal(turn.role, message.path);
+    const refusal = await this.refusal(turn, message.path);
     if (refusal !== null) {
       await this.restore(message.path, message.before ?? null);
       await this.context.chats.append(turn.chatId, {

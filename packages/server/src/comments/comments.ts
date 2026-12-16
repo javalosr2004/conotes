@@ -242,7 +242,7 @@ export class Comments {
     if (!canComment(role)) {
       throw new RequestError("forbidden", "Viewers cannot comment");
     }
-    if (toAgent !== null && role === "commenter") {
+    if (toAgent !== null && !this.context.isMember(userId)) {
       throw new RequestError("forbidden", "Guests cannot ask an agent");
     }
   }
