@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { serverMessageSchema } from "@conotes/protocol";
+import type { ClientMessage, ServerMessage } from "@conotes/protocol";
+import { WebSocket } from "ws";
+import { startServer } from "../http/startServer";
+import { pageIdAt } from "../testing/testClient";
+import { eventually, makeWorkspace } from "../testing/workspaceFolder";
+import { WorkspaceHost } from "../workspace/workspaceHost";
+
+const key = "local-test-key";
+
+interface Tab {
+  messages: ServerMessage[];
+  send: (message: ClientMessage | Record<string, unknown>) => void;
+  next: <T extends ServerMessage["type"]>(
+    type: T,
+  ) => Promise<Extract<ServerMessage, { type: T }>>;
+  close: () => void;
+}
+
+async function openTab(url: string, cookie: string | null): Promise<Tab> {
+  const socket = new WebSocket(`${url.replace("http", "ws")}/socket`, {
+    headers: cookie === null ? {} : { Cookie: cookie },
+  });
+  const messages: ServerMessage[] = [];
+  socket.on("message", (data) => {
+    if (Buffer.isBuffer(data)) {
+      messages.push(serverMessageSchema.parse(JSON.parse(data.toString())));
+    }
+  });
+  await new Promise((done, fail) => {
+    socket.once("open", done);
+    socket.once("error", fail);
+  });
+  let read = 0;
+  return {
+    messages,
+    send: (message) => {
+      socket.send(JSON.stringify(message));
+    },
+    next: async <T extends ServerMessage["type"]>(type: T) => {
+      const isType = (
+        message: ServerMessage,
+      ): message is Extract<ServerMessage, { type: T }> =>
+        message.type === type;
+      return eventually(() => {
+        const index = messages.findIndex(
+          (message, at) => at >= read && isType(message),
+        );
+        const found = messages[index];
+        if (found === undefined || !isType(found)) return null;
+        read = index + 1;
+        return found;
+      });
+    },
+    close: () => {
+      socket.close();
+    },
+  };
+}
+
+async function setup(): Promise<{
+  url: string;
+  host: WorkspaceHost;
+  close: () => Promise<void>;
+}> {
+  const folder = await makeWorkspace({ "Notes.md": "Hello\n" });
+  const web = await mkdtemp(join(tmpdir(), "conotes-web-"));
+  await writeFile(join(web, "index.html"), "<!doctype html>");
+  const host = await WorkspaceHost.open(folder, { saveDelayMs: 20 });
+  const server = await startServer({
+    webAppFolder: web,
+    host: "127.0.0.1",
+    port: 0,
+    workspaces: [host],
+    key,
+  });
+  return {
+    url: server.url,
+    host,
+    close: async () => {
+      await server.close();
+      await host.close();
+    },
+  };
+}
+
+test("the key link sets a cookie and sockets need it", async () => {
+  const { url, close } = await setup();
+  const link = await fetch(`${url}/Notes?key=${key}`, { redirect: "manual" });
+  assert.equal(link.status, 302);
+  assert.equal(link.headers.get("location"), "/Notes");
+  const cookie = link.headers.get("set-cookie")?.split(";")[0] ?? "";
+  assert.match(cookie, /^conotes_key=/);
+  const wrong = await fetch(`${url}/?key=nope`, { redirect: "manual" });
+  assert.equal(wrong.status, 403);
+  await assert.rejects(openTab(url, null), /401/);
+  await assert.rejects(openTab(url, "conotes_key=nope"), /401/);
+  const tab = await openTab(url, cookie);
+  assert.equal((await tab.next("workspaces.listed")).workspaces.length, 1);
+  tab.close();
+  await close();
+});
+
+test("two tabs edit one page live over sockets", async () => {
+  const { url, host, close } = await setup();
+  const cookie = `conotes_key=${key}`;
+  const ana = await openTab(url, cookie);
+  const ben = await openTab(url, cookie);
+  const workspaceId = (await ana.next("workspaces.listed")).workspaces[0]?.id;
+  const pageId = pageIdAt(host, "Notes.md");
+  for (const [tab, clientId] of [
+    [ana, "ana"],
+    [ben, "ben"],
+  ] as const) {
+    tab.send({
+      v: 1,
+      type: "workspace.join",
+      workspaceId: workspaceId ?? "",
+      clientId,
+    });
+    assert.equal(
+      (await tab.next("workspace.joined")).tree[0]?.path,
+      "Notes.md",
+    );
+    tab.send({ v: 1, type: "page.subscribe", pageId });
+    assert.equal((await tab.next("page.snapshot")).version, 0);
+  }
+  ana.send({
+    v: 1,
+    type: "page.steps",
+    pageId,
+    version: 0,
+    clientId: "ana",
+    steps: [
+      {
+        stepType: "replace",
+        from: 6,
+        to: 6,
+        slice: { content: [{ type: "text", text: "!" }] },
+      },
+    ],
+  });
+  const steps = await ben.next("page.steps");
+  assert.deepEqual([steps.version, steps.clientId], [0, "ana"]);
+  ben.send({
+    v: 1,
+    type: "page.steps",
+    pageId,
+    version: 0,
+    clientId: "ana",
+    steps: [{ stepType: "replace", from: 1, to: 1 }],
+  });
+  assert.equal((await ben.next("error")).code, "forbidden");
+  ben.send({ v: 1, type: "page.subscribe", pageId: "not-an-id" });
+  assert.equal((await ben.next("error")).code, "bad-message");
+  ben.send({ v: 9, type: "page.subscribe", pageId });
+  assert.equal((await ben.next("error")).code, "unsupported-version");
+  ana.send({
+    v: 1,
+    type: "presence.update",
+    pageId,
+    selection: { anchor: 2, head: 2 },
+  });
+  const presence = await ben.next("presence.changed");
+  assert.deepEqual(
+    presence.peers.map((peer) => peer.clientId),
+    ["ana"],
+  );
+  ana.close();
+  assert.deepEqual((await ben.next("presence.changed")).peers, []);
+  assert.equal(host.liveDoc(pageId)?.textContent, "Hello!");
+  ben.close();
+  await close();
+});

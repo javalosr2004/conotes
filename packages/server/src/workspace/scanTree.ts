@@ -1,0 +1,207 @@
+import { readdir, readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
+import type { TreeEntry } from "@conotes/protocol";
+import { frontmatterField, frontmatterOf } from "./frontmatter";
+import type { IgnoreRule } from "./ignoreRules";
+import { orderedNames, readOrder } from "./order";
+import { derivedPageId, frontmatterPageId } from "./pageIds";
+
+export interface TreeItem {
+  entry: TreeEntry;
+  persisted: boolean;
+  folder: string;
+  name: string;
+}
+
+export interface Tree {
+  items: TreeItem[];
+  byPath: Map<string, TreeItem>;
+  byId: Map<string, TreeItem>;
+  order: Map<string, string[]>;
+}
+
+interface CachedFile {
+  mtimeMs: number;
+  size: number;
+  birthtimeMs: number;
+  text: string;
+}
+
+export type FileCache = Map<string, CachedFile>;
+
+interface Candidate {
+  item: TreeItem;
+  claimedId: string | null;
+  birthtimeMs: number;
+}
+
+export function joinPath(folder: string, name: string): string {
+  return folder === "" ? name : `${folder}/${name}`;
+}
+
+export function childrenFolder(entryPath: string): string {
+  return entryPath.endsWith(".md") ? entryPath.slice(0, -3) : entryPath;
+}
+
+export function pageFilePath(entryPath: string): string {
+  return entryPath.endsWith(".md") ? entryPath : `${entryPath}.md`;
+}
+
+function fileKind(name: string): TreeEntry["kind"] {
+  const lower = name.toLowerCase();
+  if (lower.endsWith(".md")) return "page";
+  return lower.endsWith(".html") || lower.endsWith(".svg")
+    ? "artifact"
+    : "file";
+}
+
+export async function cachedText(
+  root: string,
+  path: string,
+  cache: FileCache,
+): Promise<CachedFile> {
+  const info = await stat(join(root, path));
+  const known = cache.get(path);
+  if (known?.mtimeMs === info.mtimeMs && known.size === info.size) return known;
+  const text = await readFile(join(root, path), "utf8");
+  const file = {
+    mtimeMs: info.mtimeMs,
+    size: info.size,
+    birthtimeMs: info.birthtimeMs,
+    text,
+  };
+  cache.set(path, file);
+  return file;
+}
+
+interface ScanContext {
+  root: string;
+  workspaceId: string;
+  ignored: IgnoreRule;
+  cache: FileCache;
+  manualOrder: Record<string, string[]>;
+  candidates: Candidate[];
+  order: Map<string, string[]>;
+  seenFiles: Set<string>;
+}
+
+async function scanFolder(context: ScanContext, folder: string): Promise<void> {
+  const listing = await readdir(join(context.root, folder), {
+    withFileTypes: true,
+  }).catch(() => []);
+  const visible = listing.filter(
+    (dirent) =>
+      !context.ignored(joinPath(folder, dirent.name), dirent.isDirectory()),
+  );
+  const fileNames = new Set(
+    visible.filter((dirent) => !dirent.isDirectory()).map((d) => d.name),
+  );
+  const folderNames = new Set(
+    visible.filter((dirent) => dirent.isDirectory()).map((d) => d.name),
+  );
+  const names = [
+    ...fileNames,
+    ...[...folderNames].filter((name) => !fileNames.has(`${name}.md`)),
+  ];
+  const ordered = orderedNames(names, context.manualOrder[folder]);
+  context.order.set(folder, ordered);
+  for (const name of ordered) {
+    const path = joinPath(folder, name);
+    const isFolder = folderNames.has(name) && !fileNames.has(name);
+    const kind = isFolder ? "page" : fileKind(name);
+    const item: TreeItem = {
+      entry: { path, id: null, title: name, kind },
+      persisted: false,
+      folder,
+      name,
+    };
+    let claimedId: string | null = null;
+    let birthtimeMs = 0;
+    if (kind === "page") {
+      item.entry.title = isFolder ? name : name.slice(0, -3);
+      if (!isFolder) {
+        context.seenFiles.add(path);
+        const file = await cachedText(context.root, path, context.cache);
+        const frontmatter = frontmatterOf(file.text);
+        claimedId = frontmatterPageId(frontmatter);
+        birthtimeMs = file.birthtimeMs;
+        const title = frontmatterField(frontmatter, "title");
+        if (title) item.entry.title = title;
+        const icon = frontmatterField(frontmatter, "icon");
+        if (icon && icon.length <= 16) item.entry.icon = icon;
+      }
+    }
+    context.candidates.push({ item, claimedId, birthtimeMs });
+    const children = childrenFolder(name);
+    if (kind === "page" && folderNames.has(children)) {
+      await scanFolder(context, joinPath(folder, children));
+    }
+  }
+}
+
+function assignIds(
+  workspaceId: string,
+  candidates: Candidate[],
+  previous: Tree | null,
+): void {
+  const claims = new Map<string, Candidate[]>();
+  for (const candidate of candidates) {
+    if (candidate.claimedId === null) continue;
+    const list = claims.get(candidate.claimedId) ?? [];
+    list.push(candidate);
+    claims.set(candidate.claimedId, list);
+  }
+  for (const [id, list] of claims) {
+    const before = previous?.byId.get(id)?.entry.path;
+    const keeper =
+      list.find((candidate) => candidate.item.entry.path === before) ??
+      list.toSorted(
+        (a, b) =>
+          a.birthtimeMs - b.birthtimeMs ||
+          a.item.entry.path.localeCompare(b.item.entry.path),
+      )[0];
+    if (keeper === undefined) continue;
+    keeper.item.entry.id = id;
+    keeper.item.persisted = true;
+  }
+  for (const { item } of candidates) {
+    if (item.entry.kind === "page" && item.entry.id === null) {
+      item.entry.id = derivedPageId(workspaceId, item.entry.path);
+    }
+  }
+}
+
+export async function scanTree(
+  root: string,
+  workspaceId: string,
+  ignored: IgnoreRule,
+  cache: FileCache,
+  previous: Tree | null,
+): Promise<Tree> {
+  const context: ScanContext = {
+    root,
+    workspaceId,
+    ignored,
+    cache,
+    manualOrder: await readOrder(root),
+    candidates: [],
+    order: new Map(),
+    seenFiles: new Set(),
+  };
+  await scanFolder(context, "");
+  for (const path of cache.keys()) {
+    if (!context.seenFiles.has(path)) cache.delete(path);
+  }
+  assignIds(workspaceId, context.candidates, previous);
+  const items = context.candidates.map((candidate) => candidate.item);
+  const byId = new Map<string, TreeItem>();
+  for (const item of items) {
+    if (item.entry.id !== null) byId.set(item.entry.id, item);
+  }
+  return {
+    items,
+    byPath: new Map(items.map((item) => [item.entry.path, item])),
+    byId,
+    order: context.order,
+  };
+}

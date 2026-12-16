@@ -43,6 +43,13 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     ...versionField,
+    type: z.literal("file.moved"),
+    from: workspacePathSchema,
+    to: workspacePathSchema,
+    sessionId: z.string().min(1).optional(),
+  }),
+  z.strictObject({
+    ...versionField,
     type: z.literal("file.removed"),
     path: workspacePathSchema,
     sessionId: z.string().min(1).optional(),

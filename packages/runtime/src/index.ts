@@ -8,3 +8,4 @@ export {
   type Scenario,
   type ScenarioStep,
 } from "./agents/fake/scenario";
+export { watchFolder, type FolderWatcher } from "./watch/watchFolder";

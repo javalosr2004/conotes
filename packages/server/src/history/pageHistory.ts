@@ -1,0 +1,73 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { historyIndexSchema } from "@conotes/protocol";
+import type { HistoryEntry, HistoryIndex } from "@conotes/protocol";
+import { readTextOrNull, writeAtomically } from "../disk/files";
+import { RequestError } from "../workspace/requestError";
+
+const entryIdPattern = /^[0-9a-f-]{36}$/;
+
+export class PageHistory {
+  constructor(
+    private readonly folder: string,
+    private readonly scratchFolder: string,
+  ) {}
+
+  async list(pageId: string): Promise<HistoryEntry[]> {
+    return (await this.index(pageId)).entries.map(({ id, at, by, kind }) => ({
+      id,
+      at,
+      by,
+      kind,
+    }));
+  }
+
+  async snapshot(
+    pageId: string,
+    version: number,
+    content: string,
+    by: string,
+  ): Promise<HistoryEntry | null> {
+    const index = await this.index(pageId);
+    if (index.entries.at(-1)?.version === version) return null;
+    const entry: HistoryEntry = {
+      id: randomUUID(),
+      at: new Date().toISOString(),
+      by,
+      kind: "snapshot",
+    };
+    await mkdir(join(this.folder, pageId), { recursive: true });
+    await writeFile(join(this.folder, pageId, `${entry.id}.md`), content);
+    const next: HistoryIndex = {
+      entries: [...index.entries, { ...entry, version }],
+    };
+    await writeAtomically(
+      this.scratchFolder,
+      join(this.folder, pageId, "index.json"),
+      `${JSON.stringify(next, null, 2)}\n`,
+    );
+    return entry;
+  }
+
+  async read(pageId: string, entryId: string): Promise<string> {
+    const known = (await this.index(pageId)).entries.some(
+      (entry) => entry.id === entryId,
+    );
+    const content =
+      known && entryIdPattern.test(entryId)
+        ? await readTextOrNull(join(this.folder, pageId, `${entryId}.md`))
+        : null;
+    if (content === null) {
+      throw new RequestError("not-found", "That version does not exist");
+    }
+    return content;
+  }
+
+  private async index(pageId: string): Promise<HistoryIndex> {
+    const text = await readTextOrNull(join(this.folder, pageId, "index.json"));
+    if (text === null) return { entries: [] };
+    const parsed = historyIndexSchema.safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data : { entries: [] };
+  }
+}

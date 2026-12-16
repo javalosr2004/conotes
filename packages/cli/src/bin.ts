@@ -20,7 +20,18 @@ async function main(args: string[]): Promise<void> {
   const workspace = resolve(folder);
   const server = await serve({ folder: workspace, port });
   console.log(`CoNotes is serving ${workspace}`);
-  console.log(`Open ${server.url}`);
+  console.log(`Open ${server.link}`);
+  const stop = (): void => {
+    server.close().then(
+      () => process.exit(0),
+      (error: unknown) => {
+        console.error(error);
+        process.exit(1);
+      },
+    );
+  };
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
 }
 
 main(process.argv.slice(2)).catch((error: unknown) => {
