@@ -30,7 +30,3 @@
   letter-spacing: 0.02em;
   user-select: none;
 }
-
-.conotes-prose .callout-body > * + * {
-  margin-top: 0.6em;
-}

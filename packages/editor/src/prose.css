@@ -25,12 +25,9 @@
   margin: 0;
 }
 
-.conotes-prose > * + * {
+.conotes-prose > * + *,
+.conotes-prose :is(blockquote, .callout-body, .toggle-content) > * + * {
   margin-top: 0.75em;
-}
-
-.conotes-prose > :first-child {
-  margin-top: 0;
 }
 
 .conotes-prose :is(h1, h2, h3, h4, h5, h6) {
@@ -68,7 +65,7 @@
   font-weight: 500;
 }
 
-.conotes-prose > :is(h1, h2, h3, h4, h5, h6) + * {
+.conotes-prose :is(h1, h2, h3, h4, h5, h6) + * {
   margin-top: 0.4em;
 }
 
@@ -77,8 +74,22 @@
 }
 
 .conotes-prose li + li,
-.conotes-prose li > * + * {
+.conotes-prose li:not(.task-item) > * + *,
+.conotes-prose .task-item > div > * + * {
   margin-top: 0.25em;
+}
+
+.conotes-prose > :first-child,
+.conotes-prose
+  :is(blockquote, .callout-body, .toggle-content, li, .task-item > div)
+  > :first-child {
+  margin-top: 0;
+}
+
+.conotes-prose
+  :is(blockquote, .callout-body, .toggle-content, li, .task-item > div)
+  > :last-child {
+  margin-bottom: 0;
 }
 
 .conotes-prose li::marker {
@@ -91,10 +102,6 @@
   padding-left: 16px;
   border-left: 2px solid var(--bar);
   color: var(--soft);
-}
-
-.conotes-prose blockquote > * + * {
-  margin-top: 0.6em;
 }
 
 .conotes-prose code {

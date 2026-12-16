@@ -44,7 +44,3 @@
 .toggle:not([data-open]) > .toggle-content > :not(.toggle-summary) {
   display: none;
 }
-
-.conotes-prose .toggle-content > * + * {
-  margin-top: 0.6em;
-}
