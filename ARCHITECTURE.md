@@ -139,7 +139,7 @@ Every agent speaks ACP. The runtime finds the ones installed on its computer, an
 
 | Agent       | Found by       | Started as                                   |
 | ----------- | -------------- | -------------------------------------------- |
-| Claude Code | `claude`       | `claude-agent-acp`, streams tool input       |
+| Claude Code | `claude`       | `claude-agent-acp`                           |
 | Codex       | `codex`        | `codex-acp`                                  |
 | Copilot     | `copilot`      | `copilot --acp`                              |
 | Gemini      | `gemini`       | `gemini --acp`                               |
@@ -173,18 +173,50 @@ The same screen works from a phone.
 
 ### What agents get
 
-The working directory is the mirror. Files are the main interface. CoNotes adds four tools through an MCP server the runtime provides to every session, for what files cannot express:
+The working directory is the mirror. Files are the main interface. CoNotes adds three tools through an MCP server the runtime provides to every session, for what files cannot express:
 
-| Tool        | For                                                                                   |
-| ----------- | ------------------------------------------------------------------------------------- |
-| `edit_live` | Stream Markdown into a page at a block, visible as it is written, with the agent's caret |
-| `comment`   | Reply to, open or resolve a comment thread                                             |
-| `ask`       | Ask the person who started the turn a question and wait for the answer                |
-| `show`      | Open an artifact beside the chat or bring a page into view                             |
+| Tool      | For                                                                    |
+| --------- | ---------------------------------------------------------------------- |
+| `comment` | Reply to, open or resolve a comment thread                              |
+| `ask`     | Ask the person who started the turn a question and wait for the answer |
+| `show`    | Open an artifact beside the chat or bring a page into view              |
 
-Writing a file directly also works. It arrives through the watcher as one change instead of streaming.
+### Streamed writes
 
-The system prompt is short: page and folder conventions, the four tools, and that `AGENTS.md` files hold the instructions.
+Every ACP agent streams its message text, but few stream tool input. So live writing travels in the message text, and works the same for every agent.
+
+An agent writes a fenced block whose info string is `write`:
+
+````
+```write path="Roadmap.md" section="Risks"
+## Risks
+
+Supplier delays could move the launch.
+```
+````
+
+| Attributes                          | Effect                                                   |
+| ----------------------------------- | -------------------------------------------------------- |
+| `path` only                         | Create the file, or replace all of it                    |
+| `path` and `section="Heading"`      | Replace the section under that heading, or add it at the end |
+| `path` and `after="Heading"`        | Insert a new section after that heading's section        |
+
+- **Streaming.** The runtime splits the message stream as it arrives. Text outside `write` blocks is the reply. Text inside goes straight to its target:
+  - pages stream in live with the agent's caret;
+  - `.svg` and `.html` files draw as they are written.
+- **Chat.** The chat shows a compact card for each write, not the raw block.
+- **Applying.**
+  - When the block closes, the server applies it as one change in the turn. Undo and history treat it like any other change.
+  - If the target changed since the agent read it, the server rechecks the section and merges block by block.
+- **Failure.**
+  - If the target cannot be found, or the block never closes, nothing is applied.
+  - The card says so and keeps the content, so it can be copied or retried.
+  - The file on disk is always the truth. The system prompt tells agents to read a file back when they need to confirm a write.
+- **Nested code.** Content that contains code fences uses a longer outer fence, as CommonMark allows.
+
+Writing a file with the agent's own tools also works. It arrives through the watcher as one change, without streaming.
+
+The system prompt is short: page and folder conventions, `write` blocks, the three tools, and that `AGENTS.md` files hold the instructions.
 
 ### Turns start from events
 
@@ -265,7 +297,7 @@ Files named `*.hot.ts` are performance-sensitive and get a stricter lint profile
 - block diff and merge
 - step apply and log append
 - chat event reduce
-- streamed reply block splitting
+- streamed reply block splitting, which also finds `write` blocks
 - partial SVG repair
 
 ## The web app
@@ -285,9 +317,7 @@ Files named `*.hot.ts` are performance-sensitive and get a stricter lint profile
 
 SVG and HTML artifacts draw while the agent writes them, the same way replies stream.
 
-1. **Source.** The runtime watches tool input as it streams. When an agent writes a `.svg` or `.html` file, the partial content is forwarded as `artifact.writing` events before the file exists. An `svg` fenced block streamed with `edit_live` works the same way inside a page.
-   - Claude Code streams tool input today.
-   - Agents that only send finished tool calls show the visual once it is written. There is no separate text protocol for them.
+1. **Source.** A `write` block whose path ends in `.svg` or `.html` is forwarded chunk by chunk as `artifact.writing` events before the file exists. An `svg` fenced block inside a page's `write` block draws the same way. This works for every agent, because it rides on message text.
 2. **Repair.** `core` turns partial SVG into valid SVG on every chunk:
    - cut back to the last complete tag;
    - drop a half-written attribute;
@@ -336,9 +366,26 @@ The look and feel stay. These parts get simpler:
 | `pnpm typecheck`      | TypeScript with `strict`, `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, no emit |
 | `pnpm test`           | Unit, property and integration tests                                                         |
 | `pnpm check`          | All four plus the file size limits. Required before merging                                   |
-| `pnpm verify`         | Checks only what the working tree's changes affect. `--plan` shows what it would run, `--browser` adds the affected journeys |
+| `pnpm verify`         | Checks the blast radius of the working tree's changes. `--plan` shows what it would run and why, `--browser` adds the affected journeys |
 | `pnpm e2e`            | All browser journeys                                                                          |
 | `pnpm look <path>`    | Opens a page of a seeded workspace and saves screenshots, so an agent or a person can see a change |
+
+### Blast radius
+
+`pnpm verify` runs only the tests a change can affect:
+
+- **Unit and integration tests.**
+  - It builds the import graph across all packages and walks it backwards from each changed file. Every test file that reaches a changed file runs.
+  - A change to `protocol` or to a schema reaches everything that uses it, so contract changes run wide on their own.
+- **Browser journeys.**
+  - Each full run records which source files every journey loaded, from V8 coverage in the browser and on the server, into `.verify/coverage-map.json`.
+  - `verify --browser` runs the journeys whose files intersect the change.
+  - Journeys are matched by recorded coverage, not by hand-written path rules.
+- **Run everything when unsure.** The full suite runs when:
+  - a file is not in the graph;
+  - the coverage map is missing or older than the last change to the journeys;
+  - a config, lockfile or fixture changed.
+- **Merging** still requires the full `pnpm check` and `pnpm e2e`. Blast radius keeps local loops fast; it never replaces the gate.
 
 Browser verification uses `@playwright/test`:
 
