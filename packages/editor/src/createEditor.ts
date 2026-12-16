@@ -1,0 +1,315 @@
+import { parseMarkdown, schema } from "@conotes/core";
+import type { StepJson } from "@conotes/protocol";
+import { dropCursor } from "prosemirror-dropcursor";
+import { gapCursor } from "prosemirror-gapcursor";
+import { history } from "prosemirror-history";
+import { Slice } from "prosemirror-model";
+import { EditorState, Selection } from "prosemirror-state";
+import type { Plugin, Transaction } from "prosemirror-state";
+import { tableEditing } from "prosemirror-tables";
+import { EditorView } from "prosemirror-view";
+import {
+  collabPlugin,
+  createOutbox,
+  remoteTransaction,
+} from "./collab/collabClient";
+import type { StepBatch } from "./collab/collabClient";
+import {
+  editorCommands,
+  headingsOf,
+  snapshotOf,
+} from "./commands/editorCommands";
+import type {
+  EditorCommand,
+  EditorSnapshot,
+  Heading,
+} from "./commands/editorCommands";
+import { setLink } from "./commands/marks";
+import { markdownInputRules } from "./input/inputRules";
+import { editorKeymaps } from "./input/keymap";
+import { createMarkViews, createNodeViews } from "./nodes/nodeViews";
+import { svgEditing } from "./nodes/svg/svgView";
+import { togglePlugin } from "./nodes/toggle/toggle";
+import { arrivalPlugin, markRemote } from "./plugins/arrival";
+import { blockIdsPlugin } from "./plugins/blockIds";
+import { pageFollower } from "./plugins/following";
+import { placeholderPlugin } from "./plugins/placeholder";
+import {
+  hasPeer,
+  peerHead,
+  presencePlugin,
+  setPeers,
+} from "./plugins/presence";
+import type { Peer } from "./plugins/presence";
+import { closeSlash, slashPlugin, slashTrigger } from "./plugins/slashTrigger";
+import { clipboardSerializer } from "./schema/domSpecs";
+import { domParser } from "./schema/domParser";
+import { createTitleField } from "./title/titleField";
+
+export interface EditorOptions {
+  doc: unknown;
+  version: number;
+  clientId: string;
+  title: string;
+  onSteps: (batch: StepBatch) => void;
+  onChange?: (snapshot: EditorSnapshot) => void;
+  onTitleChange?: (title: string) => void;
+  onOpenLink?: (href: string) => void;
+  onFollowChange?: (clientId: string | null) => void;
+  onKeyDown?: (event: KeyboardEvent) => boolean;
+  fileUrl?: (href: string) => string;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  top: number;
+  left: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+export interface EditorHandle {
+  receiveSteps(steps: readonly StepJson[], clientId: string): void;
+  resendSteps(): void;
+  setPeers(peers: readonly Peer[]): void;
+  setTitle(title: string): void;
+  follow(clientId: string | null): void;
+  run(command: EditorCommand): boolean;
+  can(command: EditorCommand): boolean;
+  chooseSlash(command: EditorCommand): boolean;
+  setLink(href: string | null): boolean;
+  insertImage(src: string, alt: string): boolean;
+  selectionRect(): Rect | null;
+  scrollToBlock(id: string): void;
+  focus(): void;
+  destroy(): void;
+}
+
+export function editorPlugins(version: number, clientId: string): Plugin[] {
+  return [
+    slashPlugin,
+    markdownInputRules(),
+    ...editorKeymaps(),
+    history(),
+    collabPlugin(version, clientId),
+    dropCursor({ color: "#767676", width: 2 }),
+    gapCursor(),
+    blockIdsPlugin,
+    arrivalPlugin,
+    placeholderPlugin,
+    presencePlugin(clientId),
+    togglePlugin,
+    svgEditing,
+    tableEditing(),
+  ];
+}
+
+function rectOf(
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+): Rect {
+  return {
+    x: left,
+    y: top,
+    left,
+    top,
+    right,
+    bottom,
+    width: right - left,
+    height: bottom - top,
+  };
+}
+
+function markdownSlice(text: string): Slice {
+  const doc = parseMarkdown(text).doc;
+  return Slice.maxOpen(doc.content);
+}
+
+export function createEditor(
+  place: HTMLElement,
+  options: EditorOptions,
+): EditorHandle {
+  const doc = place.ownerDocument;
+  const root = doc.createElement("div");
+  root.className = "conotes-editor";
+  const links = {
+    fileUrl: options.fileUrl ?? ((href: string) => href),
+    openLink: (href: string) => options.onOpenLink?.(href),
+  };
+  const title = createTitleField(doc, options.title, {
+    onCommit: (value) => options.onTitleChange?.(value),
+    onLeave: () => {
+      view.dispatch(
+        view.state.tr.setSelection(Selection.atStart(view.state.doc)),
+      );
+      view.focus();
+    },
+  });
+  root.append(title.dom);
+  place.append(root);
+  const outbox = createOutbox(options.onSteps);
+  const follower = pageFollower(root, (clientId) =>
+    options.onFollowChange?.(clientId),
+  );
+  let headings: Heading[] = [];
+  let followedHead: number | null = null;
+
+  const keepFollowing = (): void => {
+    const followed = follower.followed;
+    if (followed === null) return;
+    if (!hasPeer(view.state, followed)) {
+      follower.follow(null);
+      return;
+    }
+    const head = peerHead(view.state, followed);
+    if (head === null || head === followedHead) return;
+    followedHead = head;
+    follower.reveal(view.coordsAtPos(head));
+  };
+
+  const publish = (tr: Transaction | null): void => {
+    if (tr === null || tr.docChanged) headings = headingsOf(view.state);
+    options.onChange?.(snapshotOf(view.state, headings));
+  };
+
+  const view: EditorView = new EditorView(
+    { mount: root.appendChild(doc.createElement("div")) },
+    {
+      state: EditorState.create({
+        doc: schema.nodeFromJSON(options.doc),
+        plugins: editorPlugins(options.version, options.clientId),
+      }),
+      attributes: { class: "conotes-prose", spellcheck: "true" },
+      nodeViews: createNodeViews(links),
+      markViews: createMarkViews(),
+      clipboardSerializer,
+      clipboardParser: domParser,
+      domParser,
+      clipboardTextParser: (text) => markdownSlice(text),
+      handleKeyDown(current, event) {
+        if (options.onKeyDown?.(event) === true) return true;
+        const { selection } = current.state;
+        const atStart =
+          selection.empty &&
+          selection.from === Selection.atStart(current.state.doc).from;
+        if (event.key === "ArrowUp" && atStart) {
+          title.focusEnd();
+          return true;
+        }
+        return false;
+      },
+      handleClick(_current, _pos, event) {
+        const target = event.target;
+        if (!(target instanceof Element) || !(event.metaKey || event.ctrlKey))
+          return false;
+        const href = target.closest("a[href]")?.getAttribute("href");
+        if (href == null) return false;
+        links.openLink(href);
+        return true;
+      },
+      dispatchTransaction(tr) {
+        view.updateState(view.state.apply(tr));
+        outbox.flush(view.state);
+        publish(tr);
+        keepFollowing();
+      },
+    },
+  );
+  publish(null);
+
+  const run = (command: EditorCommand): boolean =>
+    editorCommands[command](
+      view.state,
+      (tr) => {
+        view.dispatch(tr);
+      },
+      view,
+    );
+
+  return {
+    receiveSteps(steps, clientId) {
+      view.dispatch(markRemote(remoteTransaction(view.state, steps, clientId)));
+    },
+    resendSteps() {
+      outbox.resend(view.state);
+    },
+    setPeers(peers) {
+      view.dispatch(setPeers(view.state.tr, peers));
+    },
+    setTitle(value) {
+      title.set(value);
+    },
+    follow(clientId) {
+      followedHead = null;
+      follower.follow(clientId);
+      keepFollowing();
+    },
+    run(command) {
+      const done = run(command);
+      view.focus();
+      return done;
+    },
+    can(command) {
+      return editorCommands[command](view.state);
+    },
+    chooseSlash(command) {
+      const trigger = slashTrigger(view.state);
+      if (trigger !== null) {
+        view.dispatch(
+          closeSlash(view.state.tr.delete(trigger.from, trigger.to)),
+        );
+      }
+      const done = run(command);
+      view.focus();
+      return done;
+    },
+    setLink(href) {
+      return setLink(href)(view.state, (tr) => {
+        view.dispatch(tr);
+      });
+    },
+    insertImage(src, alt) {
+      const image = schema.nodes.image.create({ src, alt });
+      view.dispatch(view.state.tr.replaceSelectionWith(image).scrollIntoView());
+      return true;
+    },
+    selectionRect() {
+      const { from, to } = view.state.selection;
+      try {
+        const start = view.coordsAtPos(from);
+        const end = view.coordsAtPos(to, -1);
+        return rectOf(
+          Math.min(start.left, end.left),
+          Math.min(start.top, end.top),
+          Math.max(start.right, end.right),
+          Math.max(start.bottom, end.bottom),
+        );
+      } catch {
+        return null;
+      }
+    },
+    scrollToBlock(id) {
+      const block = view.dom.querySelector(`[data-block-id="${id}"]`);
+      const reduced =
+        doc.defaultView?.matchMedia("(prefers-reduced-motion: reduce)")
+          .matches ?? true;
+      block?.scrollIntoView({
+        block: "start",
+        behavior: reduced ? "auto" : "smooth",
+      });
+    },
+    focus() {
+      view.focus();
+    },
+    destroy() {
+      follower.destroy();
+      view.destroy();
+      root.remove();
+    },
+  };
+}

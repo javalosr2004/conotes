@@ -1,0 +1,22 @@
+.conotes-title {
+  margin: 0 0 24px;
+  outline: none;
+  color: var(--ink);
+  font: 400 36px/1.22 var(--serif);
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
+.conotes-title.is-empty::before {
+  color: var(--muted);
+  content: attr(data-placeholder);
+  pointer-events: none;
+}
+
+@media (max-width: 759px) {
+  .conotes-title {
+    margin-bottom: 20px;
+    font-size: 30px;
+    line-height: 1.25;
+  }
+}

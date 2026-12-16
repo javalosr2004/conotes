@@ -1,0 +1,41 @@
+:root {
+  --paper: #0c0c0c;
+  --shell: #1a1a1a;
+  --ink: #ececec;
+  --soft: #c6c6c6;
+  --muted: #9b9b9b;
+  --edge: #767676;
+  --bar: #4a4a4a;
+  --line: #2e2e2e;
+  --hover: #2c2c2c;
+  --serif: "Source Serif 4", "Iowan Old Style", Charter, Georgia, serif;
+  --sans: Inter, system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --hover-time: 120ms;
+  --fade-time: 350ms;
+  --draft-time: 0.45s;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+}
+
+#pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+}
+
+.page {
+  height: 100vh;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+}
+
+.page > div {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 64px 32px 40vh;
+}

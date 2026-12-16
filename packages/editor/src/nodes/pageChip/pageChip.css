@@ -1,0 +1,38 @@
+.conotes-prose .page-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px 10px 4px 8px;
+  margin-left: -8px;
+  border-radius: 6px;
+  color: var(--ink);
+  font: 500 15px/1.5 var(--sans);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--hover-time, 120ms);
+}
+
+.conotes-prose .page-chip::before {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--muted);
+  content: "";
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round'%3E%3Cpath d='M4 1.5h5.5L13 5v9.5H4z'/%3E%3Cpath d='M9.5 1.5V5H13M6.5 8.5h4M6.5 11h4'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.conotes-prose .page-chip:hover {
+  background: var(--hover);
+}
+
+.conotes-prose .page-chip.ProseMirror-selectednode {
+  background: var(--hover);
+  outline: 1px solid var(--edge);
+}
+
+.conotes-prose .page-chip + .page-chip {
+  margin-top: 2px;
+}
