@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fakeScenarios } from "@conotes/runtime";
+import type { FakeAgent, ScenarioStep } from "@conotes/runtime";
 import {
   Tab,
   makePlace,
@@ -102,5 +103,77 @@ test("after a restart, undo is refused when later edits touched the same text", 
   again.send({ type: "chat.undo", chatId, turnId, editId: null });
   const refused = await again.wait("undo.refused");
   assert.deepEqual([refused.reason, refused.paths], ["later-edits", [roadmap]]);
+  await second.close();
+});
+
+function editOf(id: string, oldText: string, newText: string): ScenarioStep[] {
+  const diff = { type: "diff", path: roadmap, oldText, newText } as const;
+  return [
+    {
+      type: "toolCall",
+      toolCallId: id,
+      title: `Edit ${roadmap}`,
+      kind: "edit",
+      name: "Edit",
+      rawInput: {
+        file_path: roadmap,
+        old_string: oldText,
+        new_string: newText,
+      },
+      content: [diff],
+      locations: [{ path: roadmap }],
+    },
+    { type: "editFile", path: roadmap, oldText, newText },
+    {
+      type: "toolCallUpdate",
+      toolCallId: id,
+      status: "completed",
+      content: [diff],
+    },
+  ];
+}
+
+test("after a restart, one of two edits to a page is not undone alone", async () => {
+  const place = await makePlace();
+  const twice: Record<string, FakeAgent> = {
+    claude: {
+      directWrites: true,
+      scenario: {
+        steps: [
+          ...editOf("edit-1", "Ship the editor.", "Ship the editor and chat."),
+          { type: "pause", ms: 400 },
+          ...editOf("edit-2", "and chat.", "and chat, then comments."),
+        ],
+      },
+    },
+  };
+  const first = await serveAgents(place, twice);
+  const tab = await Tab.open(first);
+  await tab.subscribe(roadmap);
+  const chatId = await newChat(tab, first, "claude");
+  const turnId = sendMessage(tab, chatId, "Edit twice");
+  await turnEnded(tab, chatId, turnId);
+  await tab.wait("history.added", (message) => message.entry.kind === "turn");
+  await first.close();
+
+  const second = await serveAgents(place, twice);
+  const again = await Tab.open(second);
+  again.send({ type: "chat.open", chatId });
+  const opened = await again.wait(
+    "chat.opened",
+    (message) => message.chatId === chatId,
+  );
+  const applied = opened.events.flatMap((event) =>
+    event.type === "edit.applied" ? [event.editId] : [],
+  );
+  assert.equal(applied.length, 2);
+  again.send({ type: "chat.undo", chatId, turnId, editId: applied[0] ?? null });
+  const refused = await again.wait("undo.refused");
+  assert.deepEqual([refused.reason, refused.paths], ["later-edits", [roadmap]]);
+  again.send({ type: "chat.undo", chatId, turnId, editId: null });
+  await eventually(
+    async () => (await roadmapText(place)) === "## Q1\n\nShip the editor.\n",
+    "the whole turn undone",
+  );
   await second.close();
 });

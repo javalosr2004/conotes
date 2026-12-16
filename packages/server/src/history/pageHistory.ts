@@ -67,6 +67,7 @@ export class PageHistory {
     const index = await this.index(pageId);
     const newest = index.entries.at(-1);
     if (
+      turn == null &&
       newest !== undefined &&
       (await readTextOrNull(join(this.folder, pageId, `${newest.id}.md`))) ===
         content

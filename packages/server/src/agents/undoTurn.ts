@@ -40,9 +40,9 @@ export class TurnUndo {
       throw new RequestError("not-found", "No such turn");
     }
     const remembered = this.changes.changesOf(request.turnId, request.editId);
-    const changes =
+    const { changes, shared } =
       remembered.pages.length + remembered.files.length > 0
-        ? remembered
+        ? { changes: remembered, shared: [] }
         : await changesFromHistory(this.context, turn, request.editId);
     const mayUndo =
       state.owner === listener.userId ||
@@ -76,6 +76,10 @@ export class TurnUndo {
         (edit.status === "undone" || edit.status === "moved"))
     ) {
       refuse("already-undone");
+      return;
+    }
+    if (shared.length > 0) {
+      refuse("later-edits", shared);
       return;
     }
     const moved =

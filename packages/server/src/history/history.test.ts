@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { TestClient, pageIdAt } from "../testing/testClient";
 import {
@@ -7,6 +11,7 @@ import {
   readText,
 } from "../testing/workspaceFolder";
 import { WorkspaceHost } from "../workspace/workspaceHost";
+import { PageHistory } from "./pageHistory";
 
 test("versions are listed, read and restored as normal steps", async () => {
   const folder = await makeWorkspace({ "Plan.md": "# Plan\n\nDraft\n" });
@@ -78,4 +83,17 @@ test("versions are listed, read and restored as normal steps", async () => {
     /does not exist/,
   );
   await host.close();
+});
+
+test("a turn's snapshot is kept even when the page did not change since the last one", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "conotes-history-"));
+  const history = new PageHistory(join(folder, "history"), folder);
+  const pageId = randomUUID();
+  const turn = { chatId: randomUUID(), turnId: randomUUID() };
+  await history.snapshot(pageId, 1, "Same.\n", "local");
+  assert.equal(await history.snapshot(pageId, 1, "Same.\n", "local"), null);
+  const kept = await history.snapshot(pageId, 1, "Same.\n", "local", turn);
+  assert.deepEqual(kept?.turn, turn);
+  const kinds = (await history.list(pageId)).map((entry) => entry.kind);
+  assert.deepEqual(kinds, ["snapshot", "turn"]);
 });

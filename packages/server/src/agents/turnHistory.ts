@@ -35,21 +35,18 @@ export function snapshotBeforeTurn(
     );
 }
 
-function firstEditVersion(
+function editsOn(
   context: AgentContext,
   turn: TurnState,
   pageId: string,
-  editId: string | null,
-): number | null {
-  const versions = turn.parts.flatMap((part) =>
+): { editId: string; version: number }[] {
+  return turn.parts.flatMap((part) =>
     part.kind === "edit" &&
     part.version !== null &&
-    (editId === null || part.editId === editId) &&
     context.pageAt(part.path)?.pageId === pageId
-      ? [part.version]
+      ? [{ editId: part.editId, version: part.version }]
       : [],
   );
-  return versions.length === 0 ? null : Math.min(...versions);
 }
 
 async function pageChangeOf(
@@ -63,11 +60,14 @@ async function pageChangeOf(
   const after = entries[at];
   const path = context.pathOf(pageId);
   if (after === undefined || path === null) return null;
-  const first = firstEditVersion(context, turn, pageId, editId);
-  if (first === null && editId !== null) return null;
+  const edits = editsOn(context, turn, pageId).filter(
+    (edit) => editId === null || edit.editId === editId,
+  );
+  const first = Math.min(after.version, ...edits.map((edit) => edit.version));
+  if (editId !== null && edits.length === 0) return null;
   const before = entries
     .slice(0, at)
-    .findLast((entry) => entry.version < (first ?? after.version));
+    .findLast((entry) => entry.version < first);
   if (before === undefined) return null;
   const docOf = async (entryId: string): Promise<Node> =>
     readPage(await context.history.read(pageId, entryId)).markdown.doc;
@@ -83,11 +83,16 @@ export async function changesFromHistory(
   context: AgentContext,
   turn: TurnState,
   editId: string | null,
-): Promise<Changes> {
+): Promise<{ changes: Changes; shared: string[] }> {
   const pages: PageChange[] = [];
   for (const pageId of await context.history.pageIds()) {
     const change = await pageChangeOf(context, turn, pageId, editId);
     if (change !== null) pages.push(change);
   }
-  return { pages, files: [] };
+  const shared = pages.flatMap((page) =>
+    editId !== null && editsOn(context, turn, page.pageId).length > 1
+      ? [page.path]
+      : [],
+  );
+  return { changes: { pages, files: [] }, shared };
 }
