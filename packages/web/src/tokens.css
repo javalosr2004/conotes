@@ -1,0 +1,22 @@
+:root {
+  --paper: #0c0c0c;
+  --shell: #1a1a1a;
+  --ink: #ececec;
+  --soft: #c6c6c6;
+  --muted: #9b9b9b;
+  --edge: #767676;
+  --bar: #4a4a4a;
+  --line: #2e2e2e;
+  --hover: #2c2c2c;
+  --pressed: #383838;
+  --accent: #d9cbb8;
+  --agent: #f97316;
+  --serif: "Source Serif 4", "Iowan Old Style", Charter, Georgia, serif;
+  --sans: Inter, system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --hover-time: 120ms;
+  --fade-time: 350ms;
+  --draft-time: 0.45s;
+  --pulse-time: 1.6s;
+  --drawer-time: 220ms;
+}

@@ -1,0 +1,46 @@
+.sidebar-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(320px, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--line);
+  color: inherit;
+  background: var(--shell);
+  box-shadow: 8px 0 24px rgb(0 0 0 / 50%);
+  transform: translateX(-100%);
+  transition:
+    transform var(--drawer-time) ease-out,
+    overlay var(--drawer-time) allow-discrete,
+    display var(--drawer-time) allow-discrete;
+}
+
+.sidebar-drawer[open] {
+  transform: none;
+}
+
+.sidebar-drawer::backdrop {
+  background: rgb(0 0 0 / 0%);
+  transition:
+    background-color var(--drawer-time) ease-out,
+    overlay var(--drawer-time) allow-discrete,
+    display var(--drawer-time) allow-discrete;
+}
+
+.sidebar-drawer[open]::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+@starting-style {
+  .sidebar-drawer[open] {
+    transform: translateX(-100%);
+  }
+
+  .sidebar-drawer[open]::backdrop {
+    background: rgb(0 0 0 / 0%);
+  }
+}

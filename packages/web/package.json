@@ -6,6 +6,10 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "scripts": {
+    "build": "vite build --logLevel warn",
+    "dev": "vite"
+  },
   "dependencies": {
     "@fontsource/inter": "5.3.1",
     "@fontsource/source-serif-4": "5.3.2",
