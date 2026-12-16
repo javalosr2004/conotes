@@ -133,6 +133,44 @@ A chat is an append-only file of events, `.conotes/chats/<id>.jsonl`:
 - **Install.** The runtime installs supported agents into `~/.conotes/agents` when its owner asks from the web app.
 - **Connectors.** MCP servers are configured on the runtime and passed to sessions. Their secrets stay there.
 
+### Compatible agents
+
+Every agent speaks ACP. The runtime finds the ones installed on its computer, and the owner turns each one on or off. The catalog is data in `runtime/agents.ts`, so adding one is one entry.
+
+| Agent       | Found by       | Started as                                   |
+| ----------- | -------------- | -------------------------------------------- |
+| Claude Code | `claude`       | `claude-agent-acp`, streams tool input       |
+| Codex       | `codex`        | `codex-acp`                                  |
+| Copilot     | `copilot`      | `copilot --acp`                              |
+| Gemini      | `gemini`       | `gemini --acp`                               |
+| OpenCode    | `opencode`     | `opencode acp`                               |
+| Cursor      | `cursor-agent` | `cursor-agent acp`                           |
+| Goose       | `goose`        | `goose acp`                                  |
+| Qwen Code   | `qwen`         | `qwen --acp`                                 |
+| Your own    | any command    | any ACP command the owner enters             |
+
+Models come from each agent's ACP session configuration. The picker groups them by agent, marks the current choice and shows effort only when the agent supports it.
+
+### Runtime UI
+
+The runtime has almost no UI of its own. The terminal shows four things and a link:
+
+```
+CoNotes runtime · MacBook
+Connected to team.example as Ana
+Agents   Claude Code ready · Codex needs sign-in · Gemini off
+Working  2 chats
+Manage   https://team.example/settings/computers/mac
+```
+
+Everything else happens in the web app under Settings → Computers, one card per runtime:
+
+- whether it is online, and what it mirrors;
+- each catalog agent: found or not installed, on or off, signed in or **Sign in**, plus **Install** for the ones the runtime can install;
+- who it is shared with, and its permission default.
+
+The same screen works from a phone.
+
 ### What agents get
 
 The working directory is the mirror. Files are the main interface. CoNotes adds four tools through an MCP server the runtime provides to every session, for what files cannot express:
@@ -252,26 +290,93 @@ Files named `*.hot.ts` are performance-sensitive and get a stricter lint profile
 | `runtime`    | A fake ACP agent: queueing, permissions, sign-in relay, mirror catch-up    |
 | `e2e`        | Playwright journeys in both local and team setups                          |
 
-`pnpm check` runs format, lint, typecheck and tests, and fails on any error. Implementation files stay at or under 500 lines, and tests and CSS at or under 800.
+## Checks and verification
 
-## Build order
+| Command               | Does                                                                                         |
+| --------------------- | -------------------------------------------------------------------------------------------- |
+| `pnpm format`         | Prettier writes. `pnpm format:check` only checks                                             |
+| `pnpm lint`           | ESLint with type-aware rules, zero warnings, package boundaries and the `*.hot.ts` profile    |
+| `pnpm typecheck`      | TypeScript with `strict`, `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, no emit |
+| `pnpm test`           | Unit, property and integration tests                                                         |
+| `pnpm check`          | All four plus the file size limits. Required before merging                                   |
+| `pnpm verify`         | Checks only what the working tree's changes affect. `--plan` shows what it would run, `--browser` adds the affected journeys |
+| `pnpm e2e`            | All browser journeys                                                                          |
+| `pnpm look <path>`    | Opens a page of a seeded workspace and saves screenshots, so an agent or a person can see a change |
 
-Phase 0, contracts: `protocol` schemas and `core` with its round-trip and merge tests.
+Browser verification uses `@playwright/test`:
 
-Then five tracks in parallel, each against the contracts and fakes:
+- **Every run saves its evidence** under `.verify/<run>/`: an HTML report, a screenshot after each journey step, and a trace for each failure that replays in the Playwright trace viewer. `.verify/` is ignored by git.
+- **Visual baselines.** Key screens have committed baseline screenshots at three widths (390, 1024 and 1440). `pnpm e2e --update` refreshes them after an intended change.
+- **`pnpm look`.**
+  - Usage: `pnpm look /Roadmap --width 390 --state chat-open` writes PNGs and prints their paths.
+  - It is how agents working on this repo check UI before saying it is done.
+  - It starts the app in local mode on a temporary copy of a fixture workspace.
+- **Fixtures** are plain folders in `e2e/fixtures/`, because a workspace is a folder. They hold only made-up content. A fake ACP agent streams scripted replies, edits and permission prompts, so agent journeys are deterministic.
+- **Each journey runs in both setups**: local, and team with a remote runtime. Console errors fail the journey.
+- **Accessibility.** Journeys check each screen with axe and fail on serious violations.
 
-1. **Editor:** schema, Markdown, plugins, node views
-2. **Web shell and design system:** layout, sidebar, tabs, chat UI, comments UI
-3. **Server:** workspace host, sync, saving, watcher, history
-4. **Runtime:** ACP hosts, CoNotes tools, queue, permissions
-5. **Accounts:** store drivers, auth, members, links, pairing
+Implementation files stay at or under 500 lines, and tests, journeys and CSS at or under 800.
 
-Milestones:
+## Phases
 
-1. Local, one person: edit pages that are `.md` files live, with history.
-2. Local agents: chat, live edits, comments sent to agents, permissions.
-3. Team: accounts, share links, remote runtimes with mirrors, sign-in from the web.
-4. Jobs and webhooks as turn events.
+Each phase ends when its exit check passes in `pnpm check` and `pnpm e2e`.
+
+**Phase 0: foundation**
+
+- **Scope:** the pnpm workspace with the seven packages, TypeScript, Prettier, ESLint with the boundary and hot-path rules, the size check, `verify`, the Playwright setup with reports, baselines and `look`, the fake ACP agent, and an `AGENTS.md` for this repo.
+- **Contracts:** the `protocol` schemas, plus `core` with the Markdown round trip and the block diff and merge.
+- **Exit:** `pnpm check` passes, `pnpm look` captures an empty app shell, and round-trip property tests pass.
+
+**Phase 1: local writing**
+
+- **Scope:**
+  - the server's workspace host, sync, log, saving, watcher and history;
+  - the editor;
+  - the web shell: sidebar, tabs, quick find, outline, toolbar, selection bubble, slash menu;
+  - the design system.
+- **Exit:**
+  - edit pages that are `.md` files live in two tabs;
+  - an edit made in another program appears live;
+  - switching and creating pages never reloads;
+  - restoring a version works;
+  - baselines are committed.
+
+**Phase 2: local agents**
+
+- **Scope:**
+  - the runtime in-process, with the catalog and Settings → Computers;
+  - chat with streamed replies, steps, sources and artifacts;
+  - the four CoNotes tools;
+  - the per-chat queue and permission prompts;
+  - comments with Send to agent;
+  - undoing a turn.
+- **Exit:**
+  - two chats run at once;
+  - a comment sent before any session exists starts one;
+  - an agent's live edit streams in with its caret;
+  - the turn undoes cleanly.
+
+**Phase 3: team**
+
+- **Scope:**
+  - accounts and both store drivers;
+  - members, invitations and share links;
+  - pairing and remote runtimes with mirrors;
+  - sign-in from the web;
+  - roles enforced on agents;
+  - the Docker image and a Fly.io template.
+- **Exit:**
+  - two people and one remote runtime work in one workspace;
+  - a viewer's agent cannot write;
+  - a mirror catches up after being offline;
+  - the same journeys pass against SQLite and Postgres.
+
+**Phase 4: work that starts itself**
+
+- **Scope:** jobs on a schedule, webhooks as turn events, and turns that wait for an offline runtime.
+- **Exit:** a scheduled job runs on a shared always-on runtime and its chat shows the run.
+
+Inside a phase, work splits along packages: editor, web, server, runtime and accounts. Each package builds against `protocol` and the fakes, not against each other.
 
 ## Not in v1
 
