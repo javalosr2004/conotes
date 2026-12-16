@@ -7,7 +7,7 @@ import { readOrder, writeOrder } from "../workspace/order";
 import { childrenFolder, joinPath, pageFilePath } from "../workspace/scanTree";
 import type { FileCache, Tree, TreeItem } from "../workspace/scanTree";
 import { RequestError } from "../workspace/requestError";
-import { freeFileName, freeStem } from "./fileNames";
+import { freeFileName, freeStem, nameKey } from "./fileNames";
 import { hrefTargets, relinkSteps } from "./links";
 import type { PathMove } from "./links";
 
@@ -22,7 +22,8 @@ export interface OperationsContext {
 
 export function itemAt(tree: Tree, path: string): TreeItem {
   const item = tree.byPath.get(path);
-  if (item === undefined) throw new RequestError("not-found", `No ${path}`);
+  if (item === undefined)
+    throw new RequestError("not-found", `Nothing is at ${path} now`);
   return item;
 }
 
@@ -41,10 +42,8 @@ export async function takenNames(
   except: readonly string[] = [],
 ): Promise<Set<string>> {
   const names = await readdir(join(root, folder)).catch((): string[] => []);
-  const skip = new Set(except.map((name) => name.toLowerCase()));
-  return new Set(
-    names.map((name) => name.toLowerCase()).filter((name) => !skip.has(name)),
-  );
+  const skip = new Set(except.map(nameKey));
+  return new Set(names.map(nameKey).filter((name) => !skip.has(name)));
 }
 
 export async function placeInOrder(
@@ -93,19 +92,31 @@ export async function createPage(
     throw new RequestError("bad-message", "That page id is taken");
   }
   const folder = folderOf(tree, parent);
-  const stem = freeStem(title, await takenNames(context.root, folder));
-  const name = `${stem}.md`;
-  const frontmatter = withFrontmatterField(
-    withFrontmatterField("", "id", pageId),
-    "title",
-    titleField(stem, title),
-  );
+  const taken = await takenNames(context.root, folder);
   await mkdir(join(context.root, folder), { recursive: true });
-  const path = joinPath(folder, name);
-  context.wrote(path, frontmatter);
-  await writeFile(join(context.root, path), frontmatter, { flag: "wx" });
-  await placeInOrder(context.root, tree, folder, name, null);
-  await context.rescan();
+  for (let attempt = 0; ; attempt += 1) {
+    const stem = freeStem(title, taken);
+    const name = `${stem}.md`;
+    const frontmatter = withFrontmatterField(
+      withFrontmatterField("", "id", pageId),
+      "title",
+      titleField(stem, title),
+    );
+    const path = joinPath(folder, name);
+    context.wrote(path, frontmatter);
+    try {
+      await writeFile(join(context.root, path), frontmatter, { flag: "wx" });
+    } catch (error) {
+      const exists =
+        error instanceof Error && "code" in error && error.code === "EEXIST";
+      if (!exists || attempt >= 20) throw error;
+      taken.add(nameKey(name));
+      continue;
+    }
+    await placeInOrder(context.root, tree, folder, name, null);
+    await context.rescan();
+    return;
+  }
 }
 
 export async function persistPage(

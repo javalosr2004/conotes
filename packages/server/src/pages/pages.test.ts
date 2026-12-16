@@ -377,3 +377,41 @@ test("renaming a file keeps its place and its links", async () => {
   );
   await host.close();
 });
+
+test("names that differ only by case or accent form get their own file", async () => {
+  const folder = await makeWorkspace({ "notes.md": "n\n" });
+  const host = await WorkspaceHost.open(folder, quick);
+  const ana = new TestClient(host, "ana");
+  const titles = ["Notes", "Café", "Café", "CAFÉ"];
+  const ids = [
+    "4a7a4c1e-2f6b-4d3a-9c1e-5b6d7e8f9a01",
+    "4a7a4c1e-2f6b-4d3a-9c1e-5b6d7e8f9a02",
+    "4a7a4c1e-2f6b-4d3a-9c1e-5b6d7e8f9a03",
+    "4a7a4c1e-2f6b-4d3a-9c1e-5b6d7e8f9a04",
+  ];
+  for (const [index, title] of titles.entries()) {
+    await ana.request({
+      v: 1,
+      type: "page.create",
+      pageId: ids[index] ?? uuid,
+      parent: null,
+      title,
+    });
+  }
+  const names = (await filesIn(folder)).map((name) => name.normalize("NFC"));
+  assert.deepEqual(names, [
+    "CAF\u00c9 3.md",
+    "Caf\u00e9 2.md",
+    "Caf\u00e9.md",
+    "Notes 2.md",
+    "notes.md",
+  ]);
+  await ana.request({
+    v: 1,
+    type: "page.rename",
+    path: "Notes 2.md",
+    title: "NOTES",
+  });
+  assert.ok((await filesIn(folder)).includes("NOTES 2.md"));
+  await host.close();
+});

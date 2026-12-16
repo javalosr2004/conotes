@@ -2,8 +2,13 @@
 const unsafeCharacters = /[/\\:*?"<>|\u0000-\u001f\u007f]/g;
 const maxStemLength = 120;
 
+export function nameKey(name: string): string {
+  return name.normalize("NFC").toLowerCase();
+}
+
 export function safeStem(title: string): string {
   const stem = title
+    .normalize("NFC")
     .replace(unsafeCharacters, "-")
     .replace(/^[\s.]+/, "")
     .replace(/[\s.]+$/, "")
@@ -18,8 +23,8 @@ export function freeStem(
 ): string {
   const stem = safeStem(title);
   const taken = (candidate: string): boolean =>
-    takenNames.has(candidate.toLowerCase()) ||
-    takenNames.has(`${candidate}.md`.toLowerCase());
+    takenNames.has(nameKey(candidate)) ||
+    takenNames.has(nameKey(`${candidate}.md`));
   if (!taken(stem)) return stem;
   for (let number = 2; ; number += 1) {
     const candidate = `${stem} ${number}`;
@@ -31,12 +36,12 @@ export function freeFileName(
   name: string,
   takenNames: ReadonlySet<string>,
 ): string {
-  if (!takenNames.has(name.toLowerCase())) return name;
+  if (!takenNames.has(nameKey(name))) return name;
   const dot = name.lastIndexOf(".");
   const stem = dot > 0 ? name.slice(0, dot) : name;
   const extension = dot > 0 ? name.slice(dot) : "";
   for (let number = 2; ; number += 1) {
     const candidate = `${stem} ${number}${extension}`;
-    if (!takenNames.has(candidate.toLowerCase())) return candidate;
+    if (!takenNames.has(nameKey(candidate))) return candidate;
   }
 }
