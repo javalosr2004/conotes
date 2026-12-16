@@ -9,6 +9,7 @@ import "./nodes/codeBlock/codeBlock.css";
 import "./nodes/image/image.css";
 import "./nodes/pageChip/pageChip.css";
 import "./nodes/svg/svg.css";
+import "./nodes/table/table.css";
 import "./nodes/taskItem/taskItem.css";
 import "./nodes/toggle/toggle.css";
 

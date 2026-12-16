@@ -11,6 +11,7 @@ import { codeBlockNodeView } from "./codeBlock/codeBlockView";
 import { imageNodeView } from "./image/imageView";
 import { pageChipNodeView } from "./pageChip/pageChipView";
 import { svgNodeView } from "./svg/svgView";
+import { tableNodeView } from "./table/tableView";
 import { taskItemNodeView } from "./taskItem/taskItemView";
 import { toggleNodeView, toggleSummaryNodeView } from "./toggle/toggleView";
 
@@ -44,6 +45,7 @@ export function createNodeViews(
     ...views,
     chart: (node, view) => chartNodeView(node, view.dom.ownerDocument),
     svg: svgNodeView,
+    table: tableNodeView,
     artifact: (node, view) => artifactNodeView(node, view, links),
     page_chip: (node, view) => pageChipNodeView(node, view, links),
     image: (node, view) => imageNodeView(node, view, links),
