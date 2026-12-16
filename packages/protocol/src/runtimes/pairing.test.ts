@@ -1,5 +1,6 @@
 import {
   pairingApproveRequestSchema,
+  pairingCodeRequestSchema,
   pairingPreviewSchema,
   pairingStartRequestSchema,
   pairingStartedSchema,
@@ -29,8 +30,25 @@ testExamples("pairing started", pairingStartedSchema, {
 });
 
 testExamples("pairing preview", pairingPreviewSchema, {
-  accepts: [{ name: "MacBook", expiresAt: ids.at }],
-  rejects: [{ name: "MacBook" }, { name: "", expiresAt: ids.at }],
+  accepts: [
+    {
+      name: "MacBook",
+      expiresAt: ids.at,
+      workspaces: [{ id: ids.workspace, name: "Team notes", private: false }],
+    },
+  ],
+  rejects: [
+    { name: "MacBook", expiresAt: ids.at },
+    { name: "", expiresAt: ids.at, workspaces: [] },
+  ],
+});
+
+testExamples("pairing code request", pairingCodeRequestSchema, {
+  accepts: [{ code: "WDJB-MJHT" }],
+  rejects: [
+    { code: "WDJB" },
+    { code: "WDJB-MJHT", workspaceId: ids.workspace },
+  ],
 });
 
 testExamples("pairing approve request", pairingApproveRequestSchema, {
@@ -50,6 +68,7 @@ testExamples("pairing state", pairingStateSchema, {
       runtimeId: "6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
       token: secrets.otherToken,
       workspaceId: ids.workspace,
+      workspaceName: "Team notes",
       owner: "Ana",
     },
   ],

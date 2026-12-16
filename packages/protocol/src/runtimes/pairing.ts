@@ -33,6 +33,17 @@ export const pairingStartedSchema = z.strictObject({
 export const pairingPreviewSchema = z.strictObject({
   name: runtimeNameSchema,
   expiresAt: timestampSchema,
+  workspaces: z.array(
+    z.strictObject({
+      id: workspaceIdSchema,
+      name: z.string().min(1),
+      private: z.boolean(),
+    }),
+  ),
+});
+
+export const pairingCodeRequestSchema = z.strictObject({
+  code: pairingCodeSchema,
 });
 
 export const pairingApproveRequestSchema = z.strictObject({
@@ -48,6 +59,7 @@ export const pairingStateSchema = z.discriminatedUnion("state", [
     runtimeId: runtimeIdSchema,
     token: secretTokenSchema,
     workspaceId: workspaceIdSchema,
+    workspaceName: z.string().min(1),
     owner: personNameSchema,
   }),
 ]);
@@ -77,6 +89,7 @@ export type Sealed = z.infer<typeof sealedSchema>;
 export type PairingStartRequest = z.infer<typeof pairingStartRequestSchema>;
 export type PairingStarted = z.infer<typeof pairingStartedSchema>;
 export type PairingPreview = z.infer<typeof pairingPreviewSchema>;
+export type PairingCodeRequest = z.infer<typeof pairingCodeRequestSchema>;
 export type PairingApproveRequest = z.infer<typeof pairingApproveRequestSchema>;
 export type PairingState = z.infer<typeof pairingStateSchema>;
 export type SignInStep = z.infer<typeof signInStepSchema>;

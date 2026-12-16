@@ -19,6 +19,14 @@ export { workspaceFileSchema, type WorkspaceFile } from "./files/workspaceFile";
 export { orderFileSchema, type OrderFile } from "./files/orderFile";
 export { writtenFileSchema, type WrittenFile } from "./files/writtenFile";
 export {
+  connectionSchema,
+  connectionsFileSchema,
+  mirrorStateFileSchema,
+  type Connection,
+  type ConnectionsFile,
+  type MirrorStateFile,
+} from "./files/mirrorFiles";
+export {
   historyEntrySchema,
   historyIndexSchema,
   type HistoryEntry,
@@ -137,6 +145,7 @@ export {
 } from "./accounts/accountRequests";
 export {
   pairingApproveRequestSchema,
+  pairingCodeRequestSchema,
   pairingCodeSchema,
   pairingPreviewSchema,
   pairingStartRequestSchema,
@@ -146,6 +155,7 @@ export {
   sealedSchema,
   signInStepSchema,
   type PairingApproveRequest,
+  type PairingCodeRequest,
   type PairingPreview,
   type PairingStartRequest,
   type PairingStarted,

@@ -8,7 +8,8 @@ import { trashItemSchema } from "./trashItem";
 import { turnChangesFileSchema } from "./turnChangesFile";
 import { favoritesFileSchema } from "./favoritesFile";
 import { runtimeSettingsFileSchema } from "./runtimeSettingsFile";
-import { ids, testExamples } from "../testing/examples";
+import { connectionsFileSchema, mirrorStateFileSchema } from "./mirrorFiles";
+import { ids, secrets, testExamples } from "../testing/examples";
 
 testExamples("workspace.json", workspaceFileSchema, {
   accepts: [{ id: ids.workspace, name: "Team notes", formatVersion: 1 }],
@@ -248,5 +249,43 @@ testExamples("runtime.json", runtimeSettingsFileSchema, {
     { ...settings, custom: [{ id: "My Agent", name: "x", command: ["x"] }] },
     { ...settings, custom: [{ id: "x", name: "x", command: [] }] },
     { ...settings, secret: "key" },
+  ],
+});
+
+const connection = {
+  server: "https://team.example",
+  runtimeId: "6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+  token: secrets.token,
+  workspaceId: ids.workspace,
+  workspaceName: "Team notes",
+  owner: "Ana",
+  publicKey: secrets.publicKey,
+  privateKey: secrets.publicKey,
+};
+
+testExamples("connections.json", connectionsFileSchema, {
+  accepts: [{}, { "https://team.example": connection }],
+  rejects: [
+    { "https://team.example": { ...connection, token: "short" } },
+    { "https://team.example": { ...connection, server: "ftp://team" } },
+  ],
+});
+
+testExamples("mirror state", mirrorStateFileSchema, {
+  accepts: [
+    { seq: 0, files: {}, listed: {} },
+    {
+      seq: 42,
+      files: {
+        "Roadmap.md": { hash, version: 3 },
+        "a.png": { hash, version: null },
+      },
+      listed: { "video.mp4": { size: 30_000_000, sha256: hash } },
+    },
+  ],
+  rejects: [
+    { seq: -1, files: {}, listed: {} },
+    { seq: 1, files: { "../out.md": { hash, version: 1 } }, listed: {} },
+    { seq: 1, files: {} },
   ],
 });
