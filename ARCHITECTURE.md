@@ -57,10 +57,12 @@ Team notes/
   Roadmap/                 children and attachments of Roadmap.md
     Q1 plan.md
     diagram.png
-  Research/                a folder with no page of the same name
+  Research/                a folder with no Research.md is a page with an empty body
     Sources.md
+    scripts/fetch.py       any file; shown in its page's Files list
   report.html              any .html or .svg file is an artifact
   AGENTS.md                instructions, also allowed in any folder
+  .gitignore               also keeps files out of the sidebar, search and mirrors
   .conotes/
     workspace.json         id, name, format version
     log/<page-id>.jsonl    edits not yet in the .md file
@@ -68,17 +70,41 @@ Team notes/
     chats/<chat-id>.jsonl  append-only chat events
     threads/<page-id>.json comments and their anchors
     jobs/<name>.md         scheduled agent work, schedule in frontmatter
+    jobs/<name>/           the job's own scripts and notes, kept between runs
+    order.json             manual order of pages, per folder
+    trash/                 deleted pages and files, restorable
+    scratch/<chat-id>/     throwaway work, stays on the runtime that made it
 ```
 
 Rules:
 
-- **One tree.** A page `X.md` holds its children and attachments in `X/`. A directory without a matching page is a folder. There is no separate parent field or folder table.
+- **One tree, one kind of item.**
+  - A page `X.md` holds its children and files in `X/`. There is no separate parent field or folder table.
+  - The sidebar shows only pages. A directory without a matching `X.md` appears as a page with an empty body. Writing in it creates `X.md`.
+  - On disk, folders stay ordinary folders. Agents create them, write scripts and run them freely.
+- **Pages show their files.** Opening a page lists its child pages, then a **Files** list of everything else in its folder, such as scripts, data and images. Each file opens in a viewer, and artifacts open live. Artifacts also appear in the sidebar, with their own icon.
+- **Ignored files.** `.gitignore` and `.conotesignore` keep files such as `node_modules`, virtual environments and build output out of the sidebar, search and mirrors.
+- **Order.**
+  - Pages are ordered by hand, as in Notion.
+  - The order is kept in `.conotes/order.json` as file names per folder. New pages go to the end.
+  - Files the order does not know yet, such as ones an agent just created, follow alphabetically.
 - **Identity.** Each page has `id: <uuid>` in frontmatter. The editor hides it. If an agent removes it, the server restores it on the next read. Links, tabs, comments and chats point at ids, so renames and moves never break them.
-- **Titles.** The file name is the title. If the title has characters a file name cannot hold, the exact title is kept in frontmatter as `title:`. Renaming a title renames the file.
+- **Titles.** The file name is the title.
+  - If the title has characters a file name cannot hold, or another page in the folder already has it, the file gets a safe or numbered name, such as `Notes 2.md`, and the exact title is kept in frontmatter as `title:`.
+  - Renaming a title renames the file.
+- **Icons** are an optional frontmatter field, `icon:`.
+- **Links between pages** are relative Markdown links, so they work in any Markdown tool.
+  - A link to a child page in the body shows as a page chip.
+  - When a page is renamed or moved in CoNotes, the server rewrites every link to it.
+  - When an agent moves a file itself, the watcher sees the same `id:` at a new path and treats it as a move, not a delete.
+- **Trash.** Deleting moves pages and files to `.conotes/trash/`, from where they can be restored.
 - **Attachments** are plain files in the page's folder, linked with relative paths, so the Markdown stays readable anywhere.
 - **Artifacts** are `.html` and `.svg` files. They are revised in place, and their versions come from history like pages.
 - **Instructions** are `AGENTS.md` files. Agents already read them, so a folder's instructions apply to everything inside it without CoNotes code.
+- **Scripts run on runtimes, never on the server.** Mirrors do not sync the executable bit. A script that arrives from someone else's agent runs only when an agent runs it through its normal permission prompt.
+- **Scratch.** Each chat may use `.conotes/scratch/<chat-id>/` for throwaway work. It stays on the runtime that made it.
 - **`.conotes/` is not shown** in the sidebar. Agents may read it. Only the server writes `log/` and `history/`.
+- **Private and shared.** Each person has a private workspace. Teams share workspaces. The workspace switcher shows both, the way Notion separates Private from Teamspaces.
 
 ## Live editing and saving
 
@@ -270,9 +296,17 @@ ACP `session/request_permission` goes to the person who started the turn, inline
 | Team  | Email and password, hashed with `node:crypto` scrypt, and an HTTP-only session cookie. SMTP is optional. Without it, invitations and password resets are links an owner copies |
 
 - **Roles** are owner, editor, commenter and viewer, per workspace member.
-- **Share links** grant a role on one page and everything under it, and can be revoked. Guests choose a display name.
+- **Page access.**
+  - People and share links can be given a role on one page and everything under it. Links can be revoked, and guests choose a display name.
+  - Rules attach to page ids, so moves and renames keep them. The nearest rule up the tree wins, as in Notion.
+- **Restrict, when it ships.** A restricted page is open only to the people listed on it, overriding workspace access. Everything that reads files must respect it:
+  - mirrors receive only what their owner can open, and writes elsewhere are rejected;
+  - a shared runtime keeps a separate filtered mirror for each person who uses it;
+  - links, search, the sidebar, backlinks and history never reveal a restricted page's title or content;
+  - chats are visible only to the person who started them unless shared;
+  - moving a page says who gains or loses access before it happens.
 - **Checks.** Every message is checked on the server against the user, the workspace and the page path. Runtimes authenticate with their key.
-- **Storage.** Tables: `users`, `sessions`, `workspaces`, `members`, `invitations`, `links`, `runtimes`, `preferences`. One `Store` interface with two drivers, `node:sqlite` by default and `postgres.js` for any Postgres. Both drivers pass the same contract tests. SQL stays in the subset both support.
+- **Storage.** Tables: `users`, `sessions`, `workspaces`, `members`, `grants`, `invitations`, `links`, `runtimes`, `preferences`. One `Store` interface with two drivers, `node:sqlite` by default and `postgres.js` for any Postgres. Both drivers pass the same contract tests. SQL stays in the subset both support.
 
 ## Packages
 
@@ -472,11 +506,51 @@ Each phase ends when its exit check passes in `pnpm check` and `pnpm e2e`.
 
 Inside a phase, work splits along packages: editor, web, server, runtime and accounts. Each package builds against `protocol` and the fakes, not against each other.
 
+## Features in v1
+
+**Writing**
+
+- **Blocks:** title, headings, paragraphs, bold, italic, strikethrough, inline code, links, bulleted, numbered and task lists, quotes, code blocks, dividers, images and files, and page chips.
+- **Tables:** GitHub-flavored Markdown tables.
+  - header row, column alignment, inline formatting in cells;
+  - add and remove rows and columns, Tab between cells;
+  - paste from spreadsheets;
+  - wide tables scroll on their own.
+
+  Merged cells, header columns and lists inside cells are not supported, because Markdown tables cannot hold them.
+- **Toggles** are stored as `<details>` with a `<summary>`, which GitHub and most Markdown viewers render.
+- **Callouts** are stored as GitHub alerts, such as `> [!NOTE]`.
+- **Embedded blocks:** charts, and live SVG and HTML artifacts.
+- **Editing controls:** slash menu, selection bubble, bottom toolbar, outline rail, and the compact outline selector on small screens.
+
+**Organizing**
+
+- Sidebar tree with manual order, drag and drop, favorites, and **Move to…**
+- Tabs, quick find with full-text search, private and shared workspaces, trash.
+
+**Together**
+
+- Live editing with carets, including agents' carets and following an agent.
+- Comments anchored to text in the margin, with **Send to agent**.
+- Version history with preview and **Restore**.
+- Members, page access and share links.
+
+**Agents**
+
+- Chat per person with streamed replies, steps, sources and artifacts with versions.
+- Live edits and long edits.
+- Undo per agent turn.
+- Permission prompts and questions.
+- A model picker grouped by agent.
+- The compatible agents through user runtimes, sign-in from the web.
+- Jobs and webhooks (phase 4).
+
 ## Not in v1
 
 - Databases
 - Separate block types for flows, widgets and diagrams, which become artifacts
-- Page restriction that overrides workspace access
+- Restricting a page so it overrides workspace access, if not confirmed for v1
+- Merged table cells
 - Metering beyond hard limits
 - Managed hosting and our own sandboxes
 - Object storage
@@ -485,6 +559,6 @@ Inside a phase, work splits along packages: editor, web, server, runtime and acc
 
 ## Open questions
 
-- Manual page order in the sidebar, or sorted by title with favorites per person.
+- Restrict in v1 or later. Adding people per page and share links are in v1 either way.
 - Whether history should become a hidden git repository so agents get `log` and `diff`, once plain snapshots prove too limited.
-- The size limit for syncing binaries to mirrors.
+- The size limit for syncing binaries to mirrors. The proposed default is 20 MB per file.
