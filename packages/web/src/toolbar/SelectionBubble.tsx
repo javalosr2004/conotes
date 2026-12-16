@@ -20,7 +20,8 @@ export function SelectionBubble(): ReactElement | null {
   const [menuOpen, setMenuOpen] = useState(false);
   const [inside, setInside] = useState(false);
   const bar = useRef<HTMLDivElement | null>(null);
-  const hasSelection = snapshot !== null && !snapshot.empty;
+  const hasSelection =
+    snapshot !== null && !snapshot.empty && !snapshot.wholeBlocks;
   const visible = hasSelection && (proseFocused || inside || menuOpen);
   const { setFloating, style } = useEditorFloating({
     rect: visible ? () => editor.selectionRect() : null,

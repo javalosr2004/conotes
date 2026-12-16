@@ -12,6 +12,7 @@ import {
   useUi,
   useWorkspace,
 } from "../workspace/WorkspaceContext";
+import { BlockBox } from "./BlockBox";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { PageEditorContext } from "./PageEditorContext";
 import { PageFiles } from "./PageFiles";
@@ -67,6 +68,7 @@ export function PageView({
         </div>
         {active && context !== null && (
           <>
+            {pane !== null && <BlockBox pane={pane} editor={context.editor} />}
             <div ref={setDock} className="toolbar-dock">
               <BottomToolbar />
             </div>

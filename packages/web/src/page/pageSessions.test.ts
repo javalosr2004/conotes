@@ -78,6 +78,7 @@ function harness(open = true) {
       blockElement: () => null,
       scrollToBlock: () => undefined,
       focus: () => undefined,
+      selectBlocksIn: () => undefined,
     };
     return handle;
   };

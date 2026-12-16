@@ -1,6 +1,7 @@
 import { redo, redoDepth, undo, undoDepth } from "prosemirror-history";
 import type { Command, EditorState } from "prosemirror-state";
 import { blockIds } from "../plugins/blockIds";
+import { BlockSelection } from "../plugins/blockSelection";
 import { slashTrigger } from "../plugins/slashTrigger";
 import { numberAttr } from "../schema/attrs";
 import { blockCommands, currentBlock } from "./blocks";
@@ -36,6 +37,7 @@ export interface Heading {
 export interface EditorSnapshot {
   selection: { anchor: number; head: number };
   empty: boolean;
+  wholeBlocks: boolean;
   block: BlockKind | null;
   marks: MarkKind[];
   link: string | null;
@@ -69,6 +71,7 @@ export function snapshotOf(
   return {
     selection: { anchor, head },
     empty,
+    wholeBlocks: state.selection instanceof BlockSelection,
     block: currentBlock(state),
     marks: activeMarks(state),
     link: currentLink(state),

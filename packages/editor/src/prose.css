@@ -178,6 +178,10 @@
   content: none;
 }
 
+.conotes-prose.ProseMirror-hideselection {
+  caret-color: transparent;
+}
+
 .conotes-prose.ProseMirror-hideselection *::selection {
   background: transparent;
 }
@@ -237,8 +241,7 @@
   }
 }
 
-.conotes-prose > .ProseMirror-selectednode,
-.conotes-prose li.ProseMirror-selectednode {
+.conotes-prose .block-selected {
   border-radius: 4px;
   background-color: #5b82a633;
   box-shadow: 0 0 0 4px #5b82a633;

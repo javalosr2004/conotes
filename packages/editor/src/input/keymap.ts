@@ -8,7 +8,6 @@ import {
   sinkListItem,
   splitListItem,
 } from "prosemirror-schema-list";
-import { NodeSelection, TextSelection } from "prosemirror-state";
 import type { Command, Plugin } from "prosemirror-state";
 import { goToNextCell } from "prosemirror-tables";
 import { markCommands } from "../commands/marks";
@@ -20,6 +19,11 @@ import {
   outdentCode,
 } from "../nodes/codeBlock/codeKeys";
 import { backspaceInSummary, enterInSummary } from "../nodes/toggle/toggle";
+import {
+  extendBlocks,
+  leaveEditor,
+  selectBlock,
+} from "../plugins/blockSelection";
 import { checkedAttr } from "../schema/attrs";
 
 const item = schema.nodes.list_item;
@@ -85,29 +89,6 @@ export const outdent: Command = chainCommands(
   insideListOrTable,
 );
 
-const blockParents = new Set(["doc", "bullet_list", "ordered_list"]);
-
-const selectBlock: Command = (state, dispatch) => {
-  if (!(state.selection instanceof TextSelection)) return false;
-  const { $from } = state.selection;
-  for (let depth = $from.depth; depth > 0; depth -= 1) {
-    if (!blockParents.has($from.node(depth - 1).type.name)) continue;
-    dispatch?.(
-      state.tr.setSelection(
-        NodeSelection.create(state.doc, $from.before(depth)),
-      ),
-    );
-    return true;
-  }
-  return false;
-};
-
-const leaveEditor: Command = (_state, _dispatch, view) => {
-  if (view === undefined) return false;
-  view.dom.blur();
-  return true;
-};
-
 export function editorKeymaps(): Plugin[] {
   return [
     keymap({
@@ -121,6 +102,8 @@ export function editorKeymaps(): Plugin[] {
       Tab: chainCommands(indentCode, indent),
       "Shift-Tab": chainCommands(outdentCode, outdent),
       Escape: chainCommands(selectBlock, leaveEditor),
+      "Shift-ArrowUp": extendBlocks(-1),
+      "Shift-ArrowDown": extendBlocks(1),
       [languageShortcut]: focusCodeLanguage,
       "Mod-]": sinkListItem(item),
       "Mod-[": liftListItem(item),

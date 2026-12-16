@@ -34,6 +34,8 @@ import { editorKeymaps } from "./input/keymap";
 import { createMarkViews, createNodeViews } from "./nodes/nodeViews";
 import { svgEditing } from "./nodes/svg/svgView";
 import { tableCaretPlugin } from "./nodes/table/tableView";
+import { blockSelectionPlugin, blocksInBox } from "./plugins/blockSelection";
+import type { Box } from "./plugins/blockSelection";
 import { togglePlugin } from "./nodes/toggle/toggle";
 import { arrivalPlugin, markRemote } from "./plugins/arrival";
 import { blockIdsPlugin } from "./plugins/blockIds";
@@ -96,6 +98,7 @@ export interface EditorHandle {
   blockElement(id: string): HTMLElement | null;
   scrollToBlock(id: string): void;
   focus(): void;
+  selectBlocksIn(box: Box): void;
   destroy(): void;
 }
 
@@ -116,6 +119,7 @@ export function editorPlugins(version: number, clientId: string): Plugin[] {
     togglePlugin,
     svgEditing,
     tableCaretPlugin,
+    blockSelectionPlugin,
   ];
 }
 
@@ -367,6 +371,14 @@ export function createEditor(
         block: "start",
         behavior: reduced ? "auto" : "smooth",
       });
+    },
+    selectBlocksIn(box) {
+      const selection = blocksInBox(view, box);
+      if (selection === null) return;
+      if (!selection.eq(view.state.selection)) {
+        view.dispatch(view.state.tr.setSelection(selection));
+      }
+      view.focus();
     },
     focus() {
       view.focus();

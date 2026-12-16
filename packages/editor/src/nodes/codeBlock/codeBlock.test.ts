@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { schema } from "@conotes/core";
-import { NodeSelection, TextSelection } from "prosemirror-state";
+import { TextSelection } from "prosemirror-state";
+import { BlockSelection } from "../../plugins/blockSelection";
 import { docOf, mountView, n, paragraph, pressKey } from "../../testing/dom";
 
 function codeView(text: string, from: number, to = from) {
@@ -44,8 +45,8 @@ test("Escape selects the code block, and a second Escape leaves the editor", () 
   const view = codeView("one", 1);
   assert.equal(pressKey(view, "Escape"), true);
   const selection = view.state.selection;
-  assert.ok(selection instanceof NodeSelection);
-  assert.equal(selection.node.type, n.code_block);
+  assert.ok(selection instanceof BlockSelection);
+  assert.equal(selection.content().content.firstChild?.type, n.code_block);
   let blurred = false;
   view.dom.blur = () => {
     blurred = true;

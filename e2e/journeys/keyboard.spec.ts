@@ -60,7 +60,7 @@ test("Tab indents code, the language has its own key, Escape leaves", async ({
     async () => {
       await page.keyboard.press("Escape");
       await expect(
-        editor(page).locator(".code-block.ProseMirror-selectednode"),
+        editor(page).locator(".code-block.block-selected"),
       ).toBeVisible();
       await page.keyboard.press("Escape");
       expect(await proseFocused(page)).toBe(false);
