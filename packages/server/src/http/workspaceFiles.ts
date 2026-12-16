@@ -53,11 +53,12 @@ export function workspaceContentType(path: string): string {
   return contentTypes[extension] ?? "application/octet-stream";
 }
 
-function requestedPath(pathname: string): string | null {
+function requestedPath(pathname: string, prefix: string): string | null {
+  if (!pathname.startsWith(prefix)) return null;
   let path: string;
   try {
     path = pathname
-      .slice("/files/".length)
+      .slice(prefix.length)
       .split("/")
       .map((part) => decodeURIComponent(part))
       .join("/");
@@ -93,11 +94,14 @@ export async function respondWithWorkspaceFile(
   root: string,
   request: IncomingMessage,
   response: ServerResponse,
+  prefix = "/files/",
+  mayRead: (path: string) => boolean = () => true,
 ): Promise<void> {
   if (refuseWrites(request, response)) return;
   const { pathname } = new URL(request.url ?? "/", "http://localhost");
-  const path = requestedPath(pathname);
-  const file = path === null ? null : await fileInside(root, path);
+  const path = requestedPath(pathname, prefix);
+  const file =
+    path === null || !mayRead(path) ? null : await fileInside(root, path);
   if (path === null || file === null) {
     notFound(response);
     return;

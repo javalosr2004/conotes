@@ -10,10 +10,35 @@ import type { WebSocket } from "ws";
 import { RequestError } from "../workspace/requestError";
 import type { Listener, WorkspaceHost } from "../workspace/workspaceHost";
 
-export interface Person {
+export interface SocketPerson {
   userId: string;
   name: string;
+  session: string;
 }
+
+export interface WorkspaceSummary {
+  id: string;
+  name: string;
+  private: boolean;
+}
+
+export interface SocketDoor {
+  identify: (request: IncomingMessage) => SocketPerson | null;
+  workspacesOf: (person: SocketPerson) => WorkspaceSummary[];
+  open: (
+    person: SocketPerson,
+    workspaceId: string,
+  ) => Promise<WorkspaceHost | null>;
+}
+
+export interface Connection {
+  person: SocketPerson;
+  workspaceId: () => string | null;
+  send: (message: ServerMessage) => void;
+  close: (code: number, reason: string) => void;
+}
+
+export const accessEnded = 4003;
 
 const maxMessageBytes = 8 * 1024 * 1024;
 
@@ -49,8 +74,9 @@ function idOf(request: ClientMessage): { id?: string } {
 
 function connect(
   socket: WebSocket,
-  person: Person,
-  workspaces: ReadonlyMap<string, WorkspaceHost>,
+  person: SocketPerson,
+  door: SocketDoor,
+  connections: Set<Connection>,
 ): void {
   const send = (message: ServerMessage): void => {
     if (socket.readyState !== socket.OPEN) return;
@@ -71,13 +97,15 @@ function connect(
       await joined.host.handle(joined.listener, message);
       return;
     }
-    const host = workspaces.get(message.workspaceId);
-    if (host === undefined)
+    const host = await door.open(person, message.workspaceId);
+    if (host === null) {
       throw new RequestError("not-found", "No such workspace");
+    }
     if (joined !== null) await joined.host.leave(joined.listener);
     joined = null;
     const listener: Listener = {
-      ...person,
+      userId: person.userId,
+      name: person.name,
       clientId: message.clientId,
       send,
       close: () => {
@@ -124,7 +152,17 @@ function connect(
         });
       });
   });
+  const connection: Connection = {
+    person,
+    workspaceId: () => joined?.host.id ?? null,
+    send,
+    close: (code, reason) => {
+      socket.close(code, reason);
+    },
+  };
+  connections.add(connection);
   socket.on("close", () => {
+    connections.delete(connection);
     queue = queue
       .then(async () => {
         if (joined !== null) await joined.host.leave(joined.listener);
@@ -137,33 +175,29 @@ function connect(
   send({
     v: 1,
     type: "workspaces.listed",
-    workspaces: [...workspaces.values()].map(({ id, name }) => ({
-      id,
-      name,
-      private: true,
-    })),
+    workspaces: door.workspacesOf(person),
   });
 }
 
 export function acceptSockets(
   server: Server,
-  workspaces: ReadonlyMap<string, WorkspaceHost>,
-  identify: (request: IncomingMessage) => Person | null,
-): WebSocketServer {
+  door: SocketDoor,
+): { sockets: WebSocketServer; connections: ReadonlySet<Connection> } {
+  const connections = new Set<Connection>();
   const sockets = new WebSocketServer({
     noServer: true,
     maxPayload: maxMessageBytes,
   });
   server.on("upgrade", (request, stream, head) => {
     const { pathname } = new URL(request.url ?? "/", "http://localhost");
-    const person = pathname === "/socket" ? identify(request) : null;
+    const person = pathname === "/socket" ? door.identify(request) : null;
     if (person === null) {
       stream.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
       return;
     }
     sockets.handleUpgrade(request, stream, head, (socket) => {
-      connect(socket, person, workspaces);
+      connect(socket, person, door, connections);
     });
   });
-  return sockets;
+  return { sockets, connections };
 }

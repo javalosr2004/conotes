@@ -1,0 +1,178 @@
+import { randomBytes } from "node:crypto";
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { mkdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { readOrCreateSecret } from "../accounts/linkSecret";
+import { RateLimit } from "../accounts/rateLimit";
+import { ApiRefusal, sendRefusal } from "../http/apiMessages";
+import type { RunningServer } from "../http/startServer";
+import { respondWithWebApp } from "../http/webAppFiles";
+import { respondWithWorkspaceFile } from "../http/workspaceFiles";
+import { acceptSockets } from "../socket/acceptSockets";
+import type { Connection } from "../socket/acceptSockets";
+import { openStore } from "../store/store";
+import type { Store } from "../store/store";
+import { takeLock } from "../workspace/lockFile";
+import { WorkspaceHost } from "../workspace/workspaceHost";
+import type { HostOptions } from "../workspace/workspaceHost";
+import { answerAccessRequest } from "./accessRequests";
+import { answerAccountRequest } from "./accountRoutes";
+import { accessOf, visitorOf, workspacesOf } from "./team";
+import type { Team } from "./team";
+
+export interface TeamServerOptions {
+  dataFolder: string;
+  webAppFolder: string;
+  host: string;
+  port: number;
+  setupCode?: string | undefined;
+  now?: () => number;
+  hostOptions?: Omit<HostOptions, "accessOf" | "identity" | "accessRequests">;
+}
+
+export interface RunningTeamServer extends RunningServer {
+  setupLink: string | null;
+  store: Store;
+  workspace: (workspaceId: string) => Promise<WorkspaceHost>;
+}
+
+function newSetupCode(): string {
+  const text = randomBytes(15).toString("base64url");
+  return [0, 5, 10, 15].map((at) => text.slice(at, at + 5)).join("-");
+}
+
+export async function startTeamServer(
+  options: TeamServerOptions,
+): Promise<RunningTeamServer> {
+  const dataFolder = resolve(options.dataFolder);
+  await mkdir(join(dataFolder, "workspaces"), { recursive: true });
+  const releaseLock = await takeLock(join(dataFolder, "lock"));
+  const store = await openStore(
+    join(dataFolder, "conotes.db"),
+    options.now,
+  ).catch(async (error: unknown) => {
+    await releaseLock();
+    throw error;
+  });
+  const hosts = new Map<string, Promise<WorkspaceHost>>();
+  let connections: ReadonlySet<Connection> = new Set();
+  const team: Team = {
+    store,
+    secret: await readOrCreateSecret(join(dataFolder, "secret")),
+    connections: () => connections,
+    limits: {
+      signIn: new RateLimit(10, 60_000),
+      setup: new RateLimit(10, 60_000),
+    },
+    open: (workspaceId) => {
+      const known = hosts.get(workspaceId);
+      if (known !== undefined) return known;
+      const record = store.workspaces.get(workspaceId);
+      if (record === null) throw new Error(`No workspace ${workspaceId}`);
+      const opening = WorkspaceHost.open(
+        join(dataFolder, "workspaces", workspaceId),
+        {
+          ...options.hostOptions,
+          identity: { id: record.id, name: record.name },
+          accessOf: (userId) => accessOf(store, workspaceId, userId),
+          accessRequests: (listener, message) =>
+            answerAccessRequest(team, workspaceId, listener, message),
+        },
+      );
+      hosts.set(workspaceId, opening);
+      opening.catch(() => hosts.delete(workspaceId));
+      return opening;
+    },
+  };
+  const setupCode = store.accounts.needsSetup()
+    ? (options.setupCode ?? newSetupCode())
+    : null;
+  if (setupCode !== null) store.accounts.setSetupCode(setupCode);
+  const webAppFolder = resolve(options.webAppFolder);
+
+  const answer = async (
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<void> => {
+    const { pathname } = new URL(request.url ?? "/", "http://localhost");
+    if (pathname.startsWith("/api/")) {
+      await answerAccountRequest(team, request, response, pathname);
+      return;
+    }
+    if (!pathname.startsWith("/files/")) {
+      await respondWithWebApp(webAppFolder, request, response);
+      return;
+    }
+    const workspaceId = pathname.split("/")[2] ?? "";
+    const visitor = visitorOf(team, request);
+    const host =
+      visitor === null || store.workspaces.get(workspaceId) === null
+        ? null
+        : await team.open(workspaceId);
+    if (visitor === null || host === null) {
+      throw new ApiRefusal("not-found", "No such file");
+    }
+    await respondWithWorkspaceFile(
+      host.folder,
+      request,
+      response,
+      `/files/${workspaceId}/`,
+      (path) => host.access.roleAt(visitor.person.userId, path) !== null,
+    );
+  };
+  const server = createServer((request, response) => {
+    answer(request, response).catch((error: unknown) => {
+      if (response.headersSent) {
+        response.end();
+        return;
+      }
+      if (error instanceof ApiRefusal) {
+        sendRefusal(response, error);
+        return;
+      }
+      console.error(error);
+      sendRefusal(response, new ApiRefusal("bad-request", "That did not work"));
+    });
+  });
+  const sockets = acceptSockets(server, {
+    identify: (request) => visitorOf(team, request)?.person ?? null,
+    workspacesOf: (person) => workspacesOf(store, person),
+    open: async (person, workspaceId) =>
+      workspacesOf(store, person).some((item) => item.id === workspaceId)
+        ? team.open(workspaceId)
+        : null,
+  });
+  connections = sockets.connections;
+  await new Promise<void>((done, fail) => {
+    server.once("error", fail);
+    server.listen(options.port, options.host, done);
+  });
+  const address = server.address();
+  const port = typeof address === "object" && address ? address.port : 0;
+  const url = `http://${options.host}:${String(port)}`;
+  const setupLink = setupCode === null ? null : `${url}/setup#${setupCode}`;
+  return {
+    url,
+    link: setupLink ?? url,
+    setupLink,
+    store,
+    workspace: team.open,
+    close: async () => {
+      for (const socket of sockets.sockets.clients) socket.terminate();
+      sockets.sockets.close();
+      await new Promise<void>((done) => {
+        server.close(() => {
+          done();
+        });
+        server.closeAllConnections();
+      });
+      const opened = await Promise.allSettled(hosts.values());
+      for (const result of opened) {
+        if (result.status === "fulfilled") await result.value.close();
+      }
+      store.close();
+      await releaseLock();
+    },
+  };
+}
