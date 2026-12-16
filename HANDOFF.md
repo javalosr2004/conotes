@@ -69,7 +69,9 @@ From the old `src/web/layout.css` and `components.css`. Port these values exactl
   - drafted sections arrive with a 0.45 s ease-out;
   - working dots pulse every 1.6 s;
   - reduced motion turns all of it off.
-- **Logo:** two carets with text lines, a person on the left and an agent on the right. It is in the old `src/web/Logo.tsx` and `docs/conotes.svg`.
+- **Logo:** two carets with text lines, a person on the left in `--ink` and an agent on the right in orange, `#f97316`. It is already in this repo:
+  - `packages/web/src/brand/Logo.tsx` and `logo.css`. On first render, each text line grows out from its caret over 0.45 s with an ease-out, the second 0.4 s and the third 0.8 s after the first. The person's lines grow from the left and the agent's from the right. Reduced motion shows them at once.
+  - `packages/web/public/favicon.svg` is the same logo without the animation, which a browser tab would freeze at the start. It follows the system's light or dark mode.
 - **Artifact theme:** artifacts receive the same tokens as `--notr-*` CSS variables. The rebuild uses `--conotes-*`. See the old `src/web/artifacts/theme.ts`.
 
 For anything not listed, read the old CSS: `prose.css` (writing column), `chat/chat.css`, `chat/artifacts/artifact.css`, `editor/toolbar.css`, `comments/comments.css`, `workspace/sidebar/sidebar.css`, `ui/menu.css`.

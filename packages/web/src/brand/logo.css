@@ -1,0 +1,40 @@
+.logo .person {
+  --c: var(--ink);
+}
+.logo .agent {
+  --c: #f97316;
+}
+.logo .caret {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 26;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.logo .line {
+  fill: var(--c);
+  transform-box: fill-box;
+  animation: write 0.45s ease-out backwards;
+}
+.logo .person .line {
+  transform-origin: left;
+}
+.logo .agent .line {
+  transform-origin: right;
+}
+.logo .line:nth-of-type(2) {
+  animation-delay: 0.4s;
+}
+.logo .line:nth-of-type(3) {
+  animation-delay: 0.8s;
+}
+@keyframes write {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo .line {
+    animation: none;
+  }
+}
