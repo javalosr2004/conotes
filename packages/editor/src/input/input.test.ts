@@ -50,6 +50,69 @@ test("a box marker inside a list item checks that item", () => {
   assert.equal(list.textContent, "bread");
 });
 
+function itemsOf(view: ReturnType<typeof mountView>): string[] {
+  const items: string[] = [];
+  view.state.doc.forEach((list) => {
+    list.forEach((item) => {
+      const checked: unknown = item.attrs.checked;
+      const kind =
+        typeof checked === "boolean"
+          ? `task:${String(checked)}`
+          : list.type.name;
+      items.push(`${kind} ${item.textContent}`);
+      assert.equal(item.firstChild?.type.name, "paragraph", "no nested list");
+    });
+  });
+  return items;
+}
+
+test("a bullet marker in a fresh list item keeps the item instead of nesting", () => {
+  const view = typed("- first");
+  pressKey(view, "Enter");
+  typeText(view, "- second");
+  assert.deepEqual(itemsOf(view), ["bullet_list first", "bullet_list second"]);
+});
+
+test("a number marker in a fresh ordered item keeps one list", () => {
+  const view = typed("1. one");
+  pressKey(view, "Enter");
+  typeText(view, "2. two");
+  assert.deepEqual(itemsOf(view), ["ordered_list one", "ordered_list two"]);
+});
+
+test("a box marker in a bullet item turns that item into a task", () => {
+  const view = typed("- first");
+  pressKey(view, "Enter");
+  typeText(view, "[ ] todo");
+  assert.deepEqual(itemsOf(view), ["bullet_list first", "task:false todo"]);
+});
+
+test("a bullet marker in a task item turns it back into a bullet", () => {
+  const view = typed("[x] done");
+  pressKey(view, "Enter");
+  typeText(view, "- plain");
+  assert.deepEqual(itemsOf(view), ["task:true done", "bullet_list plain"]);
+});
+
+test("changing one item's list kind splits the list and changing back rejoins it", () => {
+  const item = (text: string) => n.list_item.create(null, paragraph(text));
+  const list = n.bullet_list.create(null, [item("a"), item("b"), item("c")]);
+  const view = mountView(docOf(list), 8);
+  typeText(view, "1. ");
+  assert.deepEqual(itemsOf(view), [
+    "bullet_list a",
+    "ordered_list b",
+    "bullet_list c",
+  ]);
+  typeText(view, "- ");
+  assert.deepEqual(itemsOf(view), [
+    "bullet_list a",
+    "bullet_list b",
+    "bullet_list c",
+  ]);
+  assert.equal(view.state.doc.childCount, 1);
+});
+
 test("a quote marker wraps the line in a quote", () => {
   assert.equal(typed("> said").state.doc.firstChild?.type, n.blockquote);
 });

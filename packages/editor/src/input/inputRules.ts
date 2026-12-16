@@ -5,10 +5,10 @@ import {
   textblockTypeInputRule,
   wrappingInputRule,
 } from "prosemirror-inputrules";
-import type { MarkType } from "prosemirror-model";
+import type { Attrs, MarkType, NodeType } from "prosemirror-model";
 import { TextSelection } from "prosemirror-state";
-import type { Plugin } from "prosemirror-state";
-import { findWrapping } from "prosemirror-transform";
+import type { EditorState, Plugin, Transaction } from "prosemirror-state";
+import { canJoin, findWrapping } from "prosemirror-transform";
 import { numberAttr } from "../schema/attrs";
 
 const nodes = schema.nodes;
@@ -32,37 +32,102 @@ function markRule(
   });
 }
 
-const taskRule = new InputRule(
-  /^\s*(?:[-+*]\s)?\[( |x|X)\]\s$/,
-  (state, match, start, end) => {
-    const checked = match[1] !== " ";
-    const $start = state.doc.resolve(start);
-    const itemDepth = $start.depth - 1;
+interface ItemKind {
+  list: NodeType;
+  attrs: Attrs | null;
+  checked: boolean | null;
+}
+
+function setItemKind(
+  state: EditorState,
+  start: number,
+  end: number,
+  kind: ItemKind,
+): Transaction | null {
+  const $start = state.doc.resolve(start);
+  const itemDepth = $start.depth - 1;
+  if (
+    itemDepth < 1 ||
+    $start.node(itemDepth).type !== nodes.list_item ||
+    $start.index(itemDepth) !== 0 ||
+    (kind.checked !== null && $start.parent.type !== nodes.paragraph)
+  ) {
+    return null;
+  }
+  const list = $start.node(itemDepth - 1);
+  const index = $start.index(itemDepth - 1);
+  const itemPos = $start.before(itemDepth);
+  const tr = state.tr
+    .delete(start, end)
+    .setNodeAttribute(itemPos, "checked", kind.checked);
+  if (list.type === kind.list) return tr;
+  if (index < list.childCount - 1) {
+    tr.split($start.after(itemDepth) - (end - start));
+  }
+  if (index > 0) tr.split(itemPos);
+  const listPos = index > 0 ? itemPos + 1 : $start.before(itemDepth - 1);
+  tr.setNodeMarkup(listPos, kind.list, kind.attrs);
+  const listEnd = tr.doc.resolve(listPos + 1).after();
+  for (const boundary of [listEnd, listPos]) {
+    const $boundary = tr.doc.resolve(boundary);
     if (
-      itemDepth > 0 &&
-      $start.node(itemDepth).type === nodes.list_item &&
-      $start.index(itemDepth) === 0
+      $boundary.nodeBefore?.type === $boundary.nodeAfter?.type &&
+      canJoin(tr.doc, boundary)
     ) {
-      return state.tr
-        .delete(start, end)
-        .setNodeAttribute($start.before(itemDepth), "checked", checked);
+      tr.join(boundary);
     }
-    const tr = state.tr.delete(start, end);
-    const $block = tr.doc.resolve(start);
-    const range = $block.blockRange();
-    const wrapping = range && findWrapping(range, nodes.bullet_list);
-    if (range === null || wrapping === null) return null;
-    tr.wrap(
-      range,
-      wrapping.map((wrapper) =>
-        wrapper.type === nodes.list_item
-          ? { type: wrapper.type, attrs: { checked } }
-          : wrapper,
-      ),
-    );
-    return tr;
-  },
-);
+  }
+  return tr;
+}
+
+const taskPattern = /^\s*(?:[-+*]\s)?\[( |x|X)\]\s$/;
+const bulletPattern = /^\s*[-+*]\s$/;
+const orderedPattern = /^(\d+)\.\s$/;
+
+function itemKindRule(
+  pattern: RegExp,
+  kindOf: (match: RegExpMatchArray) => ItemKind,
+): InputRule {
+  return new InputRule(pattern, (state, match, start, end) =>
+    setItemKind(state, start, end, kindOf(match)),
+  );
+}
+
+const itemKindRules = [
+  itemKindRule(taskPattern, (match) => ({
+    list: nodes.bullet_list,
+    attrs: null,
+    checked: match[1] !== " ",
+  })),
+  itemKindRule(bulletPattern, () => ({
+    list: nodes.bullet_list,
+    attrs: null,
+    checked: null,
+  })),
+  itemKindRule(orderedPattern, (match) => ({
+    list: nodes.ordered_list,
+    attrs: { order: Number(match[1]) },
+    checked: null,
+  })),
+];
+
+const taskRule = new InputRule(taskPattern, (state, match, start, end) => {
+  const checked = match[1] !== " ";
+  const tr = state.tr.delete(start, end);
+  const $block = tr.doc.resolve(start);
+  const range = $block.blockRange();
+  const wrapping = range && findWrapping(range, nodes.bullet_list);
+  if (range === null || wrapping === null) return null;
+  tr.wrap(
+    range,
+    wrapping.map((wrapper) =>
+      wrapper.type === nodes.list_item
+        ? { type: wrapper.type, attrs: { checked } }
+        : wrapper,
+    ),
+  );
+  return tr;
+});
 
 const dividerRule = new InputRule(
   /^(?:--|\*\*|__)[-*_]$/,
@@ -88,10 +153,11 @@ export function markdownInputRules(): Plugin {
       textblockTypeInputRule(/^(#{1,6})\s$/, nodes.heading, (match) => ({
         level: match[1]?.length ?? 1,
       })),
+      ...itemKindRules,
       taskRule,
-      wrappingInputRule(/^\s*[-+*]\s$/, nodes.bullet_list),
+      wrappingInputRule(bulletPattern, nodes.bullet_list),
       wrappingInputRule(
-        /^(\d+)\.\s$/,
+        orderedPattern,
         nodes.ordered_list,
         (match) => ({ order: Number(match[1]) }),
         (match, node) =>
