@@ -130,6 +130,7 @@ function harness(open = true) {
       describeTurn: (turnId) =>
         turnId === turnOne ? { agent: "Claude Code", chat: "Roadmap" } : null,
       showThread: () => undefined,
+      readOnly: () => false,
     },
     mount,
     2,

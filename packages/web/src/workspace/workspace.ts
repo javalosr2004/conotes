@@ -1,6 +1,8 @@
 import { agentName } from "../agents/agentChoice";
 import { createAgents } from "../agents/agents";
 import type { Agents } from "../agents/agents";
+import { canEditAs } from "@conotes/core";
+import type { Session } from "@conotes/protocol";
 import type { SocketClient } from "../connection/socketClient";
 import { linkedFileUrl, linkedPath } from "../files/fileUrl";
 import { mountEditor } from "../page/editorBoundary";
@@ -16,14 +18,34 @@ import { noTabs } from "../tabs/tabsState";
 import type { TabsState } from "../tabs/tabsState";
 import { openEntry, renamePage } from "./actions";
 import { entryById, folderOf } from "./pageTree";
-import { emptyWorkspace } from "./workspaceState";
+import { emptyWorkspace, roleOn } from "./workspaceState";
 import type { WorkspaceState } from "./workspaceState";
 import { initialUi } from "./workspaceUi";
 import type { WorkspaceUi } from "./workspaceUi";
 
+export interface Place {
+  pageRoot: string;
+  filesRoot: string;
+  startPage: string | null;
+}
+
+export const localPlace: Place = {
+  pageRoot: "",
+  filesRoot: "/files/",
+  startPage: null,
+};
+
+export interface Account {
+  session: Extract<Session, { kind: "user" | "guest" }>;
+  switchTo: (workspaceId: string) => void;
+  signOut: () => void;
+}
+
 export interface Workspace {
   id: string;
   client: SocketClient;
+  place: Place;
+  account: Account | null;
   state: Store<WorkspaceState>;
   tabs: Store<TabsState>;
   ui: Store<WorkspaceUi>;
@@ -37,6 +59,10 @@ const warmPages = 4;
 export function createWorkspace(
   id: string,
   client: SocketClient,
+  where: { place: Place; account: Account | null } = {
+    place: localPlace,
+    account: null,
+  },
   mount: MountEditor = mountEditor,
 ): Workspace {
   const state = createStore(emptyWorkspace);
@@ -64,6 +90,8 @@ export function createWorkspace(
   const workspace: Workspace = {
     id,
     client,
+    place: where.place,
+    account: where.account,
     state,
     tabs: createStore(noTabs),
     ui: createStore(initialUi),
@@ -77,7 +105,9 @@ export function createWorkspace(
           const entry = entryOf(pageId);
           if (entry !== undefined) renamePage(workspace, entry, title);
         },
-        fileUrl: (pageId, href) => linkedFileUrl(folderOfPage(pageId), href),
+        fileUrl: (pageId, href) =>
+          linkedFileUrl(where.place.filesRoot, folderOfPage(pageId), href),
+        readOnly: (pageId) => !canEditAs(roleOn(state.get(), pageId)),
         openLink: (pageId, href) => {
           const path = linkedPath(folderOfPage(pageId), href);
           const entries = state.get().entries;

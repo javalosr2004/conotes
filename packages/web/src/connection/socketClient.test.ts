@@ -65,12 +65,12 @@ test("a closed socket reconnects with growing delays and calls open listeners ag
     opened += 1;
   });
   socket(0).handlers.open();
-  socket(0).handlers.close();
+  socket(0).handlers.close(1006);
   assert.equal(client.status.get(), "offline");
   timer(0).run();
-  socket(1).handlers.close();
+  socket(1).handlers.close(1006);
   timer(1).run();
-  socket(2).handlers.close();
+  socket(2).handlers.close(1006);
   timer(2).run();
   assert.deepEqual(
     [timer(0).delay, timer(1).delay, timer(2).delay],
@@ -115,7 +115,15 @@ test("closing the client stops reconnecting", () => {
   const { client, socket, timer } = harness();
   socket(0).handlers.open();
   client.close();
-  socket(0).handlers.close();
+  socket(0).handlers.close(1000);
   assert.equal(socket(0).closed, true);
+  assert.throws(() => timer(0));
+});
+
+test("a socket closed because access ended stops reconnecting", () => {
+  const { client, socket, timer } = harness();
+  socket(0).handlers.open();
+  socket(0).handlers.close(4003);
+  assert.equal(client.status.get(), "ended");
   assert.throws(() => timer(0));
 });

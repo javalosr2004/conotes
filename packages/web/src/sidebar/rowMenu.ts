@@ -1,3 +1,4 @@
+import { canEditAs } from "@conotes/core";
 import type { TreeEntry } from "@conotes/protocol";
 import type { MenuItem } from "../menus/Menu";
 import {
@@ -8,19 +9,24 @@ import {
   trashPage,
 } from "../workspace/actions";
 import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";
+import { roleAtEntry } from "../workspace/workspaceState";
 
 export function useRowMenuItems(entry: TreeEntry | null): readonly MenuItem[] {
   const workspace = useWorkspace();
   const favorites = useWorkspaceState((state) => state.favorites);
+  const editable = useWorkspaceState(
+    (state) => entry !== null && canEditAs(roleAtEntry(state, entry)),
+  );
   if (entry === null) return [];
   const favorite = entry.id !== null && favorites.includes(entry.id);
   const isPage = entry.kind === "page";
+  const editablePage = isPage && editable;
   return [
     {
       id: "new",
       label: "New page inside",
       icon: "plus",
-      disabled: !isPage,
+      disabled: !editablePage,
       onSelect: () => {
         createPage(workspace, entry);
       },
@@ -29,7 +35,7 @@ export function useRowMenuItems(entry: TreeEntry | null): readonly MenuItem[] {
       id: "rename",
       label: "Rename",
       icon: "text",
-      disabled: !isPage,
+      disabled: !editablePage,
       onSelect: () => {
         setRenaming(workspace, entry.path);
       },
@@ -47,6 +53,7 @@ export function useRowMenuItems(entry: TreeEntry | null): readonly MenuItem[] {
       id: "move",
       label: "Move to…",
       icon: "move",
+      disabled: !editable,
       onSelect: () => {
         openDialog(workspace, { kind: "move", path: entry.path });
       },
@@ -56,6 +63,7 @@ export function useRowMenuItems(entry: TreeEntry | null): readonly MenuItem[] {
       label: "Move to trash",
       icon: "trash",
       danger: true,
+      disabled: !editable,
       onSelect: () => {
         trashPage(workspace, entry);
       },

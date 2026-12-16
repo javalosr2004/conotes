@@ -151,3 +151,24 @@
     animation: none;
   }
 }
+
+.share-button {
+  flex: none;
+}
+
+.guest-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+@media (max-width: 759px) {
+  .share-button span {
+    display: none;
+  }
+}

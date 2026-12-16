@@ -1,5 +1,7 @@
-import type { ServerMessage, TreeEntry } from "@conotes/protocol";
-import { folderOf, nameOf } from "./pageTree";
+import { ownerAccess, roleOnPage } from "@conotes/core";
+import type { Access } from "@conotes/core";
+import type { Role, ServerMessage, TreeEntry } from "@conotes/protocol";
+import { ancestorsOf, entryById, folderOf, nameOf } from "./pageTree";
 import type { FolderOrder } from "./pageTree";
 
 export type TrashItem = Extract<
@@ -14,6 +16,7 @@ export interface WorkspaceState {
   order: FolderOrder;
   favorites: readonly string[];
   trash: readonly TrashItem[] | null;
+  access: Access;
 }
 
 export const emptyWorkspace: WorkspaceState = {
@@ -23,7 +26,24 @@ export const emptyWorkspace: WorkspaceState = {
   order: {},
   favorites: [],
   trash: null,
+  access: ownerAccess,
 };
+
+export function roleOn(state: WorkspaceState, pageId: string): Role | null {
+  const entry = entryById(state, pageId);
+  if (entry === undefined) return roleOnPage(state.access, [pageId]);
+  return roleAtEntry(state, entry);
+}
+
+export function roleAtEntry(
+  state: WorkspaceState,
+  entry: TreeEntry,
+): Role | null {
+  const chain = [entry, ...ancestorsOf(state, entry.path).reverse()].map(
+    (item) => item.id,
+  );
+  return roleOnPage(state.access, chain);
+}
 
 function orderOf(tree: readonly TreeEntry[]): FolderOrder {
   const order: Record<string, string[]> = {};
@@ -70,6 +90,9 @@ export function reduceWorkspace(
   }
   if (message.type === "trash.listed") {
     return { ...state, trash: message.items };
+  }
+  if (message.type === "myAccess.changed") {
+    return { ...state, access: { role: message.role, pages: message.pages } };
   }
   return state;
 }

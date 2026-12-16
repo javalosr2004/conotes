@@ -26,7 +26,9 @@ export function Reply({
       },
       workspaceFileUrl: (href) => {
         const path = linkedPath("", href);
-        return path === null ? null : workspaceFileUrl(path);
+        return path === null
+          ? null
+          : workspaceFileUrl(workspace.place.filesRoot, path);
       },
     });
     host.current.append(created.element);
