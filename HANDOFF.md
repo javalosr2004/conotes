@@ -9,7 +9,7 @@ Better ideas are welcome. This file holds three kinds of rules:
 - **Outcomes** must hold. Change one only by asking the owner. They are:
   - the look and motion under "The look to keep";
   - pages stay readable `.md` files that agents edit with their own tools;
-  - the fixes in "Problems in the old app".
+  - the problems in "Problems in the old app" stay gone. The fix column there is a decision.
 - **Decisions** in this file and in `ARCHITECTURE.md` are the current best answer, not sacred. To change one, show evidence such as a measurement, a failing test or a simpler design that keeps every outcome. Then update the decisions table with the reason and get the owner's agreement before building on it.
 - **How** a behavior is implemented is up to whoever builds it. Do it better if you can.
 
@@ -25,6 +25,7 @@ Rebuild CoNotes from scratch, as an exercise in how simple and fast it can be wh
 - **Built for agentic development.**
   - packages with enforced boundaries, so work runs in parallel;
   - strict checks;
+  - no code comments and no Markdown besides this file and `ARCHITECTURE.md`, because reasoning stored beside code goes stale;
   - saved browser evidence, so agents can verify their own UI work;
   - `*.hot.ts` files for performance-sensitive paths.
 
@@ -36,7 +37,7 @@ v1 is for the owner and their team. Each person can run their own agents on thei
 
 | Repo                       | Local path                    | What                                           |
 | -------------------------- | ----------------------------- | ---------------------------------------------- |
-| `javalosr2004/conotes`     | `~/Projects/conotes`          | The rebuild. Work is on branch `design/architecture`, not pushed yet |
+| `javalosr2004/conotes`     | `~/Projects/conotes`          | The rebuild. Work is on branch `design/architecture` |
 | `javalosr2004/notr`        | `~/Projects/Notr`             | The old app, for reference only. Its worktrees (`CoNotes-refactor`, `Notr-web-always-on`, `Notr-source-picker`) also point at `notr` |
 
 Never push the old code into `conotes`. Keep private reference screenshots, user content and secrets out of commits and fixtures. The old repo's `docs/references/claude-docs/` holds private captures; never use them in demos, fixtures or public assets.
@@ -138,7 +139,7 @@ These are in the old code. Each one is a lint rule, a review check or a design r
 | Moving through menu items feels rough                | The highlight jumps with no transition                               | One highlight that slides between items                               |
 | Every streamed delta re-parses the whole reply       | `ChatReply` ran Tiptap's parser on the full text each time            | An incremental block splitter, parsing only the last block            |
 | Whole chats republished every 80 ms                  | `server/chat/chats.ts`                                               | Append-only chat events                                               |
-| Tied to Supabase                                     | GoTrue sign-in, row-level security, a second full store              | Our own accounts, a tiny database on SQLite or Postgres               |
+| Tied to Supabase                                     | GoTrue sign-in, row-level security, a second full store              | Our own accounts, a tiny SQLite database beside the workspaces        |
 | No toggle block                                      | Missing in the Tiptap setup                                          | Toggle stored as `<details>`                                          |
 | Permission requests auto-approved                    | `acp.ts` answered `allow_once` to everything                         | Prompts go to the person who started the turn                         |
 
@@ -149,7 +150,20 @@ These are in the old code. Each one is a lint rule, a review check or a design r
 | Pages are Markdown files in a normal folder                    | Agents use their own tools, the content stays portable                  | Pages in a database                              |
 | One authority per workspace, `prosemirror-collab`              | How Figma, Google Docs and Notion work. Scales by spreading workspaces across nodes | Yjs. CRDTs only pay off without a server or with long offline editing |
 | Plain ProseMirror, `prosemirror-markdown`, our own serializer  | Full control of the schema and a canonical round trip                   | Tiptap, which was missing features              |
-| The database only stores who can open what                     | Small, rare migrations, so SQLite and Postgres are both easy            | Supabase-only, a 40-method store implemented twice |
+| The database only stores who can open what                     | Small, rare migrations                                                  | Supabase-only, a 40-method store implemented twice |
+| SQLite only, in the server's data folder                       | The server keeps pages on its disk anyway, so Postgres adds a second store to back up and buys nothing until there are several servers | Postgres in v1 |
+| Pages stay on the server's disk                                | Cheap and fast for one server per team. Agents need files anyway        | Pages in a database or object storage in v1 |
+| Only runtimes watch files                                      | Nothing else writes the server's disk                                   | A watcher in the server |
+| External edits merge against the version they were based on    | A mirror can lag the last save, and merging against the newest save would drop changes | Merging against the last save |
+| Unchanged blocks keep their source text                        | Rewriting a whole file breaks agents' next Edit and makes noisy git diffs | One canonical form for the whole file |
+| Ids are written on first save or reference, never on read       | Opening CoNotes on an existing folder changes no file                   | Ids on every Markdown file at once |
+| ProseMirror schema in `core`                                   | The server and the Markdown round trip need it, not only the editor     | Schema in `editor` |
+| Comment anchors are a quote with text around it                | Block ids are not saved, so a stored block id means nothing after a restart | Block id and offsets |
+| Long edits stream as a preview and commit once at `edit_end`    | Streamed tokens are not edits worth logging or undoing one by one       | Every chunk as a document step |
+| Guests cannot start agent turns                                | A shared runtime's mirror holds more than a guest can open              | Guests using shared agents |
+| Mirrors never receive `log/`, `history/`, `trash/` or others' chats | Chats are per person, and the rest is the server's own state       | Mirroring all of `.conotes/` |
+| Writes not reported by ACP need every running turn's permission | Several people's turns can run on one runtime, and a script's write has no owner | Trusting the runtime owner's role |
+| No comments and no other Markdown files, enforced by `scripts/rules.mjs` | Reasoning beside code goes stale. Names, types, tests and these two files carry it | Comments explaining why, `AGENTS.md` and `CLAUDE.md` |
 | Runtime combines the mirror and the agents                     | One program and one pairing flow replace the old bridge, relay and online mode | Separate bridge and computer relay |
 | Users run their own runtimes                                   | Subscription sign-ins are allowed only on machines the user operates. The Agent SDK docs forbid offering claude.ai sign-in in our product without approval | Managed sandboxes with subscription sign-in |
 | Agents edit with their own Edit and Write tools, revealed live | They match text reliably and get errors back to retry on                | Custom edit syntax in message text, heading-based targets |
@@ -161,35 +175,28 @@ These are in the old code. Each one is a lint rule, a review check or a design r
 | Restrict a page: after v1                                      | Needs filtered mirrors and a per-person view on shared runtimes          | In v1                                            |
 | Mirrors sync files up to 20 MB                                 | Text is tiny, large files are fetched on demand                         | Syncing everything                               |
 | Tables are GitHub-flavored Markdown tables                     | Markdown cannot store merged cells or lists inside cells                 | HTML tables in Markdown                          |
-| Tests by blast radius, full suite to merge                     | Fast local loops without trusting a partial run                         | Hand-written path rules                          |
+| Full test suite always, one journey on demand                  | The suite is small. Blast radius can come back when it is slow          | Blast radius with a coverage map in v1, hand-written path rules |
 | Limits of 500 lines for implementation, 800 for tests, journeys and CSS | Files an agent can read whole                                  | No limit                                         |
-
-## The agent catalog
-
-Claude Code (`claude`, through `claude-agent-acp`), Codex (`codex`, through `codex-acp`), Copilot (`copilot --acp`), Gemini (`gemini --acp`), OpenCode (`opencode acp`), Cursor (`cursor-agent acp`), Goose (`goose acp`), Qwen Code (`qwen --acp`), and any ACP command the owner enters. The old launch details, such as the environment variables that keep an agent on its own sign-in, are in the old `bridge/adapters/agents.ts`.
 
 ## How the owner likes to work
 
 - Discuss architecture together before building, and give a recommendation instead of a list of options.
 - Plain language in the product and in documents.
 - Agents get full tools and the whole workspace. Do not restrict them.
-- Commit each change with a message that explains why. Branch first when on the default branch, and only commit files you touched. Do not push unless asked.
+- Commit each change with a message that explains why. The reasoning lives in commit messages, not in comments. Branch first when on the default branch, and only commit files you touched. Do not push unless asked.
 - Never run destructive git commands over uncommitted work.
 - Verify against the real code or output before claiming something works.
 
-## Status
+## Working on this repo
 
-- `ARCHITECTURE.md` is complete and agreed. It covers the pieces, the workspace on disk, live editing, chats, agents, access, packages, the web app, checks, conventions, the phases, what is not in v1 and the open questions.
-- No code exists yet.
-- The only open questions left are in `ARCHITECTURE.md`. Whether history becomes a hidden git repository can wait.
+- Read this file, then `ARCHITECTURE.md`, before changing anything.
+- Run `pnpm check` before saying a change works, and `pnpm e2e` before merging.
+- Run `pnpm look <path>` before saying UI is done, and look at the screenshots at 390, 1024 and 1440 wide.
+- Evidence from every browser run is saved under `.verify/<run>/`.
+- No comments and no new Markdown files. Put reasoning in the commit message.
+- The agent catalog is `runtime/src/agents/catalog.ts`.
 
-## Next step: phase 0
+## Status (2026-12-15)
 
-1. Scaffold the pnpm workspace with the seven packages, plus `e2e/` and `bench/`.
-2. Add the shared TypeScript base config, ESLint with the boundary and hot-path rules, Prettier, the size check, `jscpd`, and `pnpm check`.
-3. Write the root `AGENTS.md` for agents working on this repo, and a `CLAUDE.md` that imports it.
-4. Set up Playwright with saved evidence in `.verify/`, the baseline screenshots, axe, `pnpm look`, and `pnpm verify` with blast radius.
-5. Build the fake ACP agent and the first fixture workspace.
-6. Write the `protocol` schemas.
-7. Write `core`: the Markdown round trip and the block diff and merge, with property tests.
-8. Exit when `pnpm check` passes, `pnpm look` captures an empty app shell, and the round-trip property tests pass.
+- `ARCHITECTURE.md` is complete. It has no open questions.
+- Phase 0 is starting.

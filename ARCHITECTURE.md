@@ -5,7 +5,7 @@ CoNotes is a writing app where people and their own agents work on the same page
 ## Principles
 
 1. **The folder is the workspace.** Pages are Markdown files in a normal folder. Agents read and change them with the tools they already have.
-2. **The database only knows who can open what.** Users, sessions, members, links and paired computers. Content never goes in the database.
+2. **The database only knows who can open what.** Users, sessions, members, links and paired computers. Content never goes in the database. The database is one SQLite file beside the workspaces.
 3. **One authority per workspace.** One server process owns a workspace at a time. Every edit is ordered there. Everything is keyed by workspace id, and nothing is shared between workspaces in memory. This is what lets the same design run on a laptop and later across many machines.
 4. **Agents run on computers their owners operate.** Credentials stay on the machine that runs the agent. The server relays, it never holds a sign-in.
 5. **One path, every setup.** Local mode is the server and a runtime in one process, talking the same protocol as a remote runtime.
@@ -34,8 +34,8 @@ CoNotes is a writing app where people and their own agents work on the same page
 
 | Piece   | Does                                                                                     | Never does                       |
 | ------- | ---------------------------------------------------------------------------------------- | -------------------------------- |
-| Server  | Serves the web app, owns workspaces, orders edits, saves files, checks access, relays     | Runs agents, stores credentials  |
-| Runtime | Keeps a mirror of a workspace, runs agents with ACP, provides CoNotes tools, holds secrets | Serves users, decides access     |
+| Server  | Serves the web app, owns workspaces, orders edits, saves files, checks access, relays     | Runs agents, stores credentials, watches files  |
+| Runtime | Keeps a mirror of a workspace, watches its folder, runs agents with ACP, provides CoNotes tools, holds secrets | Serves users, decides access     |
 | Web app | Edits pages, shows chat, comments, history and settings                                  | Enforces anything                |
 
 ### Setups
@@ -64,7 +64,9 @@ Team notes/
   AGENTS.md                instructions, also allowed in any folder
   .gitignore               also keeps files out of the sidebar, search and mirrors
   .conotes/
+    .gitignore             written by the server: log, history, chats, scratch, trash, written.json
     workspace.json         id, name, format version
+    written.json           per page: hash and version of the .md the server last wrote
     log/<page-id>.jsonl    edits not yet in the .md file
     history/<page-id>/     snapshots and an index
     chats/<chat-id>.jsonl  append-only chat events
@@ -88,7 +90,11 @@ Rules:
   - Pages are ordered by hand, as in Notion.
   - The order is kept in `.conotes/order.json` as file names per folder. New pages go to the end.
   - Files the order does not know yet, such as ones an agent just created, follow alphabetically.
-- **Identity.** Each page has `id: <uuid>` in frontmatter. The editor hides it. If an agent removes it, the server restores it on the next read. Links, tabs, comments and chats point at ids, so renames and moves never break them.
+- **Identity.** Each page has `id: <uuid>` in frontmatter. The editor hides it. Links, tabs, comments and chats point at ids, so renames and moves never break them.
+  - The id is written the first time CoNotes saves the page or something points at it, never on a plain read. Opening CoNotes on an existing folder changes no file.
+  - If an agent removes the id, the server restores it on its next save of that page.
+  - If two files carry the same id, such as after a copy, the file with the older path keeps it and the other gets a new id.
+  - A directory page without `X.md` gets `X.md` with only frontmatter the first time something points at it, such as a grant, comment, link, tab or favorite.
 - **Titles.** The file name is the title.
   - If the title has characters a file name cannot hold, or another page in the folder already has it, the file gets a safe or numbered name, such as `Notes 2.md`, and the exact title is kept in frontmatter as `title:`.
   - Renaming a title renames the file.
@@ -103,7 +109,7 @@ Rules:
 - **Instructions** are `AGENTS.md` files. Agents already read them, so a folder's instructions apply to everything inside it without CoNotes code.
 - **Scripts run on runtimes, never on the server.** Mirrors do not sync the executable bit. A script that arrives from someone else's agent runs only when an agent runs it through its normal permission prompt.
 - **Scratch.** Each chat may use `.conotes/scratch/<chat-id>/` for throwaway work. It stays on the runtime that made it.
-- **`.conotes/` is not shown** in the sidebar. Agents may read it. Only the server writes `log/` and `history/`.
+- **`.conotes/` is not shown** in the sidebar. Only the server writes `log/`, `history/` and `written.json`. Mirrors receive `workspace.json`, `order.json`, `threads/`, `jobs/` and the chats that the runtime runs, never `log/`, `history/`, `trash/` or other people's chats.
 - **Private and shared.** Each person has a private workspace. Teams share workspaces. The workspace switcher shows both, the way Notion separates Private from Teamspaces.
 
 ## Live editing and saving
@@ -116,17 +122,37 @@ keystroke ─► client applies step locally
           ─► append step to .conotes/log/<id>.jsonl, flushed before confirming
           ─► broadcast to everyone on the page
 idle 1 s, agent turn ends, or page closes
+          ─► if X.md no longer matches written.json, take in the change on disk first
           ─► write X.md through a temp file and rename
+          ─► record its hash and version in written.json
           ─► clear the log up to that version
 ```
 
 - **Sync** uses `prosemirror-collab`: a version number and a list of steps. No CRDT. The server confirms an edit only after it is in the log, so a crash loses nothing that was confirmed.
-- **Edits made outside the app.** A file watcher sees `X.md` change. If the content equals what the server last wrote, nothing happens. Otherwise the server compares the file with that last written version block by block and applies the difference as normal steps, so everyone sees it arrive. If the same block also changed live, both versions are kept and the block is marked for the person to choose.
-- **Markdown.** `prosemirror-markdown` with `markdown-it` parses. Our own serializer writes one canonical form, so `write(read(file)) === file` for anything CoNotes wrote. Property tests guard the round trip.
+- **Edits made outside the app.**
+  - Only runtimes watch files. In local mode the runtime watches the real folder. A remote runtime watches its mirror. The server never watches its own disk, because nothing else writes it.
+  - A changed `X.md` goes to the server with the version it was based on: the version recorded when that copy of the file was last written.
+  - If the content equals what that version holds, nothing happens. Otherwise the server compares the file with that version block by block and merges the difference into the live page as normal steps, so everyone sees it arrive.
+  - If the same block also changed live, both versions are kept and the block is marked for the person to choose.
+- **Recovery.** On start, the server replays each page's log onto the version in `written.json`, then takes in any change on disk the same way.
+- **Markdown.** `prosemirror-markdown` with `markdown-it` parses. Blocks that did not change keep their original source text, and only changed blocks are serialized. Changed blocks use one canonical form. `write(read(file)) === file` for every file, and property tests guard it.
 - **Block ids** are assigned when a page opens and kept in memory and in the log. They are not written to Markdown.
-- **Comment anchors** store the quoted text, its block id and offsets. When the block is gone, the quote is searched again, and only if that fails is the comment shown as detached.
+- **Comment anchors** store the quoted text with up to 32 characters before and after it. While the page is open, anchors map through every step. When a page opens, the quote is found again using the text around it, and only if that fails is the comment shown as detached.
 - **History.** A snapshot is saved after 2 minutes without edits, when a page closes, and at the end of each agent turn. Version history lists snapshots. Undoing an agent turn merges the page from before and after the turn into the current page block by block, and refuses when later edits touch the same blocks.
 - **Limits.** Page size, file size, connections per workspace and agent sessions per runtime have hard caps. A busy workspace cannot slow down another.
+
+### Markdown for each block
+
+| Block            | Stored as                                                         |
+| ---------------- | ----------------------------------------------------------------- |
+| Toggle           | `<details>` with a `<summary>`                                    |
+| Callout          | GitHub alert, such as `> [!NOTE]`                                 |
+| Chart            | A ` ```chart ` fence holding `{ type, title, unit, data }` as JSON |
+| SVG              | A ` ```svg ` fence holding the SVG source                         |
+| Artifact         | A paragraph holding only a link to an `.html` or `.svg` file      |
+| Page chip        | A relative link to a `.md` file                                   |
+| Image            | `![alt](path)`                                                    |
+| Table            | A GitHub-flavored Markdown table                                  |
 
 ## Events and the web app's connection
 
@@ -140,8 +166,9 @@ Each tab opens one WebSocket to the server and joins one workspace.
 
 A chat is an append-only file of events, `.conotes/chats/<id>.jsonl`:
 
-`turn.started`, `text.delta`, `step.started`, `step.finished`, `edit.applied`, `artifact.written`, `permission.asked`, `permission.answered`, `source.found`, `turn.finished`, `turn.failed`.
+`turn.started`, `text`, `step.started`, `step.finished`, `edit.started`, `edit.applied`, `edit.rejected`, `artifact.written`, `permission.asked`, `permission.answered`, `question.asked`, `question.answered`, `source.found`, `turn.finished`, `turn.failed`.
 
+- **Live and saved events.** `text.delta`, `edit.writing` and `artifact.writing` are only broadcast. The saved `text` event holds the text of one finished block of the reply, written when the block ends or the turn ends.
 - The server forwards each event as it happens. Nothing republishes a whole chat.
 - The web app reduces events into turns with the same reducer the server uses to answer "what is in this chat", which lives in `core`.
 - The reply renderer splits streamed Markdown into blocks, closes open syntax at the edge, keeps blocks that did not change, and fades in new ones. Only the last block is parsed again on each delta.
@@ -154,6 +181,7 @@ A chat is an append-only file of events, `.conotes/chats/<id>.jsonl`:
 `conotes connect <server>` pairs once, then:
 
 - **Mirror.** Keeps a copy of the workspace in `~/CoNotes/<workspace>`. Each file carries the workspace sequence number of its last change. After a restart it asks for changes since its last number. Markdown, text and artifacts always sync. Files up to 20 MB sync. Larger ones are listed and fetched on demand. A runtime may mirror only one folder. In local mode the runtime works on the real folder, and there is no mirror.
+- **File access through ACP.** The runtime advertises `fs.readTextFile` and `fs.writeTextFile`. Agents that use them read open pages from the live document and write through the runtime, which knows the session that wrote.
 - **Agent hosts.** One ACP process per agent kind, such as Claude Code through `claude-agent-acp` or Codex through `codex-acp`, with many sessions. Each chat keeps its ACP session id in its log and resumes it with `session/load` when the agent supports that.
 - **Queue.** Turns queue per chat. A runtime runs several chats at once up to its limit. Research in one chat never blocks another.
 - **Install.** The runtime installs supported agents into `~/.conotes/agents` when its owner asks from the web app.
@@ -216,9 +244,11 @@ Agents change files with their own tools, such as Edit and Write. They need no C
    - ACP reports file edits as tool calls with diff content (`path`, `oldText`, `newText`). The runtime forwards them as `edit.started` and `edit.applied` events.
    - While the agent is still writing a tool call, the chat shows the step, such as "Editing Roadmap", with a pulse, and the page shows the agent's caret where the edit will land.
 2. **Apply it.**
-   - The edited file reaches the server through the mirror or the watcher.
-   - The server compares it with the last saved version, block by block, and applies the difference as steps in the turn's change, merging with anything people typed meanwhile.
+   - The edited file reaches the server through ACP file writes, or through the runtime's watcher, with the version it was based on.
+   - The server compares it with that version, block by block, and merges the difference as steps in the turn's change, with anything people typed meanwhile.
    - Undo and history treat it like any other change.
+   - **Which turn wrote it.** A write reported by an ACP session belongs to that session's turn. Any other change on a runtime, such as one made by a script, is accepted only if every turn running there may write that path. It belongs to the turn when exactly one is running, and otherwise shows in history as a change by the runtime, outside any turn's undo.
+   - **A rejected write** is reverted in the mirror from the server's copy, and the turn gets an `edit.rejected` event that tells the agent why.
 3. **Show it arriving.**
    - The editor reveals the new text at its place, word by word, over at most about a second, with the agent's caret leading.
    - New SVG elements draw in one after another the same way.
@@ -237,8 +267,8 @@ A native edit only shows once the agent has written the whole tool call. For lon
    - `find` is the exact text where the edit goes. `mode` is `replace` (the default) or `after`. With no `find`, the content replaces the whole file, or creates it.
    - The server checks the location right away against the live page. If `find` matches nothing or more than once, the call returns an error and the agent retries with more context, exactly like its own edit tool.
    - On success the agent's caret moves there, and the result tells the agent: everything you write now goes into the page until `edit_end`, so write only the content.
-2. **Content.** The runtime routes the agent's message text into the open edit instead of the chat. It streams into the page live, or draws into the `.svg` or `.html` file. The chat shows a card for the edit.
-3. `edit_end()` closes it. The server applies it as part of the turn's change, and the agent goes back to writing its reply.
+2. **Content.** The runtime routes the agent's message text into the open edit instead of the chat. Everyone on the page sees it stream in as a preview at the agent's caret, sent as `edit.writing` events, not as document steps. SVG and HTML files draw live the same way. The chat shows a card for the edit.
+3. `edit_end()` closes it. The server applies the whole content as one change in the turn, and the agent goes back to writing its reply.
 
 **If the agent forgets to close it.** An open edit also closes when:
 
@@ -269,7 +299,7 @@ If no runtime with that agent is online, the turn waits and the thread or chat s
 
 ### Whose agent
 
-- Any member with an account can pair their own runtime and use their own agents and sign-ins. Guests who joined through a share link cannot pair one.
+- Any member with an account can pair their own runtime and use their own agents and sign-ins. Guests who joined through a share link cannot pair one, and cannot start turns on any runtime.
 - An agent acts as the person who started the turn, with that person's role:
   - an editor's agent can change pages;
   - a commenter's agent can only comment;
@@ -306,16 +336,23 @@ ACP `session/request_permission` goes to the person who started the turn, inline
   - chats are visible only to the person who started them unless shared;
   - moving a page says who gains or loses access before it happens.
 - **Checks.** Every message is checked on the server against the user, the workspace and the page path. Runtimes authenticate with their key.
-- **Storage.** Tables: `users`, `sessions`, `workspaces`, `members`, `grants`, `invitations`, `links`, `runtimes`, `preferences`. One `Store` interface with two drivers, `node:sqlite` by default and `postgres.js` for any Postgres. Both drivers pass the same contract tests. SQL stays in the subset both support.
+- **Storage.** Tables: `users`, `sessions`, `workspaces`, `members`, `grants`, `invitations`, `links`, `runtimes`, `preferences`. One SQLite file through `node:sqlite`, in WAL mode.
+
+## Running a server
+
+- **One data folder** holds `conotes.db` and a `workspaces/` folder. Hosting needs one machine with a persistent volume.
+- **One process per data folder.** The server takes a lock file on start and refuses to start if another process holds it.
+- **Updates** stop the old process before the new one starts. Clients reconnect and resend unconfirmed steps.
+- **Backups.** `conotes backup <path>` writes a consistent copy: the database through `VACUUM INTO`, then each workspace copied while its saves pause. Restore is starting a server on that copy. Volume snapshots work too.
 
 ## Packages
 
 ```
 packages/
   protocol/   zod schemas for every message and file format. Depends on zod only
-  core/       pure logic: Markdown to document and back, block diff and merge,
-              tree rules, roles, chat reducer
-  editor/     ProseMirror schema, plugins and node views. Browser only
+  core/       pure logic: ProseMirror schema, Markdown to document and back,
+              block diff and merge, tree rules, roles, chat reducer
+  editor/     ProseMirror plugins and node views. Browser only
   server/     HTTP, WebSockets, workspace host, sync authority, history, store drivers, auth
   runtime/    pairing, mirror, ACP hosts, CoNotes MCP tools
   web/        React app and design system
@@ -409,27 +446,13 @@ The look and feel stay. These parts get simpler:
 | `pnpm lint`           | ESLint with type-aware rules, zero warnings, package boundaries and the `*.hot.ts` profile    |
 | `pnpm typecheck`      | TypeScript with `strict`, `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, no emit |
 | `pnpm test`           | Unit, property and integration tests                                                         |
-| `pnpm check`          | All four plus the file size limits. Required before merging                                   |
-| `pnpm verify`         | Checks the blast radius of the working tree's changes. `--plan` shows what it would run and why, `--browser` adds the affected journeys |
+| `pnpm check`          | All four plus the file rules in `scripts/rules.mjs`. Required before merging                  |
 | `pnpm e2e`            | All browser journeys                                                                          |
 | `pnpm look <path>`    | Opens a page of a seeded workspace and saves screenshots, so an agent or a person can see a change |
 
-### Blast radius
+### Running tests
 
-`pnpm verify` runs only the tests a change can affect:
-
-- **Unit and integration tests.**
-  - It builds the import graph across all packages and walks it backwards from each changed file. Every test file that reaches a changed file runs.
-  - A change to `protocol` or to a schema reaches everything that uses it, so contract changes run wide on their own.
-- **Browser journeys.**
-  - Each full run records which source files every journey loaded, from V8 coverage in the browser and on the server, into `.verify/coverage-map.json`.
-  - `verify --browser` runs the journeys whose files intersect the change.
-  - Journeys are matched by recorded coverage, not by hand-written path rules.
-- **Run everything when unsure.** The full suite runs when:
-  - a file is not in the graph;
-  - the coverage map is missing or older than the last change to the journeys;
-  - a config, lockfile or fixture changed.
-- **Merging** still requires the full `pnpm check` and `pnpm e2e`. Blast radius keeps local loops fast; it never replaces the gate.
+`pnpm test` runs every unit, property and integration test. `pnpm e2e -- <journey>` runs one journey. Merging requires the full `pnpm check` and `pnpm e2e`.
 
 Browser verification uses `@playwright/test`:
 
@@ -440,7 +463,7 @@ Browser verification uses `@playwright/test`:
   - It is how agents working on this repo check UI before saying it is done.
   - It starts the app in local mode on a temporary copy of a fixture workspace.
 - **Fixtures** are plain folders in `e2e/fixtures/`, because a workspace is a folder. They hold only made-up content. A fake ACP agent streams scripted replies, edits and permission prompts, so agent journeys are deterministic.
-- **Each journey runs in both setups**: local, and team with a remote runtime. Console errors fail the journey.
+- **Setups.** Every journey runs in local mode. From phase 3, journeys tagged `@team` also run in team mode with a remote runtime. Console errors fail the journey.
 - **Accessibility.** Journeys check each screen with axe and fail on serious violations.
 
 ## Repository conventions
@@ -453,7 +476,13 @@ Browser verification uses `@playwright/test`:
 | Tests, journeys and CSS                 | 800   |
 | Generated files, fixtures, images, docs | None  |
 
-A file near its limit is split by responsibility, not by line count. `scripts/size.mjs` enforces the limits in `pnpm check`.
+A file near its limit is split by responsibility, not by line count.
+
+**Comments and documents.** `scripts/rules.mjs` enforces these in `pnpm check`:
+
+- No comments in `.ts`, `.tsx`, `.js`, `.mjs`, `.css`, `.html` or `.yml` files, including lint and TypeScript directives. Names, types and tests carry the meaning.
+- The only Markdown files are `ARCHITECTURE.md`, `HANDOFF.md`, and workspace content under `e2e/fixtures/` and `bench/fixtures/`.
+- File size limits, as above.
 
 **TypeScript.**
 
@@ -478,7 +507,7 @@ A file near its limit is split by responsibility, not by line count. `scripts/si
   - `server` and `runtime` never import each other.
   - `core` and `protocol` never touch the DOM, Node APIs or the network.
 - **`*.hot.ts`** adds rules against hidden cost in loops: no spreading or `forEach`, `reduce` or `JSON` work inside loops, and no `delete`. Each hot file must have a benchmark in `bench/`.
-- **Narrow exceptions only.** A rule is disabled for one line, with a comment saying why, never globally.
+- **Exceptions** are overrides for named files in `eslint.config.js`, never inline directives.
 
 **Prettier** formats TypeScript, CSS, Markdown and JSON with its defaults.
 
@@ -494,15 +523,9 @@ A file near its limit is split by responsibility, not by line count. `scripts/si
 - Components are `PascalCase.tsx`. Other files are `camelCase.ts`, named for what they do.
 - CSS is plain and lives beside its component, with the theme tokens in `web/src/tokens.css`.
 
-**Instructions for agents.** `AGENTS.md` at the root holds the rules agents working on this repo follow:
+**Instructions for agents** working on this repo are in `HANDOFF.md` under "Working on this repo".
 
-- the checks above;
-- `pnpm verify` before saying a change works, and `pnpm look` before saying UI is done;
-- where evidence is saved.
-
-`CLAUDE.md` only imports it, so every agent reads the same file.
-
-**CI.** GitHub Actions runs `pnpm check`, then `pnpm e2e` in both setups. Team journeys run with SQLite and with Postgres as a service. A failing step blocks merging.
+**CI.** GitHub Actions runs `pnpm check`, then `pnpm e2e`. A failing step blocks merging.
 
 ## Phases
 
@@ -510,7 +533,7 @@ Each phase ends when its exit check passes in `pnpm check` and `pnpm e2e`.
 
 **Phase 0: foundation**
 
-- **Scope:** the pnpm workspace with the seven packages, TypeScript, Prettier, ESLint with the boundary and hot-path rules, the size check, `verify`, the Playwright setup with reports, baselines and `look`, the fake ACP agent, and an `AGENTS.md` for this repo.
+- **Scope:** the pnpm workspace with the seven packages, TypeScript, Prettier, ESLint with the boundary and hot-path rules, `scripts/rules.mjs`, the Playwright setup with reports, baselines and `look`, and the fake ACP agent.
 - **Contracts:** the `protocol` schemas, plus `core` with the Markdown round trip and the block diff and merge.
 - **Exit:** `pnpm check` passes, `pnpm look` captures an empty app shell, and round-trip property tests pass.
 
@@ -546,17 +569,18 @@ Each phase ends when its exit check passes in `pnpm check` and `pnpm e2e`.
 **Phase 3: team**
 
 - **Scope:**
-  - accounts and both store drivers;
+  - accounts and the SQLite store;
   - members, invitations and share links;
   - pairing and remote runtimes with mirrors;
   - sign-in from the web;
   - roles enforced on agents;
-  - the Docker image and a Fly.io template.
+  - `conotes backup`, the Docker image and a Fly.io template.
 - **Exit:**
   - two people and one remote runtime work in one workspace;
   - a viewer's agent cannot write;
   - a mirror catches up after being offline;
-  - the same journeys pass against SQLite and Postgres.
+  - a guest cannot start a turn;
+  - a backup restores to a working server.
 
 **Phase 4: work that starts itself**
 
@@ -615,7 +639,5 @@ Inside a phase, work splits along packages: editor, web, server, runtime and acc
 - Object storage
 - The space reservation landing page
 - Import from the old app, which may come later as a one-time script
-
-## Open questions
-
-- Whether history should become a hidden git repository so agents get `log` and `diff`, once plain snapshots prove too limited.
+- Postgres and more than one server process
+- History as a git repository
