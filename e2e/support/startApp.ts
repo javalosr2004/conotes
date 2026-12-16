@@ -2,6 +2,8 @@ import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "@conotes/cli";
+import { fakeCatalog } from "@conotes/runtime";
+import { fakeAgent } from "./fakeAgent";
 
 type HostOptions = NonNullable<Parameters<typeof serve>[0]["hostOptions"]>;
 
@@ -27,6 +29,7 @@ export async function startApp(
     port: 0,
     hostOptions,
     home: join(temporary, "home"),
+    catalog: fakeCatalog({ agent: fakeAgent }, join(temporary, "agent")),
   });
   return {
     url: server.url,

@@ -6,6 +6,7 @@
   "references": [
     { "path": "../packages/cli" },
     { "path": "../packages/core" },
-    { "path": "../packages/protocol" }
+    { "path": "../packages/protocol" },
+    { "path": "../packages/runtime" }
   ]
 }

@@ -12,6 +12,7 @@
     "@conotes/cli": "workspace:*",
     "@conotes/core": "workspace:*",
     "@conotes/protocol": "workspace:*",
+    "@conotes/runtime": "workspace:*",
     "@playwright/test": "1.61.1",
     "zod": "4.6.7"
   }

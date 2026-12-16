@@ -62,6 +62,9 @@ importers:
       '@conotes/protocol':
         specifier: workspace:*
         version: link:../packages/protocol
+      '@conotes/runtime':
+        specifier: workspace:*
+        version: link:../packages/runtime
       '@playwright/test':
         specifier: 1.61.1
         version: 1.61.1

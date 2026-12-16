@@ -3,13 +3,19 @@ import type { AgentCommand, CatalogAgent } from "../catalog";
 import type { Scenario } from "./scenario";
 
 export const scenarioEnv = "CONOTES_FAKE_AGENT_SCENARIO";
+export const byPromptEnv = "CONOTES_FAKE_AGENT_BY_PROMPT";
 export const stateDirEnv = "CONOTES_FAKE_AGENT_STATE";
 export const directWritesEnv = "CONOTES_FAKE_AGENT_DIRECT_WRITES";
 
+export interface FakeAgent {
+  scenario: Scenario;
+  byPrompt?: Record<string, Scenario>;
+  directWrites?: boolean;
+}
+
 export function fakeAgentCommand(
-  scenario: Scenario,
+  agent: FakeAgent,
   stateDir?: string,
-  directWrites = false,
 ): AgentCommand {
   return {
     command: process.execPath,
@@ -19,16 +25,14 @@ export function fakeAgentCommand(
       fileURLToPath(new URL("./fakeAgentProcess.ts", import.meta.url)),
     ],
     env: {
-      [scenarioEnv]: JSON.stringify(scenario),
+      [scenarioEnv]: JSON.stringify(agent.scenario),
+      ...(agent.byPrompt === undefined
+        ? {}
+        : { [byPromptEnv]: JSON.stringify(agent.byPrompt) }),
       ...(stateDir === undefined ? {} : { [stateDirEnv]: stateDir }),
-      ...(directWrites ? { [directWritesEnv]: "1" } : {}),
+      ...(agent.directWrites === true ? { [directWritesEnv]: "1" } : {}),
     },
   };
-}
-
-export interface FakeAgent {
-  scenario: Scenario;
-  directWrites?: boolean;
 }
 
 export function fakeCatalog(
@@ -39,7 +43,6 @@ export function fakeCatalog(
     id,
     name: `Fake ${id}`,
     finds: process.execPath,
-    launch: () =>
-      fakeAgentCommand(agent.scenario, stateDir, agent.directWrites ?? false),
+    launch: () => fakeAgentCommand(agent, stateDir),
   }));
 }

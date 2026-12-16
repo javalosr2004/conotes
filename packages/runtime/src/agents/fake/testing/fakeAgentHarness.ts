@@ -57,7 +57,10 @@ export async function withAgent<T>(
   options: AgentOptions,
   op: (agent: ClientContext, messages: Message[]) => Promise<T>,
 ): Promise<{ result: T; messages: Message[]; files: Map<string, string> }> {
-  const { command, args, env } = fakeAgentCommand(scenario, options.stateDir);
+  const { command, args, env } = fakeAgentCommand(
+    { scenario },
+    options.stateDir,
+  );
   const child = spawn(command, args, {
     env: { ...process.env, ...env },
     stdio: ["pipe", "pipe", "inherit"],

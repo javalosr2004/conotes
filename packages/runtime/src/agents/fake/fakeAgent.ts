@@ -30,7 +30,7 @@ interface Session extends SessionRecord {
 }
 
 interface FakeAgentOptions {
-  scenario: Scenario;
+  scenarioFor: (prompt: string) => Scenario;
   stateDir: string | undefined;
   directWrites?: boolean;
 }
@@ -106,7 +106,7 @@ async function callTool(
 }
 
 export function fakeAgent({
-  scenario,
+  scenarioFor,
   stateDir,
   directWrites = false,
 }: FakeAgentOptions): AgentApp {
@@ -332,7 +332,7 @@ export function fakeAgent({
         .join("");
       session.history.push({ type: "userText", text });
       try {
-        for (const step of scenario.steps) {
+        for (const step of scenarioFor(text).steps) {
           if (turn.signal.aborted) return { stopReason: "cancelled" };
           const stopReason = await runStep(
             client,
