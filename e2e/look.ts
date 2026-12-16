@@ -126,10 +126,10 @@ async function capture(
 async function look(args: string[]): Promise<void> {
   const { path, widths, stateName } = readArgs(args);
   const folder = newRunFolder("look");
-  const app = await startApp("notebook");
   const browser = await chromium.launch();
   try {
     for (const width of widths) {
+      const app = await startApp("notebook");
       const page = await browser.newPage({
         viewport: screenFor(width),
         colorScheme: "dark",
@@ -148,11 +148,11 @@ async function look(args: string[]): Promise<void> {
       const file = join(folder, `${name.join("-")}.png`);
       await page.screenshot({ path: file, animations: "disabled" });
       await page.close();
+      await app.close();
       console.log(file);
     }
   } finally {
     await browser.close();
-    await app.close();
   }
 }
 
