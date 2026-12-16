@@ -46,7 +46,7 @@ export class RuntimeInbox {
       receive: (message) =>
         inOrder(async () => {
           if (message.type !== "runtime.hello") {
-            if (record !== null) await this.fromRuntime(record, message);
+            if (record?.link === link) await this.fromRuntime(record, message);
             return;
           }
           record = this.context.runtimes.hello(
@@ -66,7 +66,7 @@ export class RuntimeInbox {
       detach: () =>
         inOrder(async () => {
           if (record === null) return;
-          this.context.runtimes.disconnect(record, link);
+          if (!this.context.runtimes.disconnect(record, link)) return;
           await this.parts.turns.disconnected(record.id);
         }),
     };

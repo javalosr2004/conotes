@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { FakeRuntime } from "../testing/fakeRuntime";
@@ -46,5 +47,52 @@ test("a deleted chat is forgotten by the computer that ran it", async () => {
   });
   await tab.request({ v: 1, type: "chat.delete", chatId });
   await runtime.waitFor("chat.deleted", (message) => message.chatId === chatId);
+  await host.close();
+});
+
+test("a computer that reconnects before its old link drops stays online and keeps its turns", async () => {
+  const { host, tab } = await opened();
+  const oldLink = await FakeRuntime.attach(host, me, "my-mac");
+  const idle = await FakeRuntime.attach(host, me, "my-mac");
+  await oldLink.detach();
+  assert.equal(tab.of("runtime.changed").at(-1)?.runtime.online, true);
+  const chatId = randomUUID();
+  const turnId = randomUUID();
+  await tab.request({
+    v: 1,
+    type: "chat.create",
+    chatId,
+    agent: { runtimeId: "my-mac", agent: "fake" },
+  });
+  await tab.request({
+    v: 1,
+    type: "chat.send",
+    chatId,
+    turnId,
+    text: "Go",
+    context: null,
+  });
+  await idle.waitFor("turn.start");
+  const newLink = await FakeRuntime.attach(host, me, "my-mac");
+  await idle.detach();
+  await oldLink.receive({
+    v: 1,
+    type: "turn.ended",
+    chatId,
+    turnId,
+    result: { kind: "failed", error: "From a stale link" },
+  });
+  assert.equal(tab.of("runtime.changed").at(-1)?.runtime.online, true);
+  assert.deepEqual(
+    tab.of("chat.event").filter((m) => m.event.type === "turn.failed"),
+    [],
+  );
+  await newLink.receive({
+    v: 1,
+    type: "turn.ended",
+    chatId,
+    turnId,
+    result: { kind: "finished", stopReason: "end_turn" },
+  });
   await host.close();
 });

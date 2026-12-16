@@ -41,7 +41,8 @@ export class Runtimes {
     if (known !== undefined && known.owner.userId !== owner.userId) {
       return null;
     }
-    const record = { id: runtimeId, owner, link, status };
+    const record = known ?? { id: runtimeId, owner, link, status };
+    Object.assign(record, { owner, link, status });
     this.records.set(runtimeId, record);
     this.changed(record);
     return record;
@@ -52,10 +53,11 @@ export class Runtimes {
     this.changed(record);
   }
 
-  disconnect(record: RuntimeRecord, link: RuntimeLink): void {
-    if (record.link !== link) return;
+  disconnect(record: RuntimeRecord, link: RuntimeLink): boolean {
+    if (record.link !== link) return false;
     record.link = null;
     this.changed(record);
+    return true;
   }
 
   get(runtimeId: string): RuntimeRecord | null {
