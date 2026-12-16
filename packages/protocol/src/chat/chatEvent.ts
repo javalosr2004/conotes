@@ -1,36 +1,20 @@
 import { z } from "zod";
 import {
   agentIdSchema,
-  pageIdSchema,
-  threadIdSchema,
+  itemIdSchema,
+  runtimeIdSchema,
   timestampSchema,
   turnIdSchema,
   userIdSchema,
   workspacePathSchema,
 } from "../ids";
+import { agentChoiceSchema } from "../runtimes/runtimeStatus";
+import { turnTriggerSchema } from "./turnTrigger";
 
-const eventBase = {
-  turnId: turnIdSchema,
-  at: timestampSchema,
-};
+const atField = { at: timestampSchema };
+const turnFields = { turnId: turnIdSchema, at: timestampSchema };
 
-const idSchema = z.string().min(1).max(200);
-
-export const turnTriggerSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("message"), text: z.string().min(1) }),
-  z.strictObject({
-    kind: z.literal("comment"),
-    pageId: pageIdSchema,
-    threadId: threadIdSchema,
-    text: z.string().min(1),
-  }),
-  z.strictObject({ kind: z.literal("job"), job: z.string().min(1) }),
-  z.strictObject({
-    kind: z.literal("webhook"),
-    job: z.string().min(1),
-    payload: z.unknown(),
-  }),
-]);
+export const chatTitleSchema = z.string().trim().min(1).max(200);
 
 export const stepKindSchema = z.enum([
   "read",
@@ -46,8 +30,8 @@ export const stepKindSchema = z.enum([
 ]);
 
 export const permissionOptionSchema = z.strictObject({
-  optionId: idSchema,
-  name: z.string().min(1),
+  optionId: itemIdSchema,
+  name: z.string().min(1).max(200),
   kind: z.enum(["allow_once", "allow_always", "reject_once", "reject_always"]),
 });
 
@@ -59,119 +43,182 @@ export const stopReasonSchema = z.enum([
   "cancelled",
 ]);
 
+const titleField = z.string().min(1).max(500);
+const pathsField = z.array(workspacePathSchema).max(100);
+
+const textDeltaBody = z.strictObject({
+  type: z.literal("text.delta"),
+  delta: z.string().min(1),
+});
+const stepStartedBody = z.strictObject({
+  type: z.literal("step.started"),
+  stepId: itemIdSchema,
+  title: titleField,
+  kind: stepKindSchema,
+  paths: pathsField,
+});
+const stepUpdatedBody = z.strictObject({
+  type: z.literal("step.updated"),
+  stepId: itemIdSchema,
+  title: titleField,
+  paths: pathsField,
+});
+const stepFinishedBody = z.strictObject({
+  type: z.literal("step.finished"),
+  stepId: itemIdSchema,
+  status: z.enum(["completed", "failed"]),
+});
+const sourceFoundBody = z.strictObject({
+  type: z.literal("source.found"),
+  url: z.url({ protocol: /^https?$/ }),
+  title: z.string().min(1).max(500).optional(),
+});
+const permissionAskedBody = z.strictObject({
+  type: z.literal("permission.asked"),
+  requestId: itemIdSchema,
+  title: titleField,
+  stepId: itemIdSchema.nullable(),
+  options: z.array(permissionOptionSchema).min(1).max(8),
+});
+const questionAskedBody = z.strictObject({
+  type: z.literal("question.asked"),
+  questionId: itemIdSchema,
+  text: z.string().min(1).max(5000),
+  choices: z.array(z.string().min(1).max(500)).max(20).optional(),
+});
+const pageShownBody = z.strictObject({
+  type: z.literal("page.shown"),
+  path: workspacePathSchema,
+});
+
+export const runtimeTurnEventSchema = z.discriminatedUnion("type", [
+  textDeltaBody,
+  stepStartedBody,
+  stepUpdatedBody,
+  stepFinishedBody,
+  sourceFoundBody,
+  permissionAskedBody,
+  questionAskedBody,
+  pageShownBody,
+]);
+
 export const savedChatEventSchemas = [
   z.strictObject({
-    type: z.literal("turn.started"),
-    ...eventBase,
+    type: z.literal("chat.created"),
+    ...atField,
+    title: chatTitleSchema,
+    owner: userIdSchema,
+    agent: agentChoiceSchema,
+  }),
+  z.strictObject({
+    type: z.literal("chat.renamed"),
+    ...atField,
+    title: chatTitleSchema,
+  }),
+  z.strictObject({
+    type: z.literal("chat.agentChosen"),
+    ...atField,
+    agent: agentChoiceSchema,
+  }),
+  z.strictObject({
+    type: z.literal("turn.queued"),
+    ...turnFields,
     startedBy: userIdSchema,
-    agent: agentIdSchema,
-    model: z.string().min(1).optional(),
+    agent: agentChoiceSchema,
     trigger: turnTriggerSchema,
   }),
-  z.strictObject({ type: z.literal("text"), ...eventBase, text: z.string() }),
+  z.strictObject({ type: z.literal("turn.started"), ...turnFields }),
   z.strictObject({
-    type: z.literal("step.started"),
-    ...eventBase,
-    stepId: idSchema,
-    title: z.string(),
-    kind: stepKindSchema,
+    type: z.literal("session.started"),
+    ...turnFields,
+    runtimeId: runtimeIdSchema,
+    agent: agentIdSchema,
+    sessionId: z.string().min(1).max(500),
+    resumed: z.boolean(),
   }),
   z.strictObject({
-    type: z.literal("step.finished"),
-    ...eventBase,
-    stepId: idSchema,
-    status: z.enum(["completed", "failed"]),
+    type: z.literal("text"),
+    ...turnFields,
+    text: z.string().min(1),
   }),
+  stepStartedBody.extend(turnFields),
+  stepUpdatedBody.extend(turnFields),
+  stepFinishedBody.extend(turnFields),
   z.strictObject({
     type: z.literal("edit.started"),
-    ...eventBase,
-    editId: idSchema,
+    ...turnFields,
+    editId: itemIdSchema,
     path: workspacePathSchema,
+    via: z.enum(["tool", "stream"]),
+    stepId: itemIdSchema.nullable(),
   }),
   z.strictObject({
     type: z.literal("edit.applied"),
-    ...eventBase,
-    editId: idSchema,
+    ...turnFields,
+    editId: itemIdSchema,
     path: workspacePathSchema,
-    version: z.int().nonnegative(),
+    version: z.int().nonnegative().nullable(),
   }),
   z.strictObject({
     type: z.literal("edit.rejected"),
-    ...eventBase,
-    editId: idSchema,
+    ...turnFields,
+    editId: itemIdSchema,
     path: workspacePathSchema,
-    reason: z.string().min(1),
+    reason: z.string().min(1).max(2000),
   }),
   z.strictObject({
-    type: z.literal("artifact.written"),
-    ...eventBase,
-    path: workspacePathSchema,
+    type: z.literal("edit.moved"),
+    ...turnFields,
+    editId: itemIdSchema,
+    text: z.string().min(1),
   }),
-  z.strictObject({
-    type: z.literal("permission.asked"),
-    ...eventBase,
-    requestId: idSchema,
-    title: z.string().min(1),
-    options: z.array(permissionOptionSchema).min(1),
-  }),
+  permissionAskedBody.extend(turnFields),
   z.strictObject({
     type: z.literal("permission.answered"),
-    ...eventBase,
-    requestId: idSchema,
-    optionId: idSchema.nullable(),
+    ...turnFields,
+    requestId: itemIdSchema,
+    optionId: itemIdSchema,
     answeredBy: userIdSchema,
   }),
-  z.strictObject({
-    type: z.literal("question.asked"),
-    ...eventBase,
-    questionId: idSchema,
-    text: z.string().min(1),
-    choices: z.array(z.string().min(1)).optional(),
-  }),
+  questionAskedBody.extend(turnFields),
   z.strictObject({
     type: z.literal("question.answered"),
-    ...eventBase,
-    questionId: idSchema,
-    answer: z.string(),
+    ...turnFields,
+    questionId: itemIdSchema,
+    answer: z.string().max(20_000),
     answeredBy: userIdSchema,
   }),
-  z.strictObject({
-    type: z.literal("source.found"),
-    ...eventBase,
-    url: z.url(),
-    title: z.string().optional(),
-  }),
+  sourceFoundBody.extend(turnFields),
+  pageShownBody.extend(turnFields),
   z.strictObject({
     type: z.literal("turn.finished"),
-    ...eventBase,
+    ...turnFields,
     stopReason: stopReasonSchema,
   }),
   z.strictObject({
     type: z.literal("turn.failed"),
-    ...eventBase,
-    error: z.string().min(1),
+    ...turnFields,
+    error: z.string().min(1).max(5000),
+  }),
+  z.strictObject({
+    type: z.literal("turn.undone"),
+    ...turnFields,
+    editId: itemIdSchema.nullable(),
+    undoneBy: userIdSchema,
   }),
 ] as const;
 
+const writingFields = {
+  ...turnFields,
+  editId: itemIdSchema,
+  path: workspacePathSchema,
+  delta: z.string().min(1),
+};
+
 export const liveChatEventSchemas = [
-  z.strictObject({
-    type: z.literal("text.delta"),
-    ...eventBase,
-    delta: z.string(),
-  }),
-  z.strictObject({
-    type: z.literal("edit.writing"),
-    ...eventBase,
-    editId: idSchema,
-    path: workspacePathSchema,
-    delta: z.string(),
-  }),
-  z.strictObject({
-    type: z.literal("artifact.writing"),
-    ...eventBase,
-    path: workspacePathSchema,
-    delta: z.string(),
-  }),
+  textDeltaBody.extend(turnFields),
+  z.strictObject({ type: z.literal("edit.writing"), ...writingFields }),
+  z.strictObject({ type: z.literal("artifact.writing"), ...writingFields }),
 ] as const;
 
 export const savedChatEventSchema = z.discriminatedUnion(
@@ -190,4 +237,7 @@ export const chatEventSchema = z.discriminatedUnion("type", [
 export type SavedChatEvent = z.infer<typeof savedChatEventSchema>;
 export type LiveChatEvent = z.infer<typeof liveChatEventSchema>;
 export type ChatEvent = z.infer<typeof chatEventSchema>;
-export type TurnTrigger = z.infer<typeof turnTriggerSchema>;
+export type RuntimeTurnEvent = z.infer<typeof runtimeTurnEventSchema>;
+export type StopReason = z.infer<typeof stopReasonSchema>;
+export type StepKind = z.infer<typeof stepKindSchema>;
+export type PermissionOption = z.infer<typeof permissionOptionSchema>;

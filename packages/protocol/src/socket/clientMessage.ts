@@ -1,16 +1,9 @@
 import { z } from "zod";
-import {
-  agentIdSchema,
-  chatIdSchema,
-  pageIdSchema,
-  workspaceIdSchema,
-  workspacePathSchema,
-} from "../ids";
+import { pageIdSchema, workspaceIdSchema, workspacePathSchema } from "../ids";
 import { stepJsonSchema } from "../files/logLine";
-import {
-  permissionAnswerMessageSchema,
-  questionAnswerMessageSchema,
-} from "./answerMessages";
+import { chatClientMessageSchemas } from "./chatMessages";
+import { commentClientMessageSchemas } from "./commentMessages";
+import { runtimeSettingsClientMessageSchemas } from "./runtimeSettingsMessages";
 import { versionField } from "./envelope";
 
 const parentSchema = workspacePathSchema.nullable();
@@ -52,14 +45,6 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("presence.update"),
     pageId: pageIdSchema,
     selection: selectionSchema.nullable(),
-  }),
-  z.strictObject({
-    ...versionField,
-    type: z.literal("chat.send"),
-    chatId: chatIdSchema,
-    text: z.string().min(1),
-    agent: agentIdSchema,
-    model: z.string().min(1).optional(),
   }),
   z.strictObject({
     ...versionField,
@@ -120,8 +105,9 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     pageId: pageIdSchema,
     entryId: z.string().min(1),
   }),
-  permissionAnswerMessageSchema,
-  questionAnswerMessageSchema,
+  ...chatClientMessageSchemas,
+  ...commentClientMessageSchemas,
+  ...runtimeSettingsClientMessageSchemas,
 ]);
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;

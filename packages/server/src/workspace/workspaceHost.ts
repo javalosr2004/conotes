@@ -23,6 +23,7 @@ import type { LivePage } from "../sync/livePage";
 import { LivePages } from "../sync/livePages";
 import type { Subscriber } from "../sync/livePages";
 import { WrittenStore } from "../sync/writtenStore";
+import { isAgentRequest, isFileReport } from "./agentRequests";
 import { markFavorite, readFavorites } from "./favorites";
 import { loadIgnoreRule } from "./ignoreRules";
 import { takeLock } from "./lockFile";
@@ -210,6 +211,9 @@ export class WorkspaceHost {
   }
 
   async handle(listener: Listener, message: ClientMessage): Promise<void> {
+    if (isAgentRequest(message)) {
+      throw new RequestError("bad-message", "Agents are not available yet");
+    }
     switch (message.type) {
       case "workspace.join":
         throw new RequestError("bad-message", "Already joined");
@@ -324,14 +328,11 @@ export class WorkspaceHost {
       case "history.restore":
         await answerHistory(this.history, this.pages, listener, message);
         return;
-      case "chat.send":
-      case "permission.answer":
-      case "question.answer":
-        throw new RequestError("bad-message", "Agents are not available yet");
     }
   }
 
   async receive(message: RuntimeToServerMessage): Promise<void> {
+    if (!isFileReport(message)) return;
     switch (message.type) {
       case "file.changed": {
         const item =
@@ -354,10 +355,6 @@ export class WorkspaceHost {
       case "file.moved":
       case "file.removed":
         await this.rescanSoon();
-        return;
-      case "runtime.hello":
-      case "mirror.since":
-      case "chat.event":
         return;
     }
   }

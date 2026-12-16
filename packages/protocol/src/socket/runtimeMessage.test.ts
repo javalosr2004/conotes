@@ -1,0 +1,119 @@
+import {
+  runtimeToServerMessageSchema,
+  serverToRuntimeMessageSchema,
+} from "./runtimeMessage";
+import { agentChoice, ids, testExamples } from "../testing/examples";
+import {
+  runtimeToServerMessages,
+  serverToRuntimeMessages,
+} from "../testing/runtimeExamples";
+
+const turn = { v: 1, chatId: ids.chat, turnId: ids.turn };
+const edit = { ...turn, editId: "e2" };
+
+const malformedEnvelopes = [
+  { type: "mirror.since", seq: 1 },
+  { v: 2, type: "mirror.since", seq: 1 },
+  { v: 1, type: "nonsense" },
+  "mirror.since",
+];
+
+testExamples("runtime to server message", runtimeToServerMessageSchema, {
+  accepts: runtimeToServerMessages,
+  rejects: [
+    ...malformedEnvelopes,
+    {
+      v: 1,
+      type: "file.changed",
+      path: "/etc/passwd",
+      baseVersion: 1,
+      content: "",
+    },
+    {
+      v: 1,
+      type: "file.changed",
+      path: "a/../../b.md",
+      baseVersion: 1,
+      content: "",
+    },
+    {
+      v: 1,
+      type: "file.changed",
+      path: "a.md",
+      baseVersion: 1,
+      content: "",
+      sessionId: "s-1",
+    },
+    { v: 1, type: "mirror.since", seq: -1 },
+    { v: 1, type: "runtime.hello", runtimeId: "mac", name: "MacBook" },
+    { ...turn, type: "turn.event", event: { type: "text", text: "Hi" } },
+    {
+      ...turn,
+      type: "turn.event",
+      event: { type: "permission.answered", requestId: "p1" },
+    },
+    {
+      ...turn,
+      type: "turn.ended",
+      result: { kind: "finished", stopReason: "bored" },
+    },
+    { ...edit, type: "edit.start", path: "Roadmap.md" },
+    { ...edit, type: "edit.start", path: "a.md", find: "", mode: "after" },
+    { ...edit, type: "edit.chunk", delta: "" },
+    { ...edit, type: "edit.end", closedBy: "boredom" },
+    { ...turn, type: "edit.target", editId: "e1", path: "Roadmap.md" },
+    {
+      ...turn,
+      type: "comment.act",
+      requestId: "c1",
+      action: { kind: "open", path: "Roadmap.md", body: "Hi" },
+    },
+  ],
+});
+
+testExamples("server to runtime message", serverToRuntimeMessageSchema, {
+  accepts: serverToRuntimeMessages,
+  rejects: [
+    ...malformedEnvelopes,
+    {
+      ...turn,
+      type: "turn.start",
+      agent: agentChoice,
+      startedBy: { userId: "ana", name: "Ana" },
+      role: "admin",
+      input: { kind: "job", job: "digest" },
+      resume: null,
+    },
+    {
+      ...turn,
+      type: "turn.start",
+      agent: agentChoice,
+      startedBy: { userId: "ana", name: "Ana" },
+      role: "editor",
+      input: { kind: "message", text: "Go", page: null, selection: null },
+    },
+    {
+      ...turn,
+      type: "turn.start",
+      agent: agentChoice,
+      startedBy: "ana",
+      role: "editor",
+      input: { kind: "message", text: "Go", page: null, selection: null },
+      resume: null,
+    },
+    {
+      v: 1,
+      type: "file.result",
+      path: "Roadmap.md",
+      by: null,
+      result: { kind: "applied", version: 1 },
+    },
+    { ...edit, type: "edit.refused" },
+    {
+      ...turn,
+      type: "comment.acted",
+      requestId: "c1",
+      result: { kind: "done" },
+    },
+  ],
+});

@@ -41,5 +41,24 @@ export const ids = {
   turn: "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
   thread: "7e8f9a0b-1c2d-4e3f-a4b5-c6d7e8f9a0b1",
   comment: "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+  otherTurn: "3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a",
   at: "2026-12-15T10:30:00.000Z",
 };
+
+export const agentChoice = {
+  runtimeId: "mac",
+  agent: "claude-code",
+  model: "opus",
+};
+
+export const anchor = {
+  quote: "ship in March",
+  before: "We plan to ",
+  after: ".",
+};
+
+export function typesOfOptions(
+  options: readonly { shape: { type: { value: string } } }[],
+): Set<string> {
+  return new Set(options.map((option) => option.shape.type.value));
+}

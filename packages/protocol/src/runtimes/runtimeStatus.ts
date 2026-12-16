@@ -1,0 +1,97 @@
+import { z } from "zod";
+import { agentIdSchema, runtimeIdSchema, userIdSchema } from "../ids";
+
+const nameSchema = z.string().trim().min(1).max(200);
+const configValueSchema = z.string().min(1).max(200);
+
+export const agentStateSchema = z.enum([
+  "ready",
+  "needs-sign-in",
+  "off",
+  "not-installed",
+  "installing",
+  "failed",
+]);
+
+export const permissionDefaultSchema = z.enum([
+  "ask",
+  "allow-workspace-changes",
+  "allow-all",
+]);
+
+export const configChoiceSchema = z.strictObject({
+  id: configValueSchema,
+  name: nameSchema,
+  description: z.string().max(1000).optional(),
+});
+
+export const agentStatusSchema = z.strictObject({
+  id: agentIdSchema,
+  name: nameSchema,
+  state: agentStateSchema,
+  message: z.string().min(1).max(2000).optional(),
+  installable: z.boolean(),
+  custom: z.boolean(),
+  models: z.array(configChoiceSchema),
+  defaultModel: configValueSchema.optional(),
+  efforts: z.array(configChoiceSchema),
+});
+
+export const runtimeStatusSchema = z.strictObject({
+  name: nameSchema,
+  local: z.boolean(),
+  folder: z.string().min(1).max(4096),
+  permissionDefault: permissionDefaultSchema,
+  maxTurns: z.int().positive().max(64),
+  agents: z
+    .array(agentStatusSchema)
+    .refine(
+      (agents) =>
+        new Set(agents.map((agent) => agent.id)).size === agents.length,
+      "each agent is listed once",
+    ),
+});
+
+export const runtimeSummarySchema = runtimeStatusSchema.extend({
+  id: runtimeIdSchema,
+  owner: userIdSchema,
+  online: z.boolean(),
+  working: z.int().nonnegative(),
+});
+
+export const agentChoiceSchema = z.strictObject({
+  runtimeId: runtimeIdSchema,
+  agent: agentIdSchema,
+  model: configValueSchema.optional(),
+  effort: configValueSchema.optional(),
+});
+
+export const agentCommandSchema = z.array(z.string().min(1).max(4096)).min(1);
+
+export const runtimeChangeSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("agent.enable"),
+    agent: agentIdSchema,
+    enabled: z.boolean(),
+  }),
+  z.strictObject({ kind: z.literal("agent.install"), agent: agentIdSchema }),
+  z.strictObject({
+    kind: z.literal("agent.add"),
+    agent: agentIdSchema,
+    name: nameSchema,
+    command: agentCommandSchema,
+  }),
+  z.strictObject({ kind: z.literal("agent.remove"), agent: agentIdSchema }),
+  z.strictObject({
+    kind: z.literal("permissions"),
+    permissionDefault: permissionDefaultSchema,
+  }),
+]);
+
+export type AgentState = z.infer<typeof agentStateSchema>;
+export type PermissionDefault = z.infer<typeof permissionDefaultSchema>;
+export type AgentStatus = z.infer<typeof agentStatusSchema>;
+export type RuntimeStatus = z.infer<typeof runtimeStatusSchema>;
+export type RuntimeSummary = z.infer<typeof runtimeSummarySchema>;
+export type AgentChoice = z.infer<typeof agentChoiceSchema>;
+export type RuntimeChange = z.infer<typeof runtimeChangeSchema>;

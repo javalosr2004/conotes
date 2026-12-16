@@ -26,4 +26,5 @@ export const workspacePathSchema = z
         .every((part) => part !== "" && part !== "." && part !== ".."),
     "paths are relative to the workspace and stay inside it",
   );
+export const itemIdSchema = z.string().min(1).max(200);
 export const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);

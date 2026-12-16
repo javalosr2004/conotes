@@ -1,9 +1,11 @@
 import { z } from "zod";
 import {
   agentIdSchema,
+  chatIdSchema,
   commentIdSchema,
   threadIdSchema,
   timestampSchema,
+  turnIdSchema,
   userIdSchema,
 } from "../ids";
 
@@ -32,8 +34,11 @@ export const authorSchema = z.discriminatedUnion("kind", [
 export const commentSchema = z.strictObject({
   id: commentIdSchema,
   author: authorSchema,
-  body: z.string().min(1),
+  body: z.string().min(1).max(20_000),
   createdAt: timestampSchema,
+  sentTo: z
+    .strictObject({ chatId: chatIdSchema, turnId: turnIdSchema })
+    .optional(),
 });
 
 export const threadSchema = z.strictObject({

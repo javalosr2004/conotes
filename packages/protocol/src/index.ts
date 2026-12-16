@@ -3,6 +3,7 @@ export {
   agentIdSchema,
   chatIdSchema,
   commentIdSchema,
+  itemIdSchema,
   pageIdSchema,
   runtimeIdSchema,
   sha256Schema,
@@ -44,14 +45,54 @@ export {
 } from "./files/logLine";
 export {
   chatEventSchema,
+  chatTitleSchema,
   liveChatEventSchema,
+  permissionOptionSchema,
+  runtimeTurnEventSchema,
   savedChatEventSchema,
-  turnTriggerSchema,
+  stepKindSchema,
+  stopReasonSchema,
   type ChatEvent,
   type LiveChatEvent,
+  type PermissionOption,
+  type RuntimeTurnEvent,
   type SavedChatEvent,
-  type TurnTrigger,
+  type StepKind,
+  type StopReason,
 } from "./chat/chatEvent";
+export {
+  chatContextSchema,
+  messageTextSchema,
+  turnTriggerSchema,
+  type ChatContext,
+  type TurnTrigger,
+} from "./chat/turnTrigger";
+export {
+  chatStatusSchema,
+  chatSummarySchema,
+  type ChatStatus,
+  type ChatSummary,
+} from "./chat/chatSummary";
+export {
+  agentChoiceSchema,
+  agentStateSchema,
+  agentStatusSchema,
+  permissionDefaultSchema,
+  runtimeChangeSchema,
+  runtimeStatusSchema,
+  runtimeSummarySchema,
+  type AgentChoice,
+  type AgentState,
+  type AgentStatus,
+  type PermissionDefault,
+  type RuntimeChange,
+  type RuntimeStatus,
+  type RuntimeSummary,
+} from "./runtimes/runtimeStatus";
+export {
+  runtimeSettingsFileSchema,
+  type RuntimeSettingsFile,
+} from "./files/runtimeSettingsFile";
 export { treeEntrySchema, type TreeEntry } from "./socket/treeEntry";
 export {
   clientMessageSchema,
@@ -59,12 +100,22 @@ export {
 } from "./socket/clientMessage";
 export {
   serverMessageSchema,
-  type RuntimeSummary,
   type ServerMessage,
 } from "./socket/serverMessage";
 export {
+  agentTargetSchema,
+  threadViewSchema,
+  type AgentTarget,
+  type ThreadView,
+} from "./socket/commentMessages";
+export {
   runtimeToServerMessageSchema,
   serverToRuntimeMessageSchema,
+  turnInputSchema,
+  writerSchema,
+  type CommentAction,
   type RuntimeToServerMessage,
   type ServerToRuntimeMessage,
+  type TurnInput,
+  type Writer,
 } from "./socket/runtimeMessage";

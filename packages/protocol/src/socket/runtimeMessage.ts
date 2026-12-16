@@ -1,32 +1,110 @@
 import { z } from "zod";
 import {
-  agentIdSchema,
   chatIdSchema,
+  commentIdSchema,
+  itemIdSchema,
+  pageIdSchema,
   runtimeIdSchema,
+  threadIdSchema,
   turnIdSchema,
   userIdSchema,
   workspacePathSchema,
 } from "../ids";
-import { chatEventSchema, turnTriggerSchema } from "../chat/chatEvent";
-import { agentStateSchema } from "./serverMessage";
+import { runtimeTurnEventSchema, stopReasonSchema } from "../chat/chatEvent";
+import { commentAnchorSchema } from "../files/threadsFile";
+import {
+  agentChoiceSchema,
+  runtimeChangeSchema,
+  runtimeStatusSchema,
+} from "../runtimes/runtimeStatus";
 import {
   permissionAnswerMessageSchema,
   questionAnswerMessageSchema,
+  turnAddress,
 } from "./answerMessages";
 import { versionField } from "./envelope";
 
 const roleSchema = z.enum(["owner", "editor", "commenter", "viewer"]);
 const seqSchema = z.int().nonnegative();
+const sessionIdSchema = z.string().min(1).max(500);
+const errorTextSchema = z.string().min(1).max(5000);
+const findSchema = z.string().min(1).max(100_000);
+const bodySchema = z.string().trim().min(1).max(20_000);
+
+export const writerSchema = z.strictObject({
+  chatId: chatIdSchema,
+  turnId: turnIdSchema,
+  editId: itemIdSchema.nullable(),
+});
+
+const pageRefSchema = z.strictObject({
+  pageId: pageIdSchema,
+  path: workspacePathSchema,
+});
+
+export const turnInputSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("message"),
+    text: z.string().min(1).max(100_000),
+    page: pageRefSchema.nullable(),
+    selection: commentAnchorSchema.nullable(),
+  }),
+  z.strictObject({
+    kind: z.literal("comment"),
+    page: pageRefSchema,
+    threadId: threadIdSchema,
+    commentId: commentIdSchema,
+    anchor: commentAnchorSchema,
+    comments: z
+      .array(
+        z.strictObject({
+          name: z.string().min(1).max(200),
+          agent: z.boolean(),
+          body: z.string().min(1).max(20_000),
+        }),
+      )
+      .min(1),
+  }),
+  z.strictObject({ kind: z.literal("job"), job: z.string().min(1).max(200) }),
+  z.strictObject({
+    kind: z.literal("webhook"),
+    job: z.string().min(1).max(200),
+    payload: z.unknown(),
+  }),
+]);
+
+export const commentActionSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("reply"),
+    threadId: threadIdSchema,
+    body: bodySchema,
+  }),
+  z.strictObject({
+    kind: z.literal("open"),
+    path: workspacePathSchema,
+    find: findSchema,
+    body: bodySchema,
+  }),
+  z.strictObject({
+    kind: z.literal("resolve"),
+    threadId: threadIdSchema,
+  }),
+]);
+
+const editAddress = { ...turnAddress, editId: itemIdSchema };
+const fileBy = { by: writerSchema.optional() };
 
 export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({
     ...versionField,
     type: z.literal("runtime.hello"),
     runtimeId: runtimeIdSchema,
-    name: z.string().min(1),
-    agents: z.array(
-      z.strictObject({ id: agentIdSchema, state: agentStateSchema }),
-    ),
+    status: runtimeStatusSchema,
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("runtime.status"),
+    status: runtimeStatusSchema,
   }),
   z.strictObject({
     ...versionField,
@@ -39,46 +117,123 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
     path: workspacePathSchema,
     baseVersion: z.int().nonnegative().nullable(),
     content: z.string(),
-    sessionId: z.string().min(1).optional(),
+    ...fileBy,
   }),
   z.strictObject({
     ...versionField,
     type: z.literal("file.moved"),
     from: workspacePathSchema,
     to: workspacePathSchema,
-    sessionId: z.string().min(1).optional(),
+    ...fileBy,
   }),
   z.strictObject({
     ...versionField,
     type: z.literal("file.removed"),
     path: workspacePathSchema,
-    sessionId: z.string().min(1).optional(),
+    ...fileBy,
   }),
   z.strictObject({
-    ...versionField,
-    type: z.literal("chat.event"),
-    chatId: chatIdSchema,
-    event: chatEventSchema,
+    ...turnAddress,
+    type: z.literal("session.ready"),
+    sessionId: sessionIdSchema,
+    resumed: z.boolean(),
+  }),
+  z.strictObject({
+    ...turnAddress,
+    type: z.literal("turn.event"),
+    event: runtimeTurnEventSchema,
+  }),
+  z.strictObject({
+    ...turnAddress,
+    type: z.literal("turn.ended"),
+    result: z.discriminatedUnion("kind", [
+      z.strictObject({
+        kind: z.literal("finished"),
+        stopReason: stopReasonSchema,
+      }),
+      z.strictObject({ kind: z.literal("failed"), error: errorTextSchema }),
+    ]),
+  }),
+  z.strictObject({
+    ...editAddress,
+    type: z.literal("edit.target"),
+    stepId: itemIdSchema,
+    path: workspacePathSchema,
+    find: findSchema.optional(),
+  }),
+  z.strictObject({
+    ...editAddress,
+    type: z.literal("edit.start"),
+    path: workspacePathSchema,
+    find: findSchema.optional(),
+    mode: z.enum(["replace", "after"]),
+  }),
+  z.strictObject({
+    ...editAddress,
+    type: z.literal("edit.chunk"),
+    delta: z.string().min(1),
+  }),
+  z.strictObject({
+    ...editAddress,
+    type: z.literal("edit.end"),
+    closedBy: z.enum(["edit_end", "tool", "edit_start", "turn_end"]),
+  }),
+  z.strictObject({
+    ...turnAddress,
+    type: z.literal("comment.act"),
+    requestId: itemIdSchema,
+    action: commentActionSchema,
   }),
 ]);
 
 export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({
-    ...versionField,
+    ...turnAddress,
     type: z.literal("turn.start"),
-    chatId: chatIdSchema,
-    turnId: turnIdSchema,
-    agent: agentIdSchema,
-    model: z.string().min(1).optional(),
-    startedBy: userIdSchema,
+    agent: agentChoiceSchema,
+    startedBy: z.strictObject({
+      userId: userIdSchema,
+      name: z.string().min(1).max(200),
+    }),
     role: roleSchema,
-    trigger: turnTriggerSchema,
+    input: turnInputSchema,
+    resume: z.strictObject({ sessionId: sessionIdSchema }).nullable(),
+  }),
+  z.strictObject({ ...turnAddress, type: z.literal("turn.cancel") }),
+  permissionAnswerMessageSchema,
+  questionAnswerMessageSchema,
+  z.strictObject({ ...editAddress, type: z.literal("edit.opened") }),
+  z.strictObject({
+    ...editAddress,
+    type: z.literal("edit.refused"),
+    error: errorTextSchema,
   }),
   z.strictObject({
     ...versionField,
-    type: z.literal("turn.cancel"),
-    chatId: chatIdSchema,
-    turnId: turnIdSchema,
+    type: z.literal("file.result"),
+    path: workspacePathSchema,
+    by: writerSchema,
+    result: z.discriminatedUnion("kind", [
+      z.strictObject({
+        kind: z.literal("applied"),
+        version: z.int().nonnegative().nullable(),
+      }),
+      z.strictObject({ kind: z.literal("rejected"), reason: errorTextSchema }),
+    ]),
+  }),
+  z.strictObject({
+    ...turnAddress,
+    type: z.literal("comment.acted"),
+    requestId: itemIdSchema,
+    result: z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("done"), threadId: threadIdSchema }),
+      z.strictObject({ kind: z.literal("refused"), error: errorTextSchema }),
+    ]),
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("runtime.configure"),
+    change: runtimeChangeSchema,
   }),
   z.strictObject({
     ...versionField,
@@ -93,8 +248,6 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("mirror.caughtUp"),
     seq: seqSchema,
   }),
-  permissionAnswerMessageSchema,
-  questionAnswerMessageSchema,
 ]);
 
 export type RuntimeToServerMessage = z.infer<
@@ -103,3 +256,6 @@ export type RuntimeToServerMessage = z.infer<
 export type ServerToRuntimeMessage = z.infer<
   typeof serverToRuntimeMessageSchema
 >;
+export type TurnInput = z.infer<typeof turnInputSchema>;
+export type Writer = z.infer<typeof writerSchema>;
+export type CommentAction = z.infer<typeof commentActionSchema>;

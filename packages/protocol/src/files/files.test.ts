@@ -6,6 +6,7 @@ import { logLineSchema } from "./logLine";
 import { historyIndexSchema } from "./historyIndex";
 import { trashItemSchema } from "./trashItem";
 import { favoritesFileSchema } from "./favoritesFile";
+import { runtimeSettingsFileSchema } from "./runtimeSettingsFile";
 import { ids, testExamples } from "../testing/examples";
 
 testExamples("workspace.json", workspaceFileSchema, {
@@ -73,8 +74,17 @@ const thread = {
   ],
 };
 
+const sentComment = {
+  ...personComment,
+  sentTo: { chatId: ids.chat, turnId: ids.turn },
+};
+
 testExamples("threads file", threadsFileSchema, {
-  accepts: [{ threads: [] }, { threads: [thread] }],
+  accepts: [
+    { threads: [] },
+    { threads: [thread] },
+    { threads: [{ ...thread, comments: [sentComment] }] },
+  ],
   rejects: [
     { threads: [{ ...thread, comments: [] }] },
     { threads: [{ ...thread, anchor: { quote: "", before: "", after: "" } }] },
@@ -91,6 +101,14 @@ testExamples("threads file", threadsFileSchema, {
         {
           ...thread,
           comments: [{ ...personComment, author: { kind: "bot" } }],
+        },
+      ],
+    },
+    {
+      threads: [
+        {
+          ...thread,
+          comments: [{ ...sentComment, sentTo: { chatId: ids.chat } }],
         },
       ],
     },
@@ -135,6 +153,14 @@ testExamples("history index", historyIndexSchema, {
     {
       entries: [
         { id: "h1", at: ids.at, by: "ana", kind: "snapshot", version: 12 },
+        {
+          id: "h2",
+          at: ids.at,
+          by: "ana",
+          kind: "turn",
+          turn: { chatId: ids.chat, turnId: ids.turn },
+          version: 14,
+        },
       ],
     },
   ],
@@ -156,4 +182,24 @@ testExamples("trash item", trashItemSchema, {
 testExamples("favorites.json", favoritesFileSchema, {
   accepts: [[], [ids.page, ids.chat]],
   rejects: [[ids.page, ids.page], ["Welcome.md"], { [ids.page]: true }, null],
+});
+
+const settings = {
+  id: "mac",
+  name: "MacBook",
+  permissionDefault: "ask",
+  maxTurns: 4,
+  disabled: ["gemini"],
+  custom: [{ id: "my-agent", name: "My agent", command: ["my-agent", "acp"] }],
+};
+
+testExamples("runtime.json", runtimeSettingsFileSchema, {
+  accepts: [settings, { ...settings, disabled: [], custom: [] }],
+  rejects: [
+    { ...settings, permissionDefault: "never" },
+    { ...settings, maxTurns: 0 },
+    { ...settings, custom: [{ id: "My Agent", name: "x", command: ["x"] }] },
+    { ...settings, custom: [{ id: "x", name: "x", command: [] }] },
+    { ...settings, secret: "key" },
+  ],
 });

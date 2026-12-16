@@ -3,160 +3,143 @@ import { test } from "node:test";
 import {
   chatEventSchema,
   liveChatEventSchema,
+  runtimeTurnEventSchema,
   savedChatEventSchema,
 } from "./chatEvent";
-import { ids, testExamples, typesOf } from "../testing/examples";
+import { chatSummarySchema } from "./chatSummary";
+import { agentChoice, ids, testExamples, typesOf } from "../testing/examples";
+import {
+  liveEvents,
+  runtimeTurnEvents,
+  savedEvents,
+} from "../testing/chatExamples";
 
 const base = { turnId: ids.turn, at: ids.at };
-
-const savedEvents = [
-  {
-    type: "turn.started",
-    ...base,
-    startedBy: "ana",
-    agent: "claude-code",
-    model: "opus",
-    trigger: { kind: "message", text: "Summarize the roadmap" },
-  },
-  {
-    type: "turn.started",
-    ...base,
-    startedBy: "ana",
-    agent: "codex",
-    trigger: {
-      kind: "comment",
-      pageId: ids.page,
-      threadId: ids.thread,
-      text: "Can you check this?",
-    },
-  },
-  {
-    type: "turn.started",
-    ...base,
-    startedBy: "ana",
-    agent: "codex",
-    trigger: { kind: "webhook", job: "digest", payload: { items: 3 } },
-  },
-  { type: "text", ...base, text: "Here is a summary." },
-  {
-    type: "step.started",
-    ...base,
-    stepId: "s1",
-    title: "Reading Roadmap",
-    kind: "read",
-  },
-  { type: "step.finished", ...base, stepId: "s1", status: "completed" },
-  { type: "edit.started", ...base, editId: "e1", path: "Roadmap.md" },
-  {
-    type: "edit.applied",
-    ...base,
-    editId: "e1",
-    path: "Roadmap.md",
-    version: 12,
-  },
-  {
-    type: "edit.rejected",
-    ...base,
-    editId: "e2",
-    path: "Roadmap.md",
-    reason: "A viewer's agent cannot change pages",
-  },
-  { type: "artifact.written", ...base, path: "Roadmap/chart.svg" },
-  {
-    type: "permission.asked",
-    ...base,
-    requestId: "p1",
-    title: "Run fetch.py",
-    options: [
-      { optionId: "allow", name: "Allow once", kind: "allow_once" },
-      { optionId: "deny", name: "Deny", kind: "reject_once" },
-    ],
-  },
-  {
-    type: "permission.answered",
-    ...base,
-    requestId: "p1",
-    optionId: "allow",
-    answeredBy: "ana",
-  },
-  {
-    type: "permission.answered",
-    ...base,
-    requestId: "p2",
-    optionId: null,
-    answeredBy: "ana",
-  },
-  {
-    type: "question.asked",
-    ...base,
-    questionId: "q1",
-    text: "Which quarter?",
-    choices: ["Q1", "Q2"],
-  },
-  {
-    type: "question.answered",
-    ...base,
-    questionId: "q1",
-    answer: "Q2",
-    answeredBy: "ana",
-  },
-  {
-    type: "source.found",
-    ...base,
-    url: "https://example.com/report",
-    title: "Report",
-  },
-  { type: "turn.finished", ...base, stopReason: "end_turn" },
-  { type: "turn.failed", ...base, error: "The agent exited" },
-];
-
-const liveEvents = [
-  { type: "text.delta", ...base, delta: "Here " },
-  {
-    type: "edit.writing",
-    ...base,
-    editId: "e1",
-    path: "Roadmap.md",
-    delta: "## Q2\n",
-  },
-  {
-    type: "artifact.writing",
-    ...base,
-    path: "Roadmap/chart.svg",
-    delta: "<svg ",
-  },
-];
 
 testExamples("saved chat event", savedChatEventSchema, {
   accepts: savedEvents,
   rejects: [
     ...liveEvents,
     { type: "text", ...base },
+    { type: "text", ...base, text: "" },
     { type: "text", turnId: "x", at: ids.at, text: "a" },
     { type: "text", ...base, text: "a", at: "yesterday" },
-    { type: "step.started", ...base, stepId: "s1", title: "x", kind: "dance" },
+    {
+      type: "step.started",
+      ...base,
+      stepId: "s1",
+      title: "x",
+      kind: "dance",
+      paths: [],
+    },
+    { type: "step.started", ...base, stepId: "s1", title: "x", kind: "read" },
     {
       type: "permission.asked",
       ...base,
       requestId: "p1",
       title: "x",
+      stepId: null,
       options: [],
     },
-    { type: "edit.started", ...base, editId: "e1", path: "../secrets.md" },
+    {
+      type: "permission.answered",
+      ...base,
+      requestId: "p1",
+      optionId: null,
+      answeredBy: "ana",
+    },
+    {
+      type: "edit.started",
+      ...base,
+      editId: "e1",
+      path: "../secrets.md",
+      via: "tool",
+      stepId: null,
+    },
+    {
+      type: "edit.started",
+      ...base,
+      editId: "e1",
+      path: "a.md",
+      via: "magic",
+      stepId: null,
+    },
     { type: "source.found", ...base, url: "not a url" },
+    { type: "source.found", ...base, url: "file:///etc/passwd" },
     { type: "turn.finished", ...base, stopReason: "bored" },
-    { type: "chat.renamed", ...base },
+    { type: "turn.queued", ...base, startedBy: "ana", agent: agentChoice },
+    {
+      type: "turn.queued",
+      ...base,
+      startedBy: "ana",
+      agent: agentChoice,
+      trigger: { kind: "message", text: "   ", context: null },
+    },
+    {
+      type: "chat.created",
+      at: ids.at,
+      title: "",
+      owner: "ana",
+      agent: agentChoice,
+    },
+    { type: "chat.renamed", ...base, title: "x" },
+    { type: "turn.undone", ...base, undoneBy: "ana" },
   ],
 });
 
 testExamples("live chat event", liveChatEventSchema, {
   accepts: liveEvents,
-  rejects: [...savedEvents.slice(0, 2), { type: "text.delta", ...base }],
+  rejects: [
+    ...savedEvents.slice(0, 2),
+    { type: "text.delta", ...base },
+    { type: "text.delta", ...base, delta: "" },
+    {
+      type: "artifact.writing",
+      ...base,
+      path: "chart.svg",
+      delta: "<svg",
+    },
+  ],
 });
 
 testExamples("chat event", chatEventSchema, {
   accepts: [...savedEvents, ...liveEvents],
   rejects: [{}, { type: "text" }],
+});
+
+testExamples("runtime turn event", runtimeTurnEventSchema, {
+  accepts: runtimeTurnEvents,
+  rejects: [
+    { type: "text", text: "a" },
+    { type: "turn.finished", stopReason: "end_turn" },
+    { type: "text.delta", ...base, delta: "a" },
+    { type: "edit.applied", editId: "e1", path: "a.md", version: 1 },
+  ],
+});
+
+testExamples("chat summary", chatSummarySchema, {
+  accepts: [
+    {
+      id: ids.chat,
+      title: "Roadmap help",
+      owner: "ana",
+      agent: agentChoice,
+      status: "asking",
+      createdAt: ids.at,
+      updatedAt: ids.at,
+    },
+  ],
+  rejects: [
+    {
+      id: ids.chat,
+      title: "Roadmap help",
+      owner: "ana",
+      agent: agentChoice,
+      status: "sleeping",
+      createdAt: ids.at,
+      updatedAt: ids.at,
+    },
+  ],
 });
 
 test("every chat event type has an example", () => {
@@ -166,7 +149,16 @@ test("every chat event type has an example", () => {
   const live = liveChatEventSchema.options.map(
     (option) => option.shape.type.value,
   );
+  const runtime = runtimeTurnEventSchema.options.map(
+    (option) => option.shape.type.value,
+  );
   assert.deepEqual(new Set(typesOf(savedEvents)), new Set(saved));
   assert.deepEqual(new Set(typesOf(liveEvents)), new Set(live));
-  assert.equal(saved.length, 15);
+  assert.deepEqual(new Set(typesOf(runtimeTurnEvents)), new Set(runtime));
+});
+
+test("runtime turn events become saved or live events once stamped", () => {
+  for (const event of runtimeTurnEvents) {
+    assert.ok(chatEventSchema.safeParse({ ...event, ...base }).success);
+  }
 });

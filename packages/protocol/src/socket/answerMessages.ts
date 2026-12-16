@@ -1,19 +1,23 @@
 import { z } from "zod";
-import { chatIdSchema } from "../ids";
+import { chatIdSchema, itemIdSchema, turnIdSchema } from "../ids";
 import { versionField } from "./envelope";
 
-export const permissionAnswerMessageSchema = z.strictObject({
+export const turnAddress = {
   ...versionField,
-  type: z.literal("permission.answer"),
   chatId: chatIdSchema,
-  requestId: z.string().min(1),
-  optionId: z.string().min(1).nullable(),
+  turnId: turnIdSchema,
+};
+
+export const permissionAnswerMessageSchema = z.strictObject({
+  ...turnAddress,
+  type: z.literal("permission.answer"),
+  requestId: itemIdSchema,
+  optionId: itemIdSchema,
 });
 
 export const questionAnswerMessageSchema = z.strictObject({
-  ...versionField,
+  ...turnAddress,
   type: z.literal("question.answer"),
-  chatId: chatIdSchema,
-  questionId: z.string().min(1),
-  answer: z.string(),
+  questionId: itemIdSchema,
+  answer: z.string().max(20_000),
 });

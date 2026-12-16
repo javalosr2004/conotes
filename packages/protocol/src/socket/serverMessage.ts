@@ -1,20 +1,20 @@
 import { z } from "zod";
 import {
-  agentIdSchema,
-  chatIdSchema,
+  itemIdSchema,
   pageIdSchema,
-  runtimeIdSchema,
-  userIdSchema,
+  turnIdSchema,
   workspaceIdSchema,
   workspacePathSchema,
 } from "../ids";
-import { chatEventSchema } from "../chat/chatEvent";
 import { stepJsonSchema } from "../files/logLine";
-import { threadSchema } from "../files/threadsFile";
 import { historyEntrySchema } from "../files/historyIndex";
 import { trashItemSchema } from "../files/trashItem";
 import { favoritesFileSchema } from "../files/favoritesFile";
 import { treeEntrySchema } from "./treeEntry";
+import { chatServerMessageSchemas } from "./chatMessages";
+import { commentServerMessageSchemas } from "./commentMessages";
+import { previewServerMessageSchemas } from "./previewMessages";
+import { runtimeSettingsServerMessageSchemas } from "./runtimeSettingsMessages";
 import { versionField } from "./envelope";
 
 const peerSchema = z.strictObject({
@@ -22,29 +22,13 @@ const peerSchema = z.strictObject({
   name: z.string().min(1),
   color: z.string().regex(/^#[0-9a-f]{6}$/),
   agent: z.boolean(),
+  turnId: turnIdSchema.optional(),
   selection: z
     .strictObject({
       anchor: z.int().nonnegative(),
       head: z.int().nonnegative(),
     })
     .nullable(),
-});
-
-export const agentStateSchema = z.enum([
-  "ready",
-  "needs-sign-in",
-  "off",
-  "not-installed",
-]);
-
-export const runtimeSummarySchema = z.strictObject({
-  id: runtimeIdSchema,
-  name: z.string().min(1),
-  owner: userIdSchema,
-  online: z.boolean(),
-  agents: z.array(
-    z.strictObject({ id: agentIdSchema, state: agentStateSchema }),
-  ),
 });
 
 export const treeChangeSchema = z.discriminatedUnion("kind", [
@@ -106,23 +90,8 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
     version: z.int().nonnegative(),
     clientId: z.string().min(1),
     steps: z.array(stepJsonSchema).min(1),
-  }),
-  z.strictObject({
-    ...versionField,
-    type: z.literal("chat.event"),
-    chatId: chatIdSchema,
-    event: chatEventSchema,
-  }),
-  z.strictObject({
-    ...versionField,
-    type: z.literal("threads.changed"),
-    pageId: pageIdSchema,
-    threads: z.array(threadSchema),
-  }),
-  z.strictObject({
-    ...versionField,
-    type: z.literal("runtime.changed"),
-    runtime: runtimeSummarySchema,
+    turnId: turnIdSchema.optional(),
+    editId: itemIdSchema.optional(),
   }),
   z.strictObject({
     ...versionField,
@@ -190,6 +159,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
     message: z.string().min(1),
     request: z.string().min(1).optional(),
     pageId: pageIdSchema.optional(),
+    id: z.string().min(1).max(200).optional(),
   }),
   z.strictObject({
     ...versionField,
@@ -199,7 +169,10 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
     reason: z.enum(["trashed", "deleted"]),
     keptInTrash: z.boolean(),
   }),
+  ...chatServerMessageSchemas,
+  ...commentServerMessageSchemas,
+  ...previewServerMessageSchemas,
+  ...runtimeSettingsServerMessageSchemas,
 ]);
 
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
-export type RuntimeSummary = z.infer<typeof runtimeSummarySchema>;
