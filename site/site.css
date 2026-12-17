@@ -27,6 +27,9 @@
   --muted: #9b9b9b;
   --line: #2e2e2e;
   --agent: #f97316;
+  --you: #5b82a6;
+  --bar: #4a4a4a;
+  --shot-opacity: 0.9;
   --sans: Inter, system-ui, sans-serif;
   --serif: "Source Serif 4", Georgia, serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
@@ -41,6 +44,8 @@
     --soft: #333333;
     --muted: #6b6b6b;
     --line: #e0ddd7;
+    --bar: #cfcac2;
+    --shot-opacity: 1;
   }
 }
 
@@ -59,10 +64,10 @@ body {
   margin: 0;
 }
 
-main {
-  max-width: 980px;
-  margin: 0 auto;
-  padding: 0 24px;
+.what,
+.ways {
+  width: min(932px, 100% - 48px);
+  margin-inline: auto;
 }
 
 a {
@@ -75,48 +80,64 @@ code {
 }
 
 .hero {
-  min-height: min(100svh, 760px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 28px;
-  padding: 64px 0 48px;
-  text-align: center;
+  --u: min(0.0625vw, 1.25px);
+  position: relative;
+  height: calc(900 * var(--u));
+  overflow: clip;
+  background:
+    linear-gradient(transparent 75%, var(--paper)),
+    radial-gradient(
+      calc(1100 * var(--u)) calc(700 * var(--u)) at 80% 85%,
+      rgb(217 203 184 / 7.5%),
+      transparent 70%
+    );
 }
 
 .wordmark {
+  position: absolute;
+  top: calc(50 * var(--u));
+  left: calc(64 * var(--u));
   display: flex;
-  justify-content: center;
   align-items: flex-start;
-  margin: 0;
-  font: 400 clamp(64px, 15vw, 148px) / 1 var(--sans);
-  letter-spacing: -0.02em;
   height: 1em;
+  font: 400 max(20px, calc(30 * var(--u))) / 1 var(--sans);
+  letter-spacing: -0.02em;
 }
 
 .wordmark .half {
-  display: grid;
-  grid-template-columns: 1fr;
   overflow: hidden;
-  animation: open 1.4s var(--glide) 1.1s backwards;
 }
 
 .wordmark .half > span {
-  min-width: 0;
-  display: flex;
+  display: block;
   white-space: nowrap;
-  animation: emerge 1.2s ease-out 1.1s backwards;
 }
 
 .wordmark .co > span {
-  justify-content: flex-end;
   padding-right: 0.05em;
+  animation: out-left 0.8s var(--glide) 0.55s backwards;
 }
 
 .wordmark .otes > span {
   padding-left: 0.05em;
   padding-right: 0.06em;
+  animation: out-right 0.8s var(--glide) 0.55s backwards;
+}
+
+@keyframes out-left {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+    filter: blur(3px);
+  }
+}
+
+@keyframes out-right {
+  from {
+    transform: translateX(-100%);
+    opacity: 0;
+    filter: blur(3px);
+  }
 }
 
 .wordmark .logo {
@@ -124,20 +145,7 @@ code {
   width: 1.038em;
   height: 1.038em;
   margin-top: -0.128em;
-  animation: settle 1s ease-in-out 0.9s backwards;
-}
-
-@keyframes open {
-  from {
-    grid-template-columns: 0fr;
-  }
-}
-
-@keyframes emerge {
-  from {
-    opacity: 0;
-    filter: blur(6px);
-  }
+  animation: settle 0.6s ease-in-out 0.45s backwards;
 }
 
 @keyframes settle {
@@ -165,7 +173,7 @@ code {
 .logo .line {
   fill: var(--c);
   transform-box: fill-box;
-  animation: write 0.4s ease-out 0.15s backwards;
+  animation: draw 0.3s ease-out 0.05s backwards;
 }
 
 .logo .person .line {
@@ -177,21 +185,21 @@ code {
 }
 
 .logo .line:nth-of-type(2) {
-  animation-delay: 0.4s;
+  animation-delay: 0.2s;
 }
 
 .logo .line:nth-of-type(3) {
-  animation-delay: 0.65s;
+  animation-delay: 0.35s;
 }
 
-@keyframes write {
+@keyframes draw {
   from {
     transform: scaleX(0);
   }
 }
 
 .wordmark .logo .caret {
-  animation: appear 0.4s ease-out backwards;
+  animation: appear 0.3s ease-out backwards;
 }
 
 @keyframes appear {
@@ -200,20 +208,134 @@ code {
   }
 }
 
-.tagline {
+.pitch {
+  position: absolute;
+  top: 50%;
+  left: calc(64 * var(--u));
+  translate: 0 calc(-50% - 30 * var(--u));
+}
+
+.headline {
   margin: 0;
-  font: 400 clamp(22px, 3.6vw, 34px) / 1.25 var(--serif);
-  letter-spacing: -0.005em;
-  animation: rise 0.8s ease-out 1.7s backwards;
+  font: 400 calc(84 * var(--u)) / 1.16 var(--serif);
+  letter-spacing: -0.02em;
+}
+
+.headline .line {
+  display: block;
+}
+
+.headline .you {
+  --c: var(--you);
+  --start: 0.7s;
+  --step: 0.15s;
+}
+
+.headline .agent {
+  --c: var(--agent);
+  --start: 1.45s;
+  --step: 0.12s;
+}
+
+.headline .end {
+  white-space: nowrap;
+}
+
+.headline .you .end {
+  margin-right: 1.25em;
+}
+
+.headline .agent .end {
+  margin-right: 2.7em;
+}
+
+.headline .w {
+  --at: calc(var(--start) + var(--i, 0) * var(--step));
+  position: relative;
+  animation: typed 1ms var(--at) backwards;
+}
+
+.headline .agent .w {
+  animation: typed 0.2s ease-out var(--at) backwards;
+}
+
+@keyframes typed {
+  from {
+    opacity: 0;
+  }
+}
+
+.headline .w::before,
+.headline .w::after {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  animation: here calc(var(--step) + 1ms) var(--at);
+}
+
+.headline .w:last-child::before,
+.headline .w:last-child::after {
+  opacity: 1;
+  animation: none;
+}
+
+@keyframes here {
+  from,
+  to {
+    opacity: 1;
+  }
+}
+
+.headline .w::after {
+  content: "";
+  top: 0.24em;
+  bottom: 0.08em;
+  left: calc(100% + 0.2em);
+  width: 0.043em;
+  background: var(--c);
+}
+
+.headline .agent .w::after {
+  top: 0.15em;
+  width: 0.16em;
+  margin-left: -0.058em;
+  background:
+    radial-gradient(circle 0.08em at 50% 0.08em, var(--c) 95%, transparent),
+    linear-gradient(var(--c), var(--c)) 50% 0.08em / 0.057em 100% no-repeat;
+}
+
+.headline .w::before {
+  padding: 0.09em 0.55em;
+  background: var(--c);
+  color: #000;
+  font: 500 0.314em/1.4 var(--sans);
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+
+.headline .you .w::before {
+  content: "You";
+  content: "You" / "";
+  bottom: calc(100% - 0.66em);
+  left: calc(100% + 0.6em);
+  border-radius: 0.36em 0.36em 0.36em 0;
+}
+
+.headline .agent .w::before {
+  content: "Claude Code";
+  content: "Claude Code" / "";
+  top: calc(50% + 0.3em);
+  left: calc(100% + 1.15em);
+  border-radius: 0.36em;
+  translate: 0 -50%;
 }
 
 .start {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  margin-top: 20px;
-  animation: rise 0.8s ease-out 1.9s backwards;
+  gap: calc(24 * var(--u));
+  margin-top: calc(56 * var(--u));
+  animation: rise 0.6s ease-out 2s backwards;
 }
 
 @keyframes rise {
@@ -224,10 +346,96 @@ code {
   }
 }
 
-.note {
-  margin: 0;
+.free {
   color: var(--muted);
-  font-size: 14px;
+  font-size: max(15px, calc(22 * var(--u)));
+  text-decoration: none;
+}
+
+.free:hover {
+  color: var(--soft);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.shot {
+  position: absolute;
+  top: calc(470 * var(--u));
+  left: max(calc(800 * var(--u)), 100% - 800 * var(--u));
+  width: calc(840 * var(--u));
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: calc(14 * var(--u));
+  background: #0c0c0c;
+  box-shadow: 0 calc(30 * var(--u)) calc(90 * var(--u)) rgb(0 0 0 / 65%);
+  opacity: var(--shot-opacity);
+  mask-image: linear-gradient(to bottom, #000 64%, transparent 84%);
+  animation: arrive 0.8s ease-out 2.15s backwards;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 calc(24 * var(--u));
+  }
+}
+
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media (max-width: 899px) {
+  .hero {
+    height: auto;
+    padding: 22px 20px 56px;
+    background:
+      linear-gradient(transparent 80%, var(--paper)),
+      radial-gradient(
+        120% 60% at 80% 85%,
+        rgb(217 203 184 / 7.5%),
+        transparent 70%
+      );
+  }
+
+  .wordmark {
+    position: static;
+    font-size: 24px;
+  }
+
+  .pitch {
+    position: static;
+    margin-top: 72px;
+    translate: none;
+  }
+
+  .headline {
+    font-size: clamp(36px, 10.4vw, 64px);
+  }
+
+  .start {
+    flex-wrap: wrap;
+    gap: 14px 20px;
+    margin-top: 36px;
+  }
+
+  .shot {
+    position: static;
+    width: auto;
+    aspect-ratio: 760 / 560;
+    margin-top: 44px;
+    border-radius: 12px;
+    box-shadow: 0 20px 50px rgb(0 0 0 / 45%);
+    opacity: 1;
+    mask-image: none;
+  }
+
+  .shot img {
+    width: 144.74%;
+    max-width: none;
+    margin-left: -33.16%;
+  }
 }
 
 .command {
@@ -256,29 +464,24 @@ code {
 }
 
 .command.big {
-  padding: 14px 14px 14px 24px;
+  gap: 0.6em;
+  padding: 0.3em 0.3em 0.3em 0.7em;
+  border-color: var(--bar);
+  border-radius: 0.4em;
+  font-size: max(17px, calc(30 * var(--u)));
 }
 
 .command.big pre {
-  font-size: 20px;
+  font: 1em/1.5 var(--mono);
 }
 
-.command.big pre::after {
-  content: "";
-  display: inline-block;
-  width: 3px;
-  height: 1.15em;
-  margin-left: 6px;
-  vertical-align: -0.2em;
-  border-radius: 2px;
-  background: var(--agent);
-  animation: blink 1.1s steps(1) infinite;
+.command.big .prompt {
+  color: var(--agent);
 }
 
-@keyframes blink {
-  50% {
-    opacity: 0;
-  }
+.command.big button {
+  font-size: max(13px, 0.45em);
+  border-radius: 0.6em;
 }
 
 .command button {
@@ -487,10 +690,6 @@ footer .logo .line {
     gap: 16px;
   }
 
-  .command.big pre {
-    font-size: 17px;
-  }
-
   .way .command,
   .panel .command {
     flex-wrap: wrap;
@@ -512,12 +711,14 @@ footer .logo .line {
   }
 }
 
-.seen .wordmark .half,
 .seen .wordmark .half > span,
 .seen .wordmark .logo,
 .seen .wordmark .logo .caret,
-.seen .tagline,
-.seen .start {
+.seen .headline .w,
+.seen .headline .w::before,
+.seen .headline .w::after,
+.seen .start,
+.seen .shot {
   animation: none;
 }
 

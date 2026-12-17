@@ -22,7 +22,7 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="The CoNotes logo, the tagline You and your agent, on the same page, and the command npx conotes"
+      content="The tagline You and your agent, on the same page, written by your caret and Claude Code's, the command npx conotes, and the CoNotes app open on a page"
     />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="color-scheme" content="dark light" />
@@ -40,7 +40,7 @@
   <body>
     <main>
       <section class="hero">
-        <h1 class="wordmark" aria-label="CoNotes">
+        <div class="wordmark" role="img" aria-label="CoNotes">
           <span class="half co" aria-hidden="true"><span>Co</span></span>
           <svg class="logo" viewBox="66 66 380 380" aria-hidden="true">
             <g class="person">
@@ -99,16 +99,45 @@
             </g>
           </svg>
           <span class="half otes" aria-hidden="true"><span>otes</span></span>
-        </h1>
-        <p class="tagline">You and your agent, on the same page.</p>
-        <div class="start">
-          <div class="command big">
-            <pre><span class="prompt">$</span> npx conotes</pre>
-            <button type="button" data-copy="npx conotes">Copy</button>
+        </div>
+        <div class="pitch">
+          <h1 class="headline">
+            <span class="line you"
+              ><span class="w">You</span>
+              <span class="w" style="--i: 1">and</span>
+              <span class="end"
+                ><span class="w" style="--i: 2">your</span>
+                <span class="w" style="--i: 3">agent,</span></span
+              ></span
+            >
+            <span class="line agent"
+              ><span class="w">on</span>
+              <span class="w" style="--i: 1">the</span>
+              <span class="end"
+                ><span class="w" style="--i: 2">same</span>
+                <span class="w" style="--i: 3">page.</span></span
+              ></span
+            >
+          </h1>
+          <div class="start">
+            <div class="command big">
+              <pre><span class="prompt">❯</span> npx conotes</pre>
+              <button type="button" data-copy="npx conotes">Copy</button>
+            </div>
+            <a class="free" href="https://github.com/javalosr2004/conotes"
+              >Free and open source</a
+            >
           </div>
-          <p class="note">
-            Needs Node 22.13 or later. It opens CoNotes in your browser.
-          </p>
+        </div>
+        <div class="shot">
+          <img
+            src="app.webp"
+            width="2200"
+            height="1280"
+            loading="eager"
+            decoding="async"
+            alt="The CoNotes app on a page called Attention under drift, with a bar chart and a results table. Claude Code's caret sits at the end of the Discussion paragraph while it checks the numbers."
+          />
         </div>
       </section>
 
