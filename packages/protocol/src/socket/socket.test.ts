@@ -25,6 +25,10 @@ import {
   runtimeToServerMessages,
   serverToRuntimeMessages,
 } from "../testing/runtimeExamples";
+import {
+  folderClientMessages,
+  folderServerMessages,
+} from "../testing/homeExamples";
 
 const step = { stepType: "replace", from: 3, to: 3, slice: { content: [] } };
 
@@ -82,6 +86,7 @@ const clientMessages = [
   ...agentClientMessages,
   ...teamClientMessages,
   ...jobClientMessages,
+  ...folderClientMessages,
 ];
 
 const entry = {
@@ -237,6 +242,7 @@ const serverMessages = [
   ...agentServerMessages,
   ...teamServerMessages,
   ...jobServerMessages,
+  ...folderServerMessages,
 ];
 
 const malformedEnvelopes = [

@@ -1,0 +1,72 @@
+import { z } from "zod";
+import { timestampSchema, workspaceIdSchema } from "../ids";
+import { personNameSchema } from "../accounts/credentials";
+import { workspaceNameSchema } from "../accounts/accountRequests";
+import { pairingCodeSchema } from "../runtimes/pairing";
+import { absolutePathSchema } from "./folders";
+
+const serverOriginSchema = z
+  .url({ protocol: /^https?$/ })
+  .refine(
+    (url) => new URL(url).origin === url,
+    "a server is an origin such as https://notes.example.com",
+  );
+
+export const homeWorkspaceSchema = z.strictObject({
+  id: workspaceIdSchema,
+  name: z.string().min(1).max(200),
+  folder: absolutePathSchema,
+  missing: z.boolean(),
+});
+
+export const joinedServerSchema = z.discriminatedUnion("state", [
+  z.strictObject({
+    state: z.literal("approving"),
+    server: serverOriginSchema,
+    link: z.url({ protocol: /^https?$/ }),
+    code: pairingCodeSchema,
+    expiresAt: timestampSchema,
+  }),
+  z.strictObject({
+    state: z.literal("joined"),
+    server: serverOriginSchema,
+    workspaceId: workspaceIdSchema,
+    workspaceName: z.string().min(1).max(200),
+    owner: personNameSchema,
+    online: z.boolean(),
+  }),
+  z.strictObject({
+    state: z.literal("failed"),
+    server: serverOriginSchema,
+    message: z.string().min(1).max(2000),
+  }),
+]);
+
+export const homeViewSchema = z.strictObject({
+  homeFolder: absolutePathSchema,
+  here: absolutePathSchema,
+  defaultLocation: absolutePathSchema,
+  suggestedName: workspaceNameSchema,
+  workspaces: z.array(homeWorkspaceSchema),
+  servers: z.array(joinedServerSchema),
+});
+
+export const newWorkspaceRequestSchema = z.strictObject({
+  name: workspaceNameSchema,
+  location: absolutePathSchema,
+});
+
+export const openFolderRequestSchema = z.strictObject({
+  folder: absolutePathSchema,
+});
+
+export const serverRequestSchema = z.strictObject({
+  server: z.url({ protocol: /^https?$/ }).max(2000),
+});
+
+export type HomeWorkspace = z.infer<typeof homeWorkspaceSchema>;
+export type JoinedServer = z.infer<typeof joinedServerSchema>;
+export type HomeView = z.infer<typeof homeViewSchema>;
+export type NewWorkspaceRequest = z.infer<typeof newWorkspaceRequestSchema>;
+export type OpenFolderRequest = z.infer<typeof openFolderRequestSchema>;
+export type ServerRequest = z.infer<typeof serverRequestSchema>;
