@@ -50,6 +50,8 @@ const clientMessages = [
   },
   { v: 1, type: "page.create", pageId: ids.page, parent: null, title: "Hi" },
   { v: 1, type: "page.rename", path: "Roadmap.md", title: "Plan: 2027" },
+  { v: 1, type: "page.setIcon", path: "Roadmap.md", icon: "🚀" },
+  { v: 1, type: "page.setIcon", path: "Roadmap.md", icon: null },
   { v: 1, type: "page.move", path: "Roadmap.md", parent: "Research", index: 0 },
   { v: 1, type: "page.move", path: "notes.txt", parent: null, index: 3 },
   { v: 1, type: "page.trash", path: "Roadmap.md" },

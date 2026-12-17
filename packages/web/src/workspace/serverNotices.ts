@@ -7,6 +7,7 @@ type GoneMessage = Extract<ServerMessage, { type: "page.gone" }>;
 const attempts: Record<string, string> = {
   "page.create": "create the page",
   "page.rename": "rename the page",
+  "page.setIcon": "change the page icon",
   "page.move": "move the page",
   "page.trash": "move that to the trash",
   "trash.list": "show the trash",

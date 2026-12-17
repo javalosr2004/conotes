@@ -193,7 +193,11 @@ export {
   type JobView,
   type Schedule,
 } from "./jobs/job";
-export { treeEntrySchema, type TreeEntry } from "./socket/treeEntry";
+export {
+  pageIconSchema,
+  treeEntrySchema,
+  type TreeEntry,
+} from "./socket/treeEntry";
 export {
   clientMessageSchema,
   type ClientMessage,

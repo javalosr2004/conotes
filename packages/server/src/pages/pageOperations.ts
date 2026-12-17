@@ -137,6 +137,22 @@ export async function persistPage(
   );
 }
 
+export async function setPageIcon(
+  context: OperationsContext,
+  path: string,
+  icon: string | null,
+): Promise<void> {
+  const item = itemAt(context.tree(), path);
+  if (item.entry.kind !== "page" || item.entry.id === null) {
+    throw new RequestError("bad-message", "Only pages have icons");
+  }
+  if ((item.entry.icon ?? null) === icon) return;
+  await context.pages.rewriteFrontmatter(item.entry.id, (frontmatter) =>
+    withFrontmatterField(frontmatter, "icon", icon),
+  );
+  await context.rescan();
+}
+
 export async function persistPageById(
   context: OperationsContext,
   pageId: string,
