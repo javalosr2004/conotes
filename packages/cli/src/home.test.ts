@@ -15,6 +15,7 @@ import { after, test } from "node:test";
 import {
   folderAnswerSchema,
   homeViewSchema,
+  placesAnswerSchema,
   workspacesFileSchema,
 } from "@conotes/protocol";
 import type { HomeView } from "@conotes/protocol";
@@ -274,4 +275,56 @@ test("npx conotes opens the folder it runs in only when that folder is a workspa
     await workspaceAt(join(where.here, "Garden")),
     join(where.here, "Garden"),
   );
+});
+
+test("the local app keeps a workspace's folders on this computer and answers with paths only to its own browser", async () => {
+  const where = await place();
+  const opened = await open(where);
+  const workspaceId = await opened.created({
+    name: "My notes",
+    location: join(where.home, "CoNotes"),
+  });
+  const app = join(where.home, "code", "app");
+  await mkdir(app, { recursive: true });
+  const chatId = "5a6b7c8d-9e0f-4a1b-9c2d-3e4f5a6b7c8d";
+  const ask = (body: object) =>
+    opened.post("/api/home/places", {
+      server: "local",
+      workspaceId,
+      chatId,
+      pages: [],
+      change: null,
+      ...body,
+    });
+  const picked = await ask({
+    change: { kind: "chat", places: [{ kind: "folder", path: app }] },
+  });
+  assert.equal(picked.status, 200);
+  const answer = placesAnswerSchema.parse(await picked.json());
+  if (answer.kind !== "shown") throw new Error(answer.message);
+  assert.equal(answer.madeDefault, true);
+  assert.deepEqual(answer.view.places, [
+    { kind: "folder", path: app, branch: null, missing: false },
+  ]);
+  assert.equal(answer.view.home, where.home);
+  const saved = join(where.home, ".conotes", "places.json");
+  assert.equal((await stat(saved)).mode & 0o777, 0o600);
+  const unknown = await ask({
+    workspaceId: "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+  });
+  assert.equal(unknown.status, 404);
+  const stranger = await ask({ server: "https://team.example" });
+  assert.equal(stranger.status, 404);
+  const keyless = await fetch(`${opened.app.url}/api/home/places`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      server: "local",
+      workspaceId,
+      chatId,
+      pages: [],
+      change: null,
+    }),
+  });
+  assert.notEqual(keyless.status, 200);
 });

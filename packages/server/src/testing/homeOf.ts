@@ -19,5 +19,6 @@ export function homeOf(hosts: readonly WorkspaceHost[]): LocalHome {
     listFolder: refused,
     joinServer: refused,
     leaveServer: refused,
+    places: refused,
   };
 }

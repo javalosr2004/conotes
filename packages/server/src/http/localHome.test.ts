@@ -73,6 +73,10 @@ async function setUp() {
       calls.push(`leave ${server}`);
       return Promise.resolve();
     },
+    places: (request) => {
+      calls.push(`places of ${request.workspaceId}`);
+      return Promise.resolve({ kind: "failed", message: "No places here" });
+    },
   };
   const server = await startServer({
     webAppFolder: web,

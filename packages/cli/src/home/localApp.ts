@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readdir, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { HomeView } from "@conotes/protocol";
-import { listFolder, PlacesStore } from "@conotes/runtime";
+import { answerPlaces, listFolder, PlacesStore } from "@conotes/runtime";
 import type { CatalogAgent, Runtime, ToolBridge } from "@conotes/runtime";
 import { ApiRefusal, startServer } from "@conotes/server";
 import type { HostOptions, LocalHome, RunningServer } from "@conotes/server";
@@ -138,6 +138,23 @@ export async function startLocalApp(
     listFolder: (request) => listFolder(request, options.home),
     joinServer: (server) => servers.join(server),
     leaveServer: (server) => servers.leave(server),
+    places: (request) => {
+      const known =
+        request.server === "local"
+          ? list.byId(request.workspaceId) !== null
+          : servers
+              .view()
+              .some(
+                (joined) =>
+                  joined.state === "joined" &&
+                  joined.server === request.server &&
+                  joined.workspaceId === request.workspaceId,
+              );
+      if (!known) {
+        throw new ApiRefusal("not-found", "No such workspace on this computer");
+      }
+      return answerPlaces(places, request, options.home);
+    },
   };
   const startFolder =
     options.folder === undefined ? null : await openExisting(options.folder);

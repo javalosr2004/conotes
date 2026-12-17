@@ -101,7 +101,7 @@ test("joining a team server from the home pairs this computer, and a turn runs o
   assert.deepEqual(done, {
     state: "joined",
     server: approving.server,
-    runtimeId: done?.state === "joined" ? done.runtimeId : "",
+    runtimeId: done.state === "joined" ? done.runtimeId : "",
     workspaceId: team.workspaceId,
     workspaceName: "Team notes",
     owner: "Ana",
