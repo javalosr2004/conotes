@@ -217,7 +217,10 @@ export function PlacesEditor({
             <label key={item.level} className="places-default">
               <input
                 type="checkbox"
-                checked={same(view.defaults[item.level], list)}
+                checked={
+                  list.length > 0 && same(view.defaults[item.level], list)
+                }
+                disabled={list.length === 0}
                 onChange={(event) => {
                   apply({
                     kind: "default",

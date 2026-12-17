@@ -180,6 +180,11 @@
   cursor: pointer;
 }
 
+.places-default:has(input:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
+
 .places-made {
   display: flex;
   align-items: center;

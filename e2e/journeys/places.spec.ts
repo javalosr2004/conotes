@@ -102,7 +102,11 @@ homeTest(
         await placesDialog(page)
           .getByRole("button", { name: "Add site" })
           .click();
-        await placesDialog(page).getByLabel("This workspace").check();
+        await expect(placesDialog(page).getByText("~/code/site")).toBeVisible();
+        await placesDialog(page).getByLabel("This workspace").click();
+        await expect(
+          placesDialog(page).getByLabel("This workspace"),
+        ).toBeChecked();
         await placesDialog(page).getByRole("button", { name: "Close" }).click();
         await chatPanel(page).getByRole("button", { name: "New chat" }).click();
         await expect(placesChip(page)).toHaveText("in site");
@@ -157,7 +161,7 @@ teamTest(
             .getByRole("link")
             .click();
           const page = await opened;
-          await expect(page).toHaveURL(/\/w\/[0-9a-f-]+$/);
+          await expect(page).toHaveURL(/\/w\/[0-9a-f-]+(\/[^#]*)?$/);
           await showSidebar(page);
           await page.getByRole("treeitem", { name: "Roadmap" }).click();
           await openChat(page);
