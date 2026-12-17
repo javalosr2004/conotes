@@ -83,7 +83,7 @@ export async function pageTarget(
   folder: string,
   path: string,
 ): Promise<FileTarget> {
-  const root = await realpath(folder);
+  const root = await realpath(folder).catch(() => folder);
   return { kind: "file", absolute: join(root, path), root };
 }
 
