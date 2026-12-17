@@ -69,6 +69,7 @@ export function PickList<T extends PickItem>({
       }}
       className={className}
       role="listbox"
+      tabIndex={-1}
       aria-label={label}
       style={style}
       onMouseDown={(event) => {

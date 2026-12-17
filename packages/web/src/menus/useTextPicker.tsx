@@ -7,6 +7,7 @@ import {
   useFloating,
 } from "@floating-ui/react-dom";
 import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { KeyboardEvent, ReactElement, SyntheticEvent } from "react";
 import { PickList, pickerKey } from "./PickList";
 import type { PickItem } from "./PickList";
@@ -101,21 +102,24 @@ export function useTextPicker<T extends PickItem>(
 
   return {
     menu:
-      open === null ? null : (
-        <PickList
-          label={open.spec.label}
-          items={open.items}
-          active={active}
-          empty={open.spec.empty}
-          className="menu text-picker"
-          style={floatingStyles}
-          listRef={refs.setFloating}
-          onActive={(index) => {
-            setChosen({ key: `${key}:${open.trigger.query}`, index });
-          }}
-          onPick={pick}
-        />
-      ),
+      open === null
+        ? null
+        : createPortal(
+            <PickList
+              label={open.spec.label}
+              items={open.items}
+              active={active}
+              empty={open.spec.empty}
+              className="menu text-picker"
+              style={floatingStyles}
+              listRef={refs.setFloating}
+              onActive={(index) => {
+                setChosen({ key: `${key}:${open.trigger.query}`, index });
+              }}
+              onPick={pick}
+            />,
+            field?.closest("dialog") ?? document.body,
+          ),
     keyDown: (event) => {
       if (open === null || event.nativeEvent.isComposing) return false;
       if (event.key === "Escape") {
