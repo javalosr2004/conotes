@@ -10,7 +10,7 @@ export type TurnMessage = Extract<
       | "question.answer"
       | "edit.opened"
       | "edit.refused"
-      | "comment.acted"
+      | "tool.result"
       | "file.result";
   }
 >;
@@ -37,8 +37,8 @@ export function deliverToTurn(
     case "edit.refused":
       turns.get(message.turnId)?.longEdit.opened(message.editId, message.error);
       return;
-    case "comment.acted":
-      turns.get(message.turnId)?.commentActed(message);
+    case "tool.result":
+      turns.get(message.turnId)?.serverToolResult(message);
       return;
     case "file.result": {
       const turn = turns.get(message.by.turnId);

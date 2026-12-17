@@ -166,6 +166,61 @@ teamTest(
 );
 
 teamTest(
+  "@team an agent sets up a job from its chat, the job shows in the chat list, and its run shows in the job's chat",
+  async ({ team, people }) => {
+    const ana = await people.open(1440, 900);
+    await ana.clock.setFixedTime(teamStartsAt);
+    await teamTest.step("the owner pairs a computer", async () => {
+      await ownerWithRoadmap(ana, team);
+      await pairComputer(ana, team, "Studio");
+    });
+
+    await teamTest.step(
+      "asked to, the agent asks first and then creates the job",
+      async () => {
+        await ask(ana, "Set up an hourly digest job");
+        const allow = sidePanel(ana)
+          .getByRole("button", { name: /^Allow/ })
+          .first();
+        await allow.click();
+        await expect(
+          sidePanel(ana).getByText("The job is set up."),
+        ).toBeVisible();
+      },
+    );
+
+    await teamTest.step(
+      "the job is in the chat list with its next run",
+      async () => {
+        await sidePanel(ana).getByRole("button", { name: "All chats" }).click();
+        const row = sidePanel(ana).getByRole("button", {
+          name: /^Hourly digest/,
+        });
+        await expect(row).toContainText("Next today at 9:00 AM");
+        await expectAccessible(ana);
+        await row.click();
+        await expect(
+          sidePanel(ana).getByRole("region", { name: "Job" }),
+        ).toContainText("Every hour at :00");
+      },
+    );
+
+    await teamTest.step(
+      "on the hour it runs, and the run shows in its chat",
+      async () => {
+        team.clock.set("2027-01-04T09:00:00.000Z");
+        const run = sidePanel(ana).locator(".job-run");
+        await expect(run).toHaveCount(1);
+        await expect(run).toContainText(
+          "Hourly digest scheduled for Jan 4, 9:00 AM",
+        );
+        await expect(sidePanel(ana).getByText(digestReply)).toBeVisible();
+      },
+    );
+  },
+);
+
+teamTest(
   "@team a turn waits for its offline computer, can be cancelled, and runs when the computer is back",
   async ({ team, people }) => {
     const ana = await people.open(1440, 900);

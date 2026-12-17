@@ -51,6 +51,7 @@ test("on a shared computer, reads and edits inside the person's mirror are allow
       rawInput: { pattern: "/hooks/" },
     },
     { kind: "other", title: "Show", name: "mcp__conotes__show" },
+    { kind: "other", title: "Job", name: "mcp__conotes__create_job" },
     {
       kind: "other",
       title: "Show",
@@ -89,6 +90,10 @@ test("on a shared computer, everything else is refused with a reason", async () 
     ],
     [
       { kind: "other", title: "mcp__github__create_issue" },
+      "tools other than CoNotes",
+    ],
+    [
+      { kind: "other", title: "Job", name: "mcp__conotes__create_jobs" },
       "tools other than CoNotes",
     ],
     [

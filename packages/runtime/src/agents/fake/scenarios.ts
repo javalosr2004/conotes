@@ -47,6 +47,33 @@ const thinkQ2 = {
   text: "Q2 ships comments and history.",
 } as const;
 
+export function askedConotesCall(
+  toolCallId: string,
+  tool: string,
+  input: Record<string, unknown>,
+): Scenario["steps"] {
+  const title = `conotes: ${tool}`;
+  return [
+    {
+      type: "toolCall",
+      toolCallId,
+      title,
+      kind: "other",
+      name: `mcp__conotes__${tool}`,
+      rawInput: input,
+    },
+    { type: "permission", toolCallId, title, kind: "other" },
+    { type: "callTool", toolCallId, server: "conotes", tool, input },
+  ];
+}
+
+export const fakeJob = {
+  name: "Hourly digest",
+  instructions: "Write the morning digest from the latest changes.",
+  cron: "0 * * * *",
+  timeZone: "UTC",
+};
+
 export const fakeScenarios = {
   reply: {
     steps: [
@@ -252,6 +279,12 @@ export const fakeScenarios = {
         ],
       },
       { type: "text", text: "The report says March." },
+    ],
+  },
+  createJob: {
+    steps: [
+      ...askedConotesCall("job-1", "create_job", fakeJob),
+      { type: "text", text: "The job is set up." },
     ],
   },
   error: {

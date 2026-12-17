@@ -3,6 +3,7 @@ import type { AgentTarget, ClientMessage } from "@conotes/protocol";
 import type { Step } from "prosemirror-transform";
 import { ChatBook, now, untitledChat } from "../chats/chatBook";
 import { Comments } from "../comments/comments";
+import { commentTool } from "../comments/commentTool";
 import type { MirrorFeed, MirrorOwner } from "../mirror/mirrorFeed";
 import type { CommentToAgent } from "../comments/comments";
 import type { Author, LivePage } from "../sync/livePage";
@@ -26,6 +27,7 @@ import { plainInput } from "./turnInput";
 import { PlacesRelay } from "./placesRelay";
 import type { Clock } from "../jobs/clock";
 import { isJobRequest, Jobs } from "../jobs/jobs";
+import { jobTools } from "../jobs/jobTools";
 
 type Of<T extends ClientMessage["type"]> = Extract<ClientMessage, { type: T }>;
 
@@ -153,7 +155,10 @@ export class AgentWork {
         turns: this.turns,
         writes: this.writes,
         longEdits: this.longEdits,
-        comments: this.comments,
+        tools: {
+          comment: commentTool(this.comments),
+          ...jobTools(this.jobs, jobOptions.clock.now),
+        },
       },
       this.feed,
       this.people,

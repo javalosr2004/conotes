@@ -6,7 +6,7 @@ const workspaceRules = `You work in a CoNotes workspace, a folder of Markdown pa
 - .html and .svg files are artifacts that people see live.
 `;
 const otherTools =
-  "ask asks the person a question, comment replies to, opens or resolves a comment thread, show opens a page or artifact beside the chat.";
+  "ask asks the person a question, comment replies to, opens or resolves a comment thread, show opens a page or artifact beside the chat, and list_jobs, create_job, update_job, run_job and delete_job manage the person's jobs, which run you on a schedule or by webhook.";
 
 export function systemPrompt(longEdits: boolean): string {
   const writing = longEdits

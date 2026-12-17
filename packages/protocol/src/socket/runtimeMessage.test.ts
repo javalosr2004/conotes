@@ -68,9 +68,17 @@ testExamples("runtime to server message", runtimeToServerMessageSchema, {
     { ...turn, type: "edit.target", editId: "e1", path: "Roadmap.md" },
     {
       ...turn,
-      type: "comment.act",
+      type: "tool.call",
       requestId: "c1",
-      action: { kind: "open", path: "Roadmap.md", body: "Hi" },
+      name: "",
+      input: {},
+    },
+    {
+      ...turn,
+      type: "tool.call",
+      requestId: "c1",
+      name: "comment",
+      input: "go",
     },
     {
       v: 1,
@@ -137,10 +145,11 @@ testExamples("server to runtime message", serverToRuntimeMessageSchema, {
     { ...edit, type: "edit.refused" },
     {
       ...turn,
-      type: "comment.acted",
+      type: "tool.result",
       requestId: "c1",
-      result: { kind: "done" },
+      text: "Done.",
     },
+    { ...turn, type: "tool.result", requestId: "c1", text: "", isError: true },
     { v: 1, type: "mirror.caughtUp", seq: 3 },
     { v: 1, type: "mirror.drop" },
     { v: 1, type: "mirror.drop", mirror: "" },

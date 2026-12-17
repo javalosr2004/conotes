@@ -442,15 +442,21 @@ test("ask waits for the answer, comment for the server and show returns at once"
     gate("gate-1"),
   ]);
   harness.answer = (message) => {
-    if (message.type === "comment.act") {
-      return {
-        ...message,
-        type: "comment.acted",
-        result:
-          message.action.kind === "open"
-            ? { kind: "done", threadId: "7e8f9a0b-1c2d-4e3f-a4b5-c6d7e8f9a0b1" }
-            : { kind: "refused", error: "That thread does not exist" },
-      };
+    if (message.type === "tool.call") {
+      const { name, input, ...address } = message;
+      return input.action === "open"
+        ? {
+            ...address,
+            type: "tool.result",
+            text: `Done. The thread is 7e8f9a0b-1c2d-4e3f-a4b5-c6d7e8f9a0b1.`,
+            isError: false,
+          }
+        : {
+            ...address,
+            type: "tool.result",
+            text: `${name}: that thread does not exist`,
+            isError: true,
+          };
     }
     if (
       message.type === "turn.event" &&
@@ -474,7 +480,7 @@ test("ask waits for the answer, comment for the server and show returns at once"
   assert.deepEqual(
     await call("comment", {
       action: "open",
-      path: "Roadmap.md",
+      path: join(harness.folder, "Roadmap.md"),
       find: "Ship the editor.",
       body: "This date moved.",
     }),
@@ -488,7 +494,7 @@ test("ask waits for the answer, comment for the server and show returns at once"
       action: "resolve",
       threadId: "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
     }),
-    { isError: true, text: "That thread does not exist" },
+    { isError: true, text: "comment: that thread does not exist" },
   );
   assert.deepEqual(await call("show", { path: "Roadmap/chart.svg" }), {
     isError: false,
@@ -524,10 +530,10 @@ test("ask waits for the answer, comment for the server and show returns at once"
     ],
   );
   const acted = harness.messages.flatMap((message) =>
-    message.type === "comment.act" ? [message.action] : [],
+    message.type === "tool.call" ? [message.input] : [],
   );
   assert.deepEqual(acted[0], {
-    kind: "open",
+    action: "open",
     path: "Roadmap.md",
     find: "Ship the editor.",
     body: "This date moved.",
