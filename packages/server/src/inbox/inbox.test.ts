@@ -214,42 +214,36 @@ test("someone else's chat cannot be marked seen", async () => {
   await host.close();
 });
 
-test("a mention typed into a page tells the person mentioned", async () => {
+test("each new mention typed into a page tells the person once", async () => {
   const { host, ana, bo } = await open();
   const pageId = pageIdAt(host, "Plan.md");
   await ana.open(pageId);
-  const state = ana.editor();
-  const href = "mention:person/bo";
-  const link = schema.marks.link.create({ href });
-  ana.state = state.apply(
-    state.tr.insert(state.doc.content.size - 1, schema.text(" @Bo", [link])),
-  );
-  await ana.pushUntilConfirmed();
+  const link = schema.marks.link.create({ href: "mention:person/bo#n1" });
+  const mentionBo = async (mark = link): Promise<void> => {
+    const state = ana.editor();
+    ana.state = state.apply(
+      state.tr.insert(state.doc.content.size - 1, schema.text(" @Bo", [mark])),
+    );
+    await ana.pushUntilConfirmed();
+  };
+  await mentionBo();
   const mention = await eventually(() =>
     inbox(bo).items.find((entry) => entry.item.kind === "mention"),
   );
   assert.equal(mention.item.kind === "mention" && mention.item.threadId, null);
   assert.equal(mention.item.kind === "mention" && mention.item.by, "Ana");
-  await ana.pushUntilConfirmed();
-  await host.idle();
-  assert.equal(inbox(bo).items.length, 1);
   for (let round = 0; round < 2; round += 1) {
     const typed = ana.editor();
     const end = typed.doc.content.size - 1;
     ana.state = typed.apply(typed.tr.delete(end - 4, end));
     await ana.pushUntilConfirmed();
-    const removed = ana.editor();
-    ana.state = removed.apply(
-      removed.tr.insert(
-        removed.doc.content.size - 1,
-        schema.text(" @Bo", [link]),
-      ),
-    );
-    await ana.pushUntilConfirmed();
+    await mentionBo();
   }
   await host.idle();
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(inbox(bo).items.length, 1);
+  await mentionBo(schema.marks.link.create({ href: "mention:person/bo#n2" }));
+  await eventually(() => inbox(bo).items.length === 2);
   await host.close();
 });
 

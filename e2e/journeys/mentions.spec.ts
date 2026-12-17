@@ -236,7 +236,7 @@ test("a page mention of an agent starts it on the page", async ({
     ).toBeVisible();
     await page.keyboard.press("Enter");
     await expect(
-      editor(page).locator('a[href="mention:agent/agent"]'),
+      editor(page).locator('a[href^="mention:agent/agent#"]'),
     ).toHaveText("@Fake agent");
   });
 

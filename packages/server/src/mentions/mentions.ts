@@ -3,26 +3,21 @@ import {
   chatTitleFrom,
   mentionsInDoc,
   mentionsInText,
-  newMentions,
   plainMentions,
 } from "@conotes/core";
 import type { Mention } from "@conotes/core";
 import type { Thread, TurnTrigger } from "@conotes/protocol";
 import type { Step } from "prosemirror-transform";
-import { RateLimit } from "../accounts/rateLimit";
 import { now, untitledChat } from "../chats/chatBook";
 import type { AgentContext, RunningTurn } from "../agents/agentContext";
 import type { Inbox } from "../inbox/inbox";
 import type { Author, LivePage } from "../sync/livePage";
 import { agentRuntimeFor } from "./agentRuntime";
 import { handedTooFar, handoffsAllowed, hopsAfter } from "./handoffs";
+import { SeenMentions } from "./seenMentions";
 
 type Comment = Thread["comments"][number];
 type MentionTrigger = Extract<TurnTrigger, { kind: "mention" }>;
-
-const pageMentionCooldownMs = 60_000;
-const mentionTurnsPerPerson = 10;
-const mentionTurnsWindowMs = 10 * 60_000;
 
 export interface MentionParts {
   context: AgentContext;
@@ -64,21 +59,24 @@ function mayHoldMention(steps: readonly Step[]): boolean {
   );
 }
 
-interface LastStart {
-  chatId: string;
-  turnId: string;
-  at: number;
+function idsOf(mentions: readonly Mention[]): string[] {
+  return mentions.flatMap((mention) => mention.id ?? []);
 }
 
 export class Mentions {
-  private readonly lastOnPage = new Map<string, LastStart>();
-  private readonly toldOnPage = new Map<string, number>();
-  private readonly perPerson = new RateLimit(
-    mentionTurnsPerPerson,
-    mentionTurnsWindowMs,
-  );
+  private readonly seen: SeenMentions;
 
-  constructor(private readonly parts: MentionParts) {}
+  constructor(private readonly parts: MentionParts) {
+    this.seen = new SeenMentions(parts.context.state);
+  }
+
+  load(): Promise<void> {
+    return this.seen.load();
+  }
+
+  pageLoaded(page: LivePage): void {
+    this.seen.see(page.id, idsOf(mentionsInDoc(page.doc)));
+  }
 
   async commented(
     pageId: string,
@@ -151,12 +149,19 @@ export class Mentions {
     author: Author,
   ): void {
     if (!mayHoldMention(steps)) return;
+    const there = new Set(idsOf(mentionsInDoc(before)));
+    const mentions = mentionsInDoc(page.doc);
+    const fresh = new Set(
+      this.seen.see(page.id, idsOf(mentions)).filter((id) => !there.has(id)),
+    );
+    if (fresh.size === 0) return;
     const turn =
       author.turnId === undefined ? null : this.parts.turnOf(author.turnId);
     if (author.turnId !== undefined && turn === null) return;
     if (turn === null && !this.isPersonTab(author)) return;
-    const added = newMentions(mentionsInDoc(before), mentionsInDoc(page.doc));
-    if (added.length === 0) return;
+    const added = mentions.filter(
+      (mention) => mention.id !== null && fresh.delete(mention.id),
+    );
     const origin: Origin = {
       userId: turn?.startedBy.userId ?? author.userId,
       by: turn?.agentName ?? this.parts.context.nameOf(author.userId),
@@ -188,12 +193,10 @@ export class Mentions {
       if (mention.target.kind === "person") {
         if (mention.target.id === origin.userId && origin.turn === null)
           continue;
-        if (!this.newlyTold(`${pageId}:${mention.target.id}:${origin.userId}`))
-          continue;
         await this.notify(
           mention.target.id,
           "mention",
-          randomUUID(),
+          mention.id ?? randomUUID(),
           origin,
           where,
         );
@@ -248,27 +251,6 @@ export class Mentions {
     }
   }
 
-  private newlyTold(key: string): boolean {
-    const now = Date.now();
-    for (const [known, at] of this.toldOnPage) {
-      if (now - at >= pageMentionCooldownMs) this.toldOnPage.delete(known);
-    }
-    if (this.toldOnPage.has(key)) return false;
-    this.toldOnPage.set(key, now);
-    return true;
-  }
-
-  private busyOnPage(key: string): boolean {
-    const last = this.lastOnPage.get(key);
-    if (last === undefined) return false;
-    const turn = this.parts.context.chats.liveTurn(last.chatId, last.turnId);
-    if (turn !== null && turn.endedAt === null) return true;
-    const settled = turn?.endedAt == null ? last.at : Date.parse(turn.endedAt);
-    if (Date.now() - settled < pageMentionCooldownMs) return true;
-    this.lastOnPage.delete(key);
-    return false;
-  }
-
   private async startAgent(
     agent: string,
     name: string,
@@ -290,16 +272,8 @@ export class Mentions {
       await this.stopChain(origin.turn, name, handoffs, where);
       return;
     }
-    const key =
-      where.threadId === null
-        ? `${where.pageId}:${agent}:${origin.userId}`
-        : null;
-    if (key !== null && this.busyOnPage(key)) return;
-    if (!this.perPerson.allow(origin.userId)) return;
     const chatId = randomUUID();
     const turnId = randomUUID();
-    if (key !== null)
-      this.lastOnPage.set(key, { chatId, turnId, at: Date.now() });
     await context.chats.create(
       chatId,
       {

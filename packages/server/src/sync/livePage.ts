@@ -1,4 +1,4 @@
-import { readPage, schema } from "@conotes/core";
+import { keepMentionIds, readPage, schema } from "@conotes/core";
 import type { PageSource } from "@conotes/core";
 import { stepJsonSchema } from "@conotes/protocol";
 import type { ServerMessage, StepJson } from "@conotes/protocol";
@@ -159,7 +159,7 @@ export class LivePage {
     author: Author,
     newConflicts: readonly Conflict[] = [],
   ): Promise<StepsBatch | null> {
-    const steps = stepsBetween(this.doc, target);
+    const steps = stepsBetween(this.doc, keepMentionIds(this.doc, target));
     if (steps.length === 0) return null;
     return this.applySteps(this.version, author, steps, newConflicts);
   }

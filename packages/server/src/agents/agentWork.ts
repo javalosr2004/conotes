@@ -92,7 +92,7 @@ export class AgentWork {
   private readonly inbox: RuntimeInbox;
   readonly jobs: Jobs;
   private readonly inboxes: Inbox;
-  private readonly mentions: Mentions;
+  readonly mentions: Mentions;
 
   private readonly context: AgentContext;
   private readonly chats: ChatBook;
@@ -202,6 +202,7 @@ export class AgentWork {
   async load(): Promise<void> {
     await this.chats.load();
     await this.inboxes.load();
+    await this.mentions.load();
     await this.turns.recover();
     await this.jobs.load();
   }

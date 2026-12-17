@@ -1,4 +1,5 @@
 import type { Mark, Node } from "prosemirror-model";
+import { Transform } from "prosemirror-transform";
 import { escapeText } from "./inline";
 
 export interface MentionTarget {
@@ -8,19 +9,32 @@ export interface MentionTarget {
 
 export interface Mention {
   target: MentionTarget;
+  id: string | null;
   label: string;
   context: string;
 }
 
-const hrefPattern = /^mention:(person|agent)\/([^/?#\s()<>]+)$/;
+const hrefPattern =
+  /^mention:(person|agent)\/([^/?#\s()<>]+)(?:#([A-Za-z0-9_-]{1,40}))?$/;
 const markdownPattern = /\[((?:\\.|[^\\\]])*)\]\((mention:[^)\s]+)\)/g;
 
-export function mentionHref(target: MentionTarget): string {
+export function mentionHref(
+  target: MentionTarget,
+  mentionId: string | null = null,
+): string {
   const id = encodeURIComponent(target.id).replace(
     /[!'()*~]/g,
     (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
   );
-  return `mention:${target.kind}/${id}`;
+  return `mention:${target.kind}/${id}${mentionId === null ? "" : `#${mentionId}`}`;
+}
+
+export function newMentionId(): string {
+  return crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+}
+
+export function mentionIdOf(href: string): string | null {
+  return hrefPattern.exec(href)?.[3] ?? null;
 }
 
 export function mentionTarget(href: string): MentionTarget | null {
@@ -52,16 +66,22 @@ export function mentionsInText(markdown: string): Mention[] {
 }
 
 export type MentionPart =
-  { text: string } | { label: string; target: MentionTarget };
+  | { text: string }
+  | { label: string; target: MentionTarget; id: string | null };
 
 export function splitMentions(markdown: string): MentionPart[] {
   const parts: MentionPart[] = [];
   let at = 0;
   for (const match of markdown.matchAll(markdownPattern)) {
-    const target = mentionTarget(match[2] ?? "");
+    const href = match[2] ?? "";
+    const target = mentionTarget(href);
     if (target === null) continue;
     if (match.index > at) parts.push({ text: markdown.slice(at, match.index) });
-    parts.push({ label: (match[1] ?? "").replace(/\\(.)/g, "$1"), target });
+    parts.push({
+      label: (match[1] ?? "").replace(/\\(.)/g, "$1"),
+      target,
+      id: mentionIdOf(href),
+    });
     at = match.index + match[0].length;
   }
   if (at < markdown.length) parts.push({ text: markdown.slice(at) });
@@ -85,51 +105,91 @@ function mentionMark(node: Node): Mark | null {
   );
 }
 
-export function mentionsInDoc(doc: Node): Mention[] {
-  const found: Mention[] = [];
-  doc.descendants((node) => {
+interface MentionSpan {
+  mention: Mention;
+  mark: Mark;
+  from: number;
+  to: number;
+}
+
+function mentionSpans(doc: Node): MentionSpan[] {
+  const found: MentionSpan[] = [];
+  doc.descendants((node, start) => {
     if (!node.isTextblock) return true;
-    let open: { mark: Mark; mention: Mention } | null = null;
-    node.forEach((child) => {
+    let open: MentionSpan | null = null;
+    node.forEach((child, offset) => {
       const mark = child.isText ? mentionMark(child) : null;
+      const from = start + 1 + offset;
       if (mark === null) {
         open = null;
         return;
       }
       if (open?.mark.eq(mark) === true) {
         open.mention.label += child.text ?? "";
+        open.to = from + child.nodeSize;
         return;
       }
-      const target = mentionTarget(String(mark.attrs.href));
+      const href = String(mark.attrs.href);
+      const target = mentionTarget(href);
       if (target === null) return;
-      const mention = {
-        target,
-        label: child.text ?? "",
-        context: node.textContent,
+      const span: MentionSpan = {
+        mention: {
+          target,
+          id: mentionIdOf(href),
+          label: child.text ?? "",
+          context: node.textContent,
+        },
+        mark,
+        from,
+        to: from + child.nodeSize,
       };
-      found.push(mention);
-      open = { mark, mention };
+      found.push(span);
+      open = span;
     });
     return false;
   });
   return found;
 }
 
-export function newMentions(
-  before: readonly Mention[],
-  after: readonly Mention[],
-): Mention[] {
-  const counts = new Map<string, number>();
-  for (const mention of before) {
+export function mentionsInDoc(doc: Node): Mention[] {
+  return mentionSpans(doc).map((span) => span.mention);
+}
+
+export function keepMentionIds(
+  before: Node,
+  after: Node,
+  freshId: () => string = newMentionId,
+): Node {
+  const spans = mentionSpans(after);
+  const bare = spans.filter((span) => span.mention.id === null);
+  if (bare.length === 0) return after;
+  const kept = new Set(spans.flatMap((span) => span.mention.id ?? []));
+  const unnamed = new Map<string, number>();
+  const gone = new Map<string, string[]>();
+  for (const { mention } of mentionSpans(before)) {
     const key = mentionKey(mention.target);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+    if (mention.id === null) unnamed.set(key, (unnamed.get(key) ?? 0) + 1);
+    else if (!kept.has(mention.id)) {
+      kept.add(mention.id);
+      gone.set(key, [...(gone.get(key) ?? []), mention.id]);
+    }
   }
-  const added = new Map<string, Mention>();
-  for (const mention of after) {
-    const key = mentionKey(mention.target);
-    const left = counts.get(key) ?? 0;
-    if (left > 0) counts.set(key, left - 1);
-    else if (!added.has(key)) added.set(key, mention);
+  const transform = new Transform(after);
+  for (const span of bare) {
+    const key = mentionKey(span.mention.target);
+    const left = unnamed.get(key) ?? 0;
+    if (left > 0) {
+      unnamed.set(key, left - 1);
+      continue;
+    }
+    const id = gone.get(key)?.shift() ?? freshId();
+    const href = mentionHref(span.mention.target, id);
+    transform.removeMark(span.from, span.to, span.mark);
+    transform.addMark(
+      span.from,
+      span.to,
+      span.mark.type.create({ ...span.mark.attrs, href }),
+    );
   }
-  return [...added.values()];
+  return transform.doc;
 }

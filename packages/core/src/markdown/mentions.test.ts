@@ -5,12 +5,14 @@ import { readPage, writePage } from "./pageFile";
 import { parseMarkdown } from "./parse.hot";
 import { serializeDoc } from "./pageFile";
 import {
+  keepMentionIds,
   mentionHref,
+  mentionIdOf,
   mentionMarkdown,
   mentionTarget,
   mentionsInDoc,
   mentionsInText,
-  newMentions,
+  newMentionId,
   plainMentions,
 } from "./mentions";
 import type { MentionTarget } from "./mentions";
@@ -27,11 +29,17 @@ const labelArbitrary = fc
   .filter((label) => /^[^\s@]/.test(label) && label.trim() === label)
   .filter((label) => !/[\n\r]/.test(label));
 
-test("a mention href keeps any target id", () => {
+test("a mention href keeps any target id and its own id", () => {
   fc.assert(
-    fc.property(targetArbitrary, (target) => {
-      assert.deepEqual(mentionTarget(mentionHref(target)), target);
-    }),
+    fc.property(
+      targetArbitrary,
+      fc.option(fc.stringMatching(/^[A-Za-z0-9_-]{1,40}$/)),
+      (target, id) => {
+        const href = mentionHref(target, id);
+        assert.deepEqual(mentionTarget(href), target);
+        assert.equal(mentionIdOf(href), id);
+      },
+    ),
   );
 });
 
@@ -92,16 +100,44 @@ test("links that are not mentions are not mentions", () => {
   assert.deepEqual(mentionsInText("[Plan](Plan.md)"), []);
 });
 
-test("only mentions beyond those already there are new", () => {
-  const ada = { kind: "person" as const, id: "ada" };
-  const claude = { kind: "agent" as const, id: "claude" };
-  const of = (target: MentionTarget) => ({ target, label: "", context: "" });
-  assert.deepEqual(newMentions([of(ada)], [of(ada)]), []);
+test("a mention id round trips through the page file and the editor marks", () => {
+  const id = newMentionId();
+  const file = `Hi [@Claude](${mentionHref({ kind: "agent", id: "claude" }, id)}) go\n`;
+  const page = readPage(file);
+  assert.equal(writePage(page, page.markdown.doc), file);
   assert.deepEqual(
-    newMentions([of(ada)], [of(ada), of(ada), of(claude)]).map(
-      (item) => item.target,
-    ),
-    [ada, claude],
+    mentionsInDoc(page.markdown.doc).map((item) => item.id),
+    [id],
   );
-  assert.deepEqual(newMentions([of(ada), of(claude)], [of(claude)]), []);
+  assert.deepEqual(
+    mentionsInText(file).map((item) => item.id),
+    [id],
+  );
+});
+
+function idsAfter(before: string, after: string): (string | null)[] {
+  let count = 0;
+  const kept = keepMentionIds(
+    parseMarkdown(before).doc,
+    parseMarkdown(after).doc,
+    () => `new${String((count += 1))}`,
+  );
+  return mentionsInDoc(kept).map((item) => item.id);
+}
+
+test("a whole new page keeps the ids of mentions that were already there", () => {
+  const claude = "[@Claude](mention:agent/claude#a1)";
+  const bare = "[@Claude](mention:agent/claude)";
+  assert.deepEqual(idsAfter(`${claude} go\n`, `${claude} went\n`), ["a1"]);
+  assert.deepEqual(idsAfter(`${claude} go\n`, `${bare} went\n`), ["a1"]);
+  assert.deepEqual(
+    idsAfter(`${claude} go\n`, `${bare} went\n\n${bare} too\n`),
+    ["a1", "new1"],
+  );
+  assert.deepEqual(idsAfter(`${bare} old\n`, `${bare} old\n`), [null]);
+  assert.deepEqual(idsAfter(`${bare} old\n`, `${bare} old\n\n${bare} new\n`), [
+    null,
+    "new1",
+  ]);
+  assert.deepEqual(idsAfter("", "Ask [@Ada](mention:person/ada)\n"), ["new1"]);
 });

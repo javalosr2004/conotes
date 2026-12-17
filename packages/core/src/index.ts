@@ -69,13 +69,15 @@ export {
 export type { DocText, Range } from "./anchors/anchorText";
 export { artifactsShownInline, shownInline } from "./markdown/inlineArtifacts";
 export {
+  keepMentionIds,
   mentionHref,
+  mentionIdOf,
   mentionKey,
   mentionMarkdown,
   mentionTarget,
   mentionsInDoc,
   mentionsInText,
-  newMentions,
+  newMentionId,
   plainMentions,
   splitMentions,
 } from "./markdown/mentions";
