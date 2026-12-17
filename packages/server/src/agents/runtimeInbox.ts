@@ -61,6 +61,7 @@ export class RuntimeInbox {
             link,
             message.status,
             mirrored,
+            message.publicKey,
           );
           if (record === null) {
             console.error(
@@ -96,7 +97,6 @@ export class RuntimeInbox {
     const turns = this.parts.turns.onRuntime(record.id);
     switch (message.type) {
       case "runtime.hello":
-      case "agent.signInStep":
         return;
       case "mirror.since":
         if (mirror !== null) {

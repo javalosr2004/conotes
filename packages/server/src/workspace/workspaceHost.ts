@@ -354,9 +354,6 @@ export class WorkspaceHost {
           return;
         }
         throw new RequestError("forbidden", "This needs a team server");
-      case "agent.signIn":
-      case "agent.signInSecret":
-        throw new RequestError("forbidden", "This needs a team server");
     }
   }
 

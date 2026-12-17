@@ -2,7 +2,7 @@ import type { IncomingMessage } from "node:http";
 import type { MirrorWrites } from "../mirror/mirrorWrites";
 import type { AgentWork } from "./agentWork";
 import type { RuntimeConnection } from "./runtimeInbox";
-import type { Person, RuntimeLink } from "./runtimes";
+import type { PairedComputer, Person, RuntimeLink } from "./runtimes";
 
 export class Computers {
   constructor(
@@ -19,8 +19,8 @@ export class Computers {
     return this.agents.attach(owner, link, mirrored);
   }
 
-  paired(runtimeId: string, name: string, owner: Person): void {
-    this.agents.runtimes.paired(runtimeId, name, owner, this.workspaceName);
+  paired(runtime: PairedComputer, owner: Person): void {
+    this.agents.runtimes.paired(runtime, owner, this.workspaceName);
   }
 
   forget(runtimeId: string): Promise<void> {

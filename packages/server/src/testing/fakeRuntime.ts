@@ -32,6 +32,9 @@ export const fakeRuntimeStatus: RuntimeStatus = {
   ],
 };
 
+export const fakeRuntimeKey =
+  "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEFe9KzI5FwFINKJ2JvL+cqMznamZtNQYTWhd+nnSI4LO19IVAHdPwbR6BhWFFq2opXP031SFpRd9CWaVVQt1iOA==";
+
 export class FakeRuntime {
   readonly sent: ServerToRuntimeMessage[] = [];
   private readonly connection: RuntimeConnection;
@@ -51,13 +54,15 @@ export class FakeRuntime {
     host: WorkspaceHost,
     owner: Person,
     id = "test-computer",
+    status: RuntimeStatus = fakeRuntimeStatus,
   ): Promise<FakeRuntime> {
     const runtime = new FakeRuntime(host, owner, id);
     await runtime.receive({
       v: 1,
       type: "runtime.hello",
       runtimeId: id,
-      status: fakeRuntimeStatus,
+      publicKey: fakeRuntimeKey,
+      status,
     });
     return runtime;
   }

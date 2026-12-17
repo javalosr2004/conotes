@@ -110,7 +110,8 @@ export function runtimeLinks(
         const message = parsed.data;
         if (
           message.type === "runtime.hello" &&
-          message.runtimeId !== paired.id
+          (message.runtimeId !== paired.id ||
+            message.publicKey !== paired.publicKey)
         ) {
           socket.close(1008, "That is not this computer");
           return;

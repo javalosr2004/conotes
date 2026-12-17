@@ -89,7 +89,7 @@ export async function answerPairing(
         owner: owner?.name ?? "You",
       });
       const host = await team.open(workspace.id);
-      host.computers.paired(paired.runtime.id, paired.runtime.name, {
+      host.computers.paired(paired.runtime, {
         userId,
         name: owner?.name ?? "You",
       });

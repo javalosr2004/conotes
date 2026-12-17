@@ -79,6 +79,7 @@ export function requirementsOf(message: ClientMessage): Requirement[] {
     case "runtime.forget":
     case "agent.signIn":
     case "agent.signInSecret":
+    case "agent.signInCancel":
       return [member];
   }
 }

@@ -1,4 +1,5 @@
 import type {
+  ClientMessage,
   RuntimeChange,
   RuntimeStatus,
   RuntimeSummary,
@@ -23,7 +24,19 @@ export interface RuntimeRecord {
   link: RuntimeLink | null;
   status: RuntimeStatus;
   mirrored: boolean;
+  publicKey: string;
 }
+
+export interface PairedComputer {
+  id: string;
+  name: string;
+  publicKey: string;
+}
+
+export type SignInRequest = Extract<
+  ClientMessage,
+  { type: "agent.signIn" | "agent.signInSecret" | "agent.signInCancel" }
+>;
 
 export class Runtimes {
   private readonly records = new Map<string, RuntimeRecord>();
@@ -39,35 +52,45 @@ export class Runtimes {
     link: RuntimeLink,
     status: RuntimeStatus,
     mirrored: boolean,
+    publicKey: string,
   ): RuntimeRecord | null {
     const known = this.records.get(runtimeId);
     if (known === undefined ? mirrored : known.owner.userId !== owner.userId) {
       return null;
     }
-    const record = known ?? { id: runtimeId, owner, link, status, mirrored };
-    Object.assign(record, { owner, link, status, mirrored });
+    const record = known ?? {
+      id: runtimeId,
+      owner,
+      link,
+      status,
+      mirrored,
+      publicKey,
+    };
+    Object.assign(record, { owner, link, status, mirrored, publicKey });
     this.records.set(runtimeId, record);
     this.changed(record);
     return record;
   }
 
-  paired(
-    runtimeId: string,
-    name: string,
-    owner: Person,
-    workspace: string,
-  ): void {
-    if (this.records.has(runtimeId)) return;
+  paired(runtime: PairedComputer, owner: Person, workspace: string): void {
+    if (this.records.has(runtime.id)) return;
     const status: RuntimeStatus = {
-      name,
+      name: runtime.name,
       local: false,
       folder: `~/CoNotes/${workspace}`,
       permissionDefault: "ask",
       maxTurns: 4,
       agents: [],
     };
-    const record = { id: runtimeId, owner, link: null, status, mirrored: true };
-    this.records.set(runtimeId, record);
+    const record = {
+      id: runtime.id,
+      owner,
+      link: null,
+      status,
+      mirrored: true,
+      publicKey: runtime.publicKey,
+    };
+    this.records.set(runtime.id, record);
     this.changed(record);
   }
 
@@ -156,6 +179,71 @@ export class Runtimes {
     record.link.send({ v: 1, type: "runtime.configure", change });
   }
 
+  signIn(userId: string, request: SignInRequest): void {
+    const record = this.records.get(request.runtimeId);
+    if (record === undefined) {
+      throw new RequestError("not-found", "No such computer");
+    }
+    if (record.owner.userId !== userId) {
+      throw new RequestError(
+        "forbidden",
+        "Only the computer's owner can sign its agents in",
+      );
+    }
+    if (record.link === null) {
+      throw new RequestError("not-found", "That computer is offline");
+    }
+    const agent = record.status.agents.find(
+      (item) => item.id === request.agent,
+    );
+    if (agent === undefined) {
+      throw new RequestError(
+        "not-found",
+        `That computer has no agent ${request.agent}`,
+      );
+    }
+    switch (request.type) {
+      case "agent.signIn":
+        if (
+          agent.signInMethods?.some(
+            (method) => method.id === request.methodId,
+          ) !== true
+        ) {
+          throw new RequestError(
+            "not-found",
+            `${agent.name} does not offer that sign-in`,
+          );
+        }
+        record.link.send({
+          v: 1,
+          type: "agent.signIn",
+          agent: agent.id,
+          methodId: request.methodId,
+        });
+        return;
+      case "agent.signInSecret": {
+        const step = agent.signIn?.step;
+        if (step?.kind !== "enter" || step.requestId !== request.requestId) {
+          throw new RequestError(
+            "not-found",
+            "That sign-in is no longer waiting for this",
+          );
+        }
+        record.link.send({
+          v: 1,
+          type: "agent.signInSecret",
+          agent: agent.id,
+          requestId: request.requestId,
+          sealed: request.sealed,
+        });
+        return;
+      }
+      case "agent.signInCancel":
+        record.link.send({ v: 1, type: "agent.signInCancel", agent: agent.id });
+        return;
+    }
+  }
+
   workingChanged(runtimeId: string): void {
     const record = this.records.get(runtimeId);
     if (record !== undefined) this.changed(record);
@@ -169,6 +257,7 @@ export class Runtimes {
       online: record.link !== null,
       shared: false,
       working: this.working(record.id),
+      publicKey: record.publicKey,
     };
   }
 

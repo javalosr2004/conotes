@@ -113,7 +113,7 @@ export async function startTeamServer(
       .then((host) => {
         store.workspaces.markFolderMade(workspaceId);
         for (const paired of store.runtimes.inWorkspace(workspaceId)) {
-          host.computers.paired(paired.id, paired.name, {
+          host.computers.paired(paired, {
             userId: paired.ownerId,
             name: store.accounts.user(paired.ownerId)?.name ?? "Someone",
           });

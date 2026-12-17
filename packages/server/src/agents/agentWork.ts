@@ -34,7 +34,10 @@ export type AgentRequest = Extract<
       | "comment.create"
       | "comment.reply"
       | "thread.resolve"
-      | "runtime.configure";
+      | "runtime.configure"
+      | "agent.signIn"
+      | "agent.signInSecret"
+      | "agent.signInCancel";
   }
 >;
 
@@ -46,6 +49,9 @@ const agentRequestTypes = new Set<string>([
   "comment.reply",
   "thread.resolve",
   "runtime.configure",
+  "agent.signIn",
+  "agent.signInSecret",
+  "agent.signInCancel",
 ]);
 
 export function isAgentRequest(
@@ -310,6 +316,11 @@ export class AgentWork {
           message.runtimeId,
           message.change,
         );
+        return;
+      case "agent.signIn":
+      case "agent.signInSecret":
+      case "agent.signInCancel":
+        this.runtimes.signIn(listener.userId, message);
         return;
     }
   }

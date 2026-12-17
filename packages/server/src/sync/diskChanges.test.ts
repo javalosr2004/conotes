@@ -10,7 +10,11 @@ import {
   makeWorkspace,
   readText,
 } from "../testing/workspaceFolder";
-import { fakeRuntimeStatus, reportFile } from "../testing/fakeRuntime";
+import {
+  fakeRuntimeKey,
+  fakeRuntimeStatus,
+  reportFile,
+} from "../testing/fakeRuntime";
 import { listTrash } from "../pages/trash";
 import { statePath } from "../workspace/workspaceFolder";
 import { WorkspaceHost } from "../workspace/workspaceHost";
@@ -232,6 +236,7 @@ for (const [how, writeMidSave] of Object.entries(midSaveWriters)) {
       v: 1,
       type: "runtime.hello",
       runtimeId: "test-computer",
+      publicKey: fakeRuntimeKey,
       status: fakeRuntimeStatus,
     });
     ana.type(" live");
