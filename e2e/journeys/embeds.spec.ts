@@ -69,6 +69,27 @@ for (const width of [390, 1440]) {
       },
     );
 
+    await step(
+      "an artifact whose page fills its frame stays as tall as its text",
+      async () => {
+        const element = editor(page).locator('iframe[title="Watering note"]');
+        await expect(
+          page.frameLocator('iframe[title="Watering note"]').locator("p"),
+        ).toHaveText("Watered twice this week.");
+        const heights: number[] = [];
+        for (let check = 0; check < 6; check += 1) {
+          await page.waitForTimeout(250);
+          heights.push(
+            await element.evaluate(
+              (node) => node.getBoundingClientRect().height,
+            ),
+          );
+        }
+        expect(Math.max(...heights)).toBeLessThan(120);
+        expect(new Set(heights.slice(2)).size).toBe(1);
+      },
+    );
+
     await step("a linked artifact is a compact card", async () => {
       const card = editor(page).locator(".artifact.is-card");
       await expect(card).toContainText("Watering schedule");

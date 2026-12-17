@@ -3,9 +3,26 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { notFound } from "./staticFile";
 
 const heightReporter = `<script>(() => {
-  const root = document.documentElement;
-  const report = () => parent.postMessage({ conotesHeight: Math.ceil(root.getBoundingClientRect().height) }, "*");
-  new ResizeObserver(report).observe(root);
+  const px = (element, ...names) => names.reduce((sum, name) => sum + (parseFloat(getComputedStyle(element)[name]) || 0), 0);
+  const bottomOf = (node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().bottom;
+    }
+    if (!(node instanceof Element) || getComputedStyle(node).position === "fixed") return 0;
+    return node.getBoundingClientRect().bottom + px(node, "marginBottom");
+  };
+  const observer = new ResizeObserver(() => report());
+  const report = () => {
+    const body = document.body;
+    if (body === null) return;
+    observer.observe(body);
+    for (const child of body.children) observer.observe(child);
+    const content = Math.max(0, ...Array.from(body.childNodes, bottomOf));
+    const height = content + scrollY + px(body, "paddingBottom", "borderBottomWidth", "marginBottom");
+    parent.postMessage({ conotesHeight: Math.ceil(height) }, "*");
+  };
   addEventListener("load", report);
 })();</script>`;
 
