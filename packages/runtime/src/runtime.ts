@@ -351,7 +351,7 @@ export class Runtime {
     const turn = new TurnRun(chatId, turnId, {
       folder: place.folder,
       mirror: place.mirror,
-      confined: place.mirror !== undefined && !this.allowed().membersUnlimited,
+      confined: place.confined,
       places: place.places,
       conotes: conotesHome(this.options.home),
       send: (sent) => {

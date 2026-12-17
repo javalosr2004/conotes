@@ -124,6 +124,7 @@ export interface TurnPlace {
   folder: string;
   watcher: FolderWatcher | null;
   mirror: string | undefined;
+  confined: boolean;
   where: SessionWhere;
   places: string[];
 }
@@ -148,18 +149,24 @@ export async function turnPlace(
   if (mirror !== undefined && computer.people === undefined) {
     throw new Error("This computer keeps no mirrors for other people");
   }
+  const confined = mirror !== undefined && !computer.unlimited();
   const opened =
     mirror === undefined ? null : await computer.people?.open(mirror);
   const folder = opened?.folder ?? computer.folder;
-  const allowed = mirror === undefined || computer.unlimited();
   const chosen =
-    !allowed || computer.places === undefined
+    confined || computer.places === undefined
       ? []
       : await stickPlaces(computer.places, turn.chatId, turn.pages ?? []);
+  if (!confined && mirror !== undefined && !computer.unlimited()) {
+    throw new Error(
+      "Members' agents no longer run without limits on this computer",
+    );
+  }
   return {
     folder,
     watcher: opened ?? computer.watcher,
     mirror,
+    confined,
     where: await whereOf(chosen, folder),
     places: chosen.map((place) => place.path),
   };

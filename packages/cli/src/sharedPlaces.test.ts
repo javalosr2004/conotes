@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { TurnState } from "@conotes/core";
+import type { PlacesFile } from "@conotes/protocol";
 import { answerPlaces, PlacesStore } from "@conotes/runtime";
 import type { Tab } from "./testing/agentTabs";
 import { sendMessage, turnEnded } from "./testing/agentTabs";
@@ -22,7 +23,11 @@ function textOf(turn: TurnState): string {
     .join("");
 }
 
-async function said(tab: Tab, box: Computer, text = "Go"): Promise<string> {
+async function runIn(
+  tab: Tab,
+  box: Computer,
+  text: string,
+): Promise<TurnState> {
   const chatId = randomUUID();
   tab.send({
     type: "chat.create",
@@ -32,7 +37,11 @@ async function said(tab: Tab, box: Computer, text = "Go"): Promise<string> {
   await tab.wait("chat.changed", (message) => message.chat.id === chatId);
   tab.send({ type: "chat.open", chatId });
   await tab.wait("chat.opened", (message) => message.chatId === chatId);
-  const turn = await turnEnded(tab, chatId, sendMessage(tab, chatId, text));
+  return turnEnded(tab, chatId, sendMessage(tab, chatId, text));
+}
+
+async function said(tab: Tab, box: Computer, text = "Go"): Promise<string> {
+  const turn = await runIn(tab, box, text);
   assert.equal(turn.status, "finished");
   return textOf(turn);
 }
@@ -50,12 +59,30 @@ async function membersUnlimited(ana: Tab, box: Computer): Promise<void> {
   );
 }
 
+class HeldPlaces extends PlacesStore {
+  hold: { reached: () => void; gate: Promise<void> } | null = null;
+
+  override update<T>(
+    change: (file: PlacesFile) => { file: PlacesFile; result: T },
+  ): Promise<T> {
+    const hold = this.hold;
+    if (hold === null) return super.update(change);
+    this.hold = null;
+    hold.reached();
+    return hold.gate.then(() => super.update(change));
+  }
+}
+
 async function sharedBox() {
   const team = await startRemoteTeam({ "Plan.md": "# Plan\n" });
+  const home = await mkdtemp(join(team.root, "home-"));
+  const places = new HeldPlaces(home);
   const code = await realpath(await mkdtemp(join(team.root, "code-")));
   await mkdir(join(code, "app"));
   await writeFile(join(code, "app", "main.ts"), "secret\n");
   const box = await pairComputer(team, {
+    home,
+    places,
     agents: {
       where: {
         askingMode: "default",
@@ -69,7 +96,7 @@ async function sharedBox() {
     },
   });
   const answer = await answerPlaces(
-    new PlacesStore(box.home),
+    places,
     {
       server: new URL(team.url).origin,
       workspaceId: box.connection.workspaceId,
@@ -103,6 +130,7 @@ async function sharedBox() {
     bea: await teamTab(team, cookie),
     app: join(code, "app"),
     beaFolder,
+    places,
   };
 }
 
@@ -129,4 +157,23 @@ test("with members' agents allowed to run without limits, their turns work in th
   const { box, ana, bea, app, beaFolder } = await sharedBox();
   await membersUnlimited(ana, box);
   assert.equal(await said(bea, box), `Working in ${app} with ${beaFolder}`);
+});
+
+test("turning without-limits off while a member's turn looks up places stops that turn", async () => {
+  const { box, ana, bea, places } = await sharedBox();
+  await membersUnlimited(ana, box);
+  let release!: () => void;
+  const atLookup = new Promise<void>((reached) => {
+    places.hold = {
+      reached,
+      gate: new Promise((resolve) => (release = resolve)),
+    };
+  });
+  const ended = runIn(bea, box, "Read the app");
+  await atLookup;
+  await allowOnComputer(box, { membersUnlimited: false });
+  release();
+  const turn = await ended;
+  assert.equal(turn.status, "failed");
+  assert.doesNotMatch(textOf(turn), /secret/);
 });

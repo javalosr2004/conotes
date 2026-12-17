@@ -14,7 +14,7 @@ import {
   serverOrigin,
   sourceToolBridge,
 } from "@conotes/runtime";
-import type { FakeAgent } from "@conotes/runtime";
+import type { FakeAgent, PlacesStore } from "@conotes/runtime";
 import type { RunningTeamServer } from "@conotes/server";
 import type { WebSocket } from "ws";
 import { connect } from "../connect";
@@ -219,6 +219,7 @@ export async function pairComputer(
     cookie?: string;
     agents?: Record<string, FakeAgent>;
     home?: string;
+    places?: PlacesStore;
   } = {},
 ): Promise<Computer> {
   const home = options.home ?? (await mkdtemp(join(team.root, "home-")));
@@ -231,6 +232,7 @@ export async function pairComputer(
     catalog: fakeCatalog(options.agents ?? {}, join(home, "agent-state")),
     pollMs: 20,
     settleMs: 30,
+    ...(options.places === undefined ? {} : { places: options.places }),
     showPairing: (prompt) => {
       void approve(team, options.cookie ?? team.ownerCookie, prompt);
     },
