@@ -48,6 +48,14 @@ CoNotes is a writing app where people and their own agents work on the same page
 
 Phones only run the web app. They use whatever runtimes the workspace has shared.
 
+### The local app
+
+- **`npx conotes`** starts the local app. In a folder holding `.conotes/workspace.json` it opens that workspace at `/w/<id>`; anywhere else it creates nothing and opens the Workspaces home. `conotes serve <folder>` opens that folder directly. The browser opens unless `--no-open` is given, `CI` is set or the output is not a terminal. The home folder and the disk root can never be workspaces.
+- **One process serves every local workspace**, with pages at `/w/<workspace id>/<page path>` and files at `/files/<workspace id>/<path>`, and a sidebar switcher. `/api/session` answers `{kind: "local"}` without the key; every other `/api/*` and `/files/*` request needs the key cookie. The key is `~/.conotes/browser-key` (0600), carried once in `?key=`, set as a cookie and stripped by a redirect.
+- **The home** lists recent workspaces from `~/.conotes/workspaces.json` (0600, `{workspaces: [{id, name, folder, openedAt}]}`, most recent first), marking missing folders with Remove. Creating a workspace takes a name and a location (`~/CoNotes/<name>` by default, `<current folder>/<name>`, or a chosen folder), never writes over a folder that holds files, and opens on a `Welcome.md`. A server's mirror steps aside from a local workspace of the same name (`<name> (<host>)`) and can never be opened as a local workspace.
+- **Joining a team server** from the home starts pairing with the same code as `conotes connect`, opens the server's approve page, and lists the server as approving, joined (online or not) or failed. While the local app runs it is the person's computer for every joined server, one runtime each, reconnecting on start until the person leaves. `conotes connect` remains for headless machines.
+- **The folder browser** lists folders on the person's own computer: `{path | null (home), hidden, files}` in, a listing of up to 2000 entries (folders, files, links marked, realpaths, dot entries hidden unless asked, broken links skipped) or a failure out. Locally the app lists directly. In team mode the web app sends `folders.list` with a request id and the server relays it only from a computer's owner to that computer, failing with "No such computer", "That computer is offline", "That computer did not answer" (after 20 s) or "That computer went offline"; nothing is stored or logged.
+
 ## A workspace on disk
 
 ```
@@ -420,7 +428,7 @@ ACP `session/request_permission` goes to the person who started the turn, inline
   - a `docker-compose.yml` with Caddy for automatic HTTPS, for a VPS, a home server, Coolify or Dokploy;
   - one-click templates for Railway, Render and Fly.io;
   - private use over Tailscale, exposing nothing to the internet: the server listens on 127.0.0.1 and `tailscale serve` fronts it with `CONOTES_TRUSTED_PROXY=127.0.0.1`, because plain HTTP on a tailnet name gets a `Secure` cookie the browser drops;
-  - `npx conotes` for trying it locally; with no command it serves the current folder in local mode. The npm package is `conotes`, built before packing by `prepack`, licensed AGPL-3.0-only, and bundles the web app.
+  - `npx conotes` for trying it locally; see The local app. The npm package is `conotes`, built before packing by `prepack`, licensed AGPL-3.0-only, and bundles the web app.
 - **The image** runs as `node`; its entrypoint starts as root only to give `/data` to `node`. It has a health check on `/` and a `/backups` folder owned by `node`, which the compose file mounts as the `conotes-backups` volume.
 - **One process per data folder.** The server takes a lock file holding its pid and process start time, read from `/proc/<pid>/stat` where it exists, and refuses to start if that process is still running.
 - **Updates** stop the old process before the new one starts. Clients reconnect and resend unconfirmed steps.
