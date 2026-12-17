@@ -90,3 +90,28 @@ test("a range with nothing to quote has no anchor", () => {
   assert.equal(anchorOf(doc, { from: 5, to: 6 }), null);
   assert.equal(anchorOf(doc, blockRange(doc, 1, 1))?.quote, objectMark);
 });
+
+test("an agent quoting the Markdown it reads finds links, emphasis and embedded blocks", () => {
+  const { doc } = parseMarkdown(
+    "# Plan\n\nRead the [budget](Budget.md) *first*.\n\n![Chart](chart.html)\n\nAfter the chart.\n",
+  );
+  const sentence = findText(doc, "Read the [budget](Budget.md) *first*.");
+  assert.ok(sentence);
+  assert.equal(
+    doc.textBetween(sentence.from, sentence.to),
+    "Read the budget first.",
+  );
+  const chart = findText(doc, "![Chart](chart.html)");
+  assert.ok(chart);
+  assert.equal(doc.nodeAt(chart.from)?.type.name, "artifact");
+  assert.equal(chart.to - chart.from, 1);
+  const across = findText(doc, "![Chart](chart.html)\n\nAfter the chart.");
+  assert.ok(across);
+  assert.deepEqual(
+    findAnchor(
+      doc,
+      anchorOf(doc, across) ?? { quote: "", before: "", after: "" },
+    ),
+    across,
+  );
+});

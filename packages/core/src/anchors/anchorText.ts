@@ -1,6 +1,7 @@
 import { anchorContextLength } from "@conotes/protocol";
 import type { CommentAnchor } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
+import { parseMarkdown } from "../markdown/parse.hot";
 
 export interface Range {
   from: number;
@@ -69,24 +70,10 @@ function occurrences(haystack: string, needle: string): number[] {
   return found;
 }
 
-function plain(line: string): string {
-  return line
-    .replace(/^\s*(?:#{1,6}\s+|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+|>\s*)/, "")
-    .replace(/[*_`~]/g, "")
-    .trim();
-}
-
-function plainLines(markdown: string): string[] {
-  return markdown
-    .split("\n")
-    .filter((line) => line.trim() !== "")
-    .map(plain);
-}
-
 export function findText(doc: Node, needle: string): Range | null {
   const flat = docText(doc);
-  const lines = plainLines(needle);
-  for (const candidate of [needle, lines.join("\n"), lines[0] ?? ""]) {
+  const read = docText(parseMarkdown(needle).doc).text.trim();
+  for (const candidate of [needle, read, read.split("\n")[0] ?? ""]) {
     const found = occurrences(flat.text, candidate);
     if (found.length === 1 && found[0] !== undefined) {
       return rangeAt(flat, found[0], candidate.length);
