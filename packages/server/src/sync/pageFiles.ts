@@ -1,13 +1,11 @@
-import { join } from "node:path";
+import { basename, dirname } from "node:path";
 import { mergeDoc, readPage, writePage } from "@conotes/core";
+import { inCheckedFolder, makeCheckedFolders } from "@conotes/disk";
 import type { ServerMessage } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
-import {
-  readTextOrNull,
-  replaceUnchanged,
-  sha256,
-  writeAtomically,
-} from "../disk/files";
+import { replaceUnchanged, sha256 } from "../disk/files";
+import { pageTarget, putFile, readTarget } from "../disk/realTarget";
+import type { FileTarget } from "../disk/realTarget";
 import type { StateFiles } from "../disk/stateFiles";
 import { withFrontmatterField } from "../workspace/frontmatter";
 import { frontmatterPageId } from "../workspace/pageIds";
@@ -59,7 +57,7 @@ export async function loadPage(
   path: string,
 ): Promise<LivePage> {
   const log = new PageLog(context.state, id);
-  const disk = await readTextOrNull(join(context.folder, path));
+  const disk = await readTarget(await pageTarget(context.folder, path));
   const diskHash = disk === null ? null : sha256(disk);
   const logged = await log.read();
   if (logged === null || logged.lines.length === 0) {
@@ -134,16 +132,36 @@ export interface SaveOutcome {
   unreported: boolean;
 }
 
+async function replaceIfUnchanged(
+  context: PageFilesContext,
+  target: FileTarget,
+  content: string,
+  replacing: () => void,
+  expected: string | null,
+): Promise<boolean> {
+  const folder = dirname(target.absolute);
+  await makeCheckedFolders(target.root, folder);
+  return inCheckedFolder(folder, (at) =>
+    replaceUnchanged(
+      statePath(context.folder, "tmp"),
+      at(basename(target.absolute)),
+      content,
+      expected,
+      replacing,
+    ),
+  );
+}
+
 export async function savePage(
   context: PageFilesContext,
   page: LivePage,
   editFrontmatter: ((frontmatter: string) => string) | null = null,
   takeInUnreported = true,
 ): Promise<SaveOutcome> {
-  const filePath = join(context.folder, page.path);
+  const target = await pageTarget(context.folder, page.path);
   let tookIn: StepsBatch | null = null;
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const disk = await readTextOrNull(filePath);
+    const disk = await readTarget(target);
     const diskHash = disk === null ? null : sha256(disk);
     if (disk === null && page.disk.hash !== null)
       return { tookIn, wrote: false, unreported: false };
@@ -169,14 +187,14 @@ export async function savePage(
     if (hash === diskHash) {
       context.wrote(page.path, content, page.version);
     } else {
-      const renamed = await replaceUnchanged(
-        statePath(context.folder, "tmp"),
-        filePath,
+      const renamed = await replaceIfUnchanged(
+        context,
+        target,
         content,
-        diskHash,
         () => {
           context.wrote(page.path, content, page.version);
         },
+        diskHash,
       );
       if (!renamed) continue;
     }
@@ -215,14 +233,9 @@ export async function writeBack(
     { ...page.source, frontmatter: frontmatterWithId(page) },
     page.doc,
   );
-  await writeAtomically(
-    statePath(context.folder, "tmp"),
-    join(context.folder, page.path),
-    content,
-    () => {
-      context.wrote(page.path, content, page.version);
-    },
-  );
+  await putFile(await pageTarget(context.folder, page.path), content, () => {
+    context.wrote(page.path, content, page.version);
+  });
   await recordWrite(context, page, content);
 }
 

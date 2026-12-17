@@ -1,6 +1,6 @@
 import { realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
-import { isStatePath } from "@conotes/core";
+import { isStatePath, stateFolderName } from "@conotes/core";
 import {
   makeCheckedFolders,
   readCheckedText,
@@ -79,16 +79,25 @@ export function readTarget(target: FileTarget): Promise<string | null> {
   return missingAsNull(readCheckedText(target.absolute));
 }
 
+export async function pageTarget(
+  folder: string,
+  path: string,
+): Promise<FileTarget> {
+  const root = await realpath(folder);
+  return { kind: "file", absolute: join(root, path), root };
+}
+
 export async function putFile(
   target: FileTarget,
-  text: string | null,
+  content: string | Buffer | null,
   replacing: () => void = () => undefined,
 ): Promise<void> {
-  if (text === null) {
+  if (content === null) {
     replacing();
     await removeCheckedFile(target.absolute);
     return;
   }
   await makeCheckedFolders(target.root, dirname(target.absolute));
-  await replaceCheckedFile(target.absolute, text, replacing);
+  const scratch = join(target.root, stateFolderName, "tmp");
+  await replaceCheckedFile(target.absolute, content, replacing, scratch);
 }

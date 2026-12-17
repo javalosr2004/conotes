@@ -1,17 +1,21 @@
-import { mkdir, readFile, rename, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
 import { dirname } from "node:path";
 import { conflictName, isMarkdownName } from "@conotes/core";
+import {
+  makeCheckedFolders,
+  moveCheckedFile,
+  readCheckedFile,
+} from "@conotes/disk";
 import { mirrorFileLimit, workspacePathSchema } from "@conotes/protocol";
 import type { Role } from "@conotes/protocol";
 import { writeRefusal } from "../agents/agentContext";
-import { writeAtomically } from "../disk/files";
 import type { WritePause } from "../disk/writePause";
 import { ApiRefusal } from "../http/apiMessages";
-import { realTarget } from "../disk/realTarget";
+import { putFile, realTarget } from "../disk/realTarget";
+import type { FileTarget } from "../disk/realTarget";
 import { trashFile } from "../pages/trash";
 import { RequestError } from "../workspace/requestError";
-import { statePath } from "../workspace/workspaceFolder";
 import type { MirrorFeed, MirrorOwner } from "./mirrorFeed";
 import { sha256Of } from "./mirrorIndex";
 
@@ -23,12 +27,12 @@ export interface MirrorDisk {
   rescan: () => Promise<void>;
 }
 
-async function fileTarget(folder: string, path: string): Promise<string> {
+async function fileTarget(folder: string, path: string): Promise<FileTarget> {
   const target = await realTarget(folder, path);
   if (target.kind !== "file") {
     throw new RequestError("forbidden", `${path} is not a workspace file`);
   }
-  return target.absolute;
+  return target;
 }
 
 async function bodyOf(request: IncomingMessage): Promise<Buffer> {
@@ -94,7 +98,7 @@ export class MirrorWrites {
   ): Promise<string> {
     const result = this.writing.then(async () => {
       const target = await fileTarget(this.disk.folder, path);
-      const onDisk = await readFile(target).catch(() => null);
+      const onDisk = await readCheckedFile(target.absolute).catch(() => null);
       const kept =
         onDisk === null ||
         base === undefined ||
@@ -112,7 +116,8 @@ export class MirrorWrites {
     for (let count = 1; ; count += 1) {
       const candidate = conflictName(path, count);
       const target = await fileTarget(this.disk.folder, candidate);
-      if ((await stat(target).catch(() => null)) === null) return candidate;
+      const taken = await stat(target.absolute).catch(() => null);
+      if (taken === null) return candidate;
     }
   }
 
@@ -122,14 +127,9 @@ export class MirrorWrites {
   ): Promise<void> {
     const target = await fileTarget(this.disk.folder, path);
     await this.disk.pause.during(() =>
-      writeAtomically(
-        statePath(this.disk.folder, "tmp"),
-        target,
-        content,
-        () => {
-          if (typeof content === "string") this.disk.wrote(path, content);
-        },
-      ),
+      putFile(target, content, () => {
+        if (typeof content === "string") this.disk.wrote(path, content);
+      }),
     );
   }
 
@@ -160,8 +160,10 @@ export class MirrorWrites {
     const source = await fileTarget(this.disk.folder, from);
     const target = await fileTarget(this.disk.folder, to);
     await this.disk.pause.during(async () => {
-      await mkdir(dirname(target), { recursive: true });
-      await rename(source, target).catch(() => undefined);
+      await makeCheckedFolders(target.root, dirname(target.absolute));
+      await moveCheckedFile(source.absolute, target.absolute).catch(
+        () => undefined,
+      );
     });
     await this.disk.rescan();
   }

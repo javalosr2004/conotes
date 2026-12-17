@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { ignoreFileNames, ignoreRule, isMarkdownName } from "@conotes/core";
 import type { IgnoreRule } from "@conotes/core";
+import { readCheckedEntry } from "@conotes/disk";
 
 export const maxSyncedBytes = 20 * 1024 * 1024;
 
@@ -64,19 +65,20 @@ export async function readForSync(
   path: string,
 ): Promise<ReadFile | "folder" | null> {
   try {
-    const info = await stat(join(folder, path));
-    if (info.isDirectory()) return "folder";
-    if (info.size > maxSyncedBytes) {
+    const real = join(await realpath(folder), path);
+    const entry = await readCheckedEntry(real, maxSyncedBytes);
+    if (entry === null) return null;
+    if (entry.kind === "folder") return "folder";
+    if (entry.bytes === null) {
       return {
-        hash: `large:${info.size}:${info.mtimeMs}`,
+        hash: `large:${String(entry.size)}:${String(entry.mtimeMs)}`,
         text: null,
         id: null,
       };
     }
-    const bytes = await readFile(join(folder, path));
-    const text = utf8OrNull(bytes);
+    const text = utf8OrNull(entry.bytes);
     return text === null
-      ? { hash: hashText(bytes), text: null, id: null }
+      ? { hash: hashText(entry.bytes), text: null, id: null }
       : textFile(path, text);
   } catch {
     return null;

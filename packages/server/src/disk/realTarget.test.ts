@@ -62,7 +62,7 @@ test(
     const fresh = await writableFile(folder, "keys/authorized_keys");
     const deeper = await writableFile(folder, "keys/new/Plan.md");
     await swapForLink(keys, secrets);
-    await assert.rejects(readTarget(kept), /changed/);
+    assert.equal(await readTarget(kept), null);
     await assert.rejects(putFile(kept, "forged\n"), /changed/);
     await assert.rejects(putFile(fresh, "forged\n"), /changed/);
     await assert.rejects(putFile(deeper, "forged\n"), /changed/);

@@ -1,10 +1,12 @@
 import { isMarkdownName, withoutMarkdownExtension } from "@conotes/core";
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
-import { join, posix } from "node:path";
+import { join, posix, relative } from "node:path";
+import { moveCheckedFile } from "@conotes/disk";
 import { trashItemSchema } from "@conotes/protocol";
 import type { TrashItem } from "@conotes/protocol";
 import { readTextOrNull } from "../disk/files";
+import type { FileTarget } from "../disk/realTarget";
 import { childrenFolder, joinPath, pageFilePath } from "../workspace/scanTree";
 import { statePath } from "../workspace/workspaceFolder";
 import { RequestError } from "../workspace/requestError";
@@ -60,11 +62,12 @@ export async function trashContent(
 export async function trashFile(
   root: string,
   path: string,
-  absolute: string,
+  target: FileTarget,
 ): Promise<void> {
   const name = posix.basename(path);
   const files = await newTrashItem(root, path, withoutMarkdownExtension(name));
-  await moveIfPresent(absolute, join(files, name));
+  const inTrash = join(target.root, relative(root, files), name);
+  await moveCheckedFile(target.absolute, inTrash);
 }
 
 export async function trashItem(

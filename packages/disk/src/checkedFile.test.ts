@@ -10,6 +10,7 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -64,6 +65,33 @@ test("checked reads, writes, replaces, removes and new folders work on real path
   assert.deepEqual(await readdir(keys), []);
   await assert.rejects(makeCheckedFolders(keys, root), /outside/);
 });
+
+test(
+  "a replacement is staged in the scratch folder when it is usable, else beside the file",
+  links,
+  async () => {
+    const { root, keys, secrets } = await rootBesideSecrets();
+    const scratch = join(root, ".conotes", "tmp");
+    await mkdir(scratch, { recursive: true });
+    const staged: string[][] = [];
+    const look = (folder: string) => () => {
+      staged.push(readdirSync(folder).filter((name) => name.endsWith(".tmp")));
+    };
+    const key = join(keys, "id");
+    await replaceCheckedFile(key, "a\n", look(scratch), scratch);
+    await replaceCheckedFile(key, "b\n", look(keys));
+    await rm(scratch, { recursive: true });
+    await symlink(secrets, scratch);
+    await replaceCheckedFile(key, "c\n", look(keys), scratch);
+    assert.deepEqual(
+      staged.map((names) => names.length),
+      [1, 1, 1],
+    );
+    assert.deepEqual(await readdir(keys), ["id"]);
+    assert.deepEqual(await readdir(secrets), ["id"]);
+    assert.equal(await readFile(key, "utf8"), "c\n");
+  },
+);
 
 test(
   "a folder swapped for a link after the check is never read, written, removed or built through",

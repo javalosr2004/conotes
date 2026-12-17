@@ -1,7 +1,7 @@
 import { mkdir, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { isMarkdownName, isStatePath } from "@conotes/core";
+import { isMarkdownName, isStatePath, stateFolderName } from "@conotes/core";
 import {
   makeCheckedFolders,
   readCheckedFile,
@@ -213,7 +213,14 @@ export class Mirror implements FolderWatcher {
   }
 
   private async write(path: string, content: string | Buffer): Promise<void> {
-    await replaceCheckedFile(await this.target(path), content);
+    const root = await realpath(this.options.folder);
+    const scratch = join(root, stateFolderName, "tmp");
+    await replaceCheckedFile(
+      await this.target(path),
+      content,
+      () => undefined,
+      scratch,
+    );
   }
 
   private async readHere(path: string): Promise<Buffer | null> {
