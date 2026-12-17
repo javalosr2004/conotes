@@ -40,7 +40,7 @@ export class Runtimes {
     mirrored: boolean,
   ): RuntimeRecord | null {
     const known = this.records.get(runtimeId);
-    if (known !== undefined && known.owner.userId !== owner.userId) {
+    if (known === undefined ? mirrored : known.owner.userId !== owner.userId) {
       return null;
     }
     const record = known ?? { id: runtimeId, owner, link, status, mirrored };
@@ -74,6 +74,7 @@ export class Runtimes {
     const record = this.records.get(runtimeId);
     if (record === undefined) return null;
     this.records.delete(runtimeId);
+    record.link = null;
     this.tell(record.owner.userId, {
       v: 1,
       type: "runtimes.listed",

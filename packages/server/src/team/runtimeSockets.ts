@@ -15,11 +15,11 @@ import type { WorkspaceHost } from "../workspace/workspaceHost";
 export interface RuntimeLinks {
   upgrade: (request: IncomingMessage, stream: Duplex, head: Buffer) => void;
   drop: (runtimeId: string) => void;
-  dropForgotten: () => void;
   close: () => void;
 }
 
 const maxMessageBytes = 64 * 1024 * 1024;
+const closeGraceMs = 1000;
 
 export function bearerOf(request: IncomingMessage): string | null {
   const header = request.headers.authorization ?? "";
@@ -77,6 +77,10 @@ export function runtimeLinks(
     };
     socket.on("message", (data) => {
       if (!Buffer.isBuffer(data)) return;
+      if (store.runtimes.get(paired.id) === null) {
+        socket.terminate();
+        return;
+      }
       inOrder(async () => {
         const parsed = runtimeToServerMessageSchema.safeParse(
           JSON.parse(data.toString()),
@@ -105,6 +109,9 @@ export function runtimeLinks(
   const drop = (runtimeId: string): void => {
     for (const socket of byRuntime.get(runtimeId) ?? []) {
       socket.close(accessEnded, "This computer was removed");
+      setTimeout(() => {
+        socket.terminate();
+      }, closeGraceMs).unref();
     }
   };
 
@@ -120,11 +127,6 @@ export function runtimeLinks(
       });
     },
     drop,
-    dropForgotten: () => {
-      for (const runtimeId of byRuntime.keys()) {
-        if (store.runtimes.get(runtimeId) === null) drop(runtimeId);
-      }
-    },
     close: () => {
       for (const socket of sockets.clients) socket.terminate();
       sockets.close();
