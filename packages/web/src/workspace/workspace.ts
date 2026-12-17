@@ -5,6 +5,7 @@ import { createJobs } from "../jobs/jobs";
 import type { Jobs } from "../jobs/jobs";
 import { canEditAs } from "@conotes/core";
 import type { Session } from "@conotes/protocol";
+import type { HomeOpen } from "../home/Home";
 import type { SocketClient } from "../connection/socketClient";
 import { linkedFileUrl, linkedPath } from "../files/fileUrl";
 import { remoteImagesFor } from "../files/remoteImages";
@@ -41,7 +42,7 @@ export interface Account {
 
 export interface HomeLink {
   switchTo: (workspaceId: string) => void;
-  showAll: () => void;
+  show: (open: HomeOpen) => void;
 }
 
 export interface Where {

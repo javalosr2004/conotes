@@ -85,6 +85,11 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await page.keyboard.type("/");
     await page.getByRole("listbox", { name: "Insert block" }).waitFor();
   },
+  "slash-none": async (page) => {
+    await states.slash?.(page);
+    await page.keyboard.type("zzz");
+    await page.getByText("No matching command").waitFor();
+  },
   ...agentStates,
   ...jobStates,
   "long-chat": showLongReply,

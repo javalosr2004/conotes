@@ -1,6 +1,7 @@
 import { mkdir, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { Browser, Page } from "@playwright/test";
+import { conotesInside } from "./cliInside";
 import { approveFromHome, createFirstWorkspace } from "./homeSteps";
 import { startHome } from "./startHome";
 import type { HomeApp } from "./startHome";
@@ -64,6 +65,21 @@ async function joining(look: Look): Promise<{ page: Page; link: string }> {
   return { page, link };
 }
 
+async function joined(look: Look): Promise<Page> {
+  const team = await look.team();
+  const owner = await openContextPage(look.browser, {
+    width: 1440,
+    height: 900,
+  });
+  await setUpOwner(owner, team.setupLink);
+  await newTeamspace(owner, "Studio");
+  const { page, link } = await joining(look);
+  await approveFromHome(owner, link, "Studio");
+  await page.getByText("Connected").waitFor();
+  await owner.context().close();
+  return page;
+}
+
 export const homeLooks: Record<string, HomeLook> = {
   "home-first-run": firstRun,
   "home-where": async (look) => {
@@ -101,20 +117,7 @@ export const homeLooks: Record<string, HomeLook> = {
     return page;
   },
   "home-approving": async (look) => (await joining(look)).page,
-  "home-joined": async (look) => {
-    const team = await look.team();
-    const owner = await openContextPage(look.browser, {
-      width: 1440,
-      height: 900,
-    });
-    await setUpOwner(owner, team.setupLink);
-    await newTeamspace(owner, "Studio");
-    const { page, link } = await joining(look);
-    await approveFromHome(owner, link, "Studio");
-    await page.getByText("Connected").waitFor();
-    await owner.context().close();
-    return page;
-  },
+  "home-joined": joined,
   "home-locked": async ({ home, browser, page }) => {
     const stranger = await openContextPage(
       browser,
@@ -148,6 +151,18 @@ export const homeLooks: Record<string, HomeLook> = {
     await page.getByRole("button", { name: /^Garden/ }).click();
     await openSwitcher(page);
     await page.getByRole("menu").waitFor();
+    return page;
+  },
+  "home-switcher-inside": async (look) => {
+    const page = await joined(look);
+    const cli = await conotesInside(
+      look.home.home,
+      join(look.home.home, "CoNotes", "Garden"),
+    );
+    await cli.close();
+    await page.goto(cli.link);
+    await openSwitcher(page);
+    await page.getByRole("menuitem", { name: "Studio" }).waitFor();
     return page;
   },
 };

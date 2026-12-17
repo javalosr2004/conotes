@@ -26,11 +26,7 @@ export function Sidebar({
     <div className="sidebar">
       <div className="sidebar-top">
         <Logo size={20} />
-        {workspace.account === null && workspace.home === null ? (
-          <span className="workspace-name">{name || "CoNotes"}</span>
-        ) : (
-          <WorkspaceSwitcher name={name || "CoNotes"} />
-        )}
+        <WorkspaceSwitcher name={name || "CoNotes"} />
         {onClose && (
           <button
             type="button"

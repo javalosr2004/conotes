@@ -19,7 +19,18 @@ type Loaded =
   | { kind: "locked"; message: string }
   | { kind: "ready"; view: HomeView };
 
-type Open = "none" | "create" | "browse" | "join";
+export type HomeOpen = "none" | "create" | "browse" | "join";
+
+const homeOpens: readonly HomeOpen[] = ["create", "browse", "join"];
+
+export function homePath(open: HomeOpen): string {
+  return open === "none" ? "/" : `/?open=${open}`;
+}
+
+function openInUrl(): HomeOpen {
+  const asked = new URLSearchParams(window.location.search).get("open");
+  return homeOpens.find((open) => open === asked) ?? "none";
+}
 
 export function Home({
   command,
@@ -29,7 +40,7 @@ export function Home({
   onOpen: (workspaceId: string) => void;
 }): ReactElement {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
-  const [open, setOpen] = useState<Open>("none");
+  const [open, setOpen] = useState<HomeOpen>(openInUrl);
   const [renamed, setRenamed] = useState<{ id: string; from: string } | null>(
     null,
   );
