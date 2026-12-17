@@ -104,6 +104,9 @@ function harness(open = true) {
       },
       setActiveThread: () => undefined,
       selectionAnchor: () => null,
+      startComment: () => null,
+      endComment: () => undefined,
+      threadRect: () => null,
       startPreview: (preview) => {
         fake.previews.push(`start ${preview.editId} ${preview.label}`);
       },

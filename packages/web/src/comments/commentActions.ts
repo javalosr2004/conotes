@@ -2,7 +2,12 @@ import type { AgentTarget, CommentAnchor } from "@conotes/protocol";
 import { defaultChoice } from "../agents/agentChoice";
 import type { PageSession } from "../page/pageSession";
 import type { Workspace } from "../workspace/workspace";
-import type { CommentsState, PendingComment } from "./commentsState";
+import { withCard } from "./commentsState";
+import type {
+  CommentCard,
+  CommentsState,
+  PendingComment,
+} from "./commentsState";
 
 export function agentTarget(workspace: Workspace): AgentTarget | null {
   const chatId = workspace.side.get().chatId;
@@ -64,6 +69,20 @@ function post(
   sendPending(workspace, session, pending);
 }
 
+export function showCard(session: PageSession, card: CommentCard | null): void {
+  updateComments(session, (comments) => withCard(comments, card));
+  const editor = session.state.get().editor;
+  if (card?.kind !== "draft") editor?.endComment();
+  editor?.setActiveThread(card?.kind === "thread" ? card.threadId : null);
+}
+
+export function startComment(session: PageSession): boolean {
+  const anchor = session.state.get().editor?.startComment() ?? null;
+  if (anchor === null) return false;
+  showCard(session, { kind: "draft", anchor });
+  return true;
+}
+
 export function addComment(
   workspace: Workspace,
   session: PageSession,
@@ -71,14 +90,19 @@ export function addComment(
   body: string,
   toAgent: AgentTarget | null,
 ): void {
+  const threadId = crypto.randomUUID();
   post(workspace, session, {
     commentId: crypto.randomUUID(),
-    threadId: crypto.randomUUID(),
+    threadId,
     anchor,
     body,
     toAgent,
     failed: null,
   });
+  updateComments(session, (comments) =>
+    withCard(comments, { kind: "thread", threadId }),
+  );
+  session.state.get().editor?.setActiveThread(threadId);
 }
 
 export function replyTo(

@@ -2,6 +2,8 @@ import "./page.css";
 import { useEffect, useState } from "react";
 import { canCommentAs, canEditAs } from "@conotes/core";
 import type { ReactElement } from "react";
+import { CommentCard } from "../comments/CommentCard";
+import { CommentCount, CommentMarkers } from "../comments/CommentMarkers";
 import { OutlineRail } from "../outline/OutlineRail";
 import { OutlineSelect } from "../outline/OutlineSelect";
 import { useStore } from "../state/store";
@@ -36,6 +38,8 @@ export function PageView({
   const focusTitle = useUi((ui) => ui.focusTitle === session.pageId);
   const [pane, setPane] = useState<HTMLElement | null>(null);
   const [dock, setDock] = useState<HTMLElement | null>(null);
+  const [page, setPage] = useState<HTMLElement | null>(null);
+  const card = useStore(session.state, (state) => state.comments.card);
 
   useEffect(() => {
     if (!focusTitle || !active || editor === null) return;
@@ -51,8 +55,14 @@ export function PageView({
         {context !== null && <OutlineSelect />}
         {context !== null && <OutlineRail />}
         <div ref={setPane} className="page-pane">
-          <article className="page" aria-label={entry?.title ?? "Untitled"}>
+          <article
+            ref={setPage}
+            className="page"
+            aria-label={entry?.title ?? "Untitled"}
+          >
             {entry && <Breadcrumbs entry={entry} />}
+            {context !== null && <CommentCount />}
+            {context !== null && <CommentMarkers page={page} />}
             {conflicts > 0 && (
               <p className="page-conflicts" role="status">
                 A change made outside CoNotes overlapped with an edit here. Both
@@ -85,6 +95,9 @@ export function PageView({
             )}
             {canCommentAs(role) && (
               <SelectionBubble commentOnly={!canEditAs(role)} />
+            )}
+            {card !== null && (
+              <CommentCard card={card} canComment={canCommentAs(role)} />
             )}
           </>
         )}

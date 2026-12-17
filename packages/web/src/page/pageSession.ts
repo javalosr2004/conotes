@@ -197,6 +197,10 @@ export function createPageSession(
         message.thread.id,
         range === null ? null : { id: message.thread.id, ...range },
       );
+      const { card } = state.get().comments;
+      if (card?.kind === "thread" && card.threadId === message.thread.id) {
+        editor?.endComment();
+      }
     }
   };
 

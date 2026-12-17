@@ -14,16 +14,22 @@ export interface PendingComment {
   failed: string | null;
 }
 
+export type CommentCard =
+  | { kind: "draft"; anchor: CommentAnchor }
+  | { kind: "thread"; threadId: string };
+
 export interface CommentsState {
   threads: readonly ThreadView[] | null;
   pending: readonly PendingComment[];
   resolving: ReadonlyMap<string, boolean>;
+  card: CommentCard | null;
 }
 
 export const noComments: CommentsState = {
   threads: null,
   pending: [],
   resolving: new Map(),
+  card: null,
 };
 
 function inPageOrder(threads: readonly ThreadView[]): ThreadView[] {
@@ -109,4 +115,35 @@ export function pendingReplies(
   return state.pending.filter(
     (item) => item.threadId === threadId && item.anchor === null,
   );
+}
+
+export function withCard(
+  state: CommentsState,
+  card: CommentCard | null,
+): CommentsState {
+  return { ...state, card };
+}
+
+export function threadOrder(state: CommentsState): string[] {
+  const threads = state.threads ?? [];
+  const open = threads.filter((thread) => !isResolved(state, thread));
+  const resolved = threads.filter((thread) => isResolved(state, thread));
+  return [...open, ...resolved].map((thread) => thread.id);
+}
+
+export function openCount(state: CommentsState): number {
+  return (state.threads ?? []).filter((thread) => !isResolved(state, thread))
+    .length;
+}
+
+export function steppedThread(
+  state: CommentsState,
+  from: string | null,
+  by: 1 | -1,
+): string | null {
+  const order = threadOrder(state);
+  if (order.length === 0) return null;
+  const at = from === null ? -1 : order.indexOf(from);
+  if (at === -1) return by === 1 ? (order[0] ?? null) : (order.at(-1) ?? null);
+  return order[(at + by + order.length) % order.length] ?? null;
 }

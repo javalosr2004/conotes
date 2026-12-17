@@ -50,14 +50,14 @@ export function Shell(): ReactElement {
         openDialog(workspace, { kind: "find" });
       } else if (event.key.toLowerCase() === "j") {
         event.preventDefault();
-        workspace.side.update((panel) => toggled(panel, "chat"));
+        if (!guest) workspace.side.update(toggled);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [workspace]);
+  }, [workspace, guest]);
 
   return (
     <div className="shell">
@@ -107,22 +107,24 @@ export function Shell(): ReactElement {
           <TabBar />
           <ConnectionStatus />
           <ShareButton />
-          <button
-            type="button"
-            className="button icon panel-toggle"
-            aria-label="Chat and comments"
-            title="Chat and comments (⌘J)"
-            aria-keyshortcuts="Meta+J Control+J"
-            aria-expanded={side !== null}
-            onClick={() => {
-              workspace.side.update((panel) => toggled(panel, null));
-            }}
-          >
-            <Icon name="panel" />
-            {side === null && working && (
-              <span className="panel-working" aria-hidden="true" />
-            )}
-          </button>
+          {!guest && (
+            <button
+              type="button"
+              className="button icon panel-toggle"
+              aria-label="Chat"
+              title="Chat (⌘J)"
+              aria-keyshortcuts="Meta+J Control+J"
+              aria-expanded={side}
+              onClick={() => {
+                workspace.side.update(toggled);
+              }}
+            >
+              <Icon name="panel" />
+              {!side && working && (
+                <span className="panel-working" aria-hidden="true" />
+              )}
+            </button>
+          )}
           {narrow && (
             <button
               type="button"

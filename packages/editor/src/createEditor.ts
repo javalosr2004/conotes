@@ -44,6 +44,7 @@ import { blockIdsPlugin } from "./plugins/blockIds";
 import {
   commentHighlightsPlugin,
   setActiveHighlight,
+  setDraftHighlight,
   setHighlight,
   setHighlights,
 } from "./plugins/commentHighlights";
@@ -61,6 +62,8 @@ import type { Peer } from "./plugins/presence";
 import { previewPlugin } from "./plugins/preview";
 import { revealPlugin } from "./plugins/reveal";
 import { selectionAnchor } from "./plugins/selectionAnchor";
+import { highlightRect, selectionRect } from "./view/rects";
+import type { Rect } from "./view/rects";
 import { closeSlash, slashPlugin, slashTrigger } from "./plugins/slashTrigger";
 import { clipboardSerializer } from "./schema/domSpecs";
 import { domParser } from "./schema/domParser";
@@ -79,18 +82,8 @@ export interface EditorOptions {
   onKeyDown?: (event: KeyboardEvent) => boolean;
   onThreadClick?: (threadId: string) => void;
   fileUrl?: (href: string) => string;
+  remoteImages?: RemoteImages;
   readOnly?: boolean;
-}
-
-export interface Rect {
-  x: number;
-  y: number;
-  top: number;
-  left: number;
-  right: number;
-  bottom: number;
-  width: number;
-  height: number;
 }
 
 export interface EditorHandle {
@@ -108,6 +101,9 @@ export interface EditorHandle {
   setThread(id: string, range: HighlightRange | null): void;
   setActiveThread(threadId: string | null): void;
   selectionAnchor(): CommentAnchor | null;
+  startComment(): CommentAnchor | null;
+  endComment(): void;
+  threadRect(threadId: string): Rect | null;
   startPreview(preview: PreviewStart): void;
   previewText(editId: string, delta: string): void;
   endPreview(editId: string): void;
@@ -153,24 +149,6 @@ export function editorPlugins(
     previewPlugin,
     revealPlugin,
   ];
-}
-
-function rectOf(
-  left: number,
-  top: number,
-  right: number,
-  bottom: number,
-): Rect {
-  return {
-    x: left,
-    y: top,
-    left,
-    top,
-    right,
-    bottom,
-    width: right - left,
-    height: bottom - top,
-  };
 }
 
 function markdownSlice(text: string): Slice {
@@ -360,6 +338,19 @@ export function createEditor(
     selectionAnchor() {
       return selectionAnchor(view.state);
     },
+    startComment() {
+      const anchor = selectionAnchor(view.state);
+      if (anchor === null) return null;
+      const { from, to } = view.state.selection;
+      view.dispatch(setDraftHighlight(view.state, { from, to }));
+      return anchor;
+    },
+    endComment() {
+      view.dispatch(setDraftHighlight(view.state, null));
+    },
+    threadRect(threadId) {
+      return highlightRect(view, threadId);
+    },
     startPreview(preview) {
       agentEdits.start(preview);
     },
@@ -410,19 +401,7 @@ export function createEditor(
       return true;
     },
     selectionRect() {
-      const { from, to } = view.state.selection;
-      try {
-        const start = view.coordsAtPos(from);
-        const end = view.coordsAtPos(to, -1);
-        return rectOf(
-          Math.min(start.left, end.left),
-          Math.min(start.top, end.top),
-          Math.max(start.right, end.right),
-          Math.max(start.bottom, end.bottom),
-        );
-      } catch {
-        return null;
-      }
+      return selectionRect(view);
     },
     blockElement(id) {
       const block = view.dom.querySelector(`[data-block-id="${id}"]`);

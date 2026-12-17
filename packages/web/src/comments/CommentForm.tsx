@@ -41,7 +41,7 @@ export function CommentForm({
       <textarea
         ref={field}
         value={body}
-        rows={2}
+        rows={onCancel === null ? 1 : 2}
         aria-label={label}
         placeholder={placeholder}
         onChange={(event) => {
@@ -57,7 +57,7 @@ export function CommentForm({
           }
         }}
       />
-      <div className="comment-form-actions">
+      <div className="comment-form-actions" hidden={onCancel === null && empty}>
         {onCancel !== null && (
           <button type="button" className="button" onClick={onCancel}>
             Cancel

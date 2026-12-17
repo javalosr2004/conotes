@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseMarkdown } from "@conotes/core";
 import type { StepJson } from "@conotes/protocol";
-import { EditorState, TextSelection } from "prosemirror-state";
+import { EditorState, NodeSelection, TextSelection } from "prosemirror-state";
 import { createEditor } from "./createEditor";
 import { selectionAnchor } from "./plugins/selectionAnchor";
 import { browser } from "./testing/dom";
@@ -87,6 +87,48 @@ test("comment highlights follow their text and mark the active thread", () => {
   editor.setActiveThread("t1");
   assert.ok(prose.querySelector(".comment-highlight.is-active"));
   editor.destroy();
+});
+
+test("a comment on a whole block marks the block itself", () => {
+  const { prose, editor } = mount(
+    "Before.\n\n[Rainfall](rainfall.html)\n\nAfter.\n",
+  );
+  editor.setThreads([{ id: "t1", from: 9, to: 10 }]);
+  const marked = prose.querySelector('[data-thread-id="t1"]');
+  assert.ok(marked?.classList.contains("artifact"));
+  assert.ok(marked?.classList.contains("comment-highlight"));
+  editor.destroy();
+});
+
+test("starting a comment keeps the chosen text marked until it ends", () => {
+  const { prose, editor } = mount("Alpha beta gamma.\n");
+  assert.equal(editor.startComment(), null);
+  editor.focus();
+  editor.selectBlocksIn({ left: -1e6, top: -1e6, right: 1e6, bottom: 1e6 });
+  const anchor = editor.startComment();
+  assert.equal(anchor?.quote, "Alpha beta gamma.");
+  assert.equal(
+    prose.querySelector(".comment-highlight.is-draft")?.textContent,
+    "Alpha beta gamma.",
+  );
+  editor.receiveSteps([insertText(1, "Say ")], "tab-2");
+  assert.equal(
+    prose.querySelector(".comment-highlight.is-draft")?.textContent,
+    "Alpha beta gamma.",
+  );
+  editor.endComment();
+  assert.equal(prose.querySelector(".is-draft"), null);
+  editor.destroy();
+});
+
+test("a chosen image or block is a comment anchor too", () => {
+  const doc = parseMarkdown("Look ![North](north.png) here.\n").doc;
+  const state = EditorState.create({ doc });
+  const chosen = state.apply(
+    state.tr.setSelection(NodeSelection.create(doc, 6)),
+  );
+  assert.equal(selectionAnchor(chosen)?.quote, "\uFFFC");
+  assert.equal(selectionAnchor(chosen)?.before, "Look ");
 });
 
 test("a selection becomes a comment anchor with text around it", () => {

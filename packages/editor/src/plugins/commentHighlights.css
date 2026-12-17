@@ -12,3 +12,20 @@
   border-bottom-color: var(--accent, #d9cbb8);
   background: rgb(217 203 184 / 24%);
 }
+
+.comment-highlight.is-draft {
+  border-bottom-color: var(--accent, #d9cbb8);
+  background: rgb(217 203 184 / 30%);
+}
+
+.conotes-prose .comment-highlight:not(span) {
+  border-bottom: 0;
+  border-radius: 8px;
+  outline: 2px solid rgb(217 203 184 / 40%);
+  outline-offset: 3px;
+}
+
+.conotes-prose .comment-highlight.is-active:not(span),
+.conotes-prose .comment-highlight.is-draft:not(span) {
+  outline-color: var(--accent, #d9cbb8);
+}

@@ -25,7 +25,7 @@ const ben = {
 };
 
 function chatPanel(page: Page): Locator {
-  return page.getByRole("complementary", { name: "Agents and comments" });
+  return page.getByRole("complementary", { name: "Chat" });
 }
 
 async function ask(page: Page, text: string): Promise<void> {
@@ -101,8 +101,7 @@ teamTest(
       "the agent on that computer is in the picker and edits live",
       async () => {
         await ana.getByRole("treeitem", { name: "Roadmap" }).click();
-        await ana.getByRole("button", { name: "Chat and comments" }).click();
-        await chatPanel(ana).getByRole("tab", { name: "Chat" }).click();
+        await ana.getByRole("button", { name: "Chat", exact: true }).click();
         await chatPanel(ana)
           .getByRole("button", { name: "Fake agent", exact: true })
           .click();

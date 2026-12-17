@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { selectText } from "./app";
 
 function panel(page: Page) {
-  return page.locator('[aria-label="Agents and comments"]');
+  return page.locator(".side-panel, .side-sheet");
 }
 
 function narrow(page: Page): boolean {
@@ -10,11 +10,10 @@ function narrow(page: Page): boolean {
 }
 
 async function openChat(page: Page): Promise<void> {
-  const toggle = page.getByRole("button", { name: "Chat and comments" });
+  const toggle = page.getByRole("button", { name: "Chat", exact: true });
   if ((await toggle.getAttribute("aria-expanded")) !== "true") {
     await toggle.click();
   }
-  await panel(page).getByRole("tab", { name: "Chat" }).click();
 }
 
 async function ask(page: Page, text: string): Promise<void> {
@@ -73,9 +72,6 @@ export const agentStates: Record<string, (page: Page) => Promise<void>> = {
       .fill("Add the chat to this line");
     await page.getByRole("button", { name: "Send to agent" }).click();
     await page.getByText("Sent to Fake agent").waitFor();
-    await panel(page)
-      .getByRole("tab", { name: /Comments/ })
-      .click();
   },
   undo: async (page) => {
     await ask(page, "Mention the chat on the roadmap");

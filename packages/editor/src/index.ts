@@ -17,7 +17,8 @@ import "./nodes/taskItem/taskItem.css";
 import "./nodes/toggle/toggle.css";
 
 export { createEditor } from "./createEditor";
-export type { EditorHandle, EditorOptions, Rect } from "./createEditor";
+export type { EditorHandle, EditorOptions } from "./createEditor";
+export type { Rect } from "./view/rects";
 export type { StepBatch } from "./collab/collabClient";
 export type {
   EditorCommand,

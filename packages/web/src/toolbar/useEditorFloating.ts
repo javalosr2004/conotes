@@ -28,12 +28,16 @@ export function useEditorFloating(options: FloatingOptions): {
   style: CSSProperties;
 } {
   const { rect, revision } = options;
+  const scroller = options.boundary;
   const reference = useMemo(
     () =>
       rect === null
         ? null
-        : { getBoundingClientRect: () => rect() ?? new DOMRect() },
-    [rect],
+        : {
+            getBoundingClientRect: () => rect() ?? new DOMRect(),
+            ...(scroller === null ? {} : { contextElement: scroller }),
+          },
+    [rect, scroller],
   );
   const avoidTop = options.avoid?.getBoundingClientRect().top;
   const padding = {

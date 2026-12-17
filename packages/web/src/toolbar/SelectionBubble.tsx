@@ -2,8 +2,7 @@ import "./toolbar.css";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactElement } from "react";
 import { usePageEditor, usePageState } from "../page/PageEditorContext";
-import { startThread } from "../side/panelState";
-import { useWorkspace } from "../workspace/WorkspaceContext";
+import { startComment } from "../comments/commentActions";
 import { Icon } from "../ui/icons";
 import { BlockMenuButton } from "./BlockMenuButton";
 import { markItems } from "./commands";
@@ -21,14 +20,13 @@ export function SelectionBubble({
   commentOnly: boolean;
 }): ReactElement | null {
   const { session, editor, pane, dock } = usePageEditor();
-  const workspace = useWorkspace();
   const snapshot = usePageState((state) => state.snapshot);
   const proseFocused = usePageState((state) => state.proseFocused);
   const [menuOpen, setMenuOpen] = useState(false);
   const [inside, setInside] = useState(false);
   const bar = useRef<HTMLDivElement | null>(null);
-  const hasSelection =
-    snapshot !== null && !snapshot.empty && !snapshot.wholeBlocks;
+  const hasSelection = snapshot !== null && !snapshot.empty;
+  const textual = !commentOnly && snapshot?.wholeBlocks === false;
   const visible = hasSelection && (proseFocused || inside || menuOpen);
   const { setFloating, style } = useEditorFloating({
     rect: visible ? () => editor.selectionRect() : null,
@@ -91,7 +89,7 @@ export function SelectionBubble({
         }
       }}
     >
-      {!commentOnly && (
+      {textual && (
         <>
           <BlockMenuButton
             placement="bottom-start"
@@ -100,7 +98,7 @@ export function SelectionBubble({
           <span className="tool-separator" />
         </>
       )}
-      {!commentOnly &&
+      {textual &&
         markItems.map((item) => (
           <button
             key={item.mark}
@@ -119,7 +117,7 @@ export function SelectionBubble({
             <Icon name={item.icon} />
           </button>
         ))}
-      {!commentOnly && <span className="tool-separator" />}
+      {textual && <span className="tool-separator" />}
       <button
         type="button"
         className="button icon tool-button"
@@ -129,11 +127,7 @@ export function SelectionBubble({
           event.preventDefault();
         }}
         onClick={() => {
-          const anchor = editor.selectionAnchor();
-          if (anchor === null) return;
-          workspace.side.update((panel) =>
-            startThread(panel, { pageId: session.pageId, anchor }),
-          );
+          startComment(session);
         }}
       >
         <Icon name="comment" />

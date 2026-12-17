@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+  <body style="margin: 0; font: 14px sans-serif; color: #ececec; background: #1a1a1a">
+    <main style="padding: 16px">
+      <h1 style="margin: 0 0 12px; font-size: 16px">Rainfall this month</h1>
+      <div style="display: flex; gap: 8px; align-items: end; height: 120px">
+        <div style="flex: 1; height: 40%; background: #5b82a6"></div>
+        <div style="flex: 1; height: 75%; background: #5b82a6"></div>
+        <div style="flex: 1; height: 55%; background: #5b82a6"></div>
+        <div style="flex: 1; height: 90%; background: #5b82a6"></div>
+      </div>
+      <p id="state">Drawn by its own script: <span id="out">waiting</span></p>
+    </main>
+    <script>
+      document.getElementById("out").textContent = "yes";
+    </script>
+  </body>
+</html>

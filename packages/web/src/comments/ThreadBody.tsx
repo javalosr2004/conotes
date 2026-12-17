@@ -1,5 +1,4 @@
 import type { Thread } from "@conotes/protocol";
-import { useState } from "react";
 import type { ReactElement } from "react";
 import { agentName } from "../agents/agentChoice";
 import { useAgents } from "../agents/useAgents";
@@ -14,9 +13,12 @@ import {
   replyTo,
   resolveThread,
   retryComment,
+  showCard,
 } from "./commentActions";
 import { CommentForm } from "./CommentForm";
-import type { PendingComment } from "./commentsState";
+import { isResolved, pendingReplies } from "./commentsState";
+import type { CommentsState, PendingComment } from "./commentsState";
+import { quoteText } from "./quoteText";
 
 type Comment = Thread["comments"][number];
 
@@ -70,7 +72,7 @@ function CommentView({ comment }: { comment: Comment }): ReactElement {
   );
 }
 
-export function PendingCommentView({
+function PendingCommentView({
   session,
   pending,
 }: {
@@ -110,43 +112,37 @@ export function PendingCommentView({
   );
 }
 
-export function ThreadCard({
+export function ThreadBody({
   session,
-  thread,
-  resolved,
-  replies,
-  active,
+  threadId,
+  comments,
+  canComment,
   agentReady,
-  onActivate,
 }: {
   session: PageSession;
-  thread: Thread & { range: { from: number; to: number } | null };
-  resolved: boolean;
-  replies: readonly PendingComment[];
-  active: boolean;
+  threadId: string;
+  comments: CommentsState;
+  canComment: boolean;
   agentReady: boolean | null;
-  onActivate: () => void;
 }): ReactElement {
   const workspace = useWorkspace();
-  const [replyFocus, setReplyFocus] = useState(0);
+  const thread = comments.threads?.find((item) => item.id === threadId);
+  const starting = comments.pending.filter(
+    (item) => item.threadId === threadId && item.anchor !== null,
+  );
+  const resolved = thread !== undefined && isResolved(comments, thread);
   return (
-    <article
-      className="thread"
-      data-active={active}
-      data-resolved={resolved}
-      aria-label={`Comment on “${thread.anchor.quote}”`}
-    >
-      <button type="button" className="thread-quote" onClick={onActivate}>
-        {thread.range === null && (
-          <span className="thread-detached">No longer on the page · </span>
-        )}
-        “{thread.anchor.quote}”
-      </button>
+    <>
+      {thread?.range === null && (
+        <p className="thread-quote">
+          No longer on the page · {quoteText(thread.anchor.quote)}
+        </p>
+      )}
       <ol className="thread-comments">
-        {thread.comments.map((comment) => (
+        {thread?.comments.map((comment) => (
           <CommentView key={comment.id} comment={comment} />
         ))}
-        {replies.map((pending) => (
+        {[...starting, ...pendingReplies(comments, threadId)].map((pending) => (
           <PendingCommentView
             key={pending.commentId}
             session={session}
@@ -154,11 +150,11 @@ export function ThreadCard({
           />
         ))}
       </ol>
-      {active && !resolved ? (
+      {thread !== undefined && !resolved && canComment && (
         <CommentForm
           label="Reply"
           placeholder="Reply…"
-          focusKey={replyFocus}
+          focusKey={0}
           agentReady={agentReady}
           onCancel={null}
           onSubmit={(body, toAgent) => {
@@ -171,31 +167,32 @@ export function ThreadCard({
             );
           }}
         />
-      ) : null}
-      <div className="thread-actions">
-        {!active && !resolved && (
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              onActivate();
-              setReplyFocus((count) => count + 1);
-            }}
-          >
-            Reply
-          </button>
-        )}
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            resolveThread(workspace, session, thread.id, !resolved);
-          }}
-        >
-          <Icon name={resolved ? "restore" : "check"} />
-          {resolved ? "Reopen" : "Resolve"}
-        </button>
-      </div>
-    </article>
+      )}
+    </>
+  );
+}
+
+export function ResolveButton({
+  session,
+  thread,
+  resolved,
+}: {
+  session: PageSession;
+  thread: Thread;
+  resolved: boolean;
+}): ReactElement {
+  const workspace = useWorkspace();
+  return (
+    <button
+      type="button"
+      className="button"
+      onClick={() => {
+        resolveThread(workspace, session, thread.id, !resolved);
+        if (!resolved) showCard(session, null);
+      }}
+    >
+      <Icon name={resolved ? "restore" : "check"} />
+      {resolved ? "Reopen" : "Resolve"}
+    </button>
   );
 }

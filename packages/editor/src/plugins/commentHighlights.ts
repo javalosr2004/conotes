@@ -12,13 +12,17 @@ export interface HighlightRange {
 interface HighlightState {
   ranges: readonly HighlightRange[];
   active: string | null;
+  draft: HighlightRange | null;
   decorations: DecorationSet;
 }
 
 type HighlightChange =
   | { kind: "ranges"; ranges: readonly HighlightRange[] }
   | { kind: "one"; id: string; range: HighlightRange | null }
-  | { kind: "active"; id: string | null };
+  | { kind: "active"; id: string | null }
+  | { kind: "draft"; range: HighlightRange | null };
+
+const draftId = "draft";
 
 const highlightKey = new PluginKey<HighlightState>("commentHighlights");
 
@@ -27,31 +31,55 @@ function isChange(value: unknown): value is HighlightChange {
     typeof value === "object" &&
     value !== null &&
     "kind" in value &&
-    (value.kind === "ranges" || value.kind === "one" || value.kind === "active")
+    (value.kind === "ranges" ||
+      value.kind === "one" ||
+      value.kind === "active" ||
+      value.kind === "draft")
   );
+}
+
+function highlightClass(range: HighlightRange, active: string | null): string {
+  if (range.id === draftId) return "comment-highlight is-draft";
+  return range.id === active
+    ? "comment-highlight is-active"
+    : "comment-highlight";
+}
+
+function decorationsOf(
+  tr: Transaction,
+  range: HighlightRange,
+  active: string | null,
+): Decoration[] {
+  const attrs = {
+    class: highlightClass(range, active),
+    "data-thread-id": range.id,
+  };
+  const found = [
+    Decoration.inline(range.from, range.to, attrs, {
+      inclusiveStart: false,
+      inclusiveEnd: false,
+    }),
+  ];
+  tr.doc.nodesBetween(range.from, range.to, (node, pos) => {
+    if (!node.isBlock || !node.isLeaf) return true;
+    if (pos >= range.from && pos + node.nodeSize <= range.to) {
+      found.push(Decoration.node(pos, pos + node.nodeSize, attrs));
+    }
+    return false;
+  });
+  return found;
 }
 
 function decorate(
   tr: Transaction,
   ranges: readonly HighlightRange[],
   active: string | null,
+  draft: HighlightRange | null,
 ): DecorationSet {
-  const decorations = ranges
+  const shown = draft === null ? ranges : [...ranges, draft];
+  const decorations = shown
     .filter((range) => range.from < range.to)
-    .map((range) =>
-      Decoration.inline(
-        range.from,
-        range.to,
-        {
-          class:
-            range.id === active
-              ? "comment-highlight is-active"
-              : "comment-highlight",
-          "data-thread-id": range.id,
-        },
-        { inclusiveStart: false, inclusiveEnd: false },
-      ),
-    );
+    .flatMap((range) => decorationsOf(tr, range, active));
   return DecorationSet.create(tr.doc, decorations);
 }
 
@@ -85,6 +113,7 @@ export function commentHighlightsPlugin(
       init: () => ({
         ranges: [],
         active: null,
+        draft: null,
         decorations: DecorationSet.empty,
       }),
       apply(tr, previous) {
@@ -96,16 +125,31 @@ export function commentHighlightsPlugin(
           : previous.ranges;
         const ranges = changedRanges(mapped, change);
         const active = change?.kind === "active" ? change.id : previous.active;
-        return { ranges, active, decorations: decorate(tr, ranges, active) };
+        const kept =
+          previous.draft !== null && tr.docChanged
+            ? (mapRanges(tr, [previous.draft])[0] ?? null)
+            : previous.draft;
+        const draft = change?.kind === "draft" ? change.range : kept;
+        return {
+          ranges,
+          active,
+          draft,
+          decorations: decorate(tr, ranges, active, draft),
+        };
       },
     },
     props: {
       decorations: (state) => highlightKey.getState(state)?.decorations,
-      handleClick(view, pos) {
-        const ranges = highlightKey.getState(view.state)?.ranges ?? [];
-        const hit = ranges.find((range) => range.from <= pos && pos < range.to);
-        if (hit !== undefined) onClick(hit.id);
-        return false;
+      handleDOMEvents: {
+        click(_view, event) {
+          const target = event.target;
+          if (!(target instanceof Element)) return false;
+          const id = target
+            .closest("[data-thread-id]")
+            ?.getAttribute("data-thread-id");
+          if (id != null && id !== draftId) onClick(id);
+          return false;
+        },
       },
     },
   });
@@ -148,5 +192,16 @@ export function setActiveHighlight(
   id: string | null,
 ): Transaction {
   const change: HighlightChange = { kind: "active", id };
+  return state.tr.setMeta(highlightKey, change);
+}
+
+export function setDraftHighlight(
+  state: EditorState,
+  range: { from: number; to: number } | null,
+): Transaction {
+  const change: HighlightChange = {
+    kind: "draft",
+    range: range === null ? null : { id: draftId, ...range },
+  };
   return state.tr.setMeta(highlightKey, change);
 }

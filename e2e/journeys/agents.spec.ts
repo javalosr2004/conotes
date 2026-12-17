@@ -6,7 +6,7 @@ import { expect, expectAccessible, test } from "../support/test";
 test.use({ fixture: "agents" });
 
 function chatPanel(page: Page): Locator {
-  return page.getByRole("complementary", { name: "Agents and comments" });
+  return page.getByRole("complementary", { name: "Chat" });
 }
 
 function composer(page: Page): Locator {
@@ -14,8 +14,7 @@ function composer(page: Page): Locator {
 }
 
 async function openChat(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Chat and comments" }).click();
-  await chatPanel(page).getByRole("tab", { name: "Chat" }).click();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
   await expect(composer(page)).toBeVisible();
 }
 

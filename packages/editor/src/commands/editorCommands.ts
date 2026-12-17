@@ -1,7 +1,8 @@
 import { redo, redoDepth, undo, undoDepth } from "prosemirror-history";
+import { TextSelection } from "prosemirror-state";
 import type { Command, EditorState } from "prosemirror-state";
+import { CellSelection } from "prosemirror-tables";
 import { blockIds } from "../plugins/blockIds";
-import { BlockSelection } from "../plugins/blockSelection";
 import { slashTrigger } from "../plugins/slashTrigger";
 import { numberAttr } from "../schema/attrs";
 import { blockCommands, currentBlock } from "./blocks";
@@ -71,7 +72,10 @@ export function snapshotOf(
   return {
     selection: { anchor, head },
     empty,
-    wholeBlocks: state.selection instanceof BlockSelection,
+    wholeBlocks: !(
+      state.selection instanceof TextSelection ||
+      state.selection instanceof CellSelection
+    ),
     block: currentBlock(state),
     marks: activeMarks(state),
     link: currentLink(state),

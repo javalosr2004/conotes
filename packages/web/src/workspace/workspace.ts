@@ -10,7 +10,8 @@ import type { MountEditor } from "../page/editorBoundary";
 import { createPageSessions } from "../page/pageSessions";
 import type { PageSessions } from "../page/pageSessions";
 import type { TurnLabel } from "../page/pageSession";
-import { closedPanel, showThread } from "../side/panelState";
+import { showCard } from "../comments/commentActions";
+import { closedPanel } from "../side/panelState";
 import type { SidePanel } from "../side/panelState";
 import { createStore } from "../state/store";
 import type { Store } from "../state/store";
@@ -119,8 +120,11 @@ export function createWorkspace(
           else window.open(href, "_blank", "noopener,noreferrer");
         },
         describeTurn,
-        showThread: (_pageId, threadId) => {
-          side.update((panel) => showThread(panel, threadId));
+        showThread: (pageId, threadId) => {
+          const session = workspace.pages.sessions.get().get(pageId);
+          if (session !== undefined) {
+            showCard(session, { kind: "thread", threadId });
+          }
         },
       },
       mount,

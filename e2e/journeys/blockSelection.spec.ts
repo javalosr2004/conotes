@@ -61,14 +61,19 @@ test("dragging a box from the margin selects whole blocks to delete", async ({
     },
   );
 
-  await step("letting go keeps the blocks selected", async () => {
-    await page.mouse.up();
-    await expect(page.locator(".block-box")).toHaveCount(0);
-    await expect(selectedBlocks(page)).toHaveCount(2);
-    await expect(page.getByRole("toolbar", { name: "Selection" })).toHaveCount(
-      0,
-    );
-  });
+  await step(
+    "letting go keeps the blocks selected, offering only a comment",
+    async () => {
+      await page.mouse.up();
+      await expect(page.locator(".block-box")).toHaveCount(0);
+      await expect(selectedBlocks(page)).toHaveCount(2);
+      const bubble = page.getByRole("toolbar", { name: "Selection" });
+      await expect(bubble.getByRole("button")).toHaveCount(1);
+      await expect(
+        bubble.getByRole("button", { name: "Comment", exact: true }),
+      ).toBeVisible();
+    },
+  );
 
   await step(
     "Backspace removes them for everyone, undo brings them back",

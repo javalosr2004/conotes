@@ -9,7 +9,7 @@ function sidePanel(page: Page): Locator {
   return page.getByRole(
     page.viewportSize()?.width === 390 ? "dialog" : "complementary",
     {
-      name: "Agents and comments",
+      name: "Chat",
     },
   );
 }
@@ -20,32 +20,39 @@ for (const width of [390, 1440]) {
       await page.setViewportSize(screenFor(width));
     });
 
-    test("starting a comment puts the cursor in it, and sending keeps focus in the panel", async ({
+    test("starting a comment puts the cursor in it beside the text, and sending keeps focus on its card", async ({
       page,
       step,
     }) => {
       await openApp(page, "/Roadmap");
 
-      await step("Comment opens the panel with the field focused", async () => {
+      await step("Comment opens a card with the field focused", async () => {
         await selectText(page, "Ship the editor.");
         await page
           .getByRole("button", { name: "Comment", exact: true })
           .click();
         await expect(
-          sidePanel(page).getByRole("textbox", { name: "Comment" }),
+          page
+            .getByRole("dialog", { name: "New comment" })
+            .getByRole("textbox", { name: "Comment" }),
         ).toBeFocused();
+        await expect(page.locator(".comment-highlight.is-draft")).toHaveText(
+          "Ship the editor.",
+        );
       });
 
-      await step("after sending, focus stays on the comments tab", async () => {
-        await page.keyboard.type("Add the chat to this line");
-        await sidePanel(page)
-          .getByRole("button", { name: "Send to agent" })
-          .click();
-        await expect(page.getByText("Sent to Fake agent")).toBeVisible();
-        await expect(
-          sidePanel(page).getByRole("tab", { name: /Comments/ }),
-        ).toBeFocused();
-      });
+      await step(
+        "after sending, focus stays on the comment's card",
+        async () => {
+          await page.keyboard.type("Add the chat to this line");
+          await page.getByRole("button", { name: "Send to agent" }).click();
+          await expect(page.getByText("Sent to Fake agent")).toBeVisible();
+          await expect(
+            page.getByRole("dialog", { name: /^Comment on/ }),
+          ).toBeFocused();
+          await expect(sidePanel(page)).toHaveCount(0);
+        },
+      );
     });
 
     test("answering a permission returns focus to the message box", async ({
@@ -53,8 +60,7 @@ for (const width of [390, 1440]) {
       step,
     }) => {
       await openApp(page, "/Roadmap");
-      await page.getByRole("button", { name: "Chat and comments" }).click();
-      await sidePanel(page).getByRole("tab", { name: "Chat" }).click();
+      await page.getByRole("button", { name: "Chat", exact: true }).click();
       const composer = sidePanel(page).getByRole("textbox", {
         name: /^Message/,
       });
