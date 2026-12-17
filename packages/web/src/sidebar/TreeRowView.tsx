@@ -3,7 +3,7 @@ import { canEditAs } from "@conotes/core";
 import { Icon } from "../ui/icons";
 import { useWorkspaceState } from "../workspace/WorkspaceContext";
 import { roleAtEntry } from "../workspace/workspaceState";
-import { entryIcon } from "./entryIcon";
+import { EntryIcon } from "../ui/EntryIcon";
 import { RenameField } from "./RenameField";
 import type { DropPlacement, TreeRow } from "./treeRows";
 
@@ -82,7 +82,7 @@ export function TreeRowView({
         {row.hasChildren && <Icon name="chevron" />}
       </span>
       <span className="tree-icon">
-        {entry.icon ?? <Icon name={entryIcon(entry)} />}
+        <EntryIcon entry={entry} />
       </span>
       {renaming ? (
         <RenameField title={entry.title} onDone={handlers.onRename} />

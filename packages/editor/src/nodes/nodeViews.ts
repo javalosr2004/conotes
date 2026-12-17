@@ -19,6 +19,7 @@ import { toggleNodeView, toggleSummaryNodeView } from "./toggle/toggleView";
 export interface FileLinks {
   fileUrl(href: string): string;
   openLink(href: string): void;
+  watchPageIcon(href: string, show: (icon: string | null) => void): () => void;
   remoteImages: RemoteImages;
 }
 

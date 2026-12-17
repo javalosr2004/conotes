@@ -1,0 +1,85 @@
+.page-head {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: -32px 0 10px -8px;
+}
+
+.page-head:not(:has(.breadcrumbs)) {
+  height: 0;
+  margin: 0 0 0 -8px;
+}
+
+.page-head:not(:has(.breadcrumbs)) .page-icon-add {
+  position: absolute;
+  bottom: 10px;
+  left: 0;
+}
+
+.button.page-icon-add {
+  min-height: 26px;
+  color: var(--muted);
+  font-size: 12.5px;
+  opacity: 0;
+  transition:
+    opacity var(--hover-time),
+    color var(--hover-time),
+    background-color var(--hover-time);
+}
+
+.page:has(.page-head:hover, .conotes-title:hover, .conotes-title:focus)
+  .page-icon-add,
+.page-icon-add:hover,
+.page-icon-add:focus-visible,
+.page-icon-add[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.page-icon {
+  display: block;
+  width: fit-content;
+  margin: 0 0 6px -6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--ink);
+  background: none;
+  font: 52px/1.15 var(--sans);
+}
+
+button.page-icon {
+  cursor: pointer;
+  transition: background-color var(--hover-time);
+}
+
+button.page-icon:hover,
+button.page-icon[aria-expanded="true"] {
+  background: var(--hover);
+}
+
+@media (hover: none) {
+  .button.page-icon-add {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 759px) {
+  .page-head:not(:has(.breadcrumbs)) {
+    height: auto;
+    margin: -6px 0 6px -8px;
+  }
+
+  .page-head:not(:has(.breadcrumbs)) .page-icon-add {
+    position: static;
+  }
+
+  .page-icon {
+    font-size: 42px;
+  }
+}
+
+.breadcrumbs + .page-icon-add {
+  margin-left: 6px;
+}

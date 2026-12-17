@@ -18,9 +18,9 @@ import {
 } from "../workspace/WorkspaceContext";
 import { roleOn } from "../workspace/workspaceState";
 import { BlockBox } from "./BlockBox";
-import { Breadcrumbs } from "./Breadcrumbs";
 import { PageEditorContext } from "./PageEditorContext";
 import { PageFiles } from "./PageFiles";
+import { PageHead } from "./PageHead";
 import type { PageSession } from "./pageSession";
 
 export function PageView({
@@ -60,7 +60,7 @@ export function PageView({
             className="page"
             aria-label={entry?.title ?? "Untitled"}
           >
-            {entry && <Breadcrumbs entry={entry} />}
+            {entry && <PageHead entry={entry} editable={canEditAs(role)} />}
             {context !== null && <CommentCount />}
             {context !== null && <CommentMarkers page={page} />}
             {conflicts > 0 && (

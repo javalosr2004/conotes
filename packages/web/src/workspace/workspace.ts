@@ -95,6 +95,13 @@ export function createWorkspace(
   const entryOf = (pageId: string) => entryById(state.get(), pageId);
   const folderOfPage = (pageId: string): string =>
     folderOf(entryOf(pageId)?.path ?? "");
+  const linkedEntry = (pageId: string, href: string) => {
+    const path = linkedPath(folderOfPage(pageId), href);
+    const entries = state.get().entries;
+    return path === null
+      ? undefined
+      : (entries.get(path) ?? entries.get(path.replace(/\.md$/, "")));
+  };
   const workspace: Workspace = {
     id,
     client,
@@ -119,13 +126,19 @@ export function createWorkspace(
           linkedFileUrl(where.place.filesRoot, folderOfPage(pageId), href),
         remoteImages: remoteImagesFor(id),
         readOnly: (pageId) => !canEditAs(roleOn(state.get(), pageId)),
+        watchPageIcon: (pageId, href, show) => {
+          let shown: string | null | undefined;
+          const refresh = (): void => {
+            const icon = linkedEntry(pageId, href)?.icon ?? null;
+            if (icon === shown) return;
+            shown = icon;
+            show(icon);
+          };
+          refresh();
+          return state.subscribe(refresh);
+        },
         openLink: (pageId, href) => {
-          const path = linkedPath(folderOfPage(pageId), href);
-          const entries = state.get().entries;
-          const entry =
-            path === null
-              ? undefined
-              : (entries.get(path) ?? entries.get(path.replace(/\.md$/, "")));
+          const entry = linkedEntry(pageId, href);
           if (entry !== undefined) openEntry(workspace, entry);
           else window.open(href, "_blank", "noopener,noreferrer");
         },

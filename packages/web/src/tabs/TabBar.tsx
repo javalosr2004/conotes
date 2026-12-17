@@ -1,5 +1,6 @@
 import "./tabs.css";
 import type { ReactElement } from "react";
+import { PageEmoji } from "../ui/EntryIcon";
 import { Icon } from "../ui/icons";
 import { closePage, openPageById } from "../workspace/actions";
 import {
@@ -16,7 +17,8 @@ function Tab({
   active: boolean;
 }): ReactElement {
   const workspace = useWorkspace();
-  const title = useEntryById(pageId)?.title ?? "Untitled";
+  const entry = useEntryById(pageId);
+  const title = entry?.title ?? "Untitled";
   return (
     <li className="tab" data-active={active}>
       <button
@@ -31,6 +33,7 @@ function Tab({
           if (event.button === 1) closePage(workspace, pageId);
         }}
       >
+        {entry?.icon !== undefined && <PageEmoji icon={entry.icon} />}
         <span>{title}</span>
       </button>
       <button

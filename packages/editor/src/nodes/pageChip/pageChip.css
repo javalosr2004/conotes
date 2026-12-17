@@ -24,6 +24,15 @@
     center / contain no-repeat;
 }
 
+.conotes-prose .page-chip[data-icon]::before {
+  background: none;
+  font-size: 15px;
+  line-height: 16px;
+  text-align: center;
+  content: attr(data-icon);
+  mask: none;
+}
+
 .conotes-prose .page-chip:hover {
   background: var(--hover);
 }

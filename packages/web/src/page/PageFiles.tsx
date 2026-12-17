@@ -1,6 +1,5 @@
 import type { ReactElement } from "react";
 import type { TreeEntry } from "@conotes/protocol";
-import { Icon } from "../ui/icons";
 import { openEntry } from "../workspace/actions";
 import {
   childFolderOf,
@@ -8,7 +7,7 @@ import {
   pageChildren,
 } from "../workspace/pageTree";
 import { useTree, useWorkspace } from "../workspace/WorkspaceContext";
-import { entryIcon } from "../sidebar/entryIcon";
+import { EntryIcon } from "../ui/EntryIcon";
 
 function EntryList({
   label,
@@ -32,7 +31,7 @@ function EntryList({
                 openEntry(workspace, entry);
               }}
             >
-              <Icon name={entryIcon(entry)} />
+              <EntryIcon entry={entry} />
               <span>{entry.title}</span>
             </button>
           </li>

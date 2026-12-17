@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import { stepIndex } from "../menus/menuNavigation";
 import { useSlidingHighlight } from "../menus/useSlidingHighlight";
 import { useStore } from "../state/store";
+import { EntryIcon } from "../ui/EntryIcon";
 import { Icon } from "../ui/icons";
 import { Modal } from "../ui/Modal";
 import { openDialog, openEntry, revealEntry } from "../workspace/actions";
@@ -147,7 +148,13 @@ export function QuickFind(): ReactElement {
                 choose(result);
               }}
             >
-              <Icon name="page" />
+              <EntryIcon
+                entry={
+                  result.pageId === null
+                    ? undefined
+                    : entryById(tree, result.pageId)
+                }
+              />
               <span>
                 <strong>{result.title}</strong>
                 {result.snippet !== "" && (
