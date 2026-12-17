@@ -1,5 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="66 66 380 380">
-  <!-- The logo from src/brand/Logo.tsx without its animation, which a tab would freeze at the start. -->
   <style>
     .person { --c: #111111; }
     .agent { --c: #f97316; }

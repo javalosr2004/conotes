@@ -1,3 +1,24 @@
+@font-face {
+  font-family: Inter;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/inter-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: Inter;
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/inter-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Source Serif 4";
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/source-serif-4-latin-400-normal.woff2") format("woff2");
+}
+
 :root {
   --paper: #0c0c0c;
   --shell: #161616;
@@ -78,14 +99,14 @@ code {
   display: grid;
   grid-template-columns: 1fr;
   overflow: hidden;
-  animation: open 2.6s var(--glide) 2.7s backwards;
+  animation: open 1.4s var(--glide) 1.1s backwards;
 }
 
 .wordmark .half > span {
   min-width: 0;
   display: flex;
   white-space: nowrap;
-  animation: emerge 2.2s ease-out 2.7s backwards;
+  animation: emerge 1.2s ease-out 1.1s backwards;
 }
 
 .wordmark .co > span {
@@ -103,7 +124,7 @@ code {
   width: 1.038em;
   height: 1.038em;
   margin-top: -0.128em;
-  animation: settle 1.4s ease-in-out 1.8s backwards;
+  animation: settle 1s ease-in-out 0.9s backwards;
 }
 
 @keyframes open {
@@ -144,7 +165,7 @@ code {
 .logo .line {
   fill: var(--c);
   transform-box: fill-box;
-  animation: write 0.45s ease-out 0.3s backwards;
+  animation: write 0.4s ease-out 0.15s backwards;
 }
 
 .logo .person .line {
@@ -156,11 +177,11 @@ code {
 }
 
 .logo .line:nth-of-type(2) {
-  animation-delay: 0.7s;
+  animation-delay: 0.4s;
 }
 
 .logo .line:nth-of-type(3) {
-  animation-delay: 1.1s;
+  animation-delay: 0.65s;
 }
 
 @keyframes write {
@@ -170,7 +191,7 @@ code {
 }
 
 .wordmark .logo .caret {
-  animation: appear 0.5s ease-out backwards;
+  animation: appear 0.4s ease-out backwards;
 }
 
 @keyframes appear {
@@ -183,7 +204,7 @@ code {
   margin: 0;
   font: 400 clamp(22px, 3.6vw, 34px) / 1.25 var(--serif);
   letter-spacing: -0.005em;
-  animation: rise 1.2s ease-out 4.4s backwards;
+  animation: rise 0.8s ease-out 1.7s backwards;
 }
 
 .start {
@@ -192,7 +213,7 @@ code {
   align-items: center;
   gap: 12px;
   margin-top: 20px;
-  animation: rise 1.2s ease-out 5s backwards;
+  animation: rise 0.8s ease-out 1.9s backwards;
 }
 
 @keyframes rise {
@@ -274,15 +295,6 @@ code {
 .command button:hover {
   background: var(--line);
   color: var(--ink);
-}
-
-.command.link {
-  text-decoration: none;
-  font-weight: 500;
-}
-
-.command.link:hover {
-  border-color: var(--muted);
 }
 
 .what {
@@ -411,6 +423,27 @@ footer .logo .line {
   .way .command button {
     margin-left: auto;
   }
+}
+
+.seen .wordmark .half,
+.seen .wordmark .half > span,
+.seen .wordmark .logo,
+.seen .wordmark .logo .caret,
+.seen .tagline,
+.seen .start {
+  animation: none;
+}
+
+.way .more {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.way .more:hover {
+  text-decoration: underline;
 }
 
 @media (prefers-reduced-motion: reduce) {

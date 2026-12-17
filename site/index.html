@@ -10,13 +10,15 @@
     />
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&display=swap"
-    />
     <link rel="stylesheet" href="site.css" />
+    <script>
+      try {
+        if (localStorage.getItem("seen")) {
+          document.documentElement.classList.add("seen");
+        }
+        localStorage.setItem("seen", "1");
+      } catch {}
+    </script>
   </head>
   <body>
     <main>
@@ -158,10 +160,14 @@
           <div class="about">
             <h3>Host a team server</h3>
             <p>
-              In a clone of the repository, Docker Compose runs it behind Caddy,
-              which gets the HTTPS certificate. The logs print a one-time setup
-              link for the owner account.
+              On your own server, Docker Compose runs it with HTTPS set up for
+              you. Render, Fly.io, Railway and Tailscale work too.
             </p>
+            <a
+              class="more"
+              href="https://github.com/javalosr2004/conotes#host-a-team-server"
+              >Every way to host it <span aria-hidden="true">→</span></a
+            >
           </div>
           <div class="command">
             <pre><span class="prompt">$</span> CONOTES_DOMAIN=notes.example.com \
@@ -173,40 +179,6 @@
               Copy
             </button>
           </div>
-        </article>
-
-        <article class="way">
-          <div class="about">
-            <h3>Only on your tailnet</h3>
-            <p>
-              Run the server on this computer and let Tailscale serve it over
-              HTTPS to your own devices.
-            </p>
-          </div>
-          <div class="command">
-            <pre><span class="prompt">$</span> npx conotes serve --team ~/team-data
-<span class="prompt">$</span> tailscale serve --bg 4747</pre>
-            <button
-              type="button"
-              data-copy="npx conotes serve --team ~/team-data&#10;tailscale serve --bg 4747"
-            >
-              Copy
-            </button>
-          </div>
-        </article>
-
-        <article class="way">
-          <div class="about">
-            <h3>One-click hosts</h3>
-            <p>
-              The repository has templates for Render, Fly.io and Railway, and
-              <code>conotes backup --team</code> copies a server's data while it
-              runs.
-            </p>
-          </div>
-          <a class="command link" href="https://github.com/javalosr2004/conotes"
-            >See the templates on GitHub <span aria-hidden="true">→</span></a
-          >
         </article>
       </section>
     </main>
