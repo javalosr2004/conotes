@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { runtimeIdSchema, timestampSchema, workspaceIdSchema } from "../ids";
+import { timestampSchema, workspaceIdSchema } from "../ids";
 import { personNameSchema, secretTokenSchema } from "../accounts/credentials";
 
 export const publicKeySchema = z.base64().min(16).max(1000);
@@ -56,7 +56,7 @@ export const pairingStateSchema = z.discriminatedUnion("state", [
   z.strictObject({ state: z.literal("expired") }),
   z.strictObject({
     state: z.literal("approved"),
-    runtimeId: runtimeIdSchema,
+    runtimeId: z.uuid(),
     token: secretTokenSchema,
     workspaceId: workspaceIdSchema,
     workspaceName: z.string().min(1),

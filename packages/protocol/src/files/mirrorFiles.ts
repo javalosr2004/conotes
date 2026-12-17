@@ -1,15 +1,10 @@
 import { z } from "zod";
-import {
-  runtimeIdSchema,
-  sha256Schema,
-  workspaceIdSchema,
-  workspacePathSchema,
-} from "../ids";
+import { sha256Schema, workspaceIdSchema, workspacePathSchema } from "../ids";
 import { personNameSchema, secretTokenSchema } from "../accounts/credentials";
 
 export const connectionSchema = z.strictObject({
   server: z.url({ protocol: /^https?$/ }),
-  runtimeId: runtimeIdSchema,
+  runtimeId: z.uuid(),
   token: secretTokenSchema,
   workspaceId: workspaceIdSchema,
   workspaceName: z.string().min(1),

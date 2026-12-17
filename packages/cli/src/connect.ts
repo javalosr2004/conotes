@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import type { Connection, RuntimeToServerMessage } from "@conotes/protocol";
 import {
   Mirror,
@@ -38,6 +38,33 @@ export interface ConnectedRuntime {
   mirror: Mirror;
   ended: Promise<"revoked" | "closed">;
   close: () => Promise<void>;
+}
+
+// eslint-disable-next-line no-control-regex
+const unsafeCharacters = /[/\\:*?"<>|\u0000-\u001f\u007f]/g;
+
+export function mirrorFolderIn(
+  mirrorRoot: string,
+  connection: Pick<Connection, "workspaceId" | "workspaceName">,
+): string {
+  const cleaned = connection.workspaceName
+    .normalize("NFC")
+    .replace(unsafeCharacters, "-")
+    .replace(/^[\s.]+/, "")
+    .replace(/[\s.]+$/, "")
+    .slice(0, 120)
+    .trimEnd();
+  const folder = join(
+    mirrorRoot,
+    cleaned === "" ? connection.workspaceId : cleaned,
+  );
+  const inside = relative(mirrorRoot, folder);
+  if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) {
+    throw new Error(
+      `The workspace name ${JSON.stringify(connection.workspaceName)} cannot be a folder in ${mirrorRoot}`,
+    );
+  }
+  return folder;
 }
 
 function fileUrl(connection: Connection, path: string): string {
@@ -82,8 +109,7 @@ export async function connect(
     link?.send(message);
   };
   const mirror = await Mirror.open({
-    folder:
-      options.folder ?? join(options.mirrorRoot, connection.workspaceName),
+    folder: options.folder ?? mirrorFolderIn(options.mirrorRoot, connection),
     stateFolder: join(
       conotesHome(options.home),
       "mirrors",
