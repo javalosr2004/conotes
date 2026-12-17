@@ -16,11 +16,11 @@ import {
 const server = "https://team.example";
 const bin = join(import.meta.dirname, "bin.ts");
 
-async function joinedHome(): Promise<string> {
+async function joinedHome(joined = server): Promise<string> {
   const home = await mkdtemp(join(tmpdir(), "conotes-computer-"));
   after(() => rm(home, { recursive: true, force: true }));
   await saveConnection(home, {
-    server,
+    server: joined,
     runtimeId: randomUUID(),
     token: "t".repeat(43),
     workspaceId: randomUUID(),
@@ -121,7 +121,7 @@ test("conotes computer refuses servers it has not joined and unknown values", as
   const [unknown, wrongValue, notAddress] = await Promise.all([
     conotes(home, "share", "https://other.example", "on"),
     conotes(home, "permissions", server, "sometimes"),
-    conotes(home, "share", "nowhere", "on"),
+    conotes(home, "share", "ftp://nowhere", "on"),
   ]);
   assert.equal(unknown.code, 1);
   assert.match(
@@ -131,7 +131,17 @@ test("conotes computer refuses servers it has not joined and unknown values", as
   assert.equal(wrongValue.code, 1);
   assert.match(wrongValue.errors, /conotes computer permissions/);
   assert.equal(notAddress.code, 1);
-  assert.match(notAddress.errors, /nowhere is not a server address/);
+  assert.match(notAddress.errors, /ftp:\/\/nowhere is not a server address/);
+});
+
+test("conotes computer takes a server the way the home shows it, without a scheme", async () => {
+  const home = await joinedHome("http://127.0.0.1:4748");
+  const shared = await conotes(home, "share", "127.0.0.1:4748", "on");
+  assert.equal(shared.code, 0, shared.errors);
+  assert.match(
+    shared.out,
+    /^http:\/\/127\.0\.0\.1:4748 \(Acme\)\n {2}share {8}on/,
+  );
 });
 
 test("conotes computer writes nothing when there is nothing to change", async () => {

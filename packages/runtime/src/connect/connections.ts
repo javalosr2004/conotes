@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
 import { join } from "node:path";
-import { connectionsFileSchema } from "@conotes/protocol";
+import { connectionsFileSchema, serverOriginOf } from "@conotes/protocol";
 import type { Connection, ConnectionsFile } from "@conotes/protocol";
 import { changeOwnerOnly, readOwnerOnly } from "../settings/jsonFile";
 import { conotesHome } from "../settings/runtimeSettings";
@@ -15,7 +15,9 @@ function connectionsPath(home: string): string {
 }
 
 export function serverOrigin(server: string): string {
-  return new URL(server).origin;
+  const origin = serverOriginOf(server);
+  if (origin === null) throw new Error(`${server} is not a server address`);
+  return origin;
 }
 
 export function newKeyPair(): KeyPair {

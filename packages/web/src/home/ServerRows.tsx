@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ReactElement } from "react";
+import { serverOriginOf } from "@conotes/protocol";
 import type { JoinedServer } from "@conotes/protocol";
 import { FormError, textOf } from "../accounts/AccountCard";
 import { useFormSubmit } from "../accounts/useFormSubmit";
@@ -151,8 +152,9 @@ export function JoinServer({
   onCancel: () => void;
 }): ReactElement {
   const { busy, error, onSubmit } = useFormSubmit(async (form) => {
-    const typed = textOf(form, "server").trim();
-    const server = /^https?:\/\//i.test(typed) ? typed : `https://${typed}`;
+    const typed = textOf(form, "server");
+    const server = serverOriginOf(typed);
+    if (server === null) return `${typed.trim()} is not a server address`;
     const answer = await askHome("/api/home/servers", { server });
     if (!answer.ok) return answer.error.message;
     onJoined();

@@ -230,6 +230,7 @@ export {
   type FolderListing,
 } from "./home/folders";
 export { freeWorkspaceName, workspaceNameKey } from "./accounts/workspaceNames";
+export { serverOriginOf } from "./home/serverAddress";
 export {
   homeViewSchema,
   homeWorkspaceSchema,

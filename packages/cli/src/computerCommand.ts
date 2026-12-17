@@ -80,12 +80,7 @@ async function joinedServer(
   home: string,
   address: string,
 ): Promise<{ server: string; workspaceName: string }> {
-  let server: string;
-  try {
-    server = serverOrigin(address);
-  } catch {
-    throw new Error(`${address} is not a server address`);
-  }
+  const server = serverOrigin(address);
   const connection = (await loadConnections(home))[server];
   if (connection === undefined) {
     throw new Error(
