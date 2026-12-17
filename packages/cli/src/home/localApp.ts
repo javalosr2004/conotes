@@ -12,6 +12,7 @@ import { ApiRefusal, LockHeld, startServer } from "@conotes/server";
 import type { HostOptions, LocalHome, RunningServer } from "@conotes/server";
 import { readOrCreateBrowserKey } from "./browserKey";
 import { JoinedServers } from "./joinedServers";
+import { rememberAddress } from "./localAddress";
 import { openLocalWorkspace } from "./localWorkspace";
 import type { LocalWorkspace } from "./localWorkspace";
 import {
@@ -40,7 +41,8 @@ export interface LocalAppOptions {
 }
 
 export interface LocalApp extends RunningServer {
-  homeLink: string;
+  start: string;
+  openLink: (path?: string) => string;
   runtimeOf: (workspaceId: string) => Promise<Runtime | null>;
 }
 
@@ -185,18 +187,16 @@ export async function startLocalApp(
       key: await readOrCreateBrowserKey(options.home),
     });
     await servers.start(`${server.url}/`);
-    const homeLink = server.link;
-    const link =
-      startFolder === null
-        ? homeLink
-        : homeLink.replace("/?key=", `/w/${startFolder}?key=`);
+    const start = startFolder === null ? "/" : `/w/${startFolder}`;
+    const address = await rememberAddress(options.home, server.url);
     return {
       ...server,
-      link,
-      homeLink,
+      start,
+      openLink: (path = start) => server.openLink(path),
       runtimeOf: async (workspaceId) =>
         (await openListed(workspaceId))?.runtime ?? null,
       close: async () => {
+        await address.forget();
         await server.close();
         await servers.close();
         for (const workspace of await Promise.allSettled(opened.values())) {

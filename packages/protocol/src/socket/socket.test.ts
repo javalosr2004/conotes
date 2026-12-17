@@ -98,7 +98,14 @@ const serverMessages = [
   {
     v: 1,
     type: "workspaces.listed",
-    workspaces: [{ id: ids.workspace, name: "Team notes", private: false }],
+    workspaces: [
+      {
+        id: ids.workspace,
+        name: "Team notes",
+        private: false,
+        filesRoot: `/files/${ids.workspace}/`,
+      },
+    ],
   },
   {
     v: 1,

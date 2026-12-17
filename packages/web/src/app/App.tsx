@@ -76,7 +76,7 @@ export function App({
   const where: Where = {
     place: {
       pageRoot: root,
-      filesRoot: `/files/${chosen.id}/`,
+      filesRoot: chosen.filesRoot,
       startPage: session.kind === "guest" ? session.pageId : null,
     },
     account:

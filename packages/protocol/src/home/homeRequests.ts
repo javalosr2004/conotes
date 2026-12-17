@@ -71,6 +71,24 @@ export const serverSettingsRequestSchema = z.strictObject({
   settings: joinedServerSettingsSchema,
 });
 
+const localKeySchema = z.string().regex(/^[\w-]{16,100}$/);
+
+export const localCodeClaimSchema = z.strictObject({
+  code: z.string().regex(/^[\w-]{16,100}$/),
+});
+
+export const localKeyAnswerSchema = z.strictObject({ key: localKeySchema });
+
+export const localLinkAnswerSchema = z.strictObject({
+  link: z.url({ protocol: /^http$/ }).max(2000),
+});
+
+export const localKeyMessageSchema = z.strictObject({
+  v: z.literal(1),
+  type: z.literal("local.key"),
+  key: localKeySchema,
+});
+
 export type HomeWorkspace = z.infer<typeof homeWorkspaceSchema>;
 export type JoinedServer = z.infer<typeof joinedServerSchema>;
 export type HomeView = z.infer<typeof homeViewSchema>;

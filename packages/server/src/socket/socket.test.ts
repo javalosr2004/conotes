@@ -5,12 +5,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { startServer } from "../http/startServer";
 import { pageIdAt } from "../testing/testClient";
-import { openTab } from "../testing/socketTab";
+import { openLocalTab, openTab } from "../testing/socketTab";
 import { makeWorkspace } from "../testing/workspaceFolder";
 import { WorkspaceHost } from "../workspace/workspaceHost";
 import { homeOf } from "../testing/homeOf";
 
-const key = "local-test-key";
+const key = "local-test-key-0123456789";
 
 async function setup(): Promise<{
   url: string;
@@ -38,18 +38,20 @@ async function setup(): Promise<{
   };
 }
 
-test("the key link sets a cookie and sockets need it", async () => {
+test("a key in the address or a cookie opens nothing; sockets need the key message", async () => {
   const { url, close } = await setup();
   const link = await fetch(`${url}/Notes?key=${key}`, { redirect: "manual" });
-  assert.equal(link.status, 302);
-  assert.equal(link.headers.get("location"), "/Notes");
-  const cookie = link.headers.get("set-cookie")?.split(";")[0] ?? "";
-  assert.match(cookie, /^conotes_key=/);
-  const wrong = await fetch(`${url}/?key=nope`, { redirect: "manual" });
-  assert.equal(wrong.status, 403);
-  await assert.rejects(openTab(url, null), /401/);
-  await assert.rejects(openTab(url, "conotes_key=nope"), /401/);
-  const tab = await openTab(url, cookie);
+  assert.equal(link.status, 200);
+  assert.equal(link.headers.get("set-cookie"), null);
+  const cookie = await openTab(url, `conotes_key=${key}`);
+  cookie.send({
+    v: 1,
+    type: "workspace.join",
+    workspaceId: "x",
+    clientId: "t",
+  });
+  assert.equal(await cookie.closed, 4003);
+  const tab = await openLocalTab(url, key);
   assert.equal((await tab.next("workspaces.listed")).workspaces.length, 1);
   tab.close();
   await close();
@@ -57,9 +59,8 @@ test("the key link sets a cookie and sockets need it", async () => {
 
 test("two tabs edit one page live over sockets", async () => {
   const { url, host, close } = await setup();
-  const cookie = `conotes_key=${key}`;
-  const ana = await openTab(url, cookie);
-  const ben = await openTab(url, cookie);
+  const ana = await openLocalTab(url, key);
+  const ben = await openLocalTab(url, key);
   const workspaceId = (await ana.next("workspaces.listed")).workspaces[0]?.id;
   const pageId = pageIdAt(host, "Notes.md");
   for (const [tab, clientId] of [
@@ -151,9 +152,8 @@ test("two tabs edit one page live over sockets", async () => {
 
 test("a caret is placed at the version it was sent from and moves with later edits", async () => {
   const { url, host, close } = await setup();
-  const cookie = `conotes_key=${key}`;
-  const ana = await openTab(url, cookie);
-  const ben = await openTab(url, cookie);
+  const ana = await openLocalTab(url, key);
+  const ben = await openLocalTab(url, key);
   const workspaceId = (await ana.next("workspaces.listed")).workspaces[0]?.id;
   const pageId = pageIdAt(host, "Notes.md");
   for (const [tab, clientId] of [
@@ -216,7 +216,7 @@ test("a caret is placed at the version it was sent from and moves with later edi
 
 test("a refused job request names the job it was about", async () => {
   const { url, close } = await setup();
-  const tab = await openTab(url, `conotes_key=${key}`);
+  const tab = await openLocalTab(url, key);
   const workspaceId = (await tab.next("workspaces.listed")).workspaces[0]?.id;
   tab.send({
     v: 1,

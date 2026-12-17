@@ -94,6 +94,7 @@ test("valid messages reach listeners, bad ones are reported, and the workspace l
           id: "00000000-0000-4000-8000-000000000001",
           name: "Notes",
           private: true,
+          filesRoot: "/files/00000000-0000-4000-8000-000000000001/",
         },
       ],
     }),

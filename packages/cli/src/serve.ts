@@ -45,7 +45,7 @@ export async function serve(
     throw new Error(`${options.folder} is not a folder`);
   }
   const app = await serveHome(options);
-  const workspaceId = new URL(app.link).pathname.split("/")[2] ?? "";
+  const workspaceId = app.start.split("/")[2] ?? "";
   const runtime = await app.runtimeOf(workspaceId);
   if (runtime === null) {
     await app.close();

@@ -15,7 +15,8 @@ import { serverMessageSchema } from "@conotes/protocol";
 import { sourceToolBridge } from "@conotes/runtime";
 import type { ServerMessage } from "@conotes/protocol";
 import { WebSocket } from "ws";
-import { serve } from "./serve";
+import { serve, serveHome } from "./serve";
+import { localKeyFrom } from "./testing/localKey";
 
 async function waitFor<T extends ServerMessage["type"]>(
   messages: readonly ServerMessage[],
@@ -58,10 +59,10 @@ test("in local mode an edit made in another program appears live", async () => {
     home,
     toolBridge: sourceToolBridge(),
   });
-  const link = await fetch(server.link, { redirect: "manual" });
-  const cookie = link.headers.get("set-cookie")?.split(";")[0] ?? "";
-  const socket = new WebSocket(`${server.url.replace("http", "ws")}/socket`, {
-    headers: { Cookie: cookie },
+  const key = await localKeyFrom(server.openLink());
+  const socket = new WebSocket(`${server.url.replace("http", "ws")}/socket`);
+  socket.once("open", () => {
+    socket.send(JSON.stringify({ v: 1, type: "local.key", key }));
   });
   const messages: ServerMessage[] = [];
   socket.on("message", (data) => {
@@ -155,9 +156,15 @@ async function runUntil(
   child.stderr.on("data", (chunk: Buffer) => {
     errors += chunk.toString();
   });
-  const exited = new Promise((resolve) => child.once("exit", resolve));
+  const ended = { yes: false };
+  const exited = new Promise((resolve) => {
+    child.once("exit", () => {
+      ended.yes = true;
+      resolve(null);
+    });
+  });
   const deadline = Date.now() + 10_000;
-  while (!done.test(output) && Date.now() < deadline) {
+  while (!ended.yes && !done.test(output) && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   child.kill("SIGTERM");
@@ -183,11 +190,11 @@ test("conotes with no command opens the home, or the workspace it runs in", asyn
   const plain = await runUntil(
     ["--port", "0", "--no-open"],
     { cwd: folder, env: { ...process.env, CONOTES_HOME: home } },
-    /Open http/,
+    /#open=[\w-]{32}\n/,
   );
   assert.match(
     plain.output,
-    /^CoNotes is running\nOpen http:\/\/127\.0\.0\.1:\d+\/\?key=/,
+    /^CoNotes is running\nOpen http:\/\/127\.0\.0\.1:\d+\/#open=[\w-]{32}\n/,
   );
   assert.equal(await stat(join(folder, ".conotes")).catch(() => null), null);
   await mkdir(join(folder, ".conotes"));
@@ -202,14 +209,45 @@ test("conotes with no command opens the home, or the workspace it runs in", asyn
   const inside = await runUntil(
     ["--port", "0", "--no-open"],
     { cwd: folder, env: { ...process.env, CONOTES_HOME: home } },
-    /Open http/,
+    /#open=[\w-]{32}\n/,
   );
   assert.match(
     inside.output,
     new RegExp(
-      `^CoNotes is serving ${(await realpath(folder)).replaceAll("/", "\\/")}\nOpen http://127\\.0\\.0\\.1:\\d+/w/9b2f7c0e-3d4a-4f6b-8a1c-2e5d7f9a0b11\\?key=`,
+      `^CoNotes is serving ${(await realpath(folder)).replaceAll("/", "\\/")}\nOpen http://127\\.0\\.0\\.1:\\d+/w/9b2f7c0e-3d4a-4f6b-8a1c-2e5d7f9a0b11#open=[\\w-]{32}\\n`,
     ),
   );
   const help = await runUntil(["--help"], { env: process.env }, /Usage/);
   assert.match(help.output, /anywhere else it shows your\s+workspaces/);
+});
+
+test("conotes open prints a new single-use link to the running app, or says it is not running", async () => {
+  const { web, home } = await workspace();
+  const env = { ...process.env, CONOTES_HOME: home };
+  const stopped = await runUntil(["open", "--no-open"], { env }, /never/);
+  assert.match(stopped.errors, /CoNotes is not running on this computer/);
+  const app = await serveHome({
+    port: 0,
+    webAppFolder: web,
+    home,
+    toolBridge: sourceToolBridge(),
+  });
+  const links: string[] = [];
+  for (const run of [1, 2]) {
+    const opened = await runUntil(["open", "--no-open"], { env }, /\n/);
+    const link = /^Open (\S+)\n$/.exec(opened.output)?.[1] ?? "";
+    assert.match(
+      link,
+      /^http:\/\/127\.0\.0\.1:\d+\/#open=[\w-]{32}$/,
+      String(run),
+    );
+    links.push(link);
+  }
+  assert.notEqual(links[0], links[1]);
+  const key = await localKeyFrom(links[0] ?? "");
+  await assert.rejects(localKeyFrom(links[0] ?? ""));
+  assert.equal(await localKeyFrom(links[1] ?? ""), key);
+  await app.close();
+  const after = await runUntil(["open", "--no-open"], { env }, /never/);
+  assert.match(after.errors, /CoNotes is not running on this computer/);
 });

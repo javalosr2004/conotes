@@ -36,7 +36,9 @@ export async function startHome(): Promise<HomeApp> {
   });
   return {
     url: app.url,
-    link: app.link,
+    get link() {
+      return app.openLink();
+    },
     home,
     here,
     opened,

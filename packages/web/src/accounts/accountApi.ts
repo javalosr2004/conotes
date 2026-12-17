@@ -1,5 +1,6 @@
 import { apiErrorSchema, sessionSchema } from "@conotes/protocol";
 import type { ApiError, Session } from "@conotes/protocol";
+import { localKey } from "./localKey";
 
 interface Schema<T> {
   safeParse: (
@@ -19,11 +20,15 @@ export async function askServer<T>(
   body: unknown,
   schema: Schema<T>,
 ): Promise<Answer<T>> {
+  const key = localKey();
   try {
     const response = await fetch(path, {
       method: body === undefined ? "GET" : "POST",
       credentials: "same-origin",
-      headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      headers: {
+        ...(key === null ? {} : { "X-CoNotes-Key": key }),
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const json: unknown = await response.json().catch(() => ({}));

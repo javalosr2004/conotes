@@ -22,6 +22,7 @@ import {
   teamTab,
 } from "./testing/remoteTeam";
 import type { RemoteTeam } from "./testing/remoteTeam";
+import { localKeyFrom } from "./testing/localKey";
 
 interface Home {
   app: LocalApp;
@@ -49,8 +50,7 @@ async function startHome(team: RemoteTeam, home?: string): Promise<Home> {
     openBrowser: (url) => opened.push(url),
   });
   team.cleanups.push(() => app.close());
-  const link = await fetch(app.link, { redirect: "manual" });
-  const cookie = link.headers.get("set-cookie")?.split(";")[0] ?? "";
+  const key = await localKeyFrom(app.openLink());
   return {
     app,
     home: root,
@@ -58,13 +58,15 @@ async function startHome(team: RemoteTeam, home?: string): Promise<Home> {
     post: (path, body) =>
       fetch(`${app.url}${path}`, {
         method: "POST",
-        headers: { Cookie: cookie, "Content-Type": "application/json" },
+        headers: { "X-CoNotes-Key": key, "Content-Type": "application/json" },
         body: JSON.stringify(body),
       }),
     view: async () =>
       homeViewSchema.parse(
         await (
-          await fetch(`${app.url}/api/home`, { headers: { Cookie: cookie } })
+          await fetch(`${app.url}/api/home`, {
+            headers: { "X-CoNotes-Key": key },
+          })
         ).json(),
       ),
   };
@@ -97,6 +99,13 @@ test("joining a team server from the home pairs this computer, and a turn runs o
   assert.equal(again.status, 409);
 
   assert.equal((await approve(team, team.ownerCookie, approving)).status, 200);
+  await eventually(
+    async () =>
+      (await home.view()).servers.some(
+        (server) => server.state === "joined" && server.online,
+      ),
+    "the joined server online",
+  );
   const done = await serverIn(home, "joined");
   assert.deepEqual(done, {
     state: "joined",

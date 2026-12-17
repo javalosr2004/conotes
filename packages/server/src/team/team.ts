@@ -108,14 +108,26 @@ export function workspacesOf(
   if (linkId === null) {
     return store.workspaces
       .of(person.userId)
-      .map(({ id, name, private: own }) => ({ id, name, private: own }));
+      .map(({ id, name, private: own }) => ({
+        id,
+        name,
+        private: own,
+        filesRoot: `/files/${id}/`,
+      }));
   }
   const link = store.sharing.link(linkId);
   const workspace =
     link === null ? null : store.workspaces.get(link.workspaceId);
   return workspace === null
     ? []
-    : [{ id: workspace.id, name: workspace.name, private: false }];
+    : [
+        {
+          id: workspace.id,
+          name: workspace.name,
+          private: false,
+          filesRoot: `/files/${workspace.id}/`,
+        },
+      ];
 }
 
 export function tellPerson(team: Team, userId: string): void {

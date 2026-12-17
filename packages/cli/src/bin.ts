@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { bridgeTools, toolsUrlEnv } from "@conotes/runtime";
 import { ApiRefusal, requestBackup } from "@conotes/server";
 import { connect } from "./connect";
+import { newOpenLink } from "./home/localAddress";
 import type { LocalApp } from "./home/localApp";
 import { workspaceAt } from "./home/workspaceFolders";
 import { openBrowser } from "./openBrowser";
@@ -19,6 +20,9 @@ const usage = `Usage:
       workspace it opens that workspace; anywhere else it shows your
       workspaces, where you can make one, open a folder of notes or join a
       team server.
+  conotes open [--no-open]
+      Prints a new link to the CoNotes running on this computer, and opens it.
+      Each link works once, for ten minutes.
   conotes serve <folder> [--port <number>] [--no-open]
       Opens a folder of Markdown pages for you alone, on this computer.
   conotes serve --team <data folder> [--port <number>] [--host <address>]
@@ -187,6 +191,22 @@ async function main(args: string[]): Promise<void> {
     console.log(usage);
     return;
   }
+  const home = process.env.CONOTES_HOME ?? homedir();
+  if (command === "open") {
+    const link = await newOpenLink(home);
+    if (link === null) {
+      console.error(
+        "CoNotes is not running on this computer. Start it with: npx conotes",
+      );
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`Open ${link}`);
+    if (values.open && process.env.CI === undefined) {
+      openBrowser((await newOpenLink(home)) ?? link);
+    }
+    return;
+  }
   if (command === "connect" && folder !== undefined) {
     await connectTo(folder, values.folder, values.name);
     return;
@@ -217,16 +237,15 @@ async function main(args: string[]): Promise<void> {
     await startTeam(resolve(values.team), port, values.host);
     return;
   }
-  const home = process.env.CONOTES_HOME ?? homedir();
   const start =
     folder === undefined ? await workspaceAt(process.cwd()) : resolve(folder);
   const app = await serveLocal(start, port, home);
   console.log(
     start === null ? "CoNotes is running" : `CoNotes is serving ${start}`,
   );
-  console.log(`Open ${app.link}`);
+  console.log(`Open ${app.openLink()}`);
   if (values.open && process.env.CI === undefined && process.stdout.isTTY) {
-    openBrowser(app.link);
+    openBrowser(app.openLink());
   }
   stopOnSignals(app.close);
 }

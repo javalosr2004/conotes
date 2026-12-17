@@ -33,10 +33,16 @@ async function withWorkspaces(look: Look): Promise<Page> {
   const { home } = look;
   await createFirstWorkspace(page, "Garden");
   const old = join(home.here, "Old notes");
+  const key = await page.evaluate(() =>
+    window.localStorage.getItem("conotes:local-key"),
+  );
+  const headers = { "X-CoNotes-Key": key ?? "" };
   await page.request.post(`${home.url}/api/home/workspaces`, {
+    headers,
     data: { name: "Old notes", location: home.here },
   });
   await page.request.post(`${home.url}/api/home/workspaces`, {
+    headers,
     data: { name: "Reading list", location: join(home.home, "CoNotes") },
   });
   await rm(old, { recursive: true });

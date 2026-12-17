@@ -16,6 +16,7 @@ import type { FakeAgent, Runtime, ScenarioStep } from "@conotes/runtime";
 import type { RunningServer } from "@conotes/server";
 import { WebSocket } from "ws";
 import { serve } from "../serve";
+import { localKeyFrom } from "./localKey";
 
 type Of<T extends ServerMessage["type"]> = Extract<ServerMessage, { type: T }>;
 type Outgoing = ClientMessage extends infer M
@@ -118,9 +119,8 @@ export class Tab {
   }
 
   static async open(server: Served): Promise<Tab> {
-    const link = await fetch(server.link, { redirect: "manual" });
-    const cookie = link.headers.get("set-cookie")?.split(";")[0] ?? "";
-    const tab = Tab.connect(server.url, cookie, server.sockets);
+    const key = await localKeyFrom(server.openLink("/"));
+    const tab = Tab.local(server.url, key, server.sockets);
     const listed = await tab.wait("workspaces.listed");
     await tab.join(listed.workspaces[0]?.id ?? "");
     return tab;
@@ -129,6 +129,15 @@ export class Tab {
   static connect(url: string, cookie: string, sockets: Set<WebSocket>): Tab {
     const socket = new WebSocket(`${url.replace("http", "ws")}/socket`, {
       headers: { Cookie: cookie },
+    });
+    sockets.add(socket);
+    return new Tab(socket);
+  }
+
+  static local(url: string, key: string, sockets: Set<WebSocket>): Tab {
+    const socket = new WebSocket(`${url.replace("http", "ws")}/socket`);
+    socket.once("open", () => {
+      socket.send(JSON.stringify({ v: 1, type: "local.key", key }));
     });
     sockets.add(socket);
     return new Tab(socket);

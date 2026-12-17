@@ -13,7 +13,7 @@ import { RateLimit } from "../accounts/rateLimit";
 import type { ChatBook } from "../chats/chatBook";
 import { now } from "../chats/chatBook";
 import type { StateFiles } from "../disk/stateFiles";
-import { readOrCreateKey } from "../http/localKey";
+import { readOrCreateKey } from "./workspaceKey";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
 import type { Clock } from "./clock";

@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import type { Session } from "@conotes/protocol";
 import { AccountCard } from "../accounts/AccountCard";
 import { readSession } from "../accounts/accountApi";
+import { claimOpenCode, forgetLocalKey, localKey } from "../accounts/localKey";
 import { InviteScreen } from "../accounts/InviteScreen";
 import { PairScreen } from "../accounts/PairScreen";
 import { routeOf, workspaceInPath, workspaceRoot } from "../accounts/routes";
@@ -40,13 +41,16 @@ export function Start(): ReactElement {
 
   const show = useCallback((session: Session | null, notice: string | null) => {
     current.current?.close();
-    const atHome =
-      session?.kind === "local" &&
-      workspaceInPath(window.location.pathname) === null;
+    const local = session?.kind === "local";
+    const atHome = local && workspaceInPath(window.location.pathname) === null;
+    const key = local ? localKey() : null;
     const client =
-      session === null || session.kind === "signed-out" || atHome
+      session === null ||
+      session.kind === "signed-out" ||
+      atHome ||
+      (local && key === null)
         ? null
-        : openBrowserSocket();
+        : openBrowserSocket(key);
     current.current = client;
     setBoot(
       session === null
@@ -57,14 +61,16 @@ export function Start(): ReactElement {
 
   const load = useCallback(
     (notice: string | null) => {
-      readSession().then(
-        (session) => {
-          show(session, notice);
-        },
-        () => {
-          show(null, null);
-        },
-      );
+      claimOpenCode()
+        .then(readSession)
+        .then(
+          (session) => {
+            show(session, notice);
+          },
+          () => {
+            show(null, null);
+          },
+        );
     },
     [show],
   );
@@ -189,6 +195,7 @@ export function Start(): ReactElement {
       client={client}
       session={session}
       onEnded={() => {
+        if (session.kind === "local") forgetLocalKey();
         readSession().then(
           (next) => {
             show(

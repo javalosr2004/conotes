@@ -3,15 +3,17 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { localKeyAnswerSchema, localLinkAnswerSchema } from "@conotes/protocol";
 import type { HomeView } from "@conotes/protocol";
-import { openTab } from "../testing/socketTab";
+import { claimLocalKey } from "../testing/localKey";
+import { openLocalTab, openTab } from "../testing/socketTab";
 import { makeWorkspace } from "../testing/workspaceFolder";
 import { WorkspaceHost } from "../workspace/workspaceHost";
 import { ApiRefusal } from "./apiMessages";
 import { startServer } from "./startServer";
 import type { LocalHome } from "./startServer";
 
-const key = "home-test-key";
+const appKey = "home-test-key-0123456789";
 
 async function setUp() {
   const web = await mkdtemp(join(tmpdir(), "conotes-home-web-"));
@@ -82,7 +84,7 @@ async function setUp() {
     webAppFolder: web,
     host: "127.0.0.1",
     port: 0,
-    key,
+    key: appKey,
     home,
   });
   after(async () => {
@@ -90,35 +92,84 @@ async function setUp() {
     await garden.close();
     await kitchen.close();
   });
-  const link = await fetch(server.link, { redirect: "manual" });
-  const cookie = link.headers.get("set-cookie")?.split(";")[0] ?? "";
+  const key = await claimLocalKey(server.openLink("/"));
   const post = (path: string, body: unknown, headers = {}) =>
     fetch(`${server.url}${path}`, {
       method: "POST",
       headers: {
-        Cookie: cookie,
+        "X-CoNotes-Key": key,
         "Content-Type": "application/json",
         ...headers,
       },
       body: JSON.stringify(body),
     });
-  return { server, cookie, post, calls, garden, kitchen, view };
+  return { server, key, post, calls, garden, kitchen, view };
 }
 
 test("the home answers only a browser holding the key", async () => {
-  const { server, cookie, view } = await setUp();
+  const { server, key, view } = await setUp();
   const session = await fetch(`${server.url}/api/session`);
   assert.deepEqual(await session.json(), { kind: "local" });
   assert.equal((await fetch(`${server.url}/api/home`)).status, 401);
   const home = await fetch(`${server.url}/api/home`, {
-    headers: { Cookie: cookie },
+    headers: { "X-CoNotes-Key": key },
   });
   assert.deepEqual(await home.json(), view);
+  const cookie = await fetch(`${server.url}/api/home`, {
+    headers: { Cookie: `conotes_key=${key}` },
+  });
+  assert.equal(cookie.status, 401);
+});
+
+test("an open code gives the key once, only to this app's page, and expires", async (context) => {
+  const { server } = await setUp();
+  const claim = (code: string, origin: string | null) =>
+    fetch(`${server.url}/api/local/key`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(origin === null ? {} : { Origin: origin }),
+      },
+      body: JSON.stringify({ code }),
+    });
+  const codeOf = (link: string) => new URL(link).hash.slice("#open=".length);
+  const link = server.openLink("/w/somewhere");
+  assert.match(
+    link,
+    /^http:\/\/127\.0\.0\.1:\d+\/w\/somewhere#open=[\w-]{32}$/,
+  );
+  assert.doesNotMatch(link, /[?]/);
+  const code = codeOf(link);
+  assert.equal((await claim(code, "https://evil.example")).status, 403);
+  assert.equal((await claim(code, null)).status, 401);
+  const first = await claim(code, server.url);
+  assert.equal(first.status, 200);
+  const { key } = localKeyAnswerSchema.parse(await first.json());
+  assert.equal((await claim(code, server.url)).status, 401);
+  assert.notEqual(codeOf(server.openLink("/")), code);
+  const again = localKeyAnswerSchema.parse(
+    await (await claim(codeOf(server.openLink("/")), server.url)).json(),
+  );
+  assert.equal(again.key, key);
+  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const late = codeOf(server.openLink("/"));
+  context.mock.timers.tick(10 * 60_000 + 1);
+  assert.equal((await claim(late, server.url)).status, 401);
+});
+
+test("a new link comes only to whoever holds the key", async () => {
+  const { server, key } = await setUp();
+  const asked = (headers: Record<string, string>) =>
+    fetch(`${server.url}/api/local/link`, { method: "POST", headers });
+  assert.equal((await asked({})).status, 401);
+  const answer = await asked({ "X-CoNotes-Key": key });
+  const { link } = localLinkAnswerSchema.parse(await answer.json());
+  assert.equal(await claimLocalKey(link), key);
 });
 
 test("one local server serves every workspace by id, over the socket and /files", async () => {
-  const { server, cookie, garden, kitchen } = await setUp();
-  const tab = await openTab(server.url, cookie);
+  const { server, key, garden, kitchen } = await setUp();
+  const tab = await openLocalTab(server.url, key);
   const listed = await tab.next("workspaces.listed");
   assert.deepEqual(
     listed.workspaces.map((item) => item.id),
@@ -133,27 +184,54 @@ test("one local server serves every workspace by id, over the socket and /files"
   const joined = await tab.next("workspace.joined");
   assert.equal(joined.workspaceId, kitchen.id);
   tab.close();
-  const file = await fetch(`${server.url}/files/${garden.id}/Garden/beds.txt`, {
-    headers: { Cookie: cookie },
-  });
+  const [gardenFiles, kitchenFiles] = listed.workspaces.map(
+    (item) => `${server.url}${item.filesRoot}`,
+  );
+  assert.match(
+    gardenFiles ?? "",
+    new RegExp(`/files/${garden.id}/[\\w-]{43}/$`),
+  );
+  const file = await fetch(`${gardenFiles}Garden/beds.txt`);
   assert.equal(await file.text(), "4");
-  const elsewhere = await fetch(
-    `${server.url}/files/${kitchen.id}/Garden/beds.txt`,
-    { headers: { Cookie: cookie } },
-  );
+  const elsewhere = await fetch(`${kitchenFiles}Garden/beds.txt`);
   assert.equal(elsewhere.status, 404);
-  const unknown = await fetch(
-    `${server.url}/files/9b2f7c0e-3d4a-4f6b-8a1c-2e5d7f9a0b11/Garden.md`,
-    { headers: { Cookie: cookie } },
+  const capability = gardenFiles?.split("/").at(-2) ?? "";
+  const swapped = await fetch(
+    `${server.url}/files/${kitchen.id}/${capability}/Kitchen.md`,
   );
-  assert.equal(unknown.status, 404);
-  const keyless = await fetch(`${server.url}/files/${garden.id}/Garden.md`);
-  assert.equal(keyless.status, 401);
+  assert.equal(swapped.status, 404);
+  for (const path of [
+    `/files/${garden.id}/Garden.md`,
+    `/files/${garden.id}/${"a".repeat(43)}/Garden.md`,
+    `/files/9b2f7c0e-3d4a-4f6b-8a1c-2e5d7f9a0b11/${capability}/Garden.md`,
+  ]) {
+    assert.equal((await fetch(`${server.url}${path}`)).status, 404);
+  }
+});
+
+test("the socket takes the key as its first message, from this app's pages only", async () => {
+  const { server, key } = await setUp();
+  const wrong = await openLocalTab(server.url, "x".repeat(32));
+  assert.equal(await wrong.closed, 4003);
+  assert.deepEqual(wrong.messages, []);
+  const foreign = openLocalTab(server.url, key, "https://evil.example");
+  await assert.rejects(foreign, /401/);
+  const silent = await openTab(server.url, null);
+  silent.send({
+    v: 1,
+    type: "workspace.join",
+    workspaceId: "x",
+    clientId: "t",
+  });
+  assert.equal(await silent.closed, 4003);
+  const own = await openLocalTab(server.url, key, server.url);
+  assert.equal((await own.next("workspaces.listed")).type, "workspaces.listed");
+  own.close();
 });
 
 test("home requests reach the home, and open tabs hear the new list first", async () => {
-  const { server, cookie, post, calls, kitchen } = await setUp();
-  const tab = await openTab(server.url, cookie);
+  const { server, key, post, calls, kitchen } = await setUp();
+  const tab = await openLocalTab(server.url, key);
   await tab.next("workspaces.listed");
   const created = await post("/api/home/workspaces", {
     name: "Notes",

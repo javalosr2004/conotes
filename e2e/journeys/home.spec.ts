@@ -34,10 +34,21 @@ homeTest(
     await page.setViewportSize({ width: 1440, height: 900 });
 
     await homeTest.step("the first run asks for one thing", async () => {
-      await page.goto(homeApp.link);
+      const link = homeApp.link;
+      await page.goto(link);
       await expect(
         page.getByRole("heading", { name: "Welcome to CoNotes" }),
       ).toBeVisible();
+      expect(page.url()).not.toContain("#");
+      expect(await page.context().cookies()).toEqual([]);
+      const browser = page.context().browser();
+      if (browser === null) throw new Error("No browser");
+      const stranger = await browser.newPage();
+      await stranger.goto(link);
+      await expect(
+        stranger.getByRole("heading", { name: "Open CoNotes from its link" }),
+      ).toBeVisible();
+      await stranger.close();
       await expect(page.getByLabel("Name")).toHaveValue("My notes");
       await expect(page.getByText("~/CoNotes/My notes")).toBeVisible();
       await expect(

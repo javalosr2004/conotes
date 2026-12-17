@@ -59,6 +59,10 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
         id: workspaceIdSchema,
         name: z.string().min(1),
         private: z.boolean(),
+        filesRoot: z
+          .string()
+          .max(200)
+          .regex(/^\/files\/[\w-]+\/([\w-]+\/)?$/),
       }),
     ),
   }),

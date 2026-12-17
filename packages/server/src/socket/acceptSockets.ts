@@ -22,10 +22,12 @@ export interface WorkspaceSummary {
   id: string;
   name: string;
   private: boolean;
+  filesRoot: string;
 }
 
 export interface SocketDoor {
   identify: (request: IncomingMessage) => SocketPerson | null;
+  admit?: (first: unknown) => boolean;
   signedIn: (person: SocketPerson) => boolean;
   workspacesOf: (person: SocketPerson) => WorkspaceSummary[];
   open: (
@@ -42,6 +44,7 @@ export interface Connection {
 }
 
 export const accessEnded = 4003;
+const admitWithinMs = 10_000;
 
 const maxMessageBytes = 8 * 1024 * 1024;
 
@@ -239,7 +242,28 @@ export function acceptSockets(
       return;
     }
     sockets.handleUpgrade(request, stream, head, (socket) => {
-      connect(socket, person, door, connections);
+      const { admit } = door;
+      if (admit === undefined) {
+        connect(socket, person, door, connections);
+        return;
+      }
+      const late = setTimeout(() => {
+        socket.close(accessEnded, "Send the key first");
+      }, admitWithinMs);
+      socket.once("message", (data) => {
+        clearTimeout(late);
+        let first: unknown;
+        try {
+          first = parsed(data);
+        } catch {
+          first = null;
+        }
+        if (admit(first)) connect(socket, person, door, connections);
+        else socket.close(accessEnded, "Open CoNotes from its link");
+      });
+      socket.once("close", () => {
+        clearTimeout(late);
+      });
     });
   });
   return { sockets, connections };

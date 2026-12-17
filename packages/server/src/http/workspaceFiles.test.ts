@@ -7,11 +7,13 @@ import { WorkspaceHost } from "../workspace/workspaceHost";
 import { startServer } from "./startServer";
 import { workspaceContentType } from "./workspaceFiles";
 import { homeOf } from "../testing/homeOf";
+import { claimLocalKey } from "../testing/localKey";
+import { openLocalTab } from "../testing/socketTab";
 
 async function serving(): Promise<{
   url: string;
+  bare: string;
   folder: string;
-  cookie: string;
 }> {
   const folder = await makeWorkspace({
     "Garden.md": "# Garden\n",
@@ -33,40 +35,52 @@ async function serving(): Promise<{
     host: "127.0.0.1",
     port: 0,
     home: homeOf([host]),
-    key: "test-key",
+    key: "files-test-key-0123456789",
   });
   after(async () => {
     await server.close();
     await host.close();
   });
-  const link = await fetch(server.link, { redirect: "manual" });
-  const cookie = link.headers.get("set-cookie")?.split(";")[0] ?? "";
-  return { url: `${server.url}/files/${host.id}`, folder, cookie };
+  const tab = await openLocalTab(
+    server.url,
+    await claimLocalKey(server.openLink("/")),
+  );
+  const listed = await tab.next("workspaces.listed");
+  tab.close();
+  const filesRoot = listed.workspaces[0]?.filesRoot ?? "";
+  return {
+    url: `${server.url}${filesRoot.slice(0, -1)}`,
+    bare: `${server.url}/files/${host.id}`,
+    folder,
+  };
 }
 
-test("files are served with the key, a type and a sandbox", async () => {
-  const { url, cookie } = await serving();
-  const headers = { Cookie: cookie };
-  assert.equal((await fetch(`${url}/Garden/beds.svg`)).status, 401);
+test("files are served under the workspace's capability, with a type and a sandbox", async () => {
+  const { url, bare } = await serving();
+  const headers = {};
+  assert.equal((await fetch(`${bare}/Garden/beds.svg`)).status, 404);
   const svg = await fetch(`${url}/Garden/beds.svg`, { headers });
   assert.equal(svg.status, 200);
   assert.equal(svg.headers.get("content-type"), "image/svg+xml");
-  assert.equal(svg.headers.get("content-security-policy"), "sandbox");
+  assert.equal(
+    svg.headers.get("content-security-policy"),
+    "sandbox; frame-ancestors 'self'",
+  );
   assert.equal(svg.headers.get("x-content-type-options"), "nosniff");
   const page = await fetch(`${url}/Garden.md`, { headers });
   assert.equal(await page.text(), "# Garden\n");
   const html = await fetch(`${url}/Garden/chart.html`, { headers });
   assert.equal(
     html.headers.get("content-security-policy"),
-    "sandbox allow-scripts; connect-src 'none'",
+    "sandbox allow-scripts; connect-src 'none'; frame-ancestors 'self'",
   );
   const script = await fetch(`${url}/Garden/notes.py`, { headers });
   assert.equal(script.headers.get("content-type"), "text/plain; charset=utf-8");
 });
 
 test("an artifact shown in a page also reports its height, in the same sandbox", async () => {
-  const { url, cookie } = await serving();
-  const headers = { Cookie: cookie };
+  const { url } = await serving();
+  const headers = {};
   const plain = await fetch(`${url}/Garden/chart.html`, { headers });
   assert.equal(await plain.text(), "<script>document.title = 'ran'</script>");
   const shown = await fetch(`${url}/Garden/chart.html?embed`, {
@@ -81,15 +95,15 @@ test("an artifact shown in a page also reports its height, in the same sandbox",
   );
   assert.equal(
     shown.headers.get("content-security-policy"),
-    "sandbox allow-scripts; connect-src 'none'",
+    "sandbox allow-scripts; connect-src 'none'; frame-ancestors 'self'",
   );
   const svg = await fetch(`${url}/Garden/beds.svg?embed`, { headers });
   assert.doesNotMatch(await svg.text(), /conotesHeight/);
 });
 
 test("files outside the workspace and hidden files are never served", async () => {
-  const { url, cookie } = await serving();
-  const headers = { Cookie: cookie };
+  const { url } = await serving();
+  const headers = {};
   for (const path of [
     "/.env",
     "/.conotes/key",

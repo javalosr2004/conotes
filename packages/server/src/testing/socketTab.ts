@@ -64,3 +64,13 @@ export async function openTab(
     },
   };
 }
+
+export async function openLocalTab(
+  url: string,
+  key: string,
+  origin: string | null = null,
+): Promise<Tab> {
+  const tab = await openTab(url, null, origin);
+  tab.send({ v: 1, type: "local.key", key });
+  return tab;
+}

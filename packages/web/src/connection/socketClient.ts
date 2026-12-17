@@ -23,6 +23,7 @@ export interface WorkspaceSummary {
   id: string;
   name: string;
   private: boolean;
+  filesRoot: string;
 }
 
 export interface SocketClient {

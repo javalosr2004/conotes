@@ -3,11 +3,12 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import { RateLimit } from "../accounts/rateLimit";
 import { acceptSockets } from "../socket/acceptSockets";
-import type { Connection } from "../socket/acceptSockets";
-import { ApiRefusal, sendJson, sendRefusal } from "./apiMessages";
+import type { Connection, WorkspaceSummary } from "../socket/acceptSockets";
+import { localCodeClaimSchema, localKeyMessageSchema } from "@conotes/protocol";
+import { ApiRefusal, readJson, sendJson, sendRefusal } from "./apiMessages";
 import { answerHomeRequest } from "./homeRoutes";
 import type { LocalHome } from "./homeRoutes";
-import { answerKeyLink, hasKey } from "./localKey";
+import { LocalDoor } from "./localDoor";
 import { respondWithWebApp } from "./webAppFiles";
 import { answerWebhook } from "./webhooks";
 import { respondWithWorkspaceFile } from "./workspaceFiles";
@@ -16,7 +17,7 @@ export type { LocalHome } from "./homeRoutes";
 
 export interface RunningServer {
   url: string;
-  link: string;
+  openLink: (path: string) => string;
   close: () => Promise<void>;
 }
 
@@ -32,11 +33,18 @@ export async function startServer(options: {
   const webAppFolder = resolve(options.webAppFolder);
   const { home } = options;
   const hookFailures = new RateLimit(20, 60_000);
+  const door = new LocalDoor(options.key);
+  let url = "";
+  const workspaces = (): WorkspaceSummary[] =>
+    home.workspaces().map((workspace) => ({
+      ...workspace,
+      filesRoot: `/files/${workspace.id}/${door.filesCapability(workspace.id)}/`,
+    }));
   let connections: ReadonlySet<Connection> = new Set();
   const relist = (): void => {
-    const workspaces = home.workspaces();
+    const listed = workspaces();
     for (const connection of connections) {
-      connection.send({ v: 1, type: "workspaces.listed", workspaces });
+      connection.send({ v: 1, type: "workspaces.listed", workspaces: listed });
     }
   };
   const answer = async (
@@ -52,32 +60,42 @@ export async function startServer(options: {
       });
     } else if (pathname === "/api/session") {
       sendJson(response, { kind: "local" });
-    } else if (
-      !pathname.startsWith("/api/") &&
-      !pathname.startsWith("/files/")
-    ) {
-      await respondWithWebApp(webAppFolder, request, response);
-    } else if (!hasKey(request, options.key)) {
-      throw new ApiRefusal(
-        "signed-out",
-        "Open CoNotes from the link it printed when it started",
-      );
-    } else if (pathname.startsWith("/api/")) {
-      await answerHomeRequest(home, request, response, pathname, relist);
-    } else {
-      const workspaceId = pathname.split("/")[2] ?? "";
-      const host = await home.open(workspaceId);
+    } else if (pathname.startsWith("/files/")) {
+      const [, , workspaceId = "", capability = ""] = pathname.split("/");
+      const host = door.mayReadFiles(workspaceId, capability)
+        ? await home.open(workspaceId)
+        : null;
       if (host === null) throw new ApiRefusal("not-found", "No such file");
       await respondWithWorkspaceFile(
         host.folder,
         request,
         response,
-        `/files/${workspaceId}/`,
+        `/files/${workspaceId}/${capability}/`,
       );
+    } else if (!pathname.startsWith("/api/")) {
+      await respondWithWebApp(webAppFolder, request, response);
+    } else if (pathname === "/api/local/key") {
+      const { code } = await readJson(request, localCodeClaimSchema);
+      const key = door.claim(request, code);
+      if (key === null) {
+        throw new ApiRefusal(
+          "signed-out",
+          "This link was used or is too old. Run npx conotes open for a new one.",
+        );
+      }
+      sendJson(response, { key });
+    } else if (!door.hasKey(request)) {
+      throw new ApiRefusal(
+        "signed-out",
+        "Open CoNotes from its link. Run npx conotes open for a new one.",
+      );
+    } else if (pathname === "/api/local/link" && request.method === "POST") {
+      sendJson(response, { link: door.openLink(url, "/") });
+    } else {
+      await answerHomeRequest(home, request, response, pathname, relist);
     }
   };
   const server = createServer((request, response) => {
-    if (answerKeyLink(request, response, options.key)) return;
     answer(request, response).catch((error: unknown) => {
       if (response.headersSent) {
         response.end();
@@ -93,11 +111,13 @@ export async function startServer(options: {
   });
   const accepted = acceptSockets(server, {
     identify: (request) =>
-      hasKey(request, options.key)
-        ? { ...localPerson, session: "local" }
-        : null,
+      door.fromThisApp(request) ? { ...localPerson, session: "local" } : null,
+    admit: (first) => {
+      const message = localKeyMessageSchema.safeParse(first);
+      return message.success && door.isKey(message.data.key);
+    },
     signedIn: () => true,
-    workspacesOf: () => home.workspaces(),
+    workspacesOf: workspaces,
     open: (_person, workspaceId) => home.open(workspaceId),
   });
   connections = accepted.connections;
@@ -108,10 +128,10 @@ export async function startServer(options: {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  const url = `http://${options.host}:${String(port)}`;
+  url = `http://${options.host}:${String(port)}`;
   return {
     url,
-    link: `${url}/?key=${options.key}`,
+    openLink: (path) => door.openLink(url, path),
     close: async () => {
       for (const socket of sockets.clients) socket.terminate();
       sockets.close();

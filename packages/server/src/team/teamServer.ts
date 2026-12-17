@@ -10,7 +10,6 @@ import {
   RateLimit,
 } from "../accounts/rateLimit";
 import { ApiRefusal, sendRefusal } from "../http/apiMessages";
-import type { RunningServer } from "../http/startServer";
 import { respondWithWebApp } from "../http/webAppFiles";
 import { answerWebhook } from "../http/webhooks";
 import { respondWithWorkspaceFile } from "../http/workspaceFiles";
@@ -59,7 +58,10 @@ export interface TeamServerOptions {
   >;
 }
 
-export interface RunningTeamServer extends RunningServer {
+export interface RunningTeamServer {
+  url: string;
+  link: string;
+  close: () => Promise<void>;
   setupLink: string | null;
   store: Store;
   workspace: (workspaceId: string) => Promise<WorkspaceHost>;

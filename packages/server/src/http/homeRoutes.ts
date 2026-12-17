@@ -20,7 +20,7 @@ import type { WorkspaceHost } from "../workspace/workspaceHost";
 import { ApiRefusal, readJson, sendJson } from "./apiMessages";
 
 export interface LocalHome {
-  workspaces: () => WorkspaceSummary[];
+  workspaces: () => Omit<WorkspaceSummary, "filesRoot">[];
   open: (workspaceId: string) => Promise<WorkspaceHost | null>;
   view: () => Promise<HomeView>;
   createWorkspace: (request: NewWorkspaceRequest) => Promise<string>;

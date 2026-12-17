@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { webhookPayloadLimit } from "@conotes/protocol";
-import { readOrCreateKey } from "../http/localKey";
+import { readOrCreateKey } from "./workspaceKey";
 import { startServer } from "../http/startServer";
 import { FakeClock } from "../testing/fakeClock";
 import { FakeRuntime } from "../testing/fakeRuntime";

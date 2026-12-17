@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import type { HomeView } from "@conotes/protocol";
 import { AccountCard } from "../accounts/AccountCard";
+import { forgetLocalKey } from "../accounts/localKey";
 import { Logo } from "../brand/Logo";
 import { Starting } from "../app/Starting";
 import { CreateWorkspace } from "./CreateWorkspace";
@@ -34,6 +35,7 @@ export function Home({
   const refresh = useCallback(
     () =>
       readHome().then((answer) => {
+        if (!answer.ok && answer.error.code === "signed-out") forgetLocalKey();
         setLoaded(
           answer.ok
             ? { kind: "ready", view: answer.value }
@@ -63,8 +65,9 @@ export function Home({
     return (
       <AccountCard title="Open CoNotes from its link" lead={loaded.message}>
         <p className="account-foot">
-          The link is in the terminal where you ran conotes. It keeps this
-          computer&apos;s notes to you.
+          For a new link, run <code>npx conotes open</code> in a terminal on
+          this computer. Each link works once, so this computer&apos;s notes
+          stay yours.
         </p>
       </AccountCard>
     );

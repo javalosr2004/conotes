@@ -2,8 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chooseWorkspace } from "./workspaceChoice";
 
-const own = { id: "a", name: "Private", private: true };
-const team = { id: "b", name: "Team notes", private: false };
+const own = { id: "a", name: "Private", private: true, filesRoot: "/files/a/" };
+const team = {
+  id: "b",
+  name: "Team notes",
+  private: false,
+  filesRoot: "/files/b/",
+};
 const ana = { id: "u1", name: "Ana", email: "ana@example.com" };
 
 test("a person opens the workspace they asked for, then the last one, then the first", () => {

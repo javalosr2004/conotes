@@ -26,6 +26,7 @@ import { startLocalApp } from "./home/localApp";
 import type { LocalApp } from "./home/localApp";
 import { workspaceAt } from "./home/workspaceFolders";
 import { Tab } from "./testing/agentTabs";
+import { localKeyFrom } from "./testing/localKey";
 
 interface Place {
   root: string;
@@ -48,7 +49,7 @@ async function place(): Promise<Place> {
 
 interface Opened {
   app: LocalApp;
-  cookie: string;
+  key: string;
   view: () => Promise<HomeView>;
   post: (path: string, body: unknown) => Promise<Response>;
   created: (body: unknown) => Promise<string>;
@@ -65,22 +66,23 @@ async function open(where: Place, folder?: string): Promise<Opened> {
     ...(folder === undefined ? {} : { folder }),
   });
   after(() => app.close());
-  const link = await fetch(app.link, { redirect: "manual" });
-  const cookie = link.headers.get("set-cookie")?.split(";")[0] ?? "";
+  const key = await localKeyFrom(app.openLink());
   const post = (path: string, body: unknown): Promise<Response> =>
     fetch(`${app.url}${path}`, {
       method: "POST",
-      headers: { Cookie: cookie, "Content-Type": "application/json" },
+      headers: { "X-CoNotes-Key": key, "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
   return {
     app,
-    cookie,
+    key,
     post,
     view: async () =>
       homeViewSchema.parse(
         await (
-          await fetch(`${app.url}/api/home`, { headers: { Cookie: cookie } })
+          await fetch(`${app.url}/api/home`, {
+            headers: { "X-CoNotes-Key": key },
+          })
         ).json(),
       ),
     created: async (body) => {
@@ -111,7 +113,7 @@ test("a first run shows an empty home, suggests a name and a place, and turns no
     workspaces: [],
     servers: [],
   });
-  assert.equal(new URL(app.link).pathname, "/");
+  assert.equal(app.start, "/");
   assert.equal(await exists(join(where.here, ".conotes")), false);
   const key = join(where.home, ".conotes", "browser-key");
   assert.equal((await stat(key)).mode & 0o777, 0o600);
@@ -144,7 +146,7 @@ test("a new workspace gets its folder and a welcome page, and is remembered acro
 
   const again = await open(where);
   const sockets = new Set<WebSocket>();
-  const tab = Tab.connect(again.app.url, again.cookie, sockets);
+  const tab = Tab.local(again.app.url, again.key, sockets);
   const listed = await tab.wait("workspaces.listed");
   assert.deepEqual(
     listed.workspaces.map((item) => item.id),
@@ -208,7 +210,7 @@ test("an existing folder of notes opens as a workspace, but never the whole home
 
 test("a workspace whose folder is gone shows as missing until it is removed from the list", async () => {
   const where = await place();
-  const { app, cookie, created, post, view } = await open(where);
+  const { app, key, created, post, view } = await open(where);
   const workspaceId = await created({ name: "Gone", location: where.here });
   await created({ name: "Kept", location: where.here });
   await rm(join(where.here, "Gone"), { recursive: true });
@@ -220,7 +222,7 @@ test("a workspace whose folder is gone shows as missing until it is removed from
     ],
   );
   const sockets = new Set<WebSocket>();
-  const tab = Tab.connect(app.url, cookie, sockets);
+  const tab = Tab.local(app.url, key, sockets);
   const listed = await tab.wait("workspaces.listed");
   assert.deepEqual(
     listed.workspaces.map((item) => item.name),
@@ -262,7 +264,7 @@ test("a folder given at start opens directly and its link goes to it", async () 
   const { app, view } = await open(where, notes);
   const [listed] = (await view()).workspaces;
   assert.equal(listed?.folder, notes);
-  assert.equal(new URL(app.link).pathname, `/w/${listed.id}`);
+  assert.equal(app.start, `/w/${listed.id}`);
 });
 
 test("npx conotes opens the folder it runs in only when that folder is a workspace", async () => {

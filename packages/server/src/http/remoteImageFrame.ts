@@ -29,6 +29,7 @@ export function remoteImagePolicy(): string {
     `script-src ${sourceHash(frameScript)}`,
     "base-uri 'none'",
     "form-action 'none'",
+    "frame-ancestors 'self'",
   ].join("; ");
 }
 

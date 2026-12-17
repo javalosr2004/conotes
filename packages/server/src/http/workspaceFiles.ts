@@ -92,8 +92,8 @@ async function fileInside(
 function sandboxFor(path: string): string {
   const extension = extname(path).toLowerCase();
   return extension === ".html" || extension === ".htm"
-    ? "sandbox allow-scripts; connect-src 'none'"
-    : "sandbox";
+    ? "sandbox allow-scripts; connect-src 'none'; frame-ancestors 'self'"
+    : "sandbox; frame-ancestors 'self'";
 }
 
 export async function respondWithWorkspaceFile(
