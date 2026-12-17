@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import type { IncomingMessage } from "node:http";
+import { IncomingMessage } from "node:http";
+import { Socket } from "node:net";
 import { test } from "node:test";
 import { clientAddress } from "./rateLimit";
 
@@ -7,10 +8,11 @@ function request(
   peer: string,
   headers: Record<string, string>,
 ): IncomingMessage {
-  return {
-    socket: { remoteAddress: peer },
-    headers,
-  } as unknown as IncomingMessage;
+  const socket = new Socket();
+  Object.defineProperty(socket, "remoteAddress", { value: peer });
+  const message = new IncomingMessage(socket);
+  message.headers = headers;
+  return message;
 }
 
 test("a client header counts only when it holds one IP address", () => {
