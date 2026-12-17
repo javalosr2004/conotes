@@ -2,6 +2,7 @@ import type { ClientMessage, ServerMessage } from "@conotes/protocol";
 import type { Access } from "@conotes/core";
 import type { WorkspaceAccess } from "../access/workspaceAccess";
 import type { Subscriber } from "../sync/livePages";
+import type { Clock } from "../jobs/clock";
 
 export interface Listener extends Subscriber {
   name: string;
@@ -34,6 +35,8 @@ export interface HostOptions {
   saveMaxWaitMs?: number;
   snapshotMaxWaitMs?: number;
   missingGraceMs?: number;
+  clock?: Clock;
+  nameOf?: (userId: string) => string | null;
   accessOf?: (userId: string) => Access;
   identity?: { id: string; name: string };
   accessRequests?: (

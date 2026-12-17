@@ -15,15 +15,12 @@ export async function forgetRuntimes(
   }
 }
 
-export async function forgetRuntime(
+export async function answerRuntimeRequest(
   team: Team,
   workspaceId: string,
   listener: Listener,
   message: RuntimeRequest,
 ): Promise<void> {
-  if (message.type === "runtime.share") {
-    throw new RequestError("forbidden", "Sharing a computer comes later");
-  }
   const paired = team.store.runtimes.get(message.runtimeId);
   if (paired?.workspaceId !== workspaceId) {
     throw new RequestError("not-found", "No such computer");
@@ -31,8 +28,16 @@ export async function forgetRuntime(
   if (paired.ownerId !== listener.userId) {
     throw new RequestError(
       "forbidden",
-      "Only the computer's owner can remove it",
+      message.type === "runtime.share"
+        ? "Only the computer's owner can share it"
+        : "Only the computer's owner can remove it",
     );
   }
-  await forgetRuntimes(team, workspaceId, [paired.id]);
+  if (message.type === "runtime.forget") {
+    await forgetRuntimes(team, workspaceId, [paired.id]);
+    return;
+  }
+  team.store.runtimes.setShared(paired.id, message.shared);
+  const host = await team.open(workspaceId);
+  await host.computers.share(listener.userId, paired.id, message.shared);
 }

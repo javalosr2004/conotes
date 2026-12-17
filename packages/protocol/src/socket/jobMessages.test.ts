@@ -43,7 +43,11 @@ testExamples("job server message", serverMessageSchema, {
   accepts: jobServerMessages,
   rejects: [
     { v: 1, type: "jobs.listed" },
-    { v: 1, type: "job.changed", job: { ...jobView, webhook: 2 } },
+    {
+      v: 1,
+      type: "job.changed",
+      job: { ...jobView, webhook: "k3Jd8sLq0Zp2Xw9a" },
+    },
     { v: 1, type: "job.removed" },
   ],
 });

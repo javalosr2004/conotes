@@ -2,6 +2,7 @@ import { ownerAccess, withoutMarkdownExtension } from "@conotes/core";
 import type { ClientMessage, ServerMessage } from "@conotes/protocol";
 import { WorkspaceAccess } from "../access/workspaceAccess";
 import { AgentWork, isAgentRequest } from "../agents/agentWork";
+import { systemClock } from "../jobs/clock";
 import { Computers } from "../agents/computers";
 import type { RuntimeConnection } from "../agents/runtimeInbox";
 import type { Person, RuntimeLink } from "../agents/runtimes";
@@ -47,7 +48,7 @@ export class WorkspaceHost {
   private readonly cache: FileCache = new Map();
   private readonly missing: MissingPages;
   private readonly tabs: Tabs;
-  private readonly agents: AgentWork;
+  readonly agents: AgentWork;
   private readonly presence = new Presence();
   private readonly pages: LivePages;
   private readonly history: PageHistory;
@@ -137,26 +138,32 @@ export class WorkspaceHost {
       rescan: () => this.rescanSoon(),
     });
     this.feed = mirrors.feed;
-    this.agents = new AgentWork({
-      folder,
-      state,
-      pages: this.pages,
-      history: this.history,
-      presence: this.presence,
-      pageAt: (path) => this.pageAt(path),
-      pathOf: filePathOf,
-      workspaceRole: (userId) => this.access.workspaceRole(userId),
-      roleAt: (userId, path) => this.access.roleAt(userId, path),
-      isMember: (userId) => this.access.readsAll(userId),
-      nameOf: (userId) => this.tabs.ofUser(userId)[0]?.name ?? userId,
-      tabs: () => this.tabs.all(),
-      broadcast: (message) => {
-        this.broadcast(message);
+    this.agents = new AgentWork(
+      {
+        folder,
+        state,
+        pages: this.pages,
+        history: this.history,
+        presence: this.presence,
+        pageAt: (path) => this.pageAt(path),
+        pathOf: filePathOf,
+        workspaceRole: (userId) => this.access.workspaceRole(userId),
+        roleAt: (userId, path) => this.access.roleAt(userId, path),
+        isMember: (userId) => this.access.readsAll(userId),
+        nameOf: (userId) =>
+          options.nameOf?.(userId) ??
+          this.tabs.ofUser(userId)[0]?.name ??
+          userId,
+        tabs: () => this.tabs.all(),
+        broadcast: (message) => {
+          this.broadcast(message);
+        },
+        wrote: wroteFile,
+        rescan: () => this.rescanSoon(),
+        mirrors: mirrors.writes,
       },
-      wrote: wroteFile,
-      rescan: () => this.rescanSoon(),
-      mirrors: mirrors.writes,
-    });
+      { clock: options.clock ?? systemClock, workspaceId: id },
+    );
     this.computers = new Computers(this.agents, mirrors.writes, name);
     this.open = new OpenPages({
       tabs: this.tabs,
@@ -315,20 +322,19 @@ export class WorkspaceHost {
           });
         }
         return;
-      case "search.query":
+      case "search.query": {
+        const pages = await this.texts.searchable(this.tree);
+        const results = searchPages(pages, message.query).filter((result) =>
+          this.access.roleOn(listener.userId, result.pageId),
+        );
         listener.send({
           v: 1,
           type: "search.results",
           query: message.query,
-          results: searchPages(
-            await this.texts.searchable(this.tree),
-            message.query,
-          ).filter(
-            (result) =>
-              this.access.roleOn(listener.userId, result.pageId) !== null,
-          ),
+          results,
         });
         return;
+      }
       case "history.list":
       case "history.read":
       case "history.restore":

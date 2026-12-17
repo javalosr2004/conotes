@@ -29,6 +29,7 @@ export interface Team {
     setup: RateLimit;
     accept: RateLimit;
     pairing: RateLimit;
+    hooks: RateLimit;
   };
   clientAddresses: ClientAddressSource;
   pairings: Pairings;

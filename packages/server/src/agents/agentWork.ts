@@ -1,10 +1,5 @@
 import { chatTitleFrom } from "@conotes/core";
-import type {
-  AgentTarget,
-  ClientMessage,
-  TurnInput,
-  TurnTrigger,
-} from "@conotes/protocol";
+import type { AgentTarget, ClientMessage } from "@conotes/protocol";
 import type { Step } from "prosemirror-transform";
 import { ChatBook, now, untitledChat } from "../chats/chatBook";
 import { Comments } from "../comments/comments";
@@ -25,6 +20,9 @@ import { answerTurn } from "./turnAnswers";
 import { snapshotBeforeTurn } from "./turnHistory";
 import { Turns } from "./turns";
 import { TurnUndo } from "./undoTurn";
+import { plainInput } from "./turnInput";
+import type { Clock } from "../jobs/clock";
+import { isJobRequest, Jobs } from "../jobs/jobs";
 
 type Of<T extends ClientMessage["type"]> = Extract<ClientMessage, { type: T }>;
 
@@ -42,7 +40,8 @@ export type AgentRequest = Extract<
       | "runtime.configure"
       | "agent.signIn"
       | "agent.signInSecret"
-      | "agent.signInCancel";
+      | "agent.signInCancel"
+      | `job.${string}`;
   }
 >;
 
@@ -63,7 +62,9 @@ export function isAgentRequest(
   message: ClientMessage,
 ): message is AgentRequest {
   return (
-    message.type.startsWith("chat.") || agentRequestTypes.has(message.type)
+    message.type.startsWith("chat.") ||
+    isJobRequest(message) ||
+    agentRequestTypes.has(message.type)
   );
 }
 
@@ -76,23 +77,24 @@ export class AgentWork {
   private readonly undo: TurnUndo;
   private readonly comments: Comments;
   private readonly inbox: RuntimeInbox;
+  readonly jobs: Jobs;
 
   private readonly context: AgentContext;
   private readonly chats: ChatBook;
 
   private readonly feed: MirrorFeed;
 
-  constructor(base: Omit<AgentContext, "chats" | "runtimes">) {
+  constructor(
+    base: Omit<AgentContext, "chats" | "runtimes">,
+    jobOptions: { clock: Clock; workspaceId: string },
+  ) {
     this.feed = base.mirrors.feed;
     this.chats = new ChatBook(base.state, (userId) =>
       [...base.tabs()].filter((tab) => tab.userId === userId),
     );
     this.runtimes = new Runtimes(
-      (userId, message) => {
-        for (const tab of base.tabs()) {
-          if (tab.userId === userId) tab.send(message);
-        }
-      },
+      base.tabs,
+      base.isMember,
       (runtimeId) => this.turns.onRuntime(runtimeId).length,
     );
     const context = { ...base, chats: this.chats, runtimes: this.runtimes };
@@ -113,8 +115,28 @@ export class AgentWork {
             trigger.threadId,
             trigger.commentId,
           )
-        : Promise.resolve(this.plainInput(trigger)),
+        : Promise.resolve(plainInput(trigger, context.pathOf)),
     );
+    this.jobs = new Jobs({
+      ...jobOptions,
+      state: base.state,
+      chats: this.chats,
+      tabs: base.tabs,
+      isMember: base.isMember,
+      workspaceRole: base.workspaceRole,
+      mayUse: (userId, runtimeId) => {
+        this.runtimes.mayUse(userId, runtimeId);
+      },
+      createChat: async (chatId, owner, agent, title) => {
+        await this.chats.create(
+          chatId,
+          { type: "chat.created", at: now(), title, owner, agent },
+          true,
+        );
+      },
+      queue: (chatId, turnId, startedBy, trigger) =>
+        this.turns.queue(chatId, turnId, startedBy, trigger),
+    });
     this.undo = new TurnUndo(context);
     this.inbox = new RuntimeInbox(
       context,
@@ -131,6 +153,7 @@ export class AgentWork {
   async load(): Promise<void> {
     await this.chats.load();
     await this.turns.recover();
+    await this.jobs.load();
   }
 
   joined(listener: Subscriber): void {
@@ -144,6 +167,7 @@ export class AgentWork {
       type: "chats.listed",
       chats: this.chats.summaries(listener.userId),
     });
+    this.jobs.joined(listener);
   }
 
   async subscribed(listener: Subscriber, pageId: string): Promise<void> {
@@ -197,21 +221,38 @@ export class AgentWork {
   }
 
   chatsRunOn(mirror: MirrorOwner): Set<string> {
-    return new Set(
-      this.chats
-        .summaries(mirror.ownerId)
-        .filter((chat) => chat.agent.runtimeId === mirror.runtimeId)
-        .map((chat) => chat.id),
-    );
+    return this.chats.onRuntime(mirror.runtimeId);
   }
 
   async forgetRuntime(runtimeId: string): Promise<void> {
     if (this.runtimes.forget(runtimeId) === null) return;
     this.feed.detach(runtimeId);
     await this.turns.disconnected(runtimeId);
+    await this.turns.failQueued(runtimeId, "That computer was removed");
+  }
+
+  async shareRuntime(
+    userId: string,
+    runtimeId: string,
+    shared: boolean,
+  ): Promise<void> {
+    this.runtimes.share(userId, runtimeId, shared);
+    this.feed.refreshSoon();
+    if (shared) await this.turns.kick();
+    else {
+      await this.turns.failQueued(
+        runtimeId,
+        "Its owner stopped sharing that computer",
+        (startedBy) => startedBy !== userId,
+      );
+    }
   }
 
   async handle(listener: Subscriber, message: AgentRequest): Promise<void> {
+    if (isJobRequest(message)) {
+      await this.jobs.handle(listener, message);
+      return;
+    }
     switch (message.type) {
       case "chat.create":
         await this.createChat(
@@ -267,6 +308,7 @@ export class AgentWork {
         const state = await this.chats.state(message.chatId);
         await this.turns.drop(message.chatId);
         await this.chats.remove(message.chatId);
+        await this.jobs.chatDeleted(message.chatId);
         const runtimeIds = new Set(
           (state?.turns ?? []).flatMap((turn) => turn.session?.runtimeId ?? []),
         );
@@ -322,6 +364,7 @@ export class AgentWork {
   }
 
   close(): void {
+    this.jobs.close();
     for (const turn of this.turns.running.values()) {
       if (turn.stopTimer !== null) clearTimeout(turn.stopTimer);
     }
@@ -383,44 +426,9 @@ export class AgentWork {
     });
   }
 
-  private plainInput(
-    trigger: Exclude<TurnTrigger, { kind: "comment" }>,
-  ): TurnInput {
-    switch (trigger.kind) {
-      case "message":
-        return {
-          kind: "message",
-          text: trigger.text,
-          page: this.pageRef(trigger.context?.pageId ?? null),
-          selection: trigger.context?.selection ?? null,
-        };
-      case "job":
-        return {
-          kind: "job",
-          job: trigger.job,
-          prompt: trigger.prompt,
-          scheduled: trigger.scheduledFor !== null,
-        };
-      case "webhook":
-        return {
-          kind: "webhook",
-          job: trigger.job,
-          prompt: trigger.prompt,
-          payload: trigger.payload,
-        };
-    }
-  }
-
   private mayStartTurns(userId: string): void {
     if (!this.context.isMember(userId)) {
       throw new RequestError("forbidden", "Guests cannot use agents");
     }
-  }
-
-  private pageRef(
-    pageId: string | null,
-  ): { pageId: string; path: string } | null {
-    const path = pageId === null ? null : this.context.pathOf(pageId);
-    return pageId === null || path === null ? null : { pageId, path };
   }
 }

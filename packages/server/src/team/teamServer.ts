@@ -4,10 +4,15 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { chmod, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { readOrCreateSecret } from "../accounts/linkSecret";
-import { checkClientAddressSource, RateLimit } from "../accounts/rateLimit";
+import {
+  checkClientAddressSource,
+  clientAddress,
+  RateLimit,
+} from "../accounts/rateLimit";
 import { ApiRefusal, sendRefusal } from "../http/apiMessages";
 import type { RunningServer } from "../http/startServer";
 import { respondWithWebApp } from "../http/webAppFiles";
+import { answerWebhook } from "../http/webhooks";
 import { respondWithWorkspaceFile } from "../http/workspaceFiles";
 import { acceptSockets } from "../socket/acceptSockets";
 import type { Connection } from "../socket/acceptSockets";
@@ -22,13 +27,14 @@ import { backUpTeam } from "./backup";
 import { answerBackups } from "./backupSocket";
 import { Pairings } from "./pairings";
 import { bearerOf, pairedRuntimeOf, runtimeLinks } from "./runtimeSockets";
-import { forgetRuntime } from "./runtimeRequests";
+import { answerRuntimeRequest } from "./runtimeRequests";
 import { accessOf, visitorOf, workspacesOf } from "./team";
 import {
   existingWorkspaceFolder,
   makeWorkspaceFolder,
   noteWorkspaceFolders,
   workspaceFolder,
+  workspacesWithJobs,
 } from "./workspaceFolders";
 import type { Team } from "./team";
 
@@ -42,7 +48,10 @@ export interface TeamServerOptions {
   clientIpHeader?: string | undefined;
   publicUrl?: string | undefined;
   now?: () => number;
-  hostOptions?: Omit<HostOptions, "accessOf" | "identity" | "accessRequests">;
+  hostOptions?: Omit<
+    HostOptions,
+    "accessOf" | "identity" | "accessRequests" | "nameOf"
+  >;
 }
 
 export interface RunningTeamServer extends RunningServer {
@@ -104,10 +113,11 @@ export async function startTeamServer(
           ...options.hostOptions,
           identity: { id: record.id, name: record.name },
           accessOf: (userId) => accessOf(store, workspaceId, userId),
+          nameOf: (userId) => store.accounts.user(userId)?.name ?? null,
           accessRequests: (listener, message) =>
             answerAccessRequest(team, workspaceId, listener, message),
           runtimeRequests: (listener, message) =>
-            forgetRuntime(team, workspaceId, listener, message),
+            answerRuntimeRequest(team, workspaceId, listener, message),
         }),
       )
       .then((host) => {
@@ -133,6 +143,7 @@ export async function startTeamServer(
       setup: new RateLimit(10, 60_000),
       accept: new RateLimit(10, 60_000),
       pairing: new RateLimit(30, 60_000),
+      hooks: new RateLimit(20, 60_000),
     },
     clientAddresses,
     pairings: new Pairings(options.now ?? Date.now),
@@ -155,6 +166,17 @@ export async function startTeamServer(
     response: ServerResponse,
   ): Promise<void> => {
     const { pathname } = new URL(request.url ?? "/", "http://localhost");
+    if (pathname.startsWith("/hooks/")) {
+      await answerWebhook(request, response, pathname, {
+        open: async (workspaceId) =>
+          store.workspaces.get(workspaceId) === null
+            ? null
+            : team.open(workspaceId),
+        failures: team.limits.hooks,
+        client: clientAddress(request, clientAddresses),
+      });
+      return;
+    }
     if (pathname.startsWith("/api/")) {
       await answerAccountRequest(team, request, response, pathname);
       return;
@@ -230,6 +252,11 @@ export async function startTeamServer(
     server.once("error", fail);
     server.listen(options.port, options.host, done);
   });
+  for (const workspaceId of await workspacesWithJobs(store, dataFolder)) {
+    await open(workspaceId).catch((error: unknown) => {
+      console.error(`Could not open ${workspaceId} to run its jobs`, error);
+    });
+  }
   const stopBackups = await answerBackups(dataFolder, (target) =>
     backUpTeam(dataFolder, target, store, async (workspaceId, copy) => {
       const host = await open(workspaceId);

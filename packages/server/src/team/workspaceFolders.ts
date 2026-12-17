@@ -55,3 +55,16 @@ export async function existingWorkspaceFolder(
   }
   return null;
 }
+
+export async function workspacesWithJobs(
+  store: Store,
+  dataFolder: string,
+): Promise<string[]> {
+  const found: string[] = [];
+  for (const { id } of store.workspaces.all()) {
+    const jobs = join(workspaceFolder(dataFolder, id), ".conotes", "jobs");
+    const names = await readdir(jobs).catch(() => []);
+    if (names.some((name) => name.endsWith(".md"))) found.push(id);
+  }
+  return found;
+}

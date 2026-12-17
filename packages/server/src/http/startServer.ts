@@ -1,11 +1,13 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve } from "node:path";
+import { RateLimit } from "../accounts/rateLimit";
 import { acceptSockets } from "../socket/acceptSockets";
 import type { WorkspaceHost } from "../workspace/workspaceHost";
 import { sendJson } from "./apiMessages";
 import { answerKeyLink, hasKey } from "./localKey";
 import { respondWithWebApp } from "./webAppFiles";
+import { answerWebhook } from "./webhooks";
 import { respondWithWorkspaceFile } from "./workspaceFiles";
 
 export interface RunningServer {
@@ -25,12 +27,21 @@ export async function startServer(options: {
 }): Promise<RunningServer> {
   const webAppFolder = resolve(options.webAppFolder);
   const filesRoot = options.workspaces[0]?.folder ?? null;
+  const workspaces = new Map(options.workspaces.map((host) => [host.id, host]));
+  const hookFailures = new RateLimit(20, 60_000);
   const answer = async (
     request: IncomingMessage,
     response: ServerResponse,
   ): Promise<void> => {
     const { pathname } = new URL(request.url ?? "/", "http://localhost");
-    if (pathname === "/api/session") {
+    if (pathname.startsWith("/hooks/")) {
+      await answerWebhook(request, response, pathname, {
+        open: (workspaceId) =>
+          Promise.resolve(workspaces.get(workspaceId) ?? null),
+        failures: hookFailures,
+        client: request.socket.remoteAddress ?? "unknown",
+      });
+    } else if (pathname === "/api/session") {
       sendJson(response, { kind: "local" });
     } else if (!pathname.startsWith("/files/")) {
       await respondWithWebApp(webAppFolder, request, response);
@@ -47,7 +58,6 @@ export async function startServer(options: {
       response.end();
     });
   });
-  const workspaces = new Map(options.workspaces.map((host) => [host.id, host]));
   const { sockets } = acceptSockets(server, {
     identify: (request) =>
       hasKey(request, options.key)

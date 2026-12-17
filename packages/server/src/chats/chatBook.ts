@@ -137,6 +137,14 @@ export class ChatBook {
     });
   }
 
+  onRuntime(runtimeId: string): Set<string> {
+    return new Set(
+      [...this.chats.values()].flatMap((chat) =>
+        chat.brief.agent?.runtimeId === runtimeId ? [chat.brief.chatId] : [],
+      ),
+    );
+  }
+
   ownedBy(chatId: string, userId: string): void {
     const owner = this.chats.get(chatId)?.brief.owner;
     if (owner === undefined)

@@ -1,0 +1,157 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import type { Role } from "./agentContext";
+import { FakeRuntime } from "../testing/fakeRuntime";
+import { TestClient } from "../testing/testClient";
+import { eventually, makeWorkspace } from "../testing/workspaceFolder";
+import { WorkspaceHost } from "../workspace/workspaceHost";
+
+const roles = new Map<string, Role>([
+  ["alice", "owner"],
+  ["bob", "editor"],
+]);
+const options = {
+  saveDelayMs: 600_000,
+  snapshotDelayMs: 600_000,
+  accessOf: (userId: string) => ({
+    role: roles.get(userId) ?? null,
+    pages: [],
+  }),
+};
+const alice = { userId: "alice", name: "Alice" };
+
+async function person(
+  host: WorkspaceHost,
+  userId: string,
+): Promise<TestClient> {
+  const client = new TestClient(host, randomUUID(), userId, userId);
+  await client.joined;
+  return client;
+}
+
+async function send(client: TestClient, runtimeId: string): Promise<string> {
+  const chatId = randomUUID();
+  await client.request({
+    v: 1,
+    type: "chat.create",
+    chatId,
+    agent: { runtimeId, agent: "fake" },
+  });
+  await client.request({
+    v: 1,
+    type: "chat.send",
+    chatId,
+    turnId: randomUUID(),
+    text: "Go",
+    context: null,
+  });
+  return chatId;
+}
+
+test("a shared computer runs members' turns as them, and unsharing stops it", async () => {
+  const folder = await makeWorkspace({ "Roadmap.md": "Ship it.\n" });
+  const host = await WorkspaceHost.open(folder, options);
+  const box = await FakeRuntime.attach(host, alice, "box");
+  const ana = await person(host, "alice");
+  const ben = await person(host, "bob");
+  assert.deepEqual(ben.last("runtimes.listed")?.runtimes, []);
+
+  await host.computers.share("alice", "box", true);
+  const listed = ben.last("runtimes.listed")?.runtimes ?? [];
+  assert.deepEqual(
+    listed.map((runtime) => [runtime.id, runtime.owner, runtime.shared]),
+    [["box", "alice", true]],
+  );
+  await send(ben, "box");
+  const start = await box.waitFor("turn.start");
+  assert.deepEqual(start.startedBy, { userId: "bob", name: "bob" });
+  assert.equal(start.role, "editor");
+  await assert.rejects(
+    ben.request({
+      v: 1,
+      type: "runtime.configure",
+      runtimeId: "box",
+      change: { kind: "permissions", permissionDefault: "allow-all" },
+    }),
+    /Only the computer's owner can change it/,
+  );
+  await assert.rejects(
+    host.computers.share("bob", "box", false),
+    /Only the computer's owner can share it/,
+  );
+
+  await box.detach();
+  const waiting = await send(ben, "box");
+  const own = await send(ana, "box");
+  await host.computers.share("alice", "box", false);
+  assert.deepEqual(ben.last("runtimes.listed")?.runtimes, []);
+  await ben.request({ v: 1, type: "chat.open", chatId: waiting });
+  assert.match(
+    JSON.stringify(ben.last("chat.opened")?.events.at(-1)),
+    /stopped sharing/,
+  );
+  await ana.request({ v: 1, type: "chat.open", chatId: own });
+  assert.equal(
+    ana
+      .last("chat.opened")
+      ?.events.some((event) => event.type === "turn.failed"),
+    false,
+  );
+  await host.close();
+});
+
+test("a queued turn waits for its offline computer, runs when it is back, and can be cancelled", async () => {
+  const folder = await makeWorkspace({ "Roadmap.md": "Ship it.\n" });
+  const host = await WorkspaceHost.open(folder, options);
+  const mac = await FakeRuntime.attach(host, alice, "mac");
+  await mac.detach();
+  const ana = await person(host, "alice");
+  const chatId = await send(ana, "mac");
+  await eventually(() => ana.last("chat.changed")?.chat.status === "queued");
+  const back = await FakeRuntime.attach(host, alice, "mac");
+  const start = await back.waitFor("turn.start");
+  assert.equal(start.chatId, chatId);
+  await back.receive({
+    v: 1,
+    type: "turn.ended",
+    chatId,
+    turnId: start.turnId,
+    result: { kind: "finished", stopReason: "end_turn" },
+  });
+
+  await back.detach();
+  const turnId = randomUUID();
+  await ana.request({
+    v: 1,
+    type: "chat.send",
+    chatId,
+    turnId,
+    text: "Again",
+    context: null,
+  });
+  await ana.request({ v: 1, type: "chat.cancel", chatId, turnId });
+  const again = await FakeRuntime.attach(host, alice, "mac");
+  await host.idle();
+  assert.equal(
+    again.sent.some((message) => message.type === "turn.start"),
+    false,
+  );
+  assert.equal(ana.last("chat.changed")?.chat.status, "idle");
+  await host.close();
+});
+
+test("removing a computer fails the turns waiting for it", async () => {
+  const folder = await makeWorkspace({ "Roadmap.md": "Ship it.\n" });
+  const host = await WorkspaceHost.open(folder, options);
+  const mac = await FakeRuntime.attach(host, alice, "mac");
+  await mac.detach();
+  const ana = await person(host, "alice");
+  const chatId = await send(ana, "mac");
+  await host.computers.forget("mac");
+  await ana.request({ v: 1, type: "chat.open", chatId });
+  const last = ana.last("chat.opened")?.events.at(-1);
+  assert.equal(last?.type, "turn.failed");
+  assert.match(JSON.stringify(last), /That computer was removed/);
+  await host.close();
+});

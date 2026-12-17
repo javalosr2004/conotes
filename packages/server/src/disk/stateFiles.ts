@@ -12,7 +12,7 @@ const keptFiles = new Set([
   "order.json",
   "favorites.json",
 ]);
-const keptFolders = ["threads"];
+const keptFolders = ["threads", "jobs"];
 const privateFiles = new Set(["key"]);
 
 function isKept(path: string): boolean {

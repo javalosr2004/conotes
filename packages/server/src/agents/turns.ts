@@ -159,6 +159,30 @@ export class Turns {
     }
   }
 
+  async failQueued(
+    runtimeId: string,
+    error: string,
+    startedBy: (userId: string) => boolean = () => true,
+  ): Promise<void> {
+    for (const state of this.context.chats.busyStates()) {
+      for (const turn of state.turns) {
+        if (
+          turn.status !== "queued" ||
+          turn.agent.runtimeId !== runtimeId ||
+          !startedBy(turn.startedBy)
+        ) {
+          continue;
+        }
+        await this.context.chats.append(state.chatId, {
+          type: "turn.failed",
+          turnId: turn.turnId,
+          at: now(),
+          error,
+        });
+      }
+    }
+  }
+
   async disconnected(runtimeId: string): Promise<void> {
     for (const turn of this.onRuntime(runtimeId)) {
       await this.end(turn, {
@@ -226,13 +250,25 @@ export class Turns {
   }
 
   private async startReady(): Promise<void> {
+    let failed = false;
     for (const state of this.context.chats.busyStates()) {
       if (state.turns.some((turn) => turn.status === "running")) continue;
       const turn = state.turns.find((item) => item.status === "queued");
       if (turn === undefined) continue;
+      const refusal = this.refusal(turn);
+      if (refusal !== null) {
+        await this.context.chats.append(state.chatId, {
+          type: "turn.failed",
+          turnId: turn.turnId,
+          at: now(),
+          error: refusal,
+        });
+        failed = true;
+        continue;
+      }
       const runtime = this.context.runtimes.online(turn.agent.runtimeId);
       if (runtime === null) continue;
-      if (runtime.owner.userId !== turn.startedBy) continue;
+      if (!this.context.runtimes.usableBy(runtime, turn.startedBy)) continue;
       if (this.onRuntime(runtime.id).length >= runtime.status.maxTurns) {
         continue;
       }
@@ -243,6 +279,14 @@ export class Turns {
         resumeOf(state.turns, turn.agent),
       );
     }
+    if (failed) void this.kick();
+  }
+
+  private refusal(turn: TurnState): string | null {
+    if (!this.context.isMember(turn.startedBy)) {
+      return `${this.context.nameOf(turn.startedBy)} is no longer a member of this workspace`;
+    }
+    return null;
   }
 
   private async start(

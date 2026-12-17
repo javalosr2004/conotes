@@ -45,7 +45,10 @@ export const jobFileSchema = z.strictObject({
   prompt: jobPromptSchema,
   schedule: scheduleSchema.nullable(),
   paused: z.boolean(),
-  webhook: z.int().positive().nullable(),
+  webhook: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{16,64}$/)
+    .nullable(),
   since: timestampSchema,
 });
 

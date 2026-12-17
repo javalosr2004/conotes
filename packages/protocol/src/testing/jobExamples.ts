@@ -15,7 +15,7 @@ export const jobFile = {
   prompt: "Summarize yesterday's changes to Roadmap in Daily notes.",
   schedule: { cron: "0 9 * * 1-5", timeZone: "Europe/Berlin" },
   paused: false,
-  webhook: 2,
+  webhook: "k3Jd8sLq0Zp2Xw9a",
   since: ids.at,
 };
 

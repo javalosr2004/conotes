@@ -3,9 +3,9 @@ import type {
   RuntimeChange,
   RuntimeStatus,
   RuntimeSummary,
-  ServerMessage,
   ServerToRuntimeMessage,
 } from "@conotes/protocol";
+import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
 
 export interface RuntimeLink {
@@ -21,6 +21,7 @@ export interface Person {
 export interface RuntimeRecord {
   id: string;
   owner: Person;
+  shared: boolean;
   link: RuntimeLink | null;
   status: RuntimeStatus;
   mirrored: boolean;
@@ -31,6 +32,7 @@ export interface PairedComputer {
   id: string;
   name: string;
   publicKey: string;
+  shared: boolean;
 }
 
 export type SignInRequest = Extract<
@@ -42,7 +44,8 @@ export class Runtimes {
   private readonly records = new Map<string, RuntimeRecord>();
 
   constructor(
-    private readonly tell: (userId: string, message: ServerMessage) => void,
+    private readonly tabs: () => Iterable<Subscriber>,
+    private readonly isMember: (userId: string) => boolean,
     private readonly working: (runtimeId: string) => number,
   ) {}
 
@@ -61,6 +64,7 @@ export class Runtimes {
     const record = known ?? {
       id: runtimeId,
       owner,
+      shared: false,
       link,
       status,
       mirrored,
@@ -85,6 +89,7 @@ export class Runtimes {
     const record = {
       id: runtime.id,
       owner,
+      shared: runtime.shared,
       link: null,
       status,
       mirrored: true,
@@ -99,12 +104,29 @@ export class Runtimes {
     if (record === undefined) return null;
     this.records.delete(runtimeId);
     record.link = null;
-    this.tell(record.owner.userId, {
-      v: 1,
-      type: "runtimes.listed",
-      runtimes: this.summaries(record.owner.userId),
-    });
+    this.listAgain();
     return record;
+  }
+
+  share(userId: string, runtimeId: string, shared: boolean): void {
+    const record = this.records.get(runtimeId);
+    if (record === undefined) {
+      throw new RequestError("not-found", "No such computer");
+    }
+    if (record.owner.userId !== userId) {
+      throw new RequestError(
+        "forbidden",
+        "Only the computer's owner can share it",
+      );
+    }
+    record.shared = shared;
+    this.listAgain();
+  }
+
+  usableBy(record: RuntimeRecord, userId: string): boolean {
+    return (
+      record.owner.userId === userId || (record.shared && this.isMember(userId))
+    );
   }
 
   update(record: RuntimeRecord, status: RuntimeStatus): void {
@@ -144,7 +166,7 @@ export class Runtimes {
 
   summaries(userId: string): RuntimeSummary[] {
     return [...this.records.values()].flatMap((record) =>
-      record.owner.userId === userId ? [this.summary(record)] : [],
+      this.usableBy(record, userId) ? [this.summary(record)] : [],
     );
   }
 
@@ -153,7 +175,7 @@ export class Runtimes {
     if (record === undefined) {
       throw new RequestError("not-found", "No such computer");
     }
-    if (record.owner.userId !== userId) {
+    if (!this.usableBy(record, userId)) {
       throw new RequestError(
         "forbidden",
         "Only the computer's owner can use its agents",
@@ -255,17 +277,28 @@ export class Runtimes {
       id: record.id,
       owner: record.owner.userId,
       online: record.link !== null,
-      shared: false,
+      shared: record.shared,
       working: this.working(record.id),
       publicKey: record.publicKey,
     };
   }
 
   private changed(record: RuntimeRecord): void {
-    this.tell(record.owner.userId, {
-      v: 1,
-      type: "runtime.changed",
-      runtime: this.summary(record),
-    });
+    const runtime = this.summary(record);
+    for (const tab of this.tabs()) {
+      if (this.usableBy(record, tab.userId)) {
+        tab.send({ v: 1, type: "runtime.changed", runtime });
+      }
+    }
+  }
+
+  private listAgain(): void {
+    for (const tab of this.tabs()) {
+      tab.send({
+        v: 1,
+        type: "runtimes.listed",
+        runtimes: this.summaries(tab.userId),
+      });
+    }
   }
 }
