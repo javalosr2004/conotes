@@ -40,12 +40,17 @@ for (const screen of screens) {
       expect.soft(await overflowsOfPanel(page)).toEqual([]);
       await question.getByRole("button", { name: /^Keep/ }).click();
       await sidePanel(page).getByText("Kept it.").waitFor();
+      expect.soft(await overflowsOfPanel(page)).toEqual([]);
     });
 
     await step("a job with a long name fits the panel", async () => {
       await runLongJob(page);
       expect.soft(await overflowsOfPanel(page)).toEqual([]);
       await sidePanel(page).getByRole("button", { name: "All chats" }).click();
+      expect.soft(await overflowsOfPanel(page)).toEqual([]);
+      await sidePanel(page)
+        .getByRole("button", { name: "Jobs", exact: true })
+        .click();
       expect.soft(await overflowsOfPanel(page)).toEqual([]);
     });
   });

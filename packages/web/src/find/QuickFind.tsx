@@ -2,8 +2,10 @@ import "./find.css";
 import "../menus/menu.css";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactElement } from "react";
+import { useMayAddJobs } from "../jobs/useJobs";
 import { stepIndex } from "../menus/menuNavigation";
 import { useSlidingHighlight } from "../menus/useSlidingHighlight";
+import { showJobForm, showJobs } from "../side/panelState";
 import { useStore } from "../state/store";
 import { Icon } from "../ui/icons";
 import { Modal } from "../ui/Modal";
@@ -26,6 +28,7 @@ export function QuickFind(): ReactElement {
   const [active, setActive] = useState(0);
   const list = useRef<HTMLUListElement>(null);
   const listId = useId();
+  const mayAddJobs = useMayAddJobs();
 
   const wanted = query.trim();
 
@@ -54,11 +57,22 @@ export function QuickFind(): ReactElement {
         ? found.results
         : [];
   const searching = wanted !== "" && found?.query !== wanted;
-  const current = Math.min(active, results.length - 1);
+  const offersJob =
+    mayAddJobs &&
+    wanted.length >= 2 &&
+    ["new job", "jobs", "schedule"].some((words) =>
+      words.startsWith(wanted.toLowerCase()),
+    );
+  const count = results.length + (offersJob ? 1 : 0);
+  const current = Math.min(active, count - 1);
   const highlight = useSlidingHighlight(list, current, "[role='option']");
 
   const close = (): void => {
     openDialog(workspace, null);
+  };
+  const newJob = (): void => {
+    close();
+    workspace.side.update((panel) => showJobForm(showJobs(panel), null));
   };
   const choose = (result: FindItem | undefined): void => {
     if (result === undefined) return;
@@ -98,14 +112,15 @@ export function QuickFind(): ReactElement {
               event.preventDefault();
               setActive(
                 stepIndex(
-                  results.map(() => false),
+                  Array.from({ length: count }, () => false),
                   current,
                   event.key,
                 ),
               );
             } else if (event.key === "Enter") {
               event.preventDefault();
-              choose(results[current]);
+              if (offersJob && current === results.length) newJob();
+              else choose(results[current]);
             }
           }}
         />
@@ -158,6 +173,24 @@ export function QuickFind(): ReactElement {
               </span>
             </li>
           ))}
+          {offersJob && (
+            <li
+              id={`${listId}-${results.length}`}
+              role="option"
+              aria-selected={current === results.length}
+              className="find-result"
+              onPointerMove={() => {
+                if (current !== results.length) setActive(results.length);
+              }}
+              onClick={newJob}
+            >
+              <Icon name="clock" />
+              <span>
+                <strong>New job</strong>
+                <small>Give an agent instructions to run on a schedule</small>
+              </span>
+            </li>
+          )}
         </ul>
       </div>
     </Modal>

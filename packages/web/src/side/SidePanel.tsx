@@ -5,6 +5,7 @@ import { ChatPanel } from "../chat/ChatPanel";
 import { useNarrowScreen } from "../shell/useNarrowScreen";
 import { Icon } from "../ui/icons";
 import { useTabs, useWorkspace } from "../workspace/WorkspaceContext";
+import { showJobs } from "./panelState";
 import { useSide } from "./useSide";
 
 function SideSheet({
@@ -36,6 +37,7 @@ export function SidePanel(): ReactElement | null {
   const narrow = useNarrowScreen();
   const guest = workspace.account?.session.kind === "guest";
   const open = useSide((panel) => panel.open) && !guest;
+  const tab = useSide((panel) => panel.tab);
   const active = useTabs((tabs) => tabs.active);
   const shownPage = useRef(active);
 
@@ -53,7 +55,34 @@ export function SidePanel(): ReactElement | null {
   const body = (
     <>
       <div className="side-head">
-        <h2 className="side-title">Chat</h2>
+        <div className="side-tabs" role="group" aria-label="Show">
+          <button
+            type="button"
+            className="button side-tab"
+            aria-pressed={tab === "chats"}
+            onClick={() => {
+              workspace.side.update((panel) => ({
+                ...panel,
+                tab: "chats",
+                jobForm: null,
+              }));
+            }}
+          >
+            <Icon name="chat" />
+            Chats
+          </button>
+          <button
+            type="button"
+            className="button side-tab"
+            aria-pressed={tab === "jobs"}
+            onClick={() => {
+              workspace.side.update(showJobs);
+            }}
+          >
+            <Icon name="clock" />
+            Jobs
+          </button>
+        </div>
         <button
           type="button"
           className="button icon"

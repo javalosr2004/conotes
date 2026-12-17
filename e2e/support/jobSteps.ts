@@ -22,7 +22,7 @@ export async function openChatPanel(page: Page): Promise<void> {
 export async function startNewJob(page: Page): Promise<Locator> {
   await openChatPanel(page);
   const panel = sidePanel(page);
-  await panel.getByRole("button", { name: "All chats" }).click();
+  await panel.getByRole("button", { name: "Jobs", exact: true }).click();
   await panel.getByRole("button", { name: "New job" }).click();
   const form = panel.getByRole("form", { name: "New job" });
   await form.waitFor();

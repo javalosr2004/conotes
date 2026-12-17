@@ -1,22 +1,21 @@
-import { canEditAs } from "@conotes/core";
 import type { ChatSummary } from "@conotes/protocol";
 import type { ReactElement } from "react";
 import { agentName, signInWait, waitingFor } from "../agents/agentChoice";
 import { useAgents } from "../agents/useAgents";
 import { jobWords } from "../jobs/scheduleChoice";
 import { useJobs } from "../jobs/useJobs";
-import { showChat, showJobForm } from "../side/panelState";
+import { showChat } from "../side/panelState";
 import { useSide } from "../side/useSide";
 import { Icon } from "../ui/icons";
 import { WorkingDots } from "../ui/WorkingDots";
-import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";
+import { useWorkspace } from "../workspace/WorkspaceContext";
 
 const timeFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
 });
 
-function statusText(
+export function statusText(
   chat: ChatSummary,
   waiting: string | null,
   signingIn: boolean,
@@ -45,11 +44,6 @@ export function ChatList(): ReactElement {
   const workspace = useWorkspace();
   const chats = useAgents((state) => state.chats);
   const jobs = useJobs((state) => state.jobs);
-  const mayAddJobs = useWorkspaceState(
-    (state) =>
-      canEditAs(state.access.role) &&
-      workspace.account?.session.kind !== "guest",
-  );
   const jobByChat = new Map([...jobs.values()].map((job) => [job.chatId, job]));
   const runtimes = useAgents((state) => state.runtimes);
   const current = useSide((panel) => panel.chatId);
@@ -64,18 +58,6 @@ export function ChatList(): ReactElement {
     <div className="chat-list-view">
       <div className="chat-head">
         <h2 className="chat-title">Chats</h2>
-        {mayAddJobs && (
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              workspace.side.update((panel) => showJobForm(panel, null));
-            }}
-          >
-            <Icon name="clock" />
-            New job
-          </button>
-        )}
         <button
           type="button"
           className="button"
