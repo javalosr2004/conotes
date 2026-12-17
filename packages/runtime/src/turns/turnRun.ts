@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
   RequestError,
@@ -25,6 +25,7 @@ import {
   updateTool,
 } from "./toolCalls";
 import type { TextDiff, ToolState } from "./toolCalls";
+import { readCheckedFile, writeCheckedFile } from "./checkedFile";
 import { allInside, rootOf } from "./pathRoots";
 import type { Found, Roots } from "./pathRoots";
 import { answerOnSharedComputer, checkSharedFile } from "./sharedGuard";
@@ -118,7 +119,7 @@ export class TurnRun {
       },
       permission: (request) => this.permission(request),
       readFile: async (path) =>
-        readFile((await this.located(path, false)).real, "utf8"),
+        readCheckedFile((await this.located(path, false)).real),
       writeFile: (path, content) => this.writeFile(path, content),
       toolInput: (message) => {
         this.drafts.raw(message);
@@ -413,7 +414,7 @@ export class TurnRun {
   private async writeFile(path: string, content: string): Promise<void> {
     const found = await this.located(path, true);
     if (found.place) {
-      await writeFile(found.real, content);
+      await writeCheckedFile(found.real, content);
       return;
     }
     const editId = this.latestEdit;
@@ -425,7 +426,7 @@ export class TurnRun {
     await mkdir(dirname(found.real), { recursive: true });
     const { version, ...before } = await this.context.writing(async () => {
       const known = this.context.runtimeWrote(inside, content);
-      await writeFile(found.real, content);
+      await writeCheckedFile(found.real, content);
       return known;
     });
     this.context.send({
