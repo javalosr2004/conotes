@@ -4,6 +4,10 @@ import { noComments, reduceComments } from "../comments/commentsState";
 import type { CommentsState } from "../comments/commentsState";
 
 export type DocJson = Extract<ServerMessage, { type: "page.snapshot" }>["doc"];
+export type LinkedFrom = Extract<
+  ServerMessage,
+  { type: "page.links" }
+>["links"];
 
 export interface PageState {
   editor: EditorHandle | null;
@@ -13,6 +17,7 @@ export interface PageState {
   history: readonly HistoryEntry[] | null;
   preview: { entryId: string; doc: DocJson } | null;
   comments: CommentsState;
+  linkedFrom: LinkedFrom;
 }
 
 export const emptyPage: PageState = {
@@ -23,6 +28,7 @@ export const emptyPage: PageState = {
   history: null,
   preview: null,
   comments: noComments,
+  linkedFrom: [],
 };
 
 function newestFirst(entries: readonly HistoryEntry[]): HistoryEntry[] {
@@ -35,6 +41,9 @@ export function reducePage(
 ): PageState {
   const comments = reduceComments(state.comments, message);
   if (comments !== state.comments) return { ...state, comments };
+  if (message.type === "page.links") {
+    return { ...state, linkedFrom: message.links };
+  }
   if (message.type === "page.conflicts") {
     return { ...state, conflicts: message.conflicts.length };
   }

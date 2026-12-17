@@ -94,14 +94,32 @@
   font-size: 14.5px;
 }
 
-.button.page-files-item .icon {
+.page-files-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
   color: var(--muted);
+  font-size: 14px;
 }
 
-.page-files-item span {
+.page-files-text {
+  display: grid;
+  min-width: 0;
+  padding: 6px 0;
+  text-align: left;
+}
+
+.page-files-text span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.page-files-text .page-files-snippet {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 
 .doc-preview .conotes-prose {

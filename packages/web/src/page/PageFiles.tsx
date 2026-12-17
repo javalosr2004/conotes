@@ -4,26 +4,33 @@ import { Icon } from "../ui/icons";
 import { openEntry } from "../workspace/actions";
 import {
   childFolderOf,
+  entryById,
   fileChildren,
   pageChildren,
 } from "../workspace/pageTree";
 import { useTree, useWorkspace } from "../workspace/WorkspaceContext";
 import { entryIcon } from "../sidebar/entryIcon";
+import type { LinkedFrom } from "./pageState";
+
+interface Item {
+  entry: TreeEntry;
+  snippet: string;
+}
 
 function EntryList({
   label,
-  entries,
+  items,
 }: {
   label: string;
-  entries: readonly TreeEntry[];
+  items: readonly Item[];
 }): ReactElement | null {
   const workspace = useWorkspace();
-  if (entries.length === 0) return null;
+  if (items.length === 0) return null;
   return (
     <section className="page-files-group" aria-label={label}>
       <h2 className="page-files-label">{label}</h2>
       <ul>
-        {entries.map((entry) => (
+        {items.map(({ entry, snippet }) => (
           <li key={entry.path}>
             <button
               type="button"
@@ -32,8 +39,15 @@ function EntryList({
                 openEntry(workspace, entry);
               }}
             >
-              <Icon name={entryIcon(entry)} />
-              <span>{entry.title}</span>
+              <span className="page-files-icon">
+                {entry.icon ?? <Icon name={entryIcon(entry)} />}
+              </span>
+              <span className="page-files-text">
+                <span>{entry.title}</span>
+                {snippet !== "" && (
+                  <span className="page-files-snippet">{snippet}</span>
+                )}
+              </span>
             </button>
           </li>
         ))}
@@ -42,21 +56,29 @@ function EntryList({
   );
 }
 
+const withoutSnippet = (entry: TreeEntry): Item => ({ entry, snippet: "" });
+
 export function PageFiles({
   entry,
+  linkedFrom,
 }: {
   entry: TreeEntry;
+  linkedFrom: LinkedFrom;
 }): ReactElement | null {
   const tree = useTree();
   const folder = childFolderOf(entry);
-  if (folder === null) return null;
-  const pages = pageChildren(tree, folder);
-  const files = fileChildren(tree, folder);
-  if (pages.length === 0 && files.length === 0) return null;
+  const pages = folder === null ? [] : pageChildren(tree, folder);
+  const files = folder === null ? [] : fileChildren(tree, folder);
+  const linking = linkedFrom.flatMap(({ pageId, snippet }) => {
+    const from = entryById(tree, pageId);
+    return from?.kind === "page" ? [{ entry: from, snippet }] : [];
+  });
+  if (pages.length + files.length + linking.length === 0) return null;
   return (
     <div className="page-files">
-      <EntryList label="Pages" entries={pages} />
-      <EntryList label="Files" entries={files} />
+      <EntryList label="Pages" items={pages.map(withoutSnippet)} />
+      <EntryList label="Files" items={files.map(withoutSnippet)} />
+      <EntryList label="Linked from" items={linking} />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { chromium } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { agentStates } from "./support/agentStates";
+import { linkFromReadingList } from "./support/app";
 import { jobStates } from "./support/jobStates";
 import { fileSlug, newRunFolder } from "./support/evidence";
 import { screenFor, screens } from "./support/screens";
@@ -83,6 +84,17 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   ...agentStates,
   ...jobStates,
   ...signInStates,
+  linked: async (page) => {
+    const garden = page.url();
+    await page.goto(new URL("Reading%20list", garden).href);
+    await linkFromReadingList(page);
+    await page.goto(garden);
+    const linked = page.getByRole("region", { name: "Linked from" });
+    await linked.getByRole("button").waitFor();
+    await linked.evaluate((element) => {
+      element.scrollIntoView({ block: "center" });
+    });
+  },
   trash: async (page) => {
     await showSidebar(page);
     await page.getByRole("button", { name: "Trash", exact: true }).click();

@@ -73,3 +73,25 @@ export async function caretAtEnd(page: Page): Promise<void> {
     document.dispatchEvent(new Event("selectionchange"));
   });
 }
+
+export async function pasteText(page: Page, text: string): Promise<void> {
+  await editor(page).evaluate((element, pasted) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", pasted);
+    element.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, text);
+}
+
+export async function linkFromReadingList(page: Page): Promise<void> {
+  await caretAtEnd(page);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await pasteText(page, "Seeds for [the garden](Garden.md) beds.");
+  await expect(editor(page)).toContainText("Seeds for the garden beds.");
+}
