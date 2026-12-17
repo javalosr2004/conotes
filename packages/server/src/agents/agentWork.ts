@@ -143,6 +143,9 @@ export class AgentWork {
       people: base.people,
       mayOpen: (userId, pageId) =>
         base.pathOf(pageId) !== null && base.roleOn(userId, pageId) !== null,
+      pageExists: (pageId) => base.pathOf(pageId) !== null,
+      readsAll: base.isMember,
+      nameOf: base.nameOf,
     });
     this.mentions = new Mentions({
       context,
