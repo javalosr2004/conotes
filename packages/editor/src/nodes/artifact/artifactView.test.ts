@@ -11,27 +11,40 @@ function button(dom: HTMLElement, label: string): HTMLElement {
   return found;
 }
 
-test("an inline artifact shows its frame, and a link shows a card that can turn inline", () => {
+test("an HTML artifact shows in its frame, links are cards, and an SVG is a plain picture", () => {
   const view = mountView(
     parseMarkdown(
-      "![Rainfall](rainfall.html)\n\n[Schedule](schedule.html)\n\n![Layout](layout.svg)\n",
+      "![Rainfall](rainfall.html)\n\n[Schedule](schedule.html)\n\n[Layout](layout.svg)\n\n![Beds](beds.svg)\n",
     ).doc,
   );
-  const [frame, card, svg] = [...view.dom.querySelectorAll("figure")];
-  assert.ok(frame !== undefined && card !== undefined && svg !== undefined);
-  assert.ok(frame.querySelector("iframe[sandbox='allow-scripts']"));
+  const [frame, card, svgCard, extra] = [
+    ...view.dom.querySelectorAll("figure"),
+  ];
+  assert.ok(frame !== undefined && card !== undefined && svgCard !== undefined);
+  assert.equal(extra, undefined);
+  assert.equal(
+    frame.querySelector("iframe[sandbox='allow-scripts']")?.getAttribute("src"),
+    "rainfall.html?embed",
+  );
   assert.ok(card.classList.contains("is-card"));
+  assert.ok(svgCard.classList.contains("is-card"));
   assert.equal(card.querySelector("iframe, img"), null);
-  assert.equal(svg.querySelector("img")?.getAttribute("src"), "layout.svg");
-  assert.equal(svg.querySelector("iframe"), null);
+  assert.equal(
+    view.dom.querySelector(".image img")?.getAttribute("src"),
+    "beds.svg",
+  );
+
   button(card, "Show inline").click();
+  const svgCardNow = view.dom.querySelectorAll("figure")[2];
+  assert.ok(svgCardNow instanceof HTMLElement);
+  button(svgCardNow, "Show inline").click();
   assert.equal(
     serializeDoc(view.state.doc),
-    "![Rainfall](rainfall.html)\n\n![Schedule](schedule.html)\n\n![Layout](layout.svg)\n",
+    "![Rainfall](rainfall.html)\n\n![Schedule](schedule.html)\n\n![Layout](layout.svg)\n\n![Beds](beds.svg)\n",
   );
   const turned = view.dom.querySelectorAll("figure")[1];
-  assert.ok(turned?.querySelector("iframe"));
   assert.ok(turned instanceof HTMLElement);
+  assert.ok(turned.querySelector("iframe"));
   button(turned, "Show as link").click();
   assert.match(
     serializeDoc(view.state.doc),

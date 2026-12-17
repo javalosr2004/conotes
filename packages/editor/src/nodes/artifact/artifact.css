@@ -58,13 +58,6 @@
   flex: 1;
 }
 
-.artifact-image {
-  display: block;
-  max-width: 100%;
-  max-height: 70vh;
-  margin: 0 auto;
-}
-
 .artifact figcaption button {
   flex: none;
   min-height: 26px;

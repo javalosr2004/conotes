@@ -102,6 +102,16 @@ export function linkTarget(href: string): "artifact" | "page" | null {
   return null;
 }
 
+export function framesInline(href: string): boolean {
+  return (
+    linkTarget(href) === "artifact" &&
+    href
+      .replace(/[?#].*$/, "")
+      .toLowerCase()
+      .endsWith(".html")
+  );
+}
+
 function closingIndex(tokens: readonly Token[], open: number): number {
   let depth = 0;
   for (let i = open; i < tokens.length; i += 1) {
@@ -233,7 +243,7 @@ export function createMarkdownTokenizer(): MarkdownParserEngine {
 
   const imageOnlyParagraph = (state: StateCore, image: Token): Token | null => {
     const href = String(image.attrGet("src") ?? "");
-    if (linkTarget(href) !== "artifact" || image.attrGet("title") !== null) {
+    if (!framesInline(href) || image.attrGet("title") !== null) {
       return null;
     }
     const artifact = new state.Token("artifact", "", 0);

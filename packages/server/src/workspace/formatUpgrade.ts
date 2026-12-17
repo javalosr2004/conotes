@@ -1,31 +1,37 @@
-import { readdir, readFile } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
-import { showArtifactsInline } from "@conotes/core";
-import { writeAtomically } from "../disk/files";
+import { artifactsShownInline } from "@conotes/core";
+import { workspaceFileSchema, workspaceFormatVersion } from "@conotes/protocol";
+import { readTextOrNull, writeAtomically } from "../disk/files";
+import type { WritePause } from "../disk/writePause";
+import type { LivePages } from "../sync/livePages";
+import { serverAuthor } from "../sync/pageFiles";
+import { statePath } from "./workspaceFolder";
 
-async function markdownPages(folder: string): Promise<string[]> {
-  const entries = await readdir(folder, {
-    recursive: true,
-    withFileTypes: true,
-  });
-  return entries
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
-    .map((entry) => join(entry.parentPath, entry.name))
-    .filter((path) =>
-      relative(folder, path)
-        .split(sep)
-        .every((part) => !part.startsWith(".") && part !== "node_modules"),
-    );
+export interface UpgradedWorkspace {
+  folder: string;
+  pageIds: readonly string[];
+  pages: LivePages;
+  pause: WritePause;
 }
 
 export async function upgradeWorkspaceFormat(
-  folder: string,
-  scratchFolder: string,
-  from: number,
+  workspace: UpgradedWorkspace,
 ): Promise<void> {
-  if (from >= 2) return;
-  for (const path of await markdownPages(folder)) {
-    const upgraded = showArtifactsInline(await readFile(path, "utf8"));
-    if (upgraded !== null) await writeAtomically(scratchFolder, path, upgraded);
+  const path = statePath(workspace.folder, "workspace.json");
+  const text = await readTextOrNull(path);
+  if (text === null) return;
+  const stored = workspaceFileSchema.parse(JSON.parse(text));
+  if (stored.formatVersion >= workspaceFormatVersion) return;
+  for (const pageId of workspace.pageIds) {
+    await workspace.pages.applyAs(pageId, serverAuthor, (page) =>
+      artifactsShownInline(page.doc),
+    );
   }
+  const upgraded = { ...stored, formatVersion: workspaceFormatVersion };
+  await workspace.pause.during(() =>
+    writeAtomically(
+      statePath(workspace.folder, "tmp"),
+      path,
+      `${JSON.stringify(upgraded, null, 2)}\n`,
+    ),
+  );
 }

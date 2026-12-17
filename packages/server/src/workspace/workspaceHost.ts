@@ -1,4 +1,3 @@
-import { readdir } from "node:fs/promises";
 import { ownerAccess, withoutMarkdownExtension } from "@conotes/core";
 import type { ClientMessage, ServerMessage } from "@conotes/protocol";
 import { WorkspaceAccess } from "../access/workspaceAccess";
@@ -34,6 +33,7 @@ import { MissingPages } from "./missingPages";
 import { emptyTree, pageFilePath, scanTree } from "./scanTree";
 import type { FileCache, Tree } from "./scanTree";
 import { treeChanges } from "./treeChanges";
+import { catchUpOnOpen } from "./catchUpOnOpen";
 import { prepareWorkspaceFolder, statePath } from "./workspaceFolder";
 
 export type { AccessRequest, HostOptions, Listener } from "./tabs";
@@ -200,7 +200,13 @@ export class WorkspaceHost {
       );
       host.favorites = await readFavorites(folder);
       await host.rescanNow();
-      await host.recover();
+      await catchUpOnOpen({
+        folder,
+        tree: () => host.tree,
+        pages: host.pages,
+        pause: state.pause,
+        rescan: () => host.rescanNow(),
+      });
       await host.agents.load();
       return host;
     } catch (error) {
@@ -449,18 +455,6 @@ export class WorkspaceHost {
       "deleted",
       unsaved !== null,
     );
-    await this.rescanNow();
-  }
-
-  private async recover(): Promise<void> {
-    const names = await readdir(statePath(this.folder, "log")).catch(
-      (): string[] => [],
-    );
-    for (const name of names) {
-      const pageId = name.replace(/\.base$/, "");
-      if (pageId === name || !this.tree.byId.has(pageId)) continue;
-      await this.pages.withPage(pageId, () => Promise.resolve());
-    }
     await this.rescanNow();
   }
 

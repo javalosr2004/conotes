@@ -2,6 +2,7 @@ import { realpath } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, isAbsolute, join, relative, sep } from "node:path";
 import { workspacePathSchema } from "@conotes/protocol";
+import { sendEmbeddedArtifact, wantsEmbedding } from "./embeddedArtifact";
 import { notFound, refuseWrites, sendFile } from "./staticFile";
 
 const text = "text/plain; charset=utf-8";
@@ -110,9 +111,14 @@ export async function respondWithWorkspaceFile(
     notFound(response);
     return;
   }
-  await sendFile(request, response, file, {
+  const headers = {
     "Content-Type": workspaceContentType(path),
     "Cache-Control": "no-cache",
     "Content-Security-Policy": sandboxFor(path),
-  });
+  };
+  if (/\.html?$/i.test(path) && wantsEmbedding(request)) {
+    await sendEmbeddedArtifact(request, response, file, headers);
+  } else {
+    await sendFile(request, response, file, headers);
+  }
 }

@@ -154,8 +154,9 @@ test("spaces at the edges of a line are not part of the saved text", () => {
 test("an artifact written as an image shows inline, as a link it is a card", () => {
   const cases: [string, string, boolean | null][] = [
     ["![Rainfall](rainfall.html)\n", "artifact", true],
-    ["![Layout](Sketches/layout.svg)\n", "artifact", true],
+    ["![Layout](Sketches/layout.svg)\n", "paragraph", null],
     ["[Schedule](schedule.html)\n", "artifact", false],
+    ["[Layout](layout.svg)\n", "artifact", false],
     ["![North bed](north.png)\n", "paragraph", null],
     ['![Rainfall](rainfall.html "Rain")\n', "paragraph", null],
     ["See ![Rainfall](rainfall.html) here.\n", "paragraph", null],
@@ -180,4 +181,8 @@ test("a paragraph holding only an image of an artifact becomes the inline artifa
     doc(nodes.artifact.create({ href: "a.html", title: "A", inline: false })),
   );
   assert.equal(card.firstChild?.attrs.inline, false);
+  const svg = normalizeDoc(
+    doc(nodes.artifact.create({ href: "b.svg", title: "B", inline: true })),
+  );
+  assert.equal(serializeDoc(svg), "![B](b.svg)\n");
 });

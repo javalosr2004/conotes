@@ -1,3 +1,4 @@
+import { shownInline } from "@conotes/core";
 import type { Node } from "prosemirror-model";
 import type { EditorView, NodeView } from "prosemirror-view";
 import { fileName, stringAttr } from "../../schema/attrs";
@@ -5,10 +6,6 @@ import type { FileLinks } from "../nodeViews";
 
 export function artifactSandbox(href: string): string {
   return /\.html?(?:[?#]|$)/i.test(href) ? "allow-scripts" : "";
-}
-
-function isSvg(href: string): boolean {
-  return /\.svg(?:[?#]|$)/i.test(href);
 }
 
 function button(doc: Document, label: string, run: () => void): HTMLElement {
@@ -19,27 +16,45 @@ function button(doc: Document, label: string, run: () => void): HTMLElement {
   return element;
 }
 
-function inlineBody(
+const frameHeight = { min: 80, max: 1600 };
+
+function embeddedUrl(url: string): string {
+  const [address = "", fragment] = url.split(/(?=#)/);
+  const query = address.includes("?") ? "&embed" : "?embed";
+  return `${address}${query}${fragment ?? ""}`;
+}
+
+function heightOf(data: unknown): number | null {
+  if (typeof data !== "object" || data === null) return null;
+  const height: unknown = Reflect.get(data, "conotesHeight");
+  if (typeof height !== "number" || !Number.isFinite(height)) return null;
+  return Math.min(frameHeight.max, Math.max(frameHeight.min, height));
+}
+
+function inlineFrame(
   doc: Document,
   href: string,
   title: string,
   links: FileLinks,
-): HTMLElement {
-  if (isSvg(href)) {
-    const image = doc.createElement("img");
-    image.className = "artifact-image";
-    image.alt = title;
-    image.src = links.fileUrl(href);
-    return image;
-  }
+): { frame: HTMLIFrameElement; stop: () => void } {
   const frame = doc.createElement("iframe");
   frame.className = "artifact-frame";
   frame.title = title;
   frame.loading = "lazy";
   frame.setAttribute("sandbox", artifactSandbox(href));
   frame.setAttribute("referrerpolicy", "no-referrer");
-  frame.src = links.fileUrl(href);
-  return frame;
+  frame.src = embeddedUrl(links.fileUrl(href));
+  const onMessage = (event: MessageEvent): void => {
+    if (event.source !== frame.contentWindow) return;
+    const height = heightOf(event.data);
+    if (height !== null) frame.style.height = `${String(height)}px`;
+  };
+  const window = doc.defaultView;
+  window?.addEventListener("message", onMessage);
+  return {
+    frame,
+    stop: () => window?.removeEventListener("message", onMessage),
+  };
 }
 
 export function artifactNodeView(
@@ -72,7 +87,12 @@ export function artifactNodeView(
       button(doc, inline ? "Show as link" : "Show inline", () => {
         const pos = getPos();
         if (pos === undefined) return;
-        view.dispatch(view.state.tr.setNodeAttribute(pos, "inline", !inline));
+        const shown = inline
+          ? node.type.create({ ...node.attrs, inline: false })
+          : shownInline(node);
+        view.dispatch(
+          view.state.tr.replaceWith(pos, pos + node.nodeSize, shown),
+        );
       }),
     );
   }
@@ -83,9 +103,11 @@ export function artifactNodeView(
   );
   header.append(...actions);
   figure.append(header);
-  if (inline) figure.append(inlineBody(doc, href, title, links));
+  const embedded = inline ? inlineFrame(doc, href, title, links) : null;
+  if (embedded !== null) figure.append(embedded.frame);
   return {
     dom: figure,
+    destroy: () => embedded?.stop(),
     stopEvent: (event) =>
       event.target instanceof Element &&
       event.target.closest("button") !== null,

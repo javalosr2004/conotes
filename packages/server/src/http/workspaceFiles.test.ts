@@ -63,6 +63,29 @@ test("files are served with the key, a type and a sandbox", async () => {
   assert.equal(script.headers.get("content-type"), "text/plain; charset=utf-8");
 });
 
+test("an artifact shown in a page also reports its height, in the same sandbox", async () => {
+  const { url, cookie } = await serving();
+  const headers = { Cookie: cookie };
+  const plain = await fetch(`${url}/files/Garden/chart.html`, { headers });
+  assert.equal(await plain.text(), "<script>document.title = 'ran'</script>");
+  const shown = await fetch(`${url}/files/Garden/chart.html?embed`, {
+    headers,
+  });
+  const body = await shown.text();
+  assert.ok(body.startsWith("<script>document.title = 'ran'</script>"));
+  assert.match(body, /conotesHeight/);
+  assert.equal(
+    Number(shown.headers.get("content-length")),
+    Buffer.byteLength(body),
+  );
+  assert.equal(
+    shown.headers.get("content-security-policy"),
+    "sandbox allow-scripts; connect-src 'none'",
+  );
+  const svg = await fetch(`${url}/files/Garden/beds.svg?embed`, { headers });
+  assert.doesNotMatch(await svg.text(), /conotesHeight/);
+});
+
 test("files outside the workspace and hidden files are never served", async () => {
   const { url, cookie } = await serving();
   const headers = { Cookie: cookie };

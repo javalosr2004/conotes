@@ -66,4 +66,4 @@ export {
   objectMark,
 } from "./anchors/anchorText";
 export type { DocText, Range } from "./anchors/anchorText";
-export { showArtifactsInline } from "./markdown/inlineArtifacts";
+export { artifactsShownInline, shownInline } from "./markdown/inlineArtifacts";

@@ -5,7 +5,6 @@ import { workspaceFileSchema, workspaceFormatVersion } from "@conotes/protocol";
 import type { WorkspaceFile } from "@conotes/protocol";
 import { stateFolderName } from "@conotes/core";
 import { readTextOrNull } from "../disk/files";
-import { upgradeWorkspaceFormat } from "./formatUpgrade";
 
 const serverOwned = [
   "log/",
@@ -38,19 +37,6 @@ export async function prepareWorkspaceFolder(
     const known = workspaceFileSchema.parse(JSON.parse(existing));
     if (identity !== undefined && identity.id !== known.id) {
       throw new Error(`${folder} holds another workspace`);
-    }
-    if (known.formatVersion < workspaceFormatVersion) {
-      await upgradeWorkspaceFormat(
-        folder,
-        statePath(folder, "tmp"),
-        known.formatVersion,
-      );
-      const upgraded = { ...known, formatVersion: workspaceFormatVersion };
-      await writeFile(
-        statePath(folder, "workspace.json"),
-        `${JSON.stringify(upgraded, null, 2)}\n`,
-      );
-      return { ...upgraded, name: identity?.name ?? known.name };
     }
     return { ...known, name: identity?.name ?? known.name };
   }

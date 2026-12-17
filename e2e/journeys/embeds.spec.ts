@@ -50,10 +50,24 @@ for (const width of [390, 1440]) {
       },
     );
 
-    await step("an inline artifact runs walled off in the page", async () => {
-      const frame = page.frameLocator('iframe[title="Rainfall"]');
-      await expect(frame.locator("#out")).toHaveText("yes");
-    });
+    await step(
+      "an inline artifact runs walled off, sized to what it shows",
+      async () => {
+        const frame = page.frameLocator('iframe[title="Rainfall"]');
+        await expect(frame.locator("#out")).toHaveText("yes");
+        const element = editor(page).locator('iframe[title="Rainfall"]');
+        const height = () =>
+          element.evaluate((node) => node.getBoundingClientRect().height);
+        await expect.poll(height).toBeLessThan(400);
+        expect(await height()).toBeGreaterThanOrEqual(80);
+        const fitted = await height();
+        await page.evaluate(() => {
+          window.postMessage({ conotesHeight: 1500 }, "*");
+        });
+        await page.waitForTimeout(100);
+        expect(await height()).toBe(fitted);
+      },
+    );
 
     await step("a linked artifact is a compact card", async () => {
       const card = editor(page).locator(".artifact.is-card");

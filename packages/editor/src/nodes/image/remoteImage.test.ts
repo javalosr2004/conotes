@@ -39,7 +39,7 @@ test("a remote image waits for consent and then loads in a walled-off frame", ()
   );
   assert.equal(place.querySelectorAll("iframe").length, 0);
   assert.equal(
-    place.querySelector(".artifact-image")?.getAttribute("src"),
+    place.querySelector(".image:not(.is-remote) img")?.getAttribute("src"),
     "/files/beds.svg",
   );
   assert.equal(

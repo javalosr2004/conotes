@@ -3,7 +3,8 @@ import type { Node, NodeType } from "prosemirror-model";
 import { chartSpecSchema } from "@conotes/protocol";
 import type { ChartSpec } from "@conotes/protocol";
 import { emptyChart, schema } from "../schema/schema";
-import { linkTarget, normalizeHref } from "./blockTokens";
+import { framesInline, linkTarget, normalizeHref } from "./blockTokens";
+import { shownInline } from "./inlineArtifacts";
 
 const containersNeedingContent = new Set([
   "doc",
@@ -126,7 +127,7 @@ export function canonicalChart(spec: unknown): ChartSpec {
 function artifactFromImage(only: Node | null): Node | null {
   if (only?.type.name !== "image" || only.marks.length > 0) return null;
   const src = stringAttr(only, "src");
-  if (only.attrs.title !== null || linkTarget(src) !== "artifact") return null;
+  if (only.attrs.title !== null || !framesInline(src)) return null;
   return nodeType("artifact").create({
     href: src,
     title: stringAttr(only, "alt"),
@@ -228,8 +229,8 @@ function normalizeLink(node: Node): Node | null {
     return nodeType("page_chip").create({ href, title });
   }
   if (target === "artifact") {
-    const inline = node.attrs.inline === true;
-    return nodeType("artifact").create({ href, title, inline });
+    const artifact = nodeType("artifact").create({ href, title });
+    return node.attrs.inline === true ? shownInline(artifact) : artifact;
   }
   const link = schema.marks.link.create({ href, title: null });
   const label = title.trim() === "" ? href || "link" : title;
