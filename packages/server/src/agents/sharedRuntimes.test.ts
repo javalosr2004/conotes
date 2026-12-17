@@ -345,3 +345,54 @@ test("a computer's owner never writes with a member's role through that member's
   assert.deepEqual(results, ["rejected"]);
   await host.close();
 });
+
+test("a message to a computer that is unshared or gone after a restart fails at once", async () => {
+  const folder = await makeWorkspace({ "Roadmap.md": "Ship it.\n" });
+  const box = {
+    runtime: {
+      id: "box",
+      name: "Box",
+      publicKey: fakeRuntimeKey,
+      shared: true,
+    },
+    owner: alice,
+  };
+  const failure = async (
+    client: TestClient,
+    chatId: string,
+  ): Promise<string> => {
+    await client.request({
+      v: 1,
+      type: "chat.send",
+      chatId,
+      turnId: randomUUID(),
+      text: "Hi",
+      context: null,
+    });
+    await client.request({ v: 1, type: "chat.open", chatId });
+    const events = client.last("chat.opened")?.events ?? [];
+    const failed = events.findLast((event) => event.type === "turn.failed");
+    return failed?.type === "turn.failed" ? failed.error : "";
+  };
+  let host = await WorkspaceHost.open(folder, { ...options, computers: [box] });
+  const ben = await person(host, "bob");
+  const chatId = randomUUID();
+  await ben.request({
+    v: 1,
+    type: "chat.create",
+    chatId,
+    agent: { runtimeId: "box", agent: "fake" },
+  });
+  await host.computers.share("alice", "box", false);
+  assert.equal(
+    await failure(ben, chatId),
+    "Its owner stopped sharing that computer",
+  );
+  await host.close();
+  host = await WorkspaceHost.open(folder, { ...options, computers: [] });
+  assert.equal(
+    await failure(await person(host, "bob"), chatId),
+    "That computer was removed",
+  );
+  await host.close();
+});

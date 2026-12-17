@@ -214,6 +214,9 @@ export class WorkspaceHost {
         pause: state.pause,
         rescan: () => host.rescanNow(),
       });
+      if (options.computers !== undefined) {
+        host.agents.runtimes.listed(options.computers, workspace.name);
+      }
       await host.agents.load();
       return host;
     } catch (error) {

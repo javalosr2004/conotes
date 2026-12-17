@@ -3,6 +3,7 @@ import type { Access } from "@conotes/core";
 import type { WorkspaceAccess } from "../access/workspaceAccess";
 import type { Subscriber } from "../sync/livePages";
 import type { Clock } from "../jobs/clock";
+import type { PairedComputer, Person } from "../agents/runtimes";
 
 export interface Listener extends Subscriber {
   name: string;
@@ -39,6 +40,7 @@ export interface HostOptions {
   nameOf?: (userId: string) => string | null;
   accessOf?: (userId: string) => Access;
   identity?: { id: string; name: string };
+  computers?: readonly { runtime: PairedComputer; owner: Person }[];
   accessRequests?: (
     listener: Listener,
     message: AccessRequest,

@@ -42,6 +42,8 @@ export type SignInRequest = Extract<
 
 export class Runtimes {
   private readonly records = new Map<string, RuntimeRecord>();
+  private readonly removed = new Set<string>();
+  private complete = false;
 
   constructor(
     private readonly tabs: () => Iterable<Subscriber>,
@@ -99,10 +101,21 @@ export class Runtimes {
     this.changed(record);
   }
 
+  listed(
+    computers: readonly { runtime: PairedComputer; owner: Person }[],
+    workspace: string,
+  ): void {
+    for (const { runtime, owner } of computers) {
+      this.paired(runtime, owner, workspace);
+    }
+    this.complete = true;
+  }
+
   forget(runtimeId: string): RuntimeRecord | null {
     const record = this.records.get(runtimeId);
     if (record === undefined) return null;
     this.records.delete(runtimeId);
+    this.removed.add(runtimeId);
     record.link = null;
     this.listAgain();
     return record;
@@ -121,6 +134,18 @@ export class Runtimes {
     }
     record.shared = shared;
     this.listAgain();
+  }
+
+  unusableReason(runtimeId: string, userId: string): string | null {
+    const record = this.records.get(runtimeId);
+    if (record === undefined) {
+      return this.complete || this.removed.has(runtimeId)
+        ? "That computer was removed"
+        : null;
+    }
+    return this.usableBy(record, userId)
+      ? null
+      : "Its owner stopped sharing that computer";
   }
 
   usableBy(record: RuntimeRecord, userId: string): boolean {

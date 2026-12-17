@@ -117,6 +117,13 @@ export async function startTeamServer(
         WorkspaceHost.open(folder, {
           ...options.hostOptions,
           identity: { id: record.id, name: record.name },
+          computers: store.runtimes.inWorkspace(workspaceId).map((paired) => ({
+            runtime: paired,
+            owner: {
+              userId: paired.ownerId,
+              name: store.accounts.user(paired.ownerId)?.name ?? "Someone",
+            },
+          })),
           accessOf: (userId) => accessOf(store, workspaceId, userId),
           nameOf: (userId) => store.accounts.user(userId)?.name ?? null,
           accessRequests: (listener, message) =>
@@ -127,12 +134,6 @@ export async function startTeamServer(
       )
       .then((host) => {
         store.workspaces.markFolderMade(workspaceId);
-        for (const paired of store.runtimes.inWorkspace(workspaceId)) {
-          host.computers.paired(paired, {
-            userId: paired.ownerId,
-            name: store.accounts.user(paired.ownerId)?.name ?? "Someone",
-          });
-        }
         return host;
       });
     hosts.set(workspaceId, opening);

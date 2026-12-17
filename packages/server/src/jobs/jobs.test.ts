@@ -416,3 +416,40 @@ test("another member never sees someone's job, its chat or its webhook", async (
   assert.ok(!JSON.stringify(ben.messages).includes("/hooks/"));
   await host.close();
 });
+
+test("a run on a computer that was removed or unshared fails at once instead of waiting", async () => {
+  const { open, roles } = await setup();
+  roles.set("ben", "editor");
+  const host = await open();
+  const mac = await FakeRuntime.attach(host, ana, "mac");
+  const box = await FakeRuntime.attach(host, ana, "box");
+  await host.computers.share("ana", "box", true);
+  const anaTab = await person(host);
+  const benTab = await person(host, "ben");
+  const onMac = await createJob(anaTab, mac.id);
+  const onBox = await createJob(benTab, box.id, { name: "Ben's digest" });
+  await host.computers.forget("mac");
+  await host.computers.share("ana", "box", false);
+  const failure = async (
+    client: TestClient,
+    job: { jobId: string; chatId: string },
+  ): Promise<string> => {
+    await client.request({
+      v: 1,
+      type: "job.runNow",
+      jobId: job.jobId,
+      turnId: randomUUID(),
+    });
+    await client.request({ v: 1, type: "chat.open", chatId: job.chatId });
+    const events = client.last("chat.opened")?.events ?? [];
+    const failed = events.find((event) => event.type === "turn.failed");
+    return failed?.type === "turn.failed" ? failed.error : "";
+  };
+  assert.equal(await failure(anaTab, onMac), "That computer was removed");
+  assert.equal(
+    await failure(benTab, onBox),
+    "Its owner stopped sharing that computer",
+  );
+  assert.deepEqual(jobStarts(box), []);
+  await host.close();
+});

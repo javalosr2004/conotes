@@ -249,7 +249,7 @@ export class AgentWork {
     if (this.runtimes.forget(runtimeId) === null) return;
     this.feed.detach(runtimeId);
     await this.turns.disconnected(runtimeId);
-    await this.turns.failQueued(runtimeId, "That computer was removed");
+    await this.turns.kick();
   }
 
   async shareRuntime(
@@ -259,15 +259,8 @@ export class AgentWork {
   ): Promise<void> {
     this.runtimes.share(userId, runtimeId, shared);
     this.feed.refreshSoon();
-    if (shared) await this.turns.kick();
-    else {
-      this.people.unshared(runtimeId);
-      await this.turns.failQueued(
-        runtimeId,
-        "Its owner stopped sharing that computer",
-        (startedBy) => startedBy !== userId,
-      );
-    }
+    if (!shared) this.people.unshared(runtimeId);
+    await this.turns.kick();
   }
 
   async handle(listener: Subscriber, message: AgentRequest): Promise<void> {

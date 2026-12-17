@@ -159,30 +159,6 @@ export class Turns {
     }
   }
 
-  async failQueued(
-    runtimeId: string,
-    error: string,
-    startedBy: (userId: string) => boolean = () => true,
-  ): Promise<void> {
-    for (const state of this.context.chats.busyStates()) {
-      for (const turn of state.turns) {
-        if (
-          turn.status !== "queued" ||
-          turn.agent.runtimeId !== runtimeId ||
-          !startedBy(turn.startedBy)
-        ) {
-          continue;
-        }
-        await this.context.chats.append(state.chatId, {
-          type: "turn.failed",
-          turnId: turn.turnId,
-          at: now(),
-          error,
-        });
-      }
-    }
-  }
-
   async disconnected(runtimeId: string): Promise<void> {
     for (const turn of this.onRuntime(runtimeId)) {
       await this.end(turn, {
@@ -268,7 +244,6 @@ export class Turns {
       }
       const runtime = this.context.runtimes.online(turn.agent.runtimeId);
       if (runtime === null) continue;
-      if (!this.context.runtimes.usableBy(runtime, turn.startedBy)) continue;
       if (this.onRuntime(runtime.id).length >= runtime.status.maxTurns) {
         continue;
       }
@@ -286,7 +261,10 @@ export class Turns {
     if (!this.context.isMember(turn.startedBy)) {
       return `${this.context.nameOf(turn.startedBy)} is no longer a member of this workspace`;
     }
-    return null;
+    return this.context.runtimes.unusableReason(
+      turn.agent.runtimeId,
+      turn.startedBy,
+    );
   }
 
   private async start(
