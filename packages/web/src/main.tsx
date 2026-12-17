@@ -10,6 +10,9 @@ import "./global.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Start } from "./app/Start";
+import { takePickerHint } from "./places/pickers";
+
+takePickerHint();
 
 const root = document.getElementById("root");
 if (root !== null) {

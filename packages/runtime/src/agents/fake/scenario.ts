@@ -68,6 +68,7 @@ const actionStepSchema = z.discriminatedUnion("type", [
     locations: z.array(locationSchema).exactOptional(),
   }),
   z.strictObject({ type: z.literal("sayMode") }),
+  z.strictObject({ type: z.literal("sayWhere") }),
   z.strictObject({
     type: z.literal("writeFile"),
     path: pathSchema,
@@ -105,6 +106,7 @@ export const scenarioSchema = z.strictObject({
 
 export const sessionRecordSchema = z.strictObject({
   cwd: z.string().min(1),
+  additionalDirectories: z.array(z.string().min(1)).optional(),
   history: z.array(updateStepSchema),
   mcpServers: z.array(z.unknown()),
   meta: z.unknown().optional(),

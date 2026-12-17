@@ -7,6 +7,7 @@ import {
   claudeCodeEnv,
   directWritesEnv,
   modesEnv,
+  noExtraFoldersEnv,
   noHttpMcpEnv,
   scenarioEnv,
   signInEnv,
@@ -36,6 +37,7 @@ const connection = fakeAgent({
   directWrites: process.env[directWritesEnv] === "1",
   mcpOverHttp: process.env[noHttpMcpEnv] !== "1",
   claudeCode: process.env[claudeCodeEnv] === "1",
+  extraFolders: process.env[noExtraFoldersEnv] !== "1",
   ...(process.env[modesEnv] === undefined
     ? {}
     : {

@@ -1,5 +1,9 @@
 import { agentChoice, anchor, ids, sealed, secrets } from "./examples";
 import { runtimeStatus as status } from "./socketExamples";
+import {
+  placeRuntimeToServerMessages,
+  placeServerToRuntimeMessages,
+} from "./placeExamples";
 
 const turn = { v: 1, chatId: ids.chat, turnId: ids.turn };
 const edit = { ...turn, editId: "e2" };
@@ -124,6 +128,7 @@ export const runtimeToServerMessages = [
     requestId: "c3",
     action: { kind: "resolve", threadId: ids.thread },
   },
+  ...placeRuntimeToServerMessages,
 ];
 
 export const serverToRuntimeMessages = [
@@ -140,6 +145,7 @@ export const serverToRuntimeMessages = [
       selection: anchor,
     },
     resume: { sessionId: "sess-1" },
+    pages: [ids.page],
   },
   {
     ...turn,
@@ -271,4 +277,5 @@ export const serverToRuntimeMessages = [
     sealed,
   },
   { v: 1, type: "agent.signInCancel", agent: "claude-code" },
+  ...placeServerToRuntimeMessages,
 ];

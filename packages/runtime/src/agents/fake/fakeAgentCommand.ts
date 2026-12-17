@@ -11,6 +11,7 @@ export const noHttpMcpEnv = "CONOTES_FAKE_AGENT_NO_HTTP_MCP";
 export const claudeCodeEnv = "CONOTES_FAKE_AGENT_CLAUDE_CODE";
 export const signInEnv = "CONOTES_FAKE_AGENT_SIGN_IN";
 export const modesEnv = "CONOTES_FAKE_AGENT_MODES";
+export const noExtraFoldersEnv = "CONOTES_FAKE_AGENT_NO_EXTRA_FOLDERS";
 
 export interface FakeAgent {
   scenario: Scenario;
@@ -18,6 +19,7 @@ export interface FakeAgent {
   directWrites?: boolean;
   mcpOverHttp?: boolean;
   claudeCode?: boolean;
+  extraFolders?: boolean;
   signIn?: FakeSignIn;
   modes?: { current: string; available: string[] };
   askingMode?: string;
@@ -44,6 +46,7 @@ export function fakeAgentCommand(
       ...(agent.directWrites === true ? { [directWritesEnv]: "1" } : {}),
       ...(agent.mcpOverHttp === false ? { [noHttpMcpEnv]: "1" } : {}),
       ...(agent.claudeCode === true ? { [claudeCodeEnv]: "1" } : {}),
+      ...(agent.extraFolders === false ? { [noExtraFoldersEnv]: "1" } : {}),
       ...(agent.signIn === undefined
         ? {}
         : { [signInEnv]: JSON.stringify(agent.signIn) }),

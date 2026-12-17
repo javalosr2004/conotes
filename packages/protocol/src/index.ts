@@ -254,3 +254,33 @@ export {
   workspacesFileSchema,
   type WorkspacesFile,
 } from "./files/workspacesFile";
+export {
+  defaultLevelSchema,
+  placeLabelSchema,
+  placeListSchema,
+  placeSchema,
+  placesAnswerSchema,
+  placesChangeSchema,
+  placesRequestSchema,
+  placesServerKeySchema,
+  placesShowRequestSchema,
+  placesShownSchema,
+  placesViewSchema,
+  placeViewSchema,
+  type DefaultLevel,
+  type Place,
+  type PlaceLabel,
+  type PlacesAnswer,
+  type PlacesChange,
+  type PlacesRequest,
+  type PlacesShowRequest,
+  type PlacesShown,
+  type PlacesView,
+  type PlaceView,
+} from "./places/places";
+export {
+  placesFileSchema,
+  workspacePlacesSchema,
+  type PlacesFile,
+  type WorkspacePlaces,
+} from "./files/placesFile";

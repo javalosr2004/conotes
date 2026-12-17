@@ -1,12 +1,15 @@
 import {
   folderAnswerSchema,
   homeViewSchema,
+  placesAnswerSchema,
   workspaceRefSchema,
 } from "@conotes/protocol";
 import type {
   FolderAnswer,
   FolderListRequest,
   HomeView,
+  PlacesAnswer,
+  PlacesRequest,
   WorkspaceRef,
 } from "@conotes/protocol";
 import { anything, askServer } from "../accounts/accountApi";
@@ -23,6 +26,17 @@ export async function listFolders(
     "/api/home/folders",
     request,
     folderAnswerSchema,
+  );
+  return answer.ok
+    ? answer.value
+    : { kind: "failed", message: answer.error.message };
+}
+
+export async function askPlaces(request: PlacesRequest): Promise<PlacesAnswer> {
+  const answer = await askServer(
+    "/api/home/places",
+    request,
+    placesAnswerSchema,
   );
   return answer.ok
     ? answer.value

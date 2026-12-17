@@ -12,11 +12,8 @@ import { errorText } from "./agents/agentHost";
 import { AgentHosts } from "./agents/agentHosts";
 import { SignIns } from "./agents/signIns";
 import { installCatalogAgent, resolveAgents } from "./agents/agentStates";
-import type {
-  AgentOptions,
-  AgentProblem,
-  ResolvedAgent,
-} from "./agents/agentStates";
+import { AgentProblems } from "./agents/agentProblems";
+import type { AgentOptions, ResolvedAgent } from "./agents/agentStates";
 import { catalog as defaultCatalog } from "./agents/catalog";
 import type { CatalogAgent } from "./agents/catalog";
 import { ComputerSettings, changedSettings } from "./settings/runtimeSettings";
@@ -26,7 +23,11 @@ import type { ToolBridge } from "./tools/toolBridge";
 import { callConotesTool } from "./tools/conotesTools";
 import type { ToolResult } from "./tools/conotesTools";
 import { promptText, systemPrompt } from "./turns/turnPrompt";
-import { rejectionNote, TurnRun } from "./turns/turnRun";
+import { TurnRun } from "./turns/turnRun";
+import { deliverToTurn } from "./turns/turnMessages";
+import { placesShownFor } from "./places/placesAnswers";
+import { forgetChatPlaces, turnPlaces, whereNote } from "./places/turnPlaces";
+import type { RuntimePlaces, SessionWhere } from "./places/turnPlaces";
 import type { Mirror } from "./mirror/mirror";
 import { withMirror } from "./mirror/personMirrors";
 import type { PersonMirrors } from "./mirror/personMirrors";
@@ -53,17 +54,21 @@ export interface RuntimeOptions {
   keys?: RuntimeKeyFile;
   signInTimeoutMs?: number;
   signInRetryMs?: number;
+  places?: RuntimePlaces;
 }
 
 interface Place {
   folder: string;
   watcher: FolderWatcher | null;
   mirror: string | undefined;
+  where: SessionWhere;
+  places: string[];
 }
 
 interface ChatSession {
   agent: string;
   sessionId: string | null;
+  where: string;
   notes: string[];
 }
 
@@ -72,9 +77,12 @@ export class Runtime {
   private readonly signIns: SignIns;
   private readonly chats = new Map<string, ChatSession>();
   private readonly turns = new Map<string, TurnRun>();
-  private readonly problems = new Map<string, AgentProblem>();
+  private readonly problems = new AgentProblems(() => {
+    void this.announce();
+  });
   private readonly learned = new Map<string, AgentOptions>();
   private readonly sessionModes = new Map<string, ModeChoice | null>();
+  private readonly extraFolders = new Map<string, boolean>();
   private agents: ResolvedAgent[] = [];
   private watcher: FolderWatcher | null = null;
   private tools: ConotesMcp | null = null;
@@ -105,9 +113,7 @@ export class Runtime {
         this.report();
       },
       signedIn: async (agent) => {
-        if (this.problems.get(agent)?.state === "needs-sign-in") {
-          this.problems.delete(agent);
-        }
+        this.problems.signedIn(agent);
         await this.refresh();
       },
     });
@@ -184,7 +190,13 @@ export class Runtime {
       ...this.allowed(),
       ...(localApp === undefined ? {} : { localApp }),
       maxTurns: this.settings.maxTurns,
-      agents: this.agents.map((agent) => this.signIns.describe(agent.status)),
+      agents: this.agents.map((agent) => {
+        const extraFolders = this.extraFolders.get(agent.status.id);
+        return {
+          ...this.signIns.describe(agent.status),
+          ...(extraFolders === undefined ? {} : { extraFolders }),
+        };
+      }),
     };
   }
 
@@ -199,38 +211,18 @@ export class Runtime {
       case "chat.deleted":
         this.chats.delete(message.chatId);
         this.tools?.forget({ chatId: message.chatId });
+        void forgetChatPlaces(this.options.places, message.chatId);
         return;
       case "permission.answer":
-        this.turns
-          .get(message.turnId)
-          ?.answerPermission(message.requestId, message.optionId);
-        return;
       case "question.answer":
-        this.turns
-          .get(message.turnId)
-          ?.answerQuestion(message.questionId, message.answer);
-        return;
       case "edit.opened":
-        this.turns.get(message.turnId)?.longEdit.opened(message.editId, null);
-        return;
       case "edit.refused":
-        this.turns
-          .get(message.turnId)
-          ?.longEdit.opened(message.editId, message.error);
-        return;
       case "comment.acted":
-        this.turns.get(message.turnId)?.commentActed(message);
+      case "file.result":
+        deliverToTurn(this.turns, message, (chatId, text) => {
+          this.chat(chatId).notes.push(text);
+        });
         return;
-      case "file.result": {
-        const turn = this.turns.get(message.by.turnId);
-        if (turn !== undefined) turn.fileResult(message);
-        else if (message.result.kind === "rejected") {
-          this.chat(message.by.chatId).notes.push(
-            rejectionNote(message.path, message.result.reason),
-          );
-        }
-        return;
-      }
       case "runtime.configure":
         void this.configure(message.change);
         return;
@@ -248,6 +240,11 @@ export class Runtime {
       case "agent.signInSecret":
       case "agent.signInCancel":
         this.signIns.receive(message);
+        return;
+      case "places.show":
+        void placesShownFor(this.options.places, message).then(
+          this.options.send,
+        );
         return;
     }
   }
@@ -285,7 +282,7 @@ export class Runtime {
   private chat(chatId: string): ChatSession {
     const existing = this.chats.get(chatId);
     if (existing !== undefined) return existing;
-    const created: ChatSession = { agent: "", sessionId: null, notes: [] };
+    const created = { agent: "", sessionId: null, where: "", notes: [] };
     this.chats.set(chatId, created);
     return created;
   }
@@ -295,7 +292,7 @@ export class Runtime {
       this.catalog,
       this.settings,
       this.options.home,
-      this.problems,
+      this.problems.known,
       this.learned,
     );
   }
@@ -310,29 +307,6 @@ export class Runtime {
     this.options.send({ v: 1, type: "runtime.status", status: this.status() });
   }
 
-  private needsSignIn(agent: string): void {
-    if (this.problems.get(agent)?.state === "needs-sign-in") return;
-    this.signIns.forgetEnded(agent);
-    const name =
-      this.agents.find((item) => item.status.id === agent)?.status.name ??
-      agent;
-    this.setProblem(
-      agent,
-      this.hosts.signInMethods(agent).length > 0
-        ? { state: "needs-sign-in" }
-        : {
-            state: "needs-sign-in",
-            message: `Sign in to ${name} in a terminal on this computer, then try again`,
-          },
-    );
-  }
-
-  private setProblem(agent: string, problem: AgentProblem | null): void {
-    if (problem === null) this.problems.delete(agent);
-    else this.problems.set(agent, problem);
-    void this.announce();
-  }
-
   private async configure(change: RuntimeChange): Promise<void> {
     const fromServer = this.options.server !== undefined;
     if (
@@ -345,7 +319,7 @@ export class Runtime {
     if (change.kind === "agent.install") {
       const entry = this.catalog.find((item) => item.id === change.agent);
       await installCatalogAgent(this.options.home, entry, (problem) => {
-        this.setProblem(change.agent, problem);
+        this.problems.set(change.agent, problem);
       });
       return;
     }
@@ -354,20 +328,30 @@ export class Runtime {
     await this.computer.change((settings) => changedSettings(settings, change));
   }
 
-  private async placeOf(mirror: string | undefined): Promise<Place> {
-    if (mirror === undefined) {
-      return { folder: this.options.folder, watcher: this.watcher, mirror };
-    }
-    if (this.options.people === undefined) {
+  private async placeOf(message: TurnStart): Promise<Place> {
+    const { mirror } = message;
+    if (mirror !== undefined && this.options.people === undefined) {
       throw new Error("This computer keeps no mirrors for other people");
     }
-    const opened = await this.options.people.open(mirror);
-    return { folder: opened.folder, watcher: opened, mirror };
+    const opened =
+      mirror === undefined ? null : await this.options.people?.open(mirror);
+    const folder = opened?.folder ?? this.options.folder;
+    const allowed = mirror === undefined || this.allowed().membersUnlimited;
+    return {
+      folder,
+      watcher: opened ?? this.watcher,
+      mirror,
+      ...(await turnPlaces(
+        allowed ? this.options.places : undefined,
+        message,
+        folder,
+      )),
+    };
   }
 
   private async runTurn(message: TurnStart): Promise<void> {
     const { chatId, turnId } = message;
-    const place = await this.placeOf(message.mirror).catch((error: unknown) => {
+    const place = await this.placeOf(message).catch((error: unknown) => {
       this.options.send({
         v: 1,
         chatId,
@@ -384,6 +368,7 @@ export class Runtime {
       folder: place.folder,
       mirror: place.mirror,
       confined: place.mirror !== undefined && !this.allowed().membersUnlimited,
+      places: place.places,
       send: (sent) => {
         this.options.send(withMirror(sent, place.mirror));
       },
@@ -396,7 +381,7 @@ export class Runtime {
     this.turns.set(message.turnId, turn);
     try {
       await watcher?.ready();
-      const stopReason = await this.promptTurn(message, turn);
+      const stopReason = await this.promptTurn(message, turn, place.where);
       turn.finish();
       await this.settled();
       this.options.send({
@@ -420,6 +405,7 @@ export class Runtime {
   private async promptTurn(
     message: TurnStart,
     turn: TurnRun,
+    where: SessionWhere,
   ): Promise<StopReason> {
     const agent = message.agent.agent;
     const entry = this.catalog.find((item) => item.id === agent);
@@ -427,10 +413,18 @@ export class Runtime {
       message.mirror === undefined ? {} : (entry?.sessionMetaForOthers ?? {});
     const signedIn = <T>(work: () => Promise<T>): Promise<T | null> =>
       this.signIns.untilSignedIn(agent, turn.cancelSignal, work, () => {
-        this.needsSignIn(agent);
+        const name = this.agents.find((item) => item.status.id === agent)
+          ?.status.name;
+        const fromTheWeb = this.hosts.signInMethods(agent).length > 0;
+        if (this.problems.needsSignIn(agent, name ?? agent, fromTheWeb)) {
+          this.signIns.forgetEnded(agent);
+        }
       });
+    const chat = this.chat(message.chatId);
+    const whereKey = JSON.stringify(where);
     const opened = await signedIn(async () => {
       const host = await this.hosts.get(agent);
+      this.capable(agent, host.extraFolders);
       const tools = () =>
         this.tools?.serversFor(
           host,
@@ -440,18 +434,18 @@ export class Runtime {
       const resume = message.resume?.sessionId ?? null;
       return {
         host,
-        session: await openSession(host, resume, turn, tools, meta),
+        session: await openSession(host, resume, turn, tools, meta, {
+          where,
+          moved: chat.where !== whereKey,
+        }),
       };
     });
     if (opened === null) return "cancelled";
     const { host, session } = opened;
-    const chat = this.chat(message.chatId);
     chat.agent = agent;
     chat.sessionId = session.sessionId;
-    const problem = this.problems.get(agent);
-    if (problem !== undefined && problem.state !== "installing") {
-      this.setProblem(agent, null);
-    }
+    chat.where = whereKey;
+    this.problems.started(agent);
     await configureSession(host, session, message.agent, (options) => {
       this.learned.set(agent, options);
       void this.announce();
@@ -473,12 +467,19 @@ export class Runtime {
     if (turn.cancelled) return "cancelled";
     const prompt =
       (session.resumed ? "" : systemPrompt(!host.streamsToolInput)) +
+      whereNote(where, turn.folder) +
       turn.takeNotes() +
       promptText(message.input);
     return (
       (await signedIn(() => host.prompt(session.sessionId, prompt))) ??
       "cancelled"
     );
+  }
+
+  private capable(agent: string, extraFolders: boolean): void {
+    if (this.extraFolders.get(agent) === extraFolders) return;
+    this.extraFolders.set(agent, extraFolders);
+    this.report();
   }
 
   private cancelWhere(match: (turn: TurnRun) => boolean): void {

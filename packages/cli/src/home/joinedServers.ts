@@ -3,6 +3,7 @@ import { forgetConnection, loadConnections } from "@conotes/runtime";
 import type {
   CatalogAgent,
   ComputerSettings,
+  PlacesStore,
   ToolBridge,
 } from "@conotes/runtime";
 import { ApiRefusal } from "@conotes/server";
@@ -17,6 +18,7 @@ export interface JoinOptions {
   catalog?: readonly CatalogAgent[] | undefined;
   pollMs?: number | undefined;
   openBrowser: (url: string) => void;
+  places: PlacesStore;
 }
 
 type Joining =
@@ -65,6 +67,7 @@ export class JoinedServers {
             {
               state: "joined",
               server,
+              runtimeId: connection.runtimeId,
               workspaceId: connection.workspaceId,
               workspaceName: connection.workspaceName,
               owner: connection.owner,
@@ -141,6 +144,7 @@ export class JoinedServers {
       home: this.options.home,
       mirrorRoot: this.options.mirrorRoot,
       toolBridge: this.options.toolBridge,
+      places: this.options.places,
       signal: stop.signal,
       ...(this.localApp === undefined ? {} : { localApp: this.localApp }),
       ...(this.options.catalog === undefined

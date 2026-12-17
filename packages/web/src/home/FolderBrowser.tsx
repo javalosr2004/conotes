@@ -19,6 +19,7 @@ export function FolderBrowser({
   list,
   shortcuts,
   choose,
+  files = false,
   onChoose,
   onClose,
 }: {
@@ -27,6 +28,7 @@ export function FolderBrowser({
   list: (request: FolderListRequest) => Promise<FolderAnswer>;
   shortcuts: readonly FolderShortcut[];
   choose: string;
+  files?: boolean;
   onChoose: (path: string) => Promise<string | null>;
   onClose: () => void;
 }): ReactElement {
@@ -42,13 +44,13 @@ export function FolderBrowser({
 
   useEffect(() => {
     let current = true;
-    void list({ path, hidden, files: false }).then((answer) => {
+    void list({ path, hidden, files }).then((answer) => {
       if (current) setShown({ path, hidden, answer });
     });
     return () => {
       current = false;
     };
-  }, [list, path, hidden]);
+  }, [list, path, hidden, files]);
 
   const loading = shown?.path !== path || shown.hidden !== hidden;
   const answer = shown?.answer ?? null;
@@ -57,6 +59,14 @@ export function FolderBrowser({
   const go = (next: string | null): void => {
     setProblem(null);
     setPath(next);
+  };
+  const pick = (chosen: string): void => {
+    setBusy(true);
+    setProblem(null);
+    void onChoose(chosen).then((error) => {
+      setBusy(false);
+      setProblem(error);
+    });
   };
 
   return (
@@ -121,22 +131,27 @@ export function FolderBrowser({
             </button>
           </div>
         ) : answer.listing.entries.length === 0 ? (
-          <p className="folder-note">No folders in here</p>
+          <p className="folder-note">
+            {files ? "Nothing in here" : "No folders in here"}
+          </p>
         ) : (
-          <ul className="folder-list" aria-label="Folders">
+          <ul className="folder-list" aria-label={files ? "Files" : "Folders"}>
             {answer.listing.entries.map((entry) => (
               <li key={entry.name}>
                 <button
                   type="button"
                   className="folder-row"
+                  disabled={busy}
                   onClick={() => {
-                    go(joinPath(answer.listing.path, entry.name));
+                    const next = joinPath(answer.listing.path, entry.name);
+                    if (entry.kind === "file") pick(next);
+                    else go(next);
                   }}
                 >
-                  <Icon name="folder" />
+                  <Icon name={entry.kind} />
                   <span className="folder-name">{entry.name}</span>
                   {entry.link && <span className="folder-link">Link</span>}
-                  <Icon name="chevron" />
+                  {entry.kind === "folder" && <Icon name="chevron" />}
                 </button>
               </li>
             ))}
@@ -152,25 +167,21 @@ export function FolderBrowser({
               setHidden(event.currentTarget.checked);
             }}
           />
-          Show hidden folders
+          {files ? "Show hidden" : "Show hidden folders"}
         </label>
         <FormError message={problem} />
-        <button
-          type="button"
-          className="button primary"
-          disabled={listing === null || loading || busy}
-          onClick={() => {
-            if (listing === null) return;
-            setBusy(true);
-            setProblem(null);
-            void onChoose(listing.path).then((error) => {
-              setBusy(false);
-              setProblem(error);
-            });
-          }}
-        >
-          {choose}
-        </button>
+        {!files && (
+          <button
+            type="button"
+            className="button primary"
+            disabled={listing === null || loading || busy}
+            onClick={() => {
+              if (listing !== null) pick(listing.path);
+            }}
+          >
+            {choose}
+          </button>
+        )}
       </div>
     </Modal>
   );

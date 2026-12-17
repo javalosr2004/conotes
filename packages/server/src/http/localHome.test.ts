@@ -79,6 +79,10 @@ async function setUp() {
       calls.push(`configure ${request.server}`);
       return Promise.resolve();
     },
+    places: (request) => {
+      calls.push(`places of ${request.workspaceId}`);
+      return Promise.resolve({ kind: "failed", message: "No places here" });
+    },
   };
   const server = await startServer({
     webAppFolder: web,
@@ -265,6 +269,17 @@ test("home requests reach the home, and open tabs hear the new list first", asyn
     kind: "failed",
     message: "Nothing at /nowhere",
   });
+  const places = await post("/api/home/places", {
+    server: "local",
+    workspaceId: kitchen.id,
+    chatId: null,
+    pages: [],
+    change: null,
+  });
+  assert.deepEqual(await places.json(), {
+    kind: "failed",
+    message: "No places here",
+  });
   assert.deepEqual(calls, [
     "create Notes in /Users/ana/CoNotes",
     "create Taken in /Users/ana",
@@ -272,6 +287,7 @@ test("home requests reach the home, and open tabs hear the new list first", asyn
     `forget ${kitchen.id}`,
     "join https://team.example",
     "leave https://team.example",
+    `places of ${kitchen.id}`,
   ]);
   tab.close();
 });

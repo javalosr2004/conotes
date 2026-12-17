@@ -43,6 +43,23 @@ function resumeOf(
   return null;
 }
 
+export function pagesAbove(
+  input: TurnInput,
+  pageAt: AgentContext["pageAt"],
+): string[] {
+  const page =
+    input.kind === "message" || input.kind === "comment" ? input.page : null;
+  if (page === null) return [];
+  const folders = page.path.split("/").slice(0, -1);
+  const above = folders.map((_name, index) =>
+    pageAt(`${folders.slice(0, index + 1).join("/")}.md`),
+  );
+  return [
+    page.pageId,
+    ...above.toReversed().flatMap((ref) => (ref === null ? [] : [ref.pageId])),
+  ];
+}
+
 export class Turns {
   readonly running = new Map<string, RunningTurn>();
   private kicking: Promise<void> = Promise.resolve();
@@ -341,6 +358,7 @@ export class Turns {
       role,
       input,
       resume,
+      pages: pagesAbove(input, this.context.pageAt),
       ...(runtime.mirrored && runtime.owner.userId !== startedBy.userId
         ? { mirror: startedBy.userId }
         : {}),

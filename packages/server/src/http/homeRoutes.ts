@@ -3,6 +3,7 @@ import {
   folderListRequestSchema,
   newWorkspaceRequestSchema,
   openFolderRequestSchema,
+  placesRequestSchema,
   serverRequestSchema,
   serverSettingsRequestSchema,
   workspaceRefSchema,
@@ -13,6 +14,8 @@ import type {
   HomeView,
   NewWorkspaceRequest,
   OpenFolderRequest,
+  PlacesAnswer,
+  PlacesRequest,
   ServerSettingsRequest,
   WorkspaceRef,
 } from "@conotes/protocol";
@@ -31,6 +34,7 @@ export interface LocalHome {
   joinServer: (server: string) => Promise<void>;
   leaveServer: (server: string) => Promise<void>;
   configureServer: (request: ServerSettingsRequest) => Promise<void>;
+  places: (request: PlacesRequest) => Promise<PlacesAnswer>;
 }
 
 export async function answerHomeRequest(
@@ -72,6 +76,11 @@ export async function answerHomeRequest(
     case "/api/home/folders": {
       const body = await readJson(request, folderListRequestSchema);
       sendJson(response, await home.listFolder(body));
+      return;
+    }
+    case "/api/home/places": {
+      const body = await readJson(request, placesRequestSchema);
+      sendJson(response, await home.places(body));
       return;
     }
     case "/api/home/servers": {

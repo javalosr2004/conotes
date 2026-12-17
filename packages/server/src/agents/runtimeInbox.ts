@@ -9,6 +9,7 @@ import type { AgentWrites } from "./agentWrites";
 import type { LongEdits } from "./longEdits";
 import type { MirrorFeed } from "../mirror/mirrorFeed";
 import type { PersonMirrors } from "./personMirrors";
+import type { PlacesRelay } from "./placesRelay";
 import type { Person, RuntimeLink, RuntimeRecord } from "./runtimes";
 import type { Turns } from "./turns";
 
@@ -36,6 +37,7 @@ export class RuntimeInbox {
     private readonly parts: TurnParts,
     private readonly feed: MirrorFeed,
     private readonly people: PersonMirrors,
+    private readonly places: PlacesRelay,
   ) {}
 
   attach(
@@ -117,6 +119,9 @@ export class RuntimeInbox {
       );
     switch (message.type) {
       case "runtime.hello":
+        return;
+      case "places.shown":
+        this.places.shown(record, message);
         return;
       case "mirror.since":
         if (mirror !== null && record.link !== null) {

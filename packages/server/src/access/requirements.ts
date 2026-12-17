@@ -85,6 +85,7 @@ export function requirementsOf(message: ClientMessage): Requirement[] {
     case "job.webhook":
     case "job.runNow":
     case "job.delete":
+    case "places.show":
       return [member];
   }
 }

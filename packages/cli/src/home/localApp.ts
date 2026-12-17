@@ -4,9 +4,11 @@ import { basename, join } from "node:path";
 import { workspaceNameKey } from "@conotes/protocol";
 import type { HomeView, WorkspaceRef } from "@conotes/protocol";
 import {
+  answerPlaces,
   ComputerSettings,
   listFolder,
   loadConnections,
+  PlacesStore,
 } from "@conotes/runtime";
 import type { CatalogAgent, Runtime, ToolBridge } from "@conotes/runtime";
 import { ApiRefusal, LockHeld, startServer } from "@conotes/server";
@@ -57,6 +59,7 @@ export async function startLocalApp(
 ): Promise<LocalApp> {
   const defaultLocation = join(options.home, "CoNotes");
   const list = await WorkspaceList.load(options.home);
+  const places = new PlacesStore(options.home);
   const opened = new Map<string, Promise<LocalWorkspace>>();
   const renamed = new Map<string, string>();
   const servers = new JoinedServers({
@@ -67,6 +70,7 @@ export async function startLocalApp(
     catalog: options.catalog,
     pollMs: options.pollMs,
     openBrowser: options.openBrowser ?? (() => undefined),
+    places,
   });
   const openFolder = async (folder: string): Promise<LocalWorkspace> => {
     const known = opened.get(folder);
@@ -90,6 +94,7 @@ export async function startLocalApp(
         toolBridge: options.toolBridge,
         catalog: options.catalog,
         hostOptions: options.hostOptions,
+        places,
       }).catch((error: unknown) => {
         if (!(error instanceof LockHeld)) throw error;
         throw new ApiRefusal(
@@ -192,6 +197,23 @@ export async function startLocalApp(
     joinServer: (server) => servers.join(server),
     leaveServer: (server) => servers.leave(server),
     configureServer: (request) => servers.configure(request),
+    places: (request) => {
+      const known =
+        request.server === "local"
+          ? list.byId(request.workspaceId) !== null
+          : servers
+              .view()
+              .some(
+                (joined) =>
+                  joined.state === "joined" &&
+                  joined.server === request.server &&
+                  joined.workspaceId === request.workspaceId,
+              );
+      if (!known) {
+        throw new ApiRefusal("not-found", "No such workspace on this computer");
+      }
+      return answerPlaces(places, request, options.home);
+    },
   };
   const startFolder =
     options.folder === undefined ? null : await openExisting(options.folder);

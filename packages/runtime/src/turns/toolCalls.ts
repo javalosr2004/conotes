@@ -21,6 +21,7 @@ export interface ToolState {
   diffs: TextDiff[];
   conotes: ConotesTool | null;
   outside: boolean;
+  elsewhere: string[];
 }
 
 const conotesToolPattern =
@@ -44,6 +45,35 @@ function textField(
 
 export function expandsInShell(path: string): boolean {
   return /^[~$%]/.test(path);
+}
+
+export function insideAny(roots: readonly string[], path: string): boolean {
+  return roots.some(
+    (root) =>
+      path === root || path.startsWith(root.endsWith(sep) ? root : root + sep),
+  );
+}
+
+export function staysInside(
+  tool: ToolState,
+  places: readonly string[],
+): boolean {
+  return (
+    tool.paths.length + tool.elsewhere.length > 0 &&
+    (!tool.outside || tool.elsewhere.every((path) => insideAny(places, path)))
+  );
+}
+
+export function inPlaces(
+  folder: string,
+  places: readonly string[],
+  path: string,
+): boolean {
+  return (
+    isAbsolute(path) &&
+    workspacePath(folder, path) === null &&
+    insideAny(places, path)
+  );
 }
 
 export function workspacePath(folder: string, path: string): string | null {
@@ -78,7 +108,7 @@ function pathsOf(
   folder: string,
   call: ToolCall | ToolCallUpdate,
   input: Record<string, unknown>,
-): { paths: string[]; outside: boolean } {
+): { paths: string[]; outside: boolean; elsewhere: string[] } {
   const raw = [
     ...(call.locations ?? []).map((location) => location.path),
     ...(call.content ?? []).flatMap((item) =>
@@ -92,6 +122,10 @@ function pathsOf(
   return {
     paths: [...new Set(paths)].slice(0, 100),
     outside: inside.includes(null),
+    elsewhere: named
+      .filter((_path, index) => inside[index] === null)
+      .map((path) => (expandsInShell(path) ? path : resolve(folder, path)))
+      .slice(0, 100),
   };
 }
 
@@ -144,7 +178,7 @@ export function updateTool(
     update.rawInput === undefined
       ? state.rawInput
       : { ...state.rawInput, ...record(update.rawInput) };
-  const { paths, outside } = pathsOf(folder, update, rawInput);
+  const { paths, outside, elsewhere } = pathsOf(folder, update, rawInput);
   const name = state.name ?? toolNameOf(update);
   return {
     ...state,
@@ -159,6 +193,7 @@ export function updateTool(
     name,
     conotes: state.conotes ?? conotesToolOf(name),
     outside: state.outside || outside,
+    elsewhere: [...new Set([...state.elsewhere, ...elsewhere])].slice(0, 100),
   };
 }
 

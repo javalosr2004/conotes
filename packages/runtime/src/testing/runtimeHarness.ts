@@ -11,6 +11,7 @@ import { fakeCatalog } from "../agents/fake/fakeAgentCommand";
 import type { FakeAgent } from "../agents/fake/fakeAgentCommand";
 import { fakeWorkspaceFiles } from "../agents/fake/scenarios";
 import { Runtime } from "../runtime";
+import type { RuntimePlaces } from "../places/turnPlaces";
 import { sourceToolBridge } from "../tools/sourceToolBridge";
 
 type Sent = RuntimeToServerMessage;
@@ -53,7 +54,11 @@ export class RuntimeHarness {
 
   async restart(
     agents: Record<string, FakeAgent>,
-    options: { signInTimeoutMs?: number; signInRetryMs?: number } = {},
+    options: {
+      signInTimeoutMs?: number;
+      signInRetryMs?: number;
+      places?: RuntimePlaces;
+    } = {},
   ): Promise<Runtime> {
     await this.runtime?.close();
     this.runtime = await Runtime.start({
@@ -79,7 +84,12 @@ export class RuntimeHarness {
   startTurn(
     chatId: string,
     agent: string,
-    options: { text?: string; resume?: string; turnId?: string } = {},
+    options: {
+      text?: string;
+      resume?: string;
+      turnId?: string;
+      pages?: string[];
+    } = {},
   ): string {
     const turnId = options.turnId ?? randomUUID();
     this.send({
@@ -98,6 +108,7 @@ export class RuntimeHarness {
       },
       resume:
         options.resume === undefined ? null : { sessionId: options.resume },
+      ...(options.pages === undefined ? {} : { pages: options.pages }),
     });
     return turnId;
   }

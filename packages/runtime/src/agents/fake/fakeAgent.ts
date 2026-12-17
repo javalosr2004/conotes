@@ -39,6 +39,7 @@ interface FakeAgentOptions {
   directWrites?: boolean;
   mcpOverHttp?: boolean;
   claudeCode?: boolean;
+  extraFolders?: boolean;
   signIn?: FakeSignIn;
   modes?: { current: string; available: string[] };
 }
@@ -62,6 +63,14 @@ function asksForStream(meta: unknown): boolean {
     wanted.emitRawSDKMessages.some((filter) => filter.type === "stream_event")
   );
 }
+function directoriesOf(directories: string[] | null | undefined): {
+  additionalDirectories?: string[];
+} {
+  return directories == null || directories.length === 0
+    ? {}
+    : { additionalDirectories: directories };
+}
+
 const sessionIdPattern = /^[0-9a-f-]{36}$/;
 
 async function callTool(
@@ -88,6 +97,7 @@ export function fakeAgent({
   directWrites = false,
   mcpOverHttp = true,
   claudeCode = false,
+  extraFolders = true,
   signIn,
   modes,
 }: FakeAgentOptions): AgentApp {
@@ -115,6 +125,9 @@ export function fakeAgent({
     if (path === undefined || stateDir === undefined) return;
     const record: SessionRecord = {
       cwd: session.cwd,
+      ...(session.additionalDirectories === undefined
+        ? {}
+        : { additionalDirectories: session.additionalDirectories }),
       history: session.history,
       mcpServers: session.mcpServers,
       meta: session.meta,
@@ -251,6 +264,16 @@ export function fakeAgent({
         await send(client, sessionId, session, said);
         return undefined;
       }
+      case "sayWhere": {
+        const extra = session.additionalDirectories ?? [];
+        const said: UpdateStep = {
+          type: "text",
+          text: `Working in ${session.cwd}${extra.length === 0 ? "" : ` with ${extra.join(", ")}`}`,
+        };
+        session.history.push(said);
+        await send(client, sessionId, session, said);
+        return undefined;
+      }
       case "readFile": {
         const text = await readText(
           client,
@@ -337,6 +360,9 @@ export function fakeAgent({
         protocolVersion: PROTOCOL_VERSION,
         agentCapabilities: {
           loadSession: true,
+          ...(extraFolders
+            ? { sessionCapabilities: { additionalDirectories: {} } }
+            : {}),
           mcpCapabilities: { http: mcpOverHttp, sse: false },
           ...(claudeCode
             ? { _meta: { claudeCode: { promptQueueing: true } } }
@@ -358,6 +384,7 @@ export function fakeAgent({
       const sessionId = randomUUID();
       const session: Session = {
         cwd: params.cwd,
+        ...directoriesOf(params.additionalDirectories),
         history: [],
         turn: undefined,
         mcpServers: params.mcpServers,
@@ -377,6 +404,8 @@ export function fakeAgent({
         throw RequestError.sessionNotFound(params.sessionId);
       }
       session.cwd = params.cwd;
+      delete session.additionalDirectories;
+      Object.assign(session, directoriesOf(params.additionalDirectories));
       session.mcpServers = params.mcpServers;
       session.meta = params._meta;
       session.rawStream = asksForStream(params._meta);

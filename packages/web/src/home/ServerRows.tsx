@@ -12,6 +12,18 @@ function hostOf(server: string): string {
   return new URL(server).host;
 }
 
+function teamLink(
+  server: string,
+  workspaceId: string,
+  runtimeId: string,
+): string {
+  const hint = new URLSearchParams({
+    computer: runtimeId,
+    picker: window.location.origin,
+  });
+  return `${server}/w/${workspaceId}#${hint.toString()}`;
+}
+
 export function ServerRow({
   server,
   settingsFirst,
@@ -77,7 +89,7 @@ export function ServerRow({
     <li className="home-row">
       <a
         className="home-row-main home-row-open"
-        href={`${server.server}/w/${server.workspaceId}`}
+        href={teamLink(server.server, server.workspaceId, server.runtimeId)}
         target="_blank"
         rel="noreferrer"
       >

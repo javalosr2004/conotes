@@ -1,15 +1,15 @@
 import { z } from "zod";
-import { timestampSchema, workspaceIdSchema } from "../ids";
+import { runtimeIdSchema, timestampSchema, workspaceIdSchema } from "../ids";
 import { personNameSchema } from "../accounts/credentials";
 import { workspaceNameSchema } from "../accounts/accountRequests";
 import { pairingCodeSchema } from "../runtimes/pairing";
 import { joinedServerSettingsSchema } from "../runtimes/runtimeStatus";
 import { absolutePathSchema } from "./folders";
 
-const serverOriginSchema = z
+export const serverOriginSchema = z
   .url({ protocol: /^https?$/ })
   .refine(
-    (url) => new URL(url).origin === url,
+    (url) => URL.canParse(url) && new URL(url).origin === url,
     "a server is an origin such as https://notes.example.com",
   );
 
@@ -31,6 +31,7 @@ export const joinedServerSchema = z.discriminatedUnion("state", [
   z.strictObject({
     state: z.literal("joined"),
     server: serverOriginSchema,
+    runtimeId: runtimeIdSchema,
     workspaceId: workspaceIdSchema,
     workspaceName: z.string().min(1).max(200),
     owner: personNameSchema,

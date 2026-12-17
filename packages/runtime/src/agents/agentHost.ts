@@ -33,6 +33,11 @@ export interface SessionHandler {
   toolInput: (message: unknown) => void;
 }
 
+export interface SessionFolders {
+  cwd: string;
+  extraFolders: readonly string[];
+}
+
 export interface SignInMethod {
   id: string;
   name: string;
@@ -100,6 +105,7 @@ export class AgentHost {
   canLoad = false;
   speaksMcpOverHttp = false;
   streamsToolInput = false;
+  extraFolders = false;
   readonly stopped: Promise<string>;
 
   private constructor(
@@ -139,19 +145,22 @@ export class AgentHost {
     host.signInMethods = signInMethodsOf(initialized.authMethods ?? []);
     host.speaksMcpOverHttp =
       initialized.agentCapabilities?.mcpCapabilities?.http === true;
+    host.extraFolders =
+      initialized.agentCapabilities?.sessionCapabilities
+        ?.additionalDirectories != null;
     host.streamsToolInput =
       typeof initialized.agentCapabilities?._meta?.claudeCode === "object";
     return host;
   }
 
   async newSession(
-    cwd: string,
+    where: SessionFolders,
     handler: SessionHandler,
     mcpServers: McpServer[],
     meta: SessionMeta,
   ): Promise<OpenedSession> {
     const opened = await this.agent().request(methods.agent.session.new, {
-      cwd,
+      ...this.folders(where),
       mcpServers,
       ...this.meta(meta),
     });
@@ -165,7 +174,7 @@ export class AgentHost {
 
   async loadSession(
     sessionId: string,
-    cwd: string,
+    where: SessionFolders,
     handler: SessionHandler,
     mcpServers: McpServer[],
     meta: SessionMeta,
@@ -173,7 +182,7 @@ export class AgentHost {
     this.handlers.delete(sessionId);
     const loaded = await this.agent().request(methods.agent.session.load, {
       sessionId,
-      cwd,
+      ...this.folders(where),
       mcpServers,
       ...this.meta(meta),
     });
@@ -250,6 +259,15 @@ export class AgentHost {
   close(): void {
     this.connection?.close();
     this.child.kill();
+  }
+
+  private folders(where: SessionFolders): {
+    cwd: string;
+    additionalDirectories?: string[];
+  } {
+    return this.extraFolders && where.extraFolders.length > 0
+      ? { cwd: where.cwd, additionalDirectories: [...where.extraFolders] }
+      : { cwd: where.cwd };
   }
 
   private meta(extra: SessionMeta): { _meta?: SessionMeta } {

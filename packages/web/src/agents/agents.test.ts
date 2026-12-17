@@ -45,6 +45,15 @@ function queued(turnId: string, text: string): ChatEvent {
   };
 }
 
+test("a new chat keeps the id its folders were chosen under before it was sent", () => {
+  const { agents, sent } = harness();
+  const draft = "6f1e2d3c-4b5a-4968-8776-655443322110";
+  assert.equal(agents.start(agent, "Go", null, draft), draft);
+  assert.ok(
+    sent.every((message) => "chatId" in message && message.chatId === draft),
+  );
+});
+
 test("starting a chat creates, sends and opens it, and the pending message waits for its turn", () => {
   const { agents, sent, receive } = harness();
   const chatId = agents.start(agent, "Summarize this", null);

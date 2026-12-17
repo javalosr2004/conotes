@@ -42,6 +42,7 @@ export function sendMessage(
   agent: AgentChoice | null,
   text: string,
   withContext: boolean,
+  draftId?: string,
 ): void {
   const context = withContext ? currentContext(workspace) : null;
   if (chatId !== null) {
@@ -49,7 +50,7 @@ export function sendMessage(
     return;
   }
   if (agent === null) return;
-  const created = workspace.agents.start(agent, text, context);
+  const created = workspace.agents.start(agent, text, context, draftId);
   workspace.side.update((panel) => ({
     ...showChat(panel, created),
     draftAgent: null,
@@ -61,9 +62,10 @@ export function useSendMessage(): (
   agent: AgentChoice | null,
   text: string,
   withContext: boolean,
+  draftId?: string,
 ) => void {
   const workspace = useWorkspace();
-  return (chatId, agent, text, withContext) => {
-    sendMessage(workspace, chatId, agent, text, withContext);
+  return (chatId, agent, text, withContext, draftId) => {
+    sendMessage(workspace, chatId, agent, text, withContext, draftId);
   };
 }

@@ -5,6 +5,7 @@ import {
   ComputerSettings,
   Mirror,
   PersonMirrors,
+  PlacesStore,
   Runtime,
   conotesHome,
   forgetConnection,
@@ -36,6 +37,7 @@ export interface ConnectOptions {
   settleMs?: number;
   signal?: AbortSignal;
   showPairing: (prompt: PairingPrompt) => void;
+  places?: PlacesStore;
 }
 
 export interface ConnectedRuntime {
@@ -211,6 +213,11 @@ export async function connect(
     ...(options.localApp === undefined ? {} : { localApp: options.localApp }),
     mirror,
     people,
+    places: {
+      store: options.places ?? new PlacesStore(options.home),
+      server: serverOrigin(connection.server),
+      workspaceId: connection.workspaceId,
+    },
     keys: {
       publicKey: connection.publicKey,
       privateKey: connection.privateKey,

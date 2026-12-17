@@ -28,7 +28,11 @@ export async function startHome(): Promise<HomeApp> {
     here,
     toolBridge: sourceToolBridge(),
     catalog: fakeCatalog(
-      { agent: fakeAgent, locked: lockedAgent },
+      {
+        agent: fakeAgent,
+        locked: lockedAgent,
+        narrow: { ...fakeAgent, extraFolders: false },
+      },
       join(temporary, "agent"),
     ),
     pollMs: 100,

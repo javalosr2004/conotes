@@ -19,6 +19,8 @@ import type {
 import type { SessionHandler } from "../agents/agentHost";
 import {
   editTargetOf,
+  inPlaces,
+  staysInside,
   sourcesOf,
   startTool,
   updateTool,
@@ -42,6 +44,7 @@ export interface TurnContext {
   folder: string;
   mirror: string | undefined;
   confined: boolean;
+  places: readonly string[];
   send: (message: RuntimeToServerMessage) => void;
   permissionDefault: () => PermissionDefault;
   runtimeWrote: FolderWatcher["runtimeWrote"];
@@ -114,6 +117,9 @@ export class TurnRun {
       },
       permission: (request) => this.permission(request),
       readFile: async (path) => {
+        if (inPlaces(this.context.folder, this.context.places, path)) {
+          return readFile(path, "utf8");
+        }
         if (this.context.confined) {
           await checkSharedFile(this.folder, this.relative(path), false);
         }
@@ -263,7 +269,7 @@ export class TurnRun {
     }
     const policy = this.context.permissionDefault();
     const insideWorkspace =
-      workspaceKinds.has(tool.kind) && tool.paths.length > 0 && !tool.outside;
+      workspaceKinds.has(tool.kind) && staysInside(tool, this.context.places);
     if (
       allowOnce !== undefined &&
       (policy === "allow-all" ||
@@ -411,6 +417,10 @@ export class TurnRun {
   }
 
   private async writeFile(path: string, content: string): Promise<void> {
+    if (inPlaces(this.context.folder, this.context.places, path)) {
+      await writeFile(path, content);
+      return;
+    }
     const editId = this.latestEdit;
     const inside = this.relative(path);
     if (this.context.confined) {
