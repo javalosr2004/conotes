@@ -36,6 +36,8 @@ import { createMarkViews, createNodeViews } from "./nodes/nodeViews";
 import { noRemoteImages } from "./nodes/image/remoteImage";
 import type { RemoteImages } from "./nodes/image/remoteImage";
 import { svgEditing } from "./nodes/svg/svgView";
+import { cardSlotPlugin, setCardSlot } from "./plugins/cardSlot";
+import type { CardSlot } from "./plugins/cardSlot";
 import { authorTableEditing } from "./nodes/table/tableEditing";
 import { tableCaretPlugin } from "./nodes/table/tableView";
 import { blockSelectionPlugin, blocksInBox } from "./plugins/blockSelection";
@@ -106,6 +108,7 @@ export interface EditorHandle {
   startComment(): CommentAnchor | null;
   endComment(): void;
   threadRect(threadId: string): Rect | null;
+  showCardIn(slot: CardSlot | null): void;
   startPreview(preview: PreviewStart): void;
   previewText(editId: string, delta: string): void;
   endPreview(editId: string): void;
@@ -222,7 +225,10 @@ export function createEditor(
     {
       state: EditorState.create({
         doc: confirmed,
-        plugins: editorPlugins(options.version, options.clientId, threadClick),
+        plugins: [
+          ...editorPlugins(options.version, options.clientId, threadClick),
+          cardSlotPlugin,
+        ],
       }),
       editable: () => editable,
       attributes: editable
@@ -309,7 +315,10 @@ export function createEditor(
       let state = EditorState.create({
         doc: target,
         selection: Selection.near(target.resolve(head)),
-        plugins: editorPlugins(version, options.clientId, threadClick),
+        plugins: [
+          ...editorPlugins(version, options.clientId, threadClick),
+          cardSlotPlugin,
+        ],
       });
       if (rebased.length > 0) {
         const tr = state.tr;
@@ -353,6 +362,9 @@ export function createEditor(
     },
     threadRect(threadId) {
       return highlightRect(view, threadId);
+    },
+    showCardIn(slot) {
+      if (!view.isDestroyed) view.dispatch(setCardSlot(view.state, slot));
     },
     startPreview(preview) {
       agentEdits.start(preview);

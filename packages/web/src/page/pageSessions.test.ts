@@ -107,6 +107,7 @@ function harness(open = true) {
       startComment: () => null,
       endComment: () => undefined,
       threadRect: () => null,
+      showCardIn: () => undefined,
       startPreview: (preview) => {
         fake.previews.push(`start ${preview.editId} ${preview.label}`);
       },

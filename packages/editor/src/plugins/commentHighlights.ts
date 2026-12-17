@@ -205,3 +205,13 @@ export function setDraftHighlight(
   };
   return state.tr.setMeta(highlightKey, change);
 }
+
+export function highlightedRange(
+  state: EditorState,
+  id: string,
+): HighlightRange | null {
+  const highlights = highlightKey.getState(state);
+  if (highlights === undefined) return null;
+  if (id === draftId) return highlights.draft;
+  return highlights.ranges.find((range) => range.id === id) ?? null;
+}

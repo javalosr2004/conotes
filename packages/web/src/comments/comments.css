@@ -24,30 +24,25 @@
   border-color: var(--edge);
 }
 
-.comment-card[data-sheet="true"] {
-  inset: auto 0 0;
+.comment-card-slot {
+  margin: 6px 0 18px;
+  white-space: normal;
+  cursor: auto;
+  user-select: text;
+}
+
+.comment-card[data-in-flow="true"] {
+  position: static;
   width: auto;
-  max-width: none;
-  max-height: 60dvh;
-  padding-bottom: max(14px, env(safe-area-inset-bottom));
-  border-width: 1px 0 0;
-  border-radius: 14px 14px 0 0;
-  box-shadow: 0 -10px 30px rgb(0 0 0 / 50%);
-  animation-name: comment-sheet-in;
-  animation-duration: var(--drawer-time);
+  max-width: 460px;
+  font: 15px/1.55 var(--sans);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
 }
 
 @keyframes comment-card-in {
   from {
     opacity: 0;
     transform: translateY(4px);
-  }
-}
-
-@keyframes comment-sheet-in {
-  from {
-    transform: translateY(40%);
-    opacity: 0;
   }
 }
 
@@ -111,6 +106,10 @@
   position: absolute;
   top: 0;
   right: 0;
+}
+
+.page-view:has(> .comment-card) .comment-markers {
+  visibility: hidden;
 }
 
 .comment-marker {

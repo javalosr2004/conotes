@@ -18,6 +18,7 @@ function card(page: Page): Locator {
 async function comment(page: Page, text: string, body: string): Promise<void> {
   await selectText(page, text);
   await bubbleComment(page).click();
+  await expect(page.getByRole("toolbar", { name: "Selection" })).toHaveCount(0);
   await card(page).getByRole("textbox", { name: "Comment" }).fill(body);
   await card(page)
     .getByRole("button", { name: "Comment", exact: true })

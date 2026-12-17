@@ -19,6 +19,7 @@ import "./nodes/toggle/toggle.css";
 export { createEditor } from "./createEditor";
 export type { EditorHandle, EditorOptions } from "./createEditor";
 export type { Rect } from "./view/rects";
+export type { CardSlot } from "./plugins/cardSlot";
 export type { StepBatch } from "./collab/collabClient";
 export type {
   EditorCommand,
