@@ -248,9 +248,14 @@ const settings = {
 };
 
 testExamples("runtime.json", runtimeSettingsFileSchema, {
-  accepts: [settings, { ...settings, disabled: [], custom: [] }],
+  accepts: [
+    settings,
+    { ...settings, disabled: [], custom: [] },
+    { ...settings, membersUnlimited: true },
+  ],
   rejects: [
     { ...settings, permissionDefault: "never" },
+    { ...settings, membersUnlimited: "yes" },
     { ...settings, maxTurns: 0 },
     { ...settings, custom: [{ id: "My Agent", name: "x", command: ["x"] }] },
     { ...settings, custom: [{ id: "x", name: "x", command: [] }] },

@@ -11,6 +11,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { conotesToolList } from "./conotesTools";
+import { bridgeServer } from "./toolBridge";
+import type { ToolBridge } from "./toolBridge";
 import type { ToolResult } from "./conotesTools";
 
 type CallTool = (
@@ -90,6 +92,17 @@ export class ConotesMcp {
       url: `http://127.0.0.1:${String(this.port)}/mcp/${secret}`,
       headers: [],
     };
+  }
+
+  serversFor(
+    agent: { streamsToolInput: boolean; speaksMcpOverHttp: boolean },
+    session: ToolSession,
+    bridge: ToolBridge,
+  ): McpServerAddress[] {
+    const server = this.serverFor(session, !agent.streamsToolInput);
+    return agent.speaksMcpOverHttp
+      ? [server]
+      : [bridgeServer(bridge, server.url)];
   }
 
   forget(which: Partial<ToolSession>): void {

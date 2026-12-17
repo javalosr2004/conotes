@@ -9,6 +9,7 @@ export const runtimeSettingsFileSchema = z.strictObject({
   id: runtimeIdSchema,
   name: z.string().trim().min(1).max(200),
   permissionDefault: permissionDefaultSchema,
+  membersUnlimited: z.boolean().default(false),
   maxTurns: z.int().positive().max(64),
   disabled: z.array(agentIdSchema),
   custom: z.array(

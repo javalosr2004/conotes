@@ -25,13 +25,7 @@ import {
   workspacePath,
 } from "./toolCalls";
 import type { TextDiff, ToolState } from "./toolCalls";
-import {
-  answerOnSharedComputer,
-  isHidden,
-  realInside,
-  sharedHidden,
-  sharedOutside,
-} from "./sharedGuard";
+import { answerOnSharedComputer, checkSharedFile } from "./sharedGuard";
 import { writesState } from "./stateWrites";
 import type { FolderWatcher } from "../watch/watchFolder";
 import { editLanded } from "../watch/writeAttribution";
@@ -47,6 +41,7 @@ type FileResult = Message<"file.result">["result"];
 export interface TurnContext {
   folder: string;
   mirror: string | undefined;
+  confined: boolean;
   send: (message: RuntimeToServerMessage) => void;
   permissionDefault: () => PermissionDefault;
   runtimeWrote: FolderWatcher["runtimeWrote"];
@@ -119,7 +114,9 @@ export class TurnRun {
       },
       permission: (request) => this.permission(request),
       readFile: async (path) => {
-        if (this.context.mirror !== undefined) await this.mayTouch(path);
+        if (this.context.confined) {
+          await checkSharedFile(this.folder, this.relative(path), false);
+        }
         return readFile(this.absolute(path), "utf8");
       },
       writeFile: (path, content) => this.writeFile(path, content),
@@ -140,6 +137,10 @@ export class TurnRun {
 
   get mirror(): string | undefined {
     return this.context.mirror;
+  }
+
+  get confined(): boolean {
+    return this.context.confined;
   }
 
   address(): { v: 1; chatId: string; turnId: string } {
@@ -250,7 +251,7 @@ export class TurnRun {
     const allowOnce = request.options.find(
       (option) => option.kind === "allow_once",
     );
-    if (this.context.mirror !== undefined) {
+    if (this.context.confined) {
       return answerOnSharedComputer(
         tool,
         request,
@@ -409,19 +410,11 @@ export class TurnRun {
     return false;
   }
 
-  private async mayTouch(path: string): Promise<void> {
-    if (await realInside(this.context.folder, this.relative(path))) return;
-    throw RequestError.invalidParams({ path }, sharedOutside);
-  }
-
   private async writeFile(path: string, content: string): Promise<void> {
     const editId = this.latestEdit;
     const inside = this.relative(path);
-    if (this.context.mirror !== undefined) {
-      if (isHidden(inside)) {
-        throw RequestError.invalidParams({ path: inside }, sharedHidden);
-      }
-      await this.mayTouch(path);
+    if (this.context.confined) {
+      await checkSharedFile(this.folder, inside, true);
     }
     if (await writesState(this.context.folder, inside)) {
       throw RequestError.invalidParams({ path: inside }, stateRefusal);

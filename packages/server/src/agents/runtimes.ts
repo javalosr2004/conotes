@@ -85,6 +85,7 @@ export class Runtimes {
       local: false,
       folder: `~/CoNotes/${workspace}`,
       permissionDefault: "ask",
+      membersUnlimited: false,
       maxTurns: 4,
       agents: [],
     };
@@ -102,9 +103,11 @@ export class Runtimes {
   }
 
   listed(
-    computers: readonly { runtime: PairedComputer; owner: Person }[],
+    computers:
+      readonly { runtime: PairedComputer; owner: Person }[] | undefined,
     workspace: string,
   ): void {
+    if (computers === undefined) return;
     for (const { runtime, owner } of computers) {
       this.paired(runtime, owner, workspace);
     }

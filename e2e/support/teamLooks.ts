@@ -1,4 +1,4 @@
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, Locator, Page } from "@playwright/test";
 import type { Team } from "./startTeam";
 import { openChatPanel, sidePanel } from "./jobSteps";
 import {
@@ -35,6 +35,20 @@ async function ownerWithPage(owner: Page, team: Team): Promise<void> {
   await setUpOwner(owner, team.setupLink);
   await newTeamspace(owner, "Studio");
   await newPage(owner, "Roadmap", "Ship the first plan by Friday.");
+}
+
+async function askUnlimited(owner: Page, team: Team): Promise<Locator> {
+  await ownerWithPage(owner, team);
+  await pairComputer(owner, team, "Studio");
+  await showSidebar(owner);
+  await owner.getByRole("button", { name: "Computers" }).click();
+  await owner.getByRole("switch", { name: /^Share / }).click();
+  await owner.getByRole("switch", { name: /without limits/ }).click();
+  const dialog = owner.getByRole("dialog", {
+    name: "Let members' agents run without limits?",
+  });
+  await dialog.waitFor();
+  return dialog;
 }
 
 export const teamLooks: Record<string, TeamLook> = {
@@ -86,6 +100,18 @@ export const teamLooks: Record<string, TeamLook> = {
     await showSidebar(owner);
     await owner.getByRole("button", { name: "Computers" }).click();
     await owner.getByRole("dialog", { name: "Computers" }).waitFor();
+    return owner;
+  },
+  "team-unlimited-ask": async (owner, team) => {
+    await askUnlimited(owner, team);
+    return owner;
+  },
+  "team-unlimited": async (owner, team) => {
+    const dialog = await askUnlimited(owner, team);
+    await dialog.getByRole("button", { name: "Allow" }).click();
+    const unlimited = owner.getByRole("switch", { name: /without limits/ });
+    await unlimited.and(owner.locator(":checked")).waitFor();
+    await unlimited.scrollIntoViewIfNeeded();
     return owner;
   },
   "team-shared": async (owner, team, browser) => {

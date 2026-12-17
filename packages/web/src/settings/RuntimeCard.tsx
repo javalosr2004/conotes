@@ -7,6 +7,7 @@ import { useId, useState } from "react";
 import type { ReactElement } from "react";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { AgentRow } from "./AgentRow";
+import { SharingSwitches } from "./SharingSwitches";
 
 const permissionChoices: {
   value: PermissionDefault;
@@ -193,30 +194,7 @@ export function RuntimeCard({
           />
         )}
       </header>
-      {shareable && (
-        <label className="runtime-share">
-          <span>
-            <span className="permission-label">Share with this workspace</span>
-            <span className="permission-detail">
-              Members can run agents and jobs here. Their agents can read and
-              change only what they can open in this workspace, and can&apos;t
-              run commands on this computer. Settings and sign-in stay yours.
-            </span>
-          </span>
-          <span className="switch">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={runtime.shared}
-              aria-label={`Share ${runtime.name}`}
-              onChange={(event) => {
-                agents.share(runtime.id, event.target.checked);
-              }}
-            />
-            <span aria-hidden="true" />
-          </span>
-        </label>
-      )}
+      {shareable && <SharingSwitches runtime={runtime} />}
       <h4 className="runtime-label">Agents</h4>
       <ul className="agent-list">
         {runtime.agents.map((agent) => (

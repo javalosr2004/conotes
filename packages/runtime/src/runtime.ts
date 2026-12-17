@@ -1,4 +1,4 @@
-import type { McpServer, StopReason } from "@agentclientprotocol/sdk";
+import type { StopReason } from "@agentclientprotocol/sdk";
 import type {
   RuntimeChange,
   RuntimeKeyFile,
@@ -8,7 +8,6 @@ import type {
   ServerToRuntimeMessage,
 } from "@conotes/protocol";
 import { errorText } from "./agents/agentHost";
-import type { AgentHost } from "./agents/agentHost";
 import { AgentHosts } from "./agents/agentHosts";
 import { SignIns } from "./agents/signIns";
 import { installAdapter, resolveAgents } from "./agents/agentStates";
@@ -26,7 +25,7 @@ import {
 } from "./settings/runtimeSettings";
 import { localKeyPair } from "./settings/runtimeKey";
 import { ConotesMcp } from "./tools/conotesMcp";
-import { bridgeServer, type ToolBridge } from "./tools/toolBridge";
+import type { ToolBridge } from "./tools/toolBridge";
 import { callConotesTool } from "./tools/conotesTools";
 import type { ToolResult } from "./tools/conotesTools";
 import { promptText, systemPrompt } from "./turns/turnPrompt";
@@ -164,6 +163,7 @@ export class Runtime {
       local: this.options.mirror === undefined,
       folder: this.options.folder,
       permissionDefault: this.settings.permissionDefault,
+      membersUnlimited: this.settings.membersUnlimited,
       maxTurns: this.settings.maxTurns,
       agents: this.agents.map((agent) => this.signIns.describe(agent.status)),
     };
@@ -222,11 +222,7 @@ export class Runtime {
         else this.options.people?.serverWrote(message.mirror, message);
         return;
       case "mirror.drop":
-        for (const turn of this.turns.values()) {
-          if (turn.mirror === message.mirror) {
-            this.cancel(turn.chatId, turn.turnId);
-          }
-        }
+        this.cancelWhere((turn) => turn.mirror === message.mirror);
         void this.options.people?.drop(message.mirror);
         return;
       case "agent.signIn":
@@ -333,6 +329,9 @@ export class Runtime {
     if (change.kind === "agent.remove") await this.hosts.stop(change.agent);
     this.settings = changedSettings(this.settings, change);
     await saveSettings(this.options.home, this.settings);
+    if (change.kind === "members" && !change.unlimited) {
+      this.cancelWhere((turn) => turn.mirror !== undefined && !turn.confined);
+    }
     await this.announce();
   }
 
@@ -349,16 +348,6 @@ export class Runtime {
         message: `The install failed: ${errorText(error)}`.slice(0, 2000),
       });
     }
-  }
-
-  private toolsFor(
-    host: AgentHost,
-    session: { chatId: string; agent: string },
-  ): McpServer[] {
-    if (this.tools === null) return [];
-    const server = this.tools.serverFor(session, !host.streamsToolInput);
-    if (host.speaksMcpOverHttp) return [server];
-    return [bridgeServer(this.options.toolBridge, server.url)];
   }
 
   private async placeOf(mirror: string | undefined): Promise<Place> {
@@ -390,6 +379,7 @@ export class Runtime {
     const turn = new TurnRun(chatId, turnId, {
       folder: place.folder,
       mirror: place.mirror,
+      confined: place.mirror !== undefined && !this.settings.membersUnlimited,
       send: (sent) => {
         this.options.send(withMirror(sent, place.mirror));
       },
@@ -438,10 +428,11 @@ export class Runtime {
     const opened = await signedIn(async () => {
       const host = await this.hosts.get(agent);
       const tools = () =>
-        this.toolsFor(host, {
-          chatId: message.chatId,
-          agent: message.agent.agent,
-        });
+        this.tools?.serversFor(
+          host,
+          { chatId: message.chatId, agent: message.agent.agent },
+          this.options.toolBridge,
+        ) ?? [];
       const resume = message.resume?.sessionId ?? null;
       return {
         host,
@@ -466,7 +457,7 @@ export class Runtime {
         ? modeChoiceOf(session)
         : (this.sessionModes.get(session.sessionId) ?? null);
     this.sessionModes.set(session.sessionId, modes);
-    if (message.mirror !== undefined) {
+    if (turn.confined) {
       await holdToAsking(host, session.sessionId, modes, entry);
     }
     this.options.send({
@@ -484,6 +475,12 @@ export class Runtime {
       (await signedIn(() => host.prompt(session.sessionId, prompt))) ??
       "cancelled"
     );
+  }
+
+  private cancelWhere(match: (turn: TurnRun) => boolean): void {
+    for (const turn of [...this.turns.values()].filter(match)) {
+      this.cancel(turn.chatId, turn.turnId);
+    }
   }
 
   private cancel(chatId: string, turnId: string): void {

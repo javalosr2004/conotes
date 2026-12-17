@@ -9,6 +9,7 @@ export const runtimeStatus = {
   local: true,
   folder: "/Users/ana/Team notes",
   permissionDefault: "ask",
+  membersUnlimited: false,
   maxTurns: 4,
   agents: [
     {
@@ -172,6 +173,12 @@ export const agentClientMessages = [
     type: "runtime.configure",
     runtimeId: "mac",
     change: { kind: "permissions", permissionDefault: "allow-all" },
+  },
+  {
+    v: 1,
+    type: "runtime.configure",
+    runtimeId: "mac",
+    change: { kind: "members", unlimited: true },
   },
 ];
 

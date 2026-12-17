@@ -201,3 +201,70 @@ teamTest(
     );
   },
 );
+
+teamTest(
+  "@team the owner lets members' agents run without limits only after confirming",
+  async ({ team, people }) => {
+    const ana = await people.open(1440, 900);
+    const dialog = await teamTest.step(
+      "the owner shares a computer, held to its limits",
+      async () => {
+        await ownerWithRoadmap(ana, team);
+        await pairComputer(ana, team, "Studio");
+        const computers = await openComputers(ana);
+        await computers
+          .getByRole("switch", { name: `Share ${computerName}` })
+          .click();
+        await expect(
+          computers.getByRole("switch", { name: /without limits/ }),
+        ).not.toBeChecked();
+        await expect(computers).toContainText(
+          "can't run commands on this computer",
+        );
+        return computers;
+      },
+    );
+    const unlimited = dialog.getByRole("switch", { name: /without limits/ });
+    const confirm = ana.getByRole("dialog", {
+      name: "Let members' agents run without limits?",
+    });
+
+    await teamTest.step(
+      "turning it on asks first, and Cancel keeps it off",
+      async () => {
+        await unlimited.click();
+        await expect(confirm).toBeVisible();
+        await expect(confirm).toContainText(
+          "Members' agents will run as you on this computer. They can read any file you can, run commands, and use your agent sign-ins. Only turn this on for people you trust with this computer.",
+        );
+        await expect(
+          confirm.getByRole("button", { name: "Cancel" }),
+        ).toBeFocused();
+        await expectAccessible(ana);
+        await confirm.getByRole("button", { name: "Cancel" }).click();
+        await expect(confirm).toHaveCount(0);
+        await expect(unlimited).not.toBeChecked();
+      },
+    );
+
+    await teamTest.step(
+      "Allow turns it on and the share switch says so",
+      async () => {
+        await unlimited.click();
+        await confirm.getByRole("button", { name: "Allow" }).click();
+        await expect(unlimited).toBeChecked();
+        await expect(dialog).toContainText(
+          "Their agents run without limits: they can read any file you can and run commands.",
+        );
+        await expectAccessible(ana);
+      },
+    );
+
+    await teamTest.step("turning it off needs no confirmation", async () => {
+      await unlimited.click();
+      await expect(confirm).toHaveCount(0);
+      await expect(unlimited).not.toBeChecked();
+      await expect(dialog).toContainText("can't run commands on this computer");
+    });
+  },
+);

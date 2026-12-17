@@ -333,6 +333,10 @@
   cursor: pointer;
 }
 
+.runtime-unlimited {
+  border-top: 0;
+}
+
 .runtime-share > span:first-child {
   display: grid;
   flex: 1;
@@ -362,4 +366,26 @@
 
 .shared-computer .runtime-meta {
   grid-column: 2;
+}
+
+.members-confirm {
+  width: min(440px, calc(100vw - 24px));
+}
+
+.members-confirm .modal-head .modal-title {
+  padding: 12px 0;
+  white-space: normal;
+}
+
+.members-confirm-text {
+  padding: 16px 20px 4px;
+  color: var(--soft);
+  line-height: 1.5;
+}
+
+.members-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px 18px;
 }

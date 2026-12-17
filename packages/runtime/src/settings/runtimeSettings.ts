@@ -41,6 +41,7 @@ export async function loadSettings(home: string): Promise<RuntimeSettingsFile> {
     id: randomUUID(),
     name: computerName(),
     permissionDefault: "ask",
+    membersUnlimited: false,
     maxTurns: 4,
     disabled: [],
     custom: [],
@@ -76,5 +77,7 @@ export function changedSettings(
       };
     case "permissions":
       return { ...settings, permissionDefault: change.permissionDefault };
+    case "members":
+      return { ...settings, membersUnlimited: change.unlimited };
   }
 }

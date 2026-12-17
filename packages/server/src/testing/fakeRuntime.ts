@@ -18,6 +18,7 @@ export const fakeRuntimeStatus: RuntimeStatus = {
   local: true,
   folder: "/tmp/notes",
   permissionDefault: "ask",
+  membersUnlimited: false,
   maxTurns: 4,
   agents: [
     {

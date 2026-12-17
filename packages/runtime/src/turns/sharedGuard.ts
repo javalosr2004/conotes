@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
-import type {
-  RequestPermissionRequest,
-  RequestPermissionResponse,
+import {
+  RequestError,
+  type RequestPermissionRequest,
+  type RequestPermissionResponse,
 } from "@agentclientprotocol/sdk";
 import type { RuntimeTurnEvent } from "@conotes/protocol";
 import { expandsInShell } from "./toolCalls";
@@ -13,18 +14,15 @@ const fileKinds = new Set(["read", "edit", "delete", "move"]);
 const writeKinds = new Set(["edit", "delete", "move"]);
 
 const refusedPrefix = "Not allowed on a shared computer: ";
-export const sharedOutside = `${refusedPrefix}files outside your workspace`;
+const sharedOutside = `${refusedPrefix}files outside your workspace`;
 const hiddenWrites = "changing hidden files or agent settings";
-export const sharedHidden = `${refusedPrefix}${hiddenWrites}`;
+const sharedHidden = `${refusedPrefix}${hiddenWrites}`;
 
-export function isHidden(path: string): boolean {
+function isHidden(path: string): boolean {
   return path.split("/").some((part) => part.startsWith("."));
 }
 
-export async function realInside(
-  folder: string,
-  path: string,
-): Promise<boolean> {
+async function realInside(folder: string, path: string): Promise<boolean> {
   const root = await realpath(folder);
   let existing = resolve(folder, path);
   for (;;) {
@@ -36,6 +34,19 @@ export async function realInside(
     const parent = dirname(existing);
     if (parent === existing) return false;
     existing = parent;
+  }
+}
+
+export async function checkSharedFile(
+  folder: string,
+  inside: string,
+  writing: boolean,
+): Promise<void> {
+  if (writing && isHidden(inside)) {
+    throw RequestError.invalidParams({ path: inside }, sharedHidden);
+  }
+  if (!(await realInside(folder, inside))) {
+    throw RequestError.invalidParams({ path: inside }, sharedOutside);
   }
 }
 

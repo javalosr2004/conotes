@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { TurnState } from "@conotes/core";
 import { sessionRecordSchema } from "@conotes/runtime";
 import type { Tab } from "./testing/agentTabs";
-import { sendMessage, turnEnded } from "./testing/agentTabs";
+import { passGate, sendMessage, turnEnded } from "./testing/agentTabs";
 import {
   eventually,
   member,
@@ -462,4 +462,109 @@ test("another member's agent cannot reach the owner's home through ~, change its
   assert.deepEqual(metaIn(beaFolder), [ownSettingsOff]);
   assert.ok(metaIn(box.mirror.folder).length > 0);
   assert.ok(metaIn(box.mirror.folder).every((meta) => meta === undefined));
+});
+
+async function setUnlimited(
+  ana: Tab,
+  box: Computer,
+  unlimited: boolean,
+): Promise<void> {
+  const seen = ana.messages.length;
+  ana.send({
+    type: "runtime.configure",
+    runtimeId: box.connection.runtimeId,
+    change: { kind: "members", unlimited },
+  });
+  await ana.until(
+    () =>
+      ana.messages
+        .slice(seen)
+        .some(
+          (message) =>
+            message.type === "runtime.changed" &&
+            message.runtime.membersUnlimited === unlimited,
+        ) || null,
+    "the members setting",
+  );
+}
+
+async function savedSetting(box: Computer): Promise<unknown> {
+  const text = await readFile(
+    join(box.home, ".conotes", "runtime.json"),
+    "utf8",
+  );
+  const parsed: unknown = JSON.parse(text);
+  return typeof parsed === "object" && parsed !== null
+    ? Object.fromEntries(Object.entries(parsed)).membersUnlimited
+    : undefined;
+}
+
+test("only the computer's owner can let members' agents run without limits", async () => {
+  const { box, bea } = await sharedComputer();
+  bea.send({
+    type: "runtime.configure",
+    runtimeId: box.connection.runtimeId,
+    change: { kind: "members", unlimited: true },
+  });
+  const refused = await bea.wait(
+    "error",
+    (message) => message.request === "runtime.configure",
+  );
+  assert.equal(refused.code, "forbidden");
+  assert.equal(await savedSetting(box), false);
+});
+
+test("without limits a member's command is asked of them and runs; turning it off refuses again and stops their running turns", async () => {
+  const { box, ana, bea, beaId } = await sharedComputer();
+  const beaChat = await chatOn(bea, box);
+  await setUnlimited(ana, box, true);
+  assert.equal(await savedSetting(box), true);
+  const turnId = sendMessage(bea, beaChat, "Run a command");
+  await passGate(bea, beaChat, turnId);
+  const ran = await turnEnded(bea, beaChat, turnId);
+  assert.match(textOf(ran), /Ran it/);
+  assert.ok(
+    ran.parts.some(
+      (part) => part.kind === "permission" && part.answeredBy === beaId,
+    ),
+  );
+
+  const waiting = sendMessage(bea, beaChat, "Run a command");
+  await bea.until(
+    () =>
+      bea
+        .chat(beaChat)
+        .turns.find((turn) => turn.turnId === waiting)
+        ?.parts.some((part) => part.kind === "permission") === true || null,
+    "Bea asked about her command",
+  );
+  await setUnlimited(ana, box, false);
+  const stopped = await turnEnded(bea, beaChat, waiting);
+  assert.equal(stopped.stopReason, "cancelled");
+  assert.doesNotMatch(textOf(stopped), /Ran it/);
+
+  const refused = await turnEnded(
+    bea,
+    beaChat,
+    sendMessage(bea, beaChat, "Run a command"),
+  );
+  assert.ok(
+    refused.parts.some(
+      (part) =>
+        part.kind === "step" &&
+        part.title === "Not allowed on a shared computer: running commands",
+    ),
+  );
+  assert.doesNotMatch(textOf(refused), /Ran it/);
+});
+
+test("an agent with no known asking mode runs for members only without limits", async () => {
+  const { box, ana, bea } = await sharedComputer();
+  const chatId = await chatOn(bea, box, randomUUID(), "unknown");
+  const before = await turnEnded(bea, chatId, sendMessage(bea, chatId));
+  assert.equal(before.status, "failed");
+  await setUnlimited(ana, box, true);
+  const after = await turnEnded(bea, chatId, sendMessage(bea, chatId));
+  assert.equal(after.status, "finished");
+  assert.equal(textOf(after), "Mode: none");
 });

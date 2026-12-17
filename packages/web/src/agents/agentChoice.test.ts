@@ -26,6 +26,7 @@ function runtimeWith(
         local,
         folder: "/notes",
         permissionDefault: "ask",
+        membersUnlimited: false,
         maxTurns: 4,
         agents: [{ ...agent, state }],
         owner: "ana",

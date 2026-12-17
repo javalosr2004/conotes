@@ -46,6 +46,7 @@ export const runtimeStatusSchema = z.strictObject({
   local: z.boolean(),
   folder: z.string().min(1).max(4096),
   permissionDefault: permissionDefaultSchema,
+  membersUnlimited: z.boolean(),
   maxTurns: z.int().positive().max(64),
   agents: z
     .array(agentStatusSchema)
@@ -92,6 +93,7 @@ export const runtimeChangeSchema = z.discriminatedUnion("kind", [
     kind: z.literal("permissions"),
     permissionDefault: permissionDefaultSchema,
   }),
+  z.strictObject({ kind: z.literal("members"), unlimited: z.boolean() }),
 ]);
 
 export type AgentState = z.infer<typeof agentStateSchema>;
