@@ -163,13 +163,19 @@ test.describe("a picture named before it exists", () => {
     step,
   }) => {
     await page.setViewportSize(screenFor(1024));
-    await addToGarden(
-      app.folder,
-      "![Rainfall chart](Garden/Charts/rainfall.svg)\n\n![Plot](Garden/plot.svg)",
-    );
     await openApp(page, "/Garden");
     const rainfall = editor(page).getByRole("img", { name: "Rainfall chart" });
     const plot = editor(page).getByRole("img", { name: "Plot" });
+
+    await step("a line appended to the page file names them", async () => {
+      await addToGarden(
+        app.folder,
+        "![Rainfall chart](Garden/Charts/rainfall.svg)\n\n![Plot](Garden/plot.svg)",
+      );
+      await expect(
+        editor(page).locator('.image[data-state="failed"]'),
+      ).toHaveCount(2);
+    });
 
     await step(
       "the pictures arrive after the page and fill the column",
