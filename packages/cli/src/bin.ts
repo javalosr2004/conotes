@@ -4,16 +4,23 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { bridgeTools, toolsUrlEnv } from "@conotes/runtime";
-import { requestBackup } from "@conotes/server";
+import { ApiRefusal, requestBackup } from "@conotes/server";
 import { connect } from "./connect";
-import { serve, serveTeam } from "./serve";
+import type { LocalApp } from "./home/localApp";
+import { workspaceAt } from "./home/workspaceFolders";
+import { openBrowser } from "./openBrowser";
+import { serveHome, serveTeam } from "./serve";
 import { hideSqliteWarning } from "./sqliteWarning";
 import { stopOnSignals } from "./stopOnSignals";
 
 const usage = `Usage:
-  conotes serve [folder] [--port <number>]
+  conotes [--port <number>] [--no-open]
+      Starts CoNotes on this computer and opens it in your browser. Inside a
+      workspace it opens that workspace; anywhere else it shows your
+      workspaces, where you can make one, open a folder of notes or join a
+      team server.
+  conotes serve <folder> [--port <number>] [--no-open]
       Opens a folder of Markdown pages for you alone, on this computer.
-      With no command, conotes serves the current folder.
   conotes serve --team <data folder> [--port <number>] [--host <address>]
       Runs a team server. A new one prints a setup link holding its one-time
       code, or takes the code from CONOTES_SETUP_CODE.
@@ -98,6 +105,53 @@ async function connectTo(
   }
 }
 
+async function serveLocal(
+  folder: string | null,
+  port: number,
+  home: string,
+): Promise<LocalApp> {
+  const options = { port, home, toolBridge, openBrowser };
+  if (folder === null) return serveHome(options);
+  try {
+    return await serveHome({ ...options, folder });
+  } catch (error) {
+    if (!(error instanceof ApiRefusal)) throw error;
+    console.error(error.message);
+    return serveHome(options);
+  }
+}
+
+async function startTeam(
+  dataFolder: string,
+  port: number,
+  host: string,
+): Promise<void> {
+  const server = await serveTeam({
+    dataFolder,
+    port,
+    host,
+    setupCode: nonEmpty(process.env.CONOTES_SETUP_CODE),
+    trustedProxy: nonEmpty(process.env.CONOTES_TRUSTED_PROXY),
+    clientIpHeader: nonEmpty(process.env.CONOTES_CLIENT_IP_HEADER),
+    publicUrl: nonEmpty(process.env.CONOTES_PUBLIC_URL),
+  });
+  console.log(`CoNotes is serving the team data in ${dataFolder}`);
+  if (server.setupLink !== null) {
+    console.log(`Set up the owner account at ${server.setupLink}`);
+    if (
+      ["0.0.0.0", "::"].includes(host) &&
+      nonEmpty(process.env.CONOTES_PUBLIC_URL) === undefined
+    ) {
+      console.log(
+        "From another computer, replace localhost with this server's address, or set CONOTES_PUBLIC_URL",
+      );
+    }
+  } else {
+    console.log(`Open ${server.link}`);
+  }
+  stopOnSignals(server.close);
+}
+
 async function main(args: string[]): Promise<void> {
   if (args[0] === "mcp") {
     const url = process.env[toolsUrlEnv] ?? "";
@@ -122,21 +176,23 @@ async function main(args: string[]): Promise<void> {
       team: { type: "string" },
       folder: { type: "string" },
       name: { type: "string" },
+      open: { type: "boolean", default: true },
     },
+    allowNegative: true,
   });
-  const [command = "serve", folder = "."] = positionals;
+  const [command = "serve", folder] = positionals;
   if (values.help === true || command === "help") {
     console.log(usage);
     return;
   }
-  if (command === "connect" && positionals.length === 2) {
+  if (command === "connect" && folder !== undefined) {
     await connectTo(folder, values.folder, values.name);
     return;
   }
   if (
     command === "backup" &&
     values.team !== undefined &&
-    positionals.length === 2
+    folder !== undefined
   ) {
     hideSqliteWarning();
     await requestBackup(resolve(values.team), resolve(folder));
@@ -155,40 +211,22 @@ async function main(args: string[]): Promise<void> {
     return;
   }
   hideSqliteWarning();
-  const server =
-    values.team === undefined
-      ? await serve({
-          folder: resolve(folder),
-          port,
-          home: process.env.CONOTES_HOME ?? homedir(),
-          toolBridge,
-        })
-      : await serveTeam({
-          dataFolder: resolve(values.team),
-          port,
-          host: values.host,
-          setupCode: nonEmpty(process.env.CONOTES_SETUP_CODE),
-          trustedProxy: nonEmpty(process.env.CONOTES_TRUSTED_PROXY),
-          clientIpHeader: nonEmpty(process.env.CONOTES_CLIENT_IP_HEADER),
-          publicUrl: nonEmpty(process.env.CONOTES_PUBLIC_URL),
-        });
-  console.log(
-    `CoNotes is serving ${values.team === undefined ? resolve(folder) : `the team data in ${resolve(values.team)}`}`,
-  );
-  if ("setupLink" in server && server.setupLink !== null) {
-    console.log(`Set up the owner account at ${server.setupLink}`);
-    if (
-      ["0.0.0.0", "::"].includes(values.host) &&
-      nonEmpty(process.env.CONOTES_PUBLIC_URL) === undefined
-    ) {
-      console.log(
-        "From another computer, replace localhost with this server's address, or set CONOTES_PUBLIC_URL",
-      );
-    }
-  } else {
-    console.log(`Open ${server.link}`);
+  if (values.team !== undefined) {
+    await startTeam(resolve(values.team), port, values.host);
+    return;
   }
-  stopOnSignals(server.close);
+  const home = process.env.CONOTES_HOME ?? homedir();
+  const start =
+    folder === undefined ? await workspaceAt(process.cwd()) : resolve(folder);
+  const app = await serveLocal(start, port, home);
+  console.log(
+    start === null ? "CoNotes is running" : `CoNotes is serving ${start}`,
+  );
+  console.log(`Open ${app.link}`);
+  if (values.open && process.env.CI === undefined && process.stdout.isTTY) {
+    openBrowser(app.link);
+  }
+  stopOnSignals(app.close);
 }
 
 main(process.argv.slice(2)).catch((error: unknown) => {

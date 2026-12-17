@@ -12,6 +12,7 @@ import { FakeRuntime } from "../testing/fakeRuntime";
 import { TestClient } from "../testing/testClient";
 import { makeWorkspace } from "../testing/workspaceFolder";
 import { WorkspaceHost } from "../workspace/workspaceHost";
+import { homeOf } from "../testing/homeOf";
 
 interface Hooked {
   url: string;
@@ -35,7 +36,7 @@ async function hooked(): Promise<Hooked> {
     webAppFolder: web,
     host: "127.0.0.1",
     port: 0,
-    workspaces: [host],
+    home: homeOf([host]),
     key: await readOrCreateKey(host.state),
   });
   after(async () => {

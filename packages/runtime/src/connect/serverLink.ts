@@ -12,6 +12,7 @@ export interface ServerLinkOptions {
   server: string;
   token: string;
   opened: () => void;
+  dropped?: () => void;
   receive: (message: ServerToRuntimeMessage) => void;
   ended: (reason: "revoked" | "closed") => void;
   retryMs?: number;
@@ -67,6 +68,7 @@ export function linkToServer(options: ServerLinkOptions): ServerLink {
     current.on("close", (code) => {
       if (socket !== current) return;
       socket = null;
+      options.dropped?.();
       if (code === revokedCode) {
         end("revoked");
         return;

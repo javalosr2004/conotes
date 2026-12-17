@@ -1,0 +1,68 @@
+import {
+  runtimeToServerMessageSchema,
+  serverToRuntimeMessageSchema,
+} from "@conotes/protocol";
+import type { ServerToRuntimeMessage } from "@conotes/protocol";
+import { Runtime } from "@conotes/runtime";
+import type { CatalogAgent, ToolBridge } from "@conotes/runtime";
+import { WorkspaceHost, localPerson } from "@conotes/server";
+import type { HostOptions } from "@conotes/server";
+
+export interface LocalWorkspaceOptions {
+  home: string;
+  toolBridge: ToolBridge;
+  catalog?: readonly CatalogAgent[] | undefined;
+  hostOptions?: HostOptions | undefined;
+}
+
+export interface LocalWorkspace {
+  host: WorkspaceHost;
+  runtime: Runtime;
+  close: () => Promise<void>;
+}
+
+export async function openLocalWorkspace(
+  folder: string,
+  options: LocalWorkspaceOptions,
+): Promise<LocalWorkspace> {
+  const host = await WorkspaceHost.open(folder, options.hostOptions);
+  try {
+    const early: ServerToRuntimeMessage[] = [];
+    let runtime: Runtime | null = null;
+    const link = host.attachRuntime(localPerson, {
+      send: (message) => {
+        const checked = serverToRuntimeMessageSchema.parse(message);
+        if (runtime === null) early.push(checked);
+        else runtime.receive(checked);
+      },
+      drained: () => Promise.resolve(),
+    });
+    runtime = await Runtime.start({
+      folder,
+      home: options.home,
+      toolBridge: options.toolBridge,
+      send: (message) => {
+        link
+          .receive(runtimeToServerMessageSchema.parse(message))
+          .catch((error: unknown) => {
+            console.error("Could not handle a runtime message", error);
+          });
+      },
+      ...(options.catalog === undefined ? {} : { catalog: options.catalog }),
+    });
+    for (const message of early.splice(0)) runtime.receive(message);
+    const started = runtime;
+    return {
+      host,
+      runtime: started,
+      close: async () => {
+        await started.close();
+        await link.detach();
+        await host.close();
+      },
+    };
+  } catch (error) {
+    await host.close();
+    throw error;
+  }
+}

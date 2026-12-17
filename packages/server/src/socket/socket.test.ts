@@ -8,6 +8,7 @@ import { pageIdAt } from "../testing/testClient";
 import { openTab } from "../testing/socketTab";
 import { makeWorkspace } from "../testing/workspaceFolder";
 import { WorkspaceHost } from "../workspace/workspaceHost";
+import { homeOf } from "../testing/homeOf";
 
 const key = "local-test-key";
 
@@ -24,7 +25,7 @@ async function setup(): Promise<{
     webAppFolder: web,
     host: "127.0.0.1",
     port: 0,
-    workspaces: [host],
+    home: homeOf([host]),
     key,
   });
   return {

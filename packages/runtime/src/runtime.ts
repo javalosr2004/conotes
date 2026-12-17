@@ -38,7 +38,7 @@ import type { ModeChoice } from "./agents/askingMode";
 import { configureSession, openSession } from "./turns/openSession";
 import { attributeToTurns } from "./turns/turnWrites";
 import { watchFolder } from "./watch/watchFolder";
-import { listFolder } from "./folders/listFolder";
+import { answerFolders } from "./folders/listFolder";
 import type { FileReport, FolderWatcher } from "./watch/watchFolder";
 
 type TurnStart = Extract<ServerToRuntimeMessage, { type: "turn.start" }>;
@@ -240,14 +240,7 @@ export class Runtime {
         this.signIns.cancel(message.agent);
         return;
       case "folders.list":
-        void listFolder(message.request, this.options.home).then((answer) => {
-          this.options.send({
-            v: 1,
-            type: "folders.listed",
-            requestId: message.requestId,
-            answer,
-          });
-        });
+        void answerFolders(message, this.options.home).then(this.options.send);
         return;
     }
   }

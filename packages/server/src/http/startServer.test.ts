@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { startServer } from "./startServer";
 import type { RunningServer } from "./startServer";
+import { homeOf } from "../testing/homeOf";
 
 async function webApp(): Promise<{ folder: string; server: RunningServer }> {
   const folder = await mkdtemp(join(tmpdir(), "conotes-web-"));
@@ -16,7 +17,7 @@ async function webApp(): Promise<{ folder: string; server: RunningServer }> {
     webAppFolder: folder,
     host: "127.0.0.1",
     port: 0,
-    workspaces: [],
+    home: homeOf([]),
     key: "test-key",
   });
   return { folder, server };

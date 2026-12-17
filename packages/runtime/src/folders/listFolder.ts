@@ -5,6 +5,8 @@ import type {
   FolderAnswer,
   FolderEntry,
   FolderListRequest,
+  RuntimeToServerMessage,
+  ServerToRuntimeMessage,
 } from "@conotes/protocol";
 
 const maxEntries = 2000;
@@ -88,4 +90,16 @@ export async function listFolder(
   } catch (error) {
     return failure(error);
   }
+}
+
+export async function answerFolders(
+  message: Extract<ServerToRuntimeMessage, { type: "folders.list" }>,
+  home: string,
+): Promise<RuntimeToServerMessage> {
+  return {
+    v: 1,
+    type: "folders.listed",
+    requestId: message.requestId,
+    answer: await listFolder(message.request, home),
+  };
 }

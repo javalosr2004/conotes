@@ -1,6 +1,6 @@
 export { startServer, localPerson } from "./http/startServer";
-export type { RunningServer } from "./http/startServer";
-export { readOrCreateKey } from "./http/localKey";
+export type { LocalHome, RunningServer } from "./http/startServer";
+export { ApiRefusal } from "./http/apiMessages";
 export { WorkspaceHost } from "./workspace/workspaceHost";
 export type { HostOptions } from "./workspace/workspaceHost";
 export type { RuntimeLink, Person } from "./agents/runtimes";
