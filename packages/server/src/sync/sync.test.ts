@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -222,6 +223,41 @@ test("subscribing while the last subscriber leaves joins the live page", async (
   assert.equal(host.liveDoc(id)?.textContent, "Hi! from ben");
   await ana.open(id);
   assert.equal(ana.text(), "Hi! from ben");
+  await host.close();
+});
+
+test("while a backup holds writes, a due save and new steps wait for it", async () => {
+  const folder = await makeWorkspace({ "Notes.md": "Hello\n" });
+  const host = await WorkspaceHost.open(folder, fast);
+  const id = pageIdAt(host, "Notes.md");
+  const ana = new TestClient(host, "ana");
+  await ana.open(id);
+  ana.type("A");
+  await ana.pushUntilConfirmed();
+  let pushed = Promise.resolve(false);
+  let created = Promise.resolve();
+  await host.state.pause.hold(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(await readText(folder, "Notes.md"), "Hello\n");
+    ana.type("B");
+    pushed = ana.push();
+    created = ana.request({
+      v: 1,
+      type: "page.create",
+      pageId: randomUUID(),
+      parent: null,
+      title: "Later",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(host.liveDoc(id)?.textContent, "HelloA");
+    assert.equal(await readText(folder, "Later.md").catch(() => null), null);
+  });
+  assert.ok(await pushed);
+  await created;
+  assert.match(await readText(folder, "Later.md"), /^---\nid: /);
+  await eventually(async () =>
+    (await readText(folder, "Notes.md")).endsWith("HelloAB\n"),
+  );
   await host.close();
 });
 

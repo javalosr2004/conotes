@@ -199,11 +199,12 @@ These are in the old code. Catch them in review and in design. They describe pro
 - `ARCHITECTURE.md` fixes boundaries, formats and invariants. Its names, numbers and mechanisms are starting points, so question them when the code says otherwise.
 - The agent catalog is `runtime/src/agents/catalog.ts`.
 
-## Status (2026-12-16)
+## Status (2026-12-17)
 
 - Phases 0 and 1 are done: `pnpm check` and all `pnpm e2e` journeys pass against the real `conotes serve`, and the phase 1 review findings are fixed.
 - Phase 2 is done: its review findings are fixed, the CoNotes tools reach agents through the runtime's MCP server, and every journey runs, including the long edit.
-- Phase 3 steps 1 (protocol and store), 2 (accounts) and 3 (remote runtimes) are done. Step 4, hosting, is next.
+- Phase 3 steps 1 (protocol and store), 2 (accounts), 3 (remote runtimes) and 4 (hosting) are done. The remote runtime review's findings are fixed: workspace names never become paths, removed computers are cut off, the server decides plain-file conflicts, mirrors resync under a per-open epoch, catch-up cannot hang, deletes stay inside the mirror, and links have backpressure.
+- Hosting open: Render documents no client-address header, so its limits are keyed on Render's proxy address; that Fly and Railway overwrite a client-sent `Fly-Client-IP`/`X-Real-IP` and that Fly passes WebSockets need a real deploy to confirm; Railway's volume, setup code, `CONOTES_CLIENT_IP_HEADER=X-Real-IP` and `CONOTES_PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}` need a dashboard template; Fly and Render cannot set `CONOTES_PUBLIC_URL` from their hostname variables; deploy docs live only in `--help`.
 - The accounts security review's findings are fixed and verified: one rule decides every delivery, write, comment and undo by the actor's current role on each page it touches.
 - Phase 3 step 3 (remote runtimes: pairing, mirrors, roles for remote agents, Settings → Computers) is merged. Open: sign-in from the web for agents (keys encrypted in the browser to the computer's P-256 key and relayed by the server, never stored); nothing yet triggers fetching a file over 20 MB; hand edits in a mirror are attributed to the runtime, not the owner; non-text uploads cannot be undone; sharing a computer is refused.
 - The full `pnpm e2e` passes 10 runs in a row after fixing caret mapping, the runtime's own writes being read back by its watcher, and mirrors briefly seeing new pages as gone.

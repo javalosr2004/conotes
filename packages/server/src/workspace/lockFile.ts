@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { readFile, rm, stat, writeFile } from "node:fs/promises";
 
 function processAlive(pid: number): boolean {
@@ -10,7 +11,19 @@ function processAlive(pid: number): boolean {
   }
 }
 
+function bootTicksAt(pid: number): string | null {
+  try {
+    const line = readFileSync(`/proc/${String(pid)}/stat`, "utf8");
+    const ticks = line.slice(line.lastIndexOf(")") + 2).split(" ")[19];
+    return ticks === undefined ? null : `boot+${ticks}`;
+  } catch {
+    return null;
+  }
+}
+
 function startedAt(pid: number): string | null {
+  const ticks = bootTicksAt(pid);
+  if (ticks !== null) return ticks;
   try {
     const started = execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], {
       encoding: "utf8",

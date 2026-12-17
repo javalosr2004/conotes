@@ -53,9 +53,6 @@ importers:
       '@axe-core/playwright':
         specifier: 4.14.1
         version: 4.14.1(playwright-core@1.61.1)
-      '@conotes/cli':
-        specifier: workspace:*
-        version: link:../packages/cli
       '@conotes/core':
         specifier: workspace:*
         version: link:../packages/core
@@ -68,12 +65,18 @@ importers:
       '@playwright/test':
         specifier: 1.61.1
         version: 1.61.1
+      conotes:
+        specifier: workspace:*
+        version: link:../packages/cli
       zod:
         specifier: 4.6.7
         version: 4.6.7
 
   packages/cli:
-    dependencies:
+    devDependencies:
+      '@conotes/core':
+        specifier: workspace:*
+        version: link:../core
       '@conotes/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -83,10 +86,6 @@ importers:
       '@conotes/server':
         specifier: workspace:*
         version: link:../server
-    devDependencies:
-      '@conotes/core':
-        specifier: workspace:*
-        version: link:../core
       '@types/ws':
         specifier: 8.18.2
         version: 8.18.2

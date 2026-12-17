@@ -1,5 +1,6 @@
 {
   "name": "conotes-workspace",
+  "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.9.0",
@@ -7,7 +8,7 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "build": "pnpm --filter @conotes/web build && pnpm --filter @conotes/cli build",
+    "build": "pnpm --filter @conotes/web build && pnpm --filter conotes build",
     "conotes": "node packages/cli/dist/conotes.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

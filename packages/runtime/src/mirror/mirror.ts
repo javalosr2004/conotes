@@ -2,12 +2,14 @@ import { randomUUID } from "node:crypto";
 import {
   mkdir,
   readFile,
+  stat,
   realpath,
   rename,
   rm,
   writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { isMarkdownName, isStatePath, stateFolderName } from "@conotes/core";
 import { mirrorFileLimit } from "@conotes/protocol";
 import type {
@@ -69,6 +71,8 @@ function nextCatchUp(): CatchUp {
   return catchUp;
 }
 
+const uploadQuietMs = 250;
+
 export class Mirror implements FolderWatcher {
   private watcher: FolderWatcher | null = null;
   private work: Promise<void> = Promise.resolve();
@@ -125,6 +129,7 @@ export class Mirror implements FolderWatcher {
   }
 
   serverWrote(message: ServerToRuntimeMessage): void {
+    if (this.closed) return;
     if (message.type === "file.update") {
       void this.enqueue(() => this.writing(() => this.update(message)));
     } else if (message.type === "file.listed") {
@@ -344,9 +349,15 @@ export class Mirror implements FolderWatcher {
   }
 
   private async upload(path: string): Promise<void> {
-    const bytes = await readFile(join(this.options.folder, path)).catch(
-      () => null,
-    );
+    const absolute = join(this.options.folder, path);
+    for (;;) {
+      const info = await stat(absolute).catch(() => null);
+      if (!info?.isFile() || info.size > mirrorFileLimit) return;
+      const quietFor = Date.now() - info.mtimeMs;
+      if (quietFor >= uploadQuietMs || quietFor < 0) break;
+      await sleep(uploadQuietMs - quietFor);
+    }
+    const bytes = await readFile(absolute).catch(() => null);
     if (bytes === null || bytes.length > mirrorFileLimit) return;
     const base = this.state.record(path)?.hash ?? null;
     await this.options.uploadFile(path, bytes, base).catch((error: unknown) => {

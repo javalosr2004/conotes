@@ -4,18 +4,58 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { bridgeTools, toolsUrlEnv } from "@conotes/runtime";
+import { requestBackup } from "@conotes/server";
 import { connect } from "./connect";
 import { serve, serveTeam } from "./serve";
 import { hideSqliteWarning } from "./sqliteWarning";
+import { stopOnSignals } from "./stopOnSignals";
 
-const usage = [
-  "Usage: conotes serve [folder] [--port <number>]",
-  "       conotes serve --team <data folder> [--port <number>] [--host <address>]",
-  "       A new team server takes its setup code from CONOTES_SETUP_CODE or prints one",
-  "       conotes connect <server address> [--folder <mirror folder>] [--name <computer name>]",
-  "       The mirror defaults to ~/CoNotes/<workspace name>",
-  `       conotes mcp, with the session's tools address in ${toolsUrlEnv}`,
-].join("\n");
+const usage = `Usage:
+  conotes serve [folder] [--port <number>]
+      Opens a folder of Markdown pages for you alone, on this computer.
+  conotes serve --team <data folder> [--port <number>] [--host <address>]
+      Runs a team server. A new one prints a setup link holding its one-time
+      code, or takes the code from CONOTES_SETUP_CODE.
+  conotes backup --team <data folder> <backup folder>
+      Copies a team server's data, running or stopped, into a new or empty
+      folder. To restore, start a server on the copy:
+      conotes serve --team <backup folder>
+  conotes connect <server address> [--folder <mirror folder>] [--name <computer name>]
+      Pairs this computer with a team server so your agents work in its
+      workspaces. The mirror defaults to ~/CoNotes/<workspace name>.
+  conotes mcp
+      The CoNotes tools for an agent, with the session's tools address in
+      ${toolsUrlEnv}.
+
+Environment:
+  PORT                   The port, when --port is not given. Default 4747.
+  CONOTES_HOST           The address a team server listens on, when --host is
+                         not given. Default 127.0.0.1.
+  CONOTES_SETUP_CODE     The one-time setup code of a new team server.
+  CONOTES_PUBLIC_URL     The address people open, such as
+                         https://notes.example.com, for the setup link.
+  CONOTES_TRUSTED_PROXY  The address of the reverse proxy whose
+                         X-Forwarded-For names the client.
+  CONOTES_CLIENT_IP_HEADER
+                         The header in which the host's proxy names the
+                         client, such as Fly-Client-IP on Fly.io or
+                         X-Real-IP on Railway. Use one of these two only
+                         when the server cannot be reached except through
+                         that proxy: anyone who reaches it directly can
+                         write the header and dodge sign-in limits.
+
+Hosting a team server:
+  Docker   docker run -d -p 4747:4747 -v conotes-data:/data
+             -e CONOTES_SETUP_CODE=<code> <conotes image>
+           Then open http://localhost:4747/setup#<code>. Over the internet,
+           serve it through HTTPS: sign-in cookies need it.
+  Compose  CONOTES_DOMAIN=notes.example.com docker compose up -d
+           runs it behind Caddy, which gets the HTTPS certificate.
+  Backups  docker compose exec conotes conotes backup --team /data /data/backups/<date>
+  Tailscale  conotes serve --team <data folder>, then tailscale serve --bg 4747
+           serves it over HTTPS to your tailnet only. Set
+           CONOTES_TRUSTED_PROXY=127.0.0.1.
+`;
 
 function nonEmpty(value: string | undefined): string | undefined {
   return value === "" ? undefined : value;
@@ -49,17 +89,7 @@ async function connectTo(
   );
   console.log(`Mirroring it in ${connected.mirror.folder}`);
   console.log("Remove this computer any time in Settings, Computers");
-  const stop = (): void => {
-    connected.close().then(
-      () => process.exit(0),
-      (error: unknown) => {
-        console.error(error);
-        process.exit(1);
-      },
-    );
-  };
-  process.once("SIGINT", stop);
-  process.once("SIGTERM", stop);
+  stopOnSignals(connected.close);
   if ((await connected.ended) === "revoked") {
     console.error("This computer was removed from the workspace");
     await connected.close();
@@ -82,16 +112,34 @@ async function main(args: string[]): Promise<void> {
     args,
     allowPositionals: true,
     options: {
-      port: { type: "string", default: "4747" },
-      host: { type: "string", default: "127.0.0.1" },
+      port: { type: "string", default: nonEmpty(process.env.PORT) ?? "4747" },
+      host: {
+        type: "string",
+        default: nonEmpty(process.env.CONOTES_HOST) ?? "127.0.0.1",
+      },
+      help: { type: "boolean", short: "h" },
       team: { type: "string" },
       folder: { type: "string" },
       name: { type: "string" },
     },
   });
   const [command, folder = "."] = positionals;
+  if (values.help === true || command === "help") {
+    console.log(usage);
+    return;
+  }
   if (command === "connect" && positionals.length === 2) {
     await connectTo(folder, values.folder, values.name);
+    return;
+  }
+  if (
+    command === "backup" &&
+    values.team !== undefined &&
+    positionals.length === 2
+  ) {
+    hideSqliteWarning();
+    await requestBackup(resolve(values.team), resolve(folder));
+    console.log(`Backed up ${resolve(values.team)} to ${resolve(folder)}`);
     return;
   }
   const port = Number(values.port);
@@ -120,26 +168,26 @@ async function main(args: string[]): Promise<void> {
           host: values.host,
           setupCode: nonEmpty(process.env.CONOTES_SETUP_CODE),
           trustedProxy: nonEmpty(process.env.CONOTES_TRUSTED_PROXY),
+          clientIpHeader: nonEmpty(process.env.CONOTES_CLIENT_IP_HEADER),
+          publicUrl: nonEmpty(process.env.CONOTES_PUBLIC_URL),
         });
   console.log(
     `CoNotes is serving ${values.team === undefined ? resolve(folder) : `the team data in ${resolve(values.team)}`}`,
   );
   if ("setupLink" in server && server.setupLink !== null) {
     console.log(`Set up the owner account at ${server.setupLink}`);
+    if (
+      ["0.0.0.0", "::"].includes(values.host) &&
+      nonEmpty(process.env.CONOTES_PUBLIC_URL) === undefined
+    ) {
+      console.log(
+        "From another computer, replace localhost with this server's address, or set CONOTES_PUBLIC_URL",
+      );
+    }
   } else {
     console.log(`Open ${server.link}`);
   }
-  const stop = (): void => {
-    server.close().then(
-      () => process.exit(0),
-      (error: unknown) => {
-        console.error(error);
-        process.exit(1);
-      },
-    );
-  };
-  process.once("SIGINT", stop);
-  process.once("SIGTERM", stop);
+  stopOnSignals(server.close);
 }
 
 main(process.argv.slice(2)).catch((error: unknown) => {

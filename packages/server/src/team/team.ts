@@ -1,7 +1,7 @@
 import type { IncomingMessage } from "node:http";
 import type { Access } from "@conotes/core";
 import type { ServerMessage, Session } from "@conotes/protocol";
-import type { RateLimit } from "../accounts/rateLimit";
+import type { ClientAddressSource, RateLimit } from "../accounts/rateLimit";
 import { readCookie, sameOrigin } from "../http/apiMessages";
 import type {
   Connection,
@@ -28,7 +28,7 @@ export interface Team {
     accept: RateLimit;
     pairing: RateLimit;
   };
-  trustedProxy: string | null;
+  clientAddresses: ClientAddressSource;
   pairings: Pairings;
   runtimeLinks: RuntimeLinks;
 }

@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: conotes
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    disk:
+      name: conotes-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: CONOTES_SETUP_CODE
+        generateValue: true

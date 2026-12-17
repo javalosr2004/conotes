@@ -1,15 +1,16 @@
 {
   "name": "@conotes/e2e",
   "version": "0.0.0",
+  "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "scripts": {
-    "e2e": "pnpm --filter @conotes/web build && tsx runJourneys.ts",
-    "look": "pnpm --silent --filter @conotes/web build && tsx look.ts"
+    "e2e": "pnpm -w build && tsx runJourneys.ts",
+    "look": "pnpm --silent -w build && tsx look.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@conotes/cli": "workspace:*",
+    "conotes": "workspace:*",
     "@conotes/core": "workspace:*",
     "@conotes/protocol": "workspace:*",
     "@conotes/runtime": "workspace:*",

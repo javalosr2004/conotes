@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import type { ConnectedRuntime } from "@conotes/cli";
+import type { ConnectedRuntime } from "conotes";
 import { computerName } from "./startTeam";
 import type { Team } from "./startTeam";
 

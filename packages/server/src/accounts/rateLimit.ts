@@ -32,16 +32,29 @@ export class RateLimit {
   }
 }
 
+export interface ClientAddressSource {
+  trustedProxy: string | null;
+  clientIpHeader: string | null;
+}
+
 export function clientAddress(
   request: IncomingMessage,
-  trustedProxy: string | null,
+  source: ClientAddressSource,
 ): string {
   const peer = (request.socket.remoteAddress ?? "unknown").replace(
     /^::ffff:/,
     "",
   );
+  if (source.clientIpHeader !== null) {
+    const given = request.headers[source.clientIpHeader.toLowerCase()];
+    return typeof given === "string" && given.trim() !== ""
+      ? given.trim()
+      : peer;
+  }
   const forwarded = request.headers["x-forwarded-for"];
-  if (peer !== trustedProxy || typeof forwarded !== "string") return peer;
+  if (peer !== source.trustedProxy || typeof forwarded !== "string") {
+    return peer;
+  }
   const last = forwarded.split(",").at(-1)?.trim() ?? "";
   return last === "" ? peer : last;
 }

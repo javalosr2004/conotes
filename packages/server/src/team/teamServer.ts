@@ -18,6 +18,8 @@ import { WorkspaceHost } from "../workspace/workspaceHost";
 import type { HostOptions } from "../workspace/workspaceHost";
 import { answerAccessRequest } from "./accessRequests";
 import { answerAccountRequest } from "./accountRoutes";
+import { backUpTeam } from "./backup";
+import { answerBackups } from "./backupSocket";
 import { Pairings } from "./pairings";
 import { bearerOf, pairedRuntimeOf, runtimeLinks } from "./runtimeSockets";
 import { forgetRuntime } from "./runtimeRequests";
@@ -31,6 +33,8 @@ export interface TeamServerOptions {
   port: number;
   setupCode?: string | undefined;
   trustedProxy?: string | undefined;
+  clientIpHeader?: string | undefined;
+  publicUrl?: string | undefined;
   now?: () => number;
   hostOptions?: Omit<HostOptions, "accessOf" | "identity" | "accessRequests">;
 }
@@ -41,6 +45,16 @@ export interface RunningTeamServer extends RunningServer {
   workspace: (workspaceId: string) => Promise<WorkspaceHost>;
 }
 
+function originOf(publicUrl: string): string {
+  const origin = URL.parse(publicUrl)?.origin ?? "null";
+  if (origin === "null") {
+    throw new Error(
+      `CONOTES_PUBLIC_URL must be an origin such as https://notes.example.com, not ${publicUrl}`,
+    );
+  }
+  return origin;
+}
+
 function newSetupCode(): string {
   const text = randomBytes(15).toString("base64url");
   return [0, 5, 10, 15].map((at) => text.slice(at, at + 5)).join("-");
@@ -49,6 +63,16 @@ function newSetupCode(): string {
 export async function startTeamServer(
   options: TeamServerOptions,
 ): Promise<RunningTeamServer> {
+  if (
+    options.trustedProxy !== undefined &&
+    options.clientIpHeader !== undefined
+  ) {
+    throw new Error(
+      "Set CONOTES_TRUSTED_PROXY or CONOTES_CLIENT_IP_HEADER, not both",
+    );
+  }
+  const publicOrigin =
+    options.publicUrl === undefined ? null : originOf(options.publicUrl);
   const dataFolder = resolve(options.dataFolder);
   process.umask(0o077);
   await mkdir(join(dataFolder, "workspaces"), { recursive: true });
@@ -103,7 +127,10 @@ export async function startTeamServer(
       accept: new RateLimit(10, 60_000),
       pairing: new RateLimit(30, 60_000),
     },
-    trustedProxy: options.trustedProxy ?? null,
+    clientAddresses: {
+      trustedProxy: options.trustedProxy ?? null,
+      clientIpHeader: options.clientIpHeader ?? null,
+    },
     pairings: new Pairings(options.now ?? Date.now),
     runtimeLinks: runtimeLinks(store, open),
     open,
@@ -194,10 +221,22 @@ export async function startTeamServer(
     server.once("error", fail);
     server.listen(options.port, options.host, done);
   });
+  const stopBackups = await answerBackups(dataFolder, (target) =>
+    backUpTeam(dataFolder, target, store, async (workspaceId, copy) => {
+      const host = await open(workspaceId);
+      await host.state.pause.hold(() => copy(host.folder));
+    }),
+  );
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
   const url = `http://${options.host}:${String(port)}`;
-  const setupLink = setupCode === null ? null : `${url}/setup#${setupCode}`;
+  const linkOrigin =
+    publicOrigin ??
+    (["0.0.0.0", "::"].includes(options.host)
+      ? `http://localhost:${String(port)}`
+      : url);
+  const setupLink =
+    setupCode === null ? null : `${linkOrigin}/setup#${setupCode}`;
   return {
     url,
     link: setupLink ?? url,
@@ -205,6 +244,7 @@ export async function startTeamServer(
     store,
     workspace: team.open,
     close: async () => {
+      await stopBackups();
       for (const socket of sockets.sockets.clients) socket.terminate();
       sockets.sockets.close();
       team.runtimeLinks.close();

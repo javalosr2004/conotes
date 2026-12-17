@@ -396,7 +396,7 @@ export class WorkspaceHost {
   }
 
   private operate<T>(work: () => Promise<T>): Promise<T> {
-    const result = this.ops.then(work);
+    const result = this.ops.then(() => this.state.pause.during(work));
     this.ops = result.catch(() => undefined);
     return result;
   }

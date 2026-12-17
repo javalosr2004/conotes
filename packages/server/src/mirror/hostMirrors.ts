@@ -50,6 +50,7 @@ export function hostMirrors(host: HostParts): {
   });
   const writes = new MirrorWrites({
     folder: host.folder,
+    pause: host.state.pause,
     feed,
     wrote: host.wrote,
     rescan: host.rescan,

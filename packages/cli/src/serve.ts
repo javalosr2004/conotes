@@ -23,7 +23,7 @@ import type {
   TeamServerOptions,
 } from "@conotes/server";
 
-const builtWebApp = fileURLToPath(new URL("../../web/dist", import.meta.url));
+const builtWebApp = fileURLToPath(new URL("../dist/web", import.meta.url));
 
 async function statOrNull(path: string): Promise<Stats | null> {
   try {
@@ -35,9 +35,7 @@ async function statOrNull(path: string): Promise<Stats | null> {
 
 async function requireWebApp(webAppFolder: string): Promise<void> {
   if (!(await statOrNull(join(webAppFolder, "index.html")))?.isFile()) {
-    throw new Error(
-      "The web app is not built. Run: pnpm --filter @conotes/web build",
-    );
+    throw new Error("The web app is not built. Run: pnpm build");
   }
 }
 
