@@ -13,7 +13,8 @@ export const permissionChoices: {
   {
     value: "allow-workspace-changes",
     label: "Allow changes in the workspace",
-    detail: "Reading and editing files in this folder needs no answer.",
+    detail:
+      "Editing files in this folder and CoNotes actions like comments and jobs need no answer.",
   },
   {
     value: "allow-all",

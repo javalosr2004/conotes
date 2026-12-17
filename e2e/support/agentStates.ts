@@ -83,7 +83,7 @@ export const agentStates: Record<string, (page: Page) => Promise<void>> = {
     await ask(page, "Say hello");
     await panel(page).getByText("Here is a streamed reply.").waitFor();
     if (narrow(page)) await page.keyboard.press("Escape");
-    else await page.getByRole("button", { name: "Close panel" }).click();
+    else await page.getByRole("button", { name: "Close chat" }).click();
     if (narrow(page)) {
       await page.getByRole("button", { name: "Sidebar", exact: true }).click();
     }
