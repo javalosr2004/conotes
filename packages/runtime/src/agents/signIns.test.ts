@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { stat } from "node:fs/promises";
+import { rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { sealSecret } from "@conotes/core";
@@ -209,6 +209,109 @@ test("a wrong key fails, cancel stops, and an unanswered sign-in times out", asy
   harness.send({ v: 1, type: "turn.cancel", chatId, turnId });
   const ended = await harness.wait("turn.ended", (m) => m.turnId === turnId);
   assert.deepEqual(ended.result, { kind: "finished", stopReason: "cancelled" });
+});
+
+test("a turn waiting on a terminal sign-in runs once another turn gets through or on its next retry", async () => {
+  const harness = await RuntimeHarness.start({});
+  const terminalFile = join(harness.stateDir, "logged-in");
+  const term = { scenario: fakeScenarios.reply, signIn: { terminalFile } };
+  await harness.restart({ [agentId]: term });
+  const first = harness.startTurn(randomUUID(), agentId);
+  const needs = await harness.wait(
+    "runtime.status",
+    (m) => agentIn(m)?.state === "needs-sign-in",
+  );
+  assert.equal(agentIn(needs)?.signInMethods, undefined);
+  assert.match(agentIn(needs)?.message ?? "", /in a terminal on this computer/);
+
+  await writeFile(terminalFile, "ok");
+  const second = harness.startTurn(randomUUID(), agentId);
+  for (const turnId of [second, first]) {
+    const ended = await harness.wait(
+      "turn.ended",
+      (m) => m.turnId === turnId,
+      3000,
+    );
+    assert.deepEqual(ended.result, {
+      kind: "finished",
+      stopReason: "end_turn",
+    });
+  }
+
+  await rm(terminalFile);
+  await harness.restart({ [agentId]: term }, { signInRetryMs: 300 });
+  const alone = harness.startTurn(randomUUID(), agentId);
+  const waiting = harness.messages.length;
+  await harness.wait(
+    "runtime.status",
+    (m) =>
+      harness.messages.indexOf(m) >= waiting &&
+      agentIn(m)?.state === "needs-sign-in",
+  );
+  await writeFile(terminalFile, "ok");
+  const ended = await harness.wait(
+    "turn.ended",
+    (m) => m.turnId === alone,
+    3000,
+  );
+  assert.deepEqual(ended.result, { kind: "finished", stopReason: "end_turn" });
+});
+
+test("a sign-in the agent accepted wakes the waiting turn even if cancel raced it", async () => {
+  const harness = await RuntimeHarness.start({ [agentId]: locked });
+  const turnId = harness.startTurn(randomUUID(), agentId);
+  await harness.wait(
+    "runtime.status",
+    (m) => agentIn(m)?.state === "needs-sign-in",
+  );
+  const requestId = requestIdOf(
+    await stepAfter(harness, start(harness, "api-key"), "enter"),
+  );
+  const sealed = await seal(harness, requestId, { key: signIn.key });
+  await stepAfter(harness, answer(harness, requestId, sealed), "working");
+  harness.send({ v: 1, type: "agent.signInCancel", agent: agentId });
+
+  const other = harness.startTurn(randomUUID(), agentId);
+  for (const id of [other, turnId]) {
+    const ended = await harness.wait(
+      "turn.ended",
+      (m) => m.turnId === id,
+      3000,
+    );
+    assert.deepEqual(ended.result, {
+      kind: "finished",
+      stopReason: "end_turn",
+    });
+  }
+});
+
+test("a sign-in that times out while the agent signs in another way ends signed in", async () => {
+  const harness = await RuntimeHarness.start({});
+  const terminalFile = join(harness.stateDir, "logged-in");
+  await harness.restart(
+    { [agentId]: { ...locked, signIn: { ...signIn, terminalFile } } },
+    { signInTimeoutMs: 1000 },
+  );
+  const turnId = harness.startTurn(randomUUID(), agentId);
+  await harness.wait(
+    "runtime.status",
+    (m) => agentIn(m)?.state === "needs-sign-in",
+  );
+  const timing = start(harness, "api-key");
+  await stepAfter(harness, timing, "enter");
+  await writeFile(terminalFile, "ok");
+  await stepAfter(harness, timing, "failed");
+
+  const ended = await harness.wait(
+    "turn.ended",
+    (m) => m.turnId === turnId,
+    3000,
+  );
+  assert.deepEqual(ended.result, { kind: "finished", stopReason: "end_turn" });
+  const last = harness.messages.findLast((m) => m.type === "runtime.status");
+  assert.ok(last?.type === "runtime.status");
+  assert.equal(agentIn(last)?.state, "ready");
+  assert.deepEqual(agentIn(last)?.signIn?.step, { kind: "done" });
 });
 
 test("the local runtime keeps its own key pair, readable only by its owner", async () => {

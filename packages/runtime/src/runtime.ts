@@ -49,6 +49,7 @@ export interface RuntimeOptions {
   mirror?: Mirror;
   keys?: RuntimeKeyFile;
   signInTimeoutMs?: number;
+  signInRetryMs?: number;
 }
 
 interface ChatSession {
@@ -86,6 +87,7 @@ export class Runtime {
       runtimeId: () => this.id,
       privateKey: keys.privateKey,
       timeoutMs: options.signInTimeoutMs ?? 10 * 60_000,
+      retryMs: options.signInRetryMs ?? 30_000,
       host: (agent) => this.hosts.get(agent),
       methods: (agent) => this.hosts.signInMethods(agent),
       changed: () => {
@@ -289,6 +291,7 @@ export class Runtime {
   }
 
   private needsSignIn(agent: string): void {
+    if (this.problems.get(agent)?.state === "needs-sign-in") return;
     this.signIns.forgetEnded(agent);
     const name =
       this.agents.find((item) => item.status.id === agent)?.status.name ??

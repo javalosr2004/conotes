@@ -48,6 +48,7 @@ function SecretForm({
   const [values, setValues] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [shown, setShown] = useState(false);
   const secure = window.isSecureContext;
   const complete = step.fields.every(
     (field) => (values[field.name] ?? "") !== "",
@@ -88,9 +89,11 @@ function SecretForm({
         <label key={field.name} className="field">
           <span className="field-label">{field.title}</span>
           <input
-            className="field-input"
-            type="password"
+            className={shown ? "field-input" : "field-input sign-in-masked"}
+            type="text"
             autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
             spellCheck={false}
             autoFocus={index === 0}
             disabled={sending}
@@ -105,11 +108,21 @@ function SecretForm({
           )}
         </label>
       ))}
+      <button
+        type="button"
+        className="sign-in-show"
+        aria-pressed={shown}
+        onClick={() => {
+          setShown(!shown);
+        }}
+      >
+        Show
+      </button>
       {secure ? (
         <p className="sign-in-note">
           <Icon name="lock" />
-          Encrypted in this browser for {placeOf(runtime)}. CoNotes passes it
-          along without reading or keeping it.
+          Encrypted in this browser for {placeOf(runtime)}. The CoNotes server
+          never stores it.
         </p>
       ) : (
         <p className="form-error">

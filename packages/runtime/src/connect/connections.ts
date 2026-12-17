@@ -1,8 +1,9 @@
 import { generateKeyPairSync, randomUUID } from "node:crypto";
-import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { connectionsFileSchema } from "@conotes/protocol";
 import type { Connection, ConnectionsFile } from "@conotes/protocol";
+import { readOwnerOnly } from "../settings/jsonFile";
 import { conotesHome } from "../settings/runtimeSettings";
 
 export interface KeyPair {
@@ -31,8 +32,9 @@ export function newKeyPair(): KeyPair {
 }
 
 async function readConnections(home: string): Promise<ConnectionsFile> {
-  const text = await readFile(connectionsPath(home), "utf8").catch(() => null);
-  return text === null ? {} : connectionsFileSchema.parse(JSON.parse(text));
+  return (
+    (await readOwnerOnly(connectionsPath(home), connectionsFileSchema)) ?? {}
+  );
 }
 
 export async function writeOwnerOnly(

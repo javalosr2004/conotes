@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { runtimeSettingsFileSchema } from "@conotes/protocol";
 import type { RuntimeChange, RuntimeSettingsFile } from "@conotes/protocol";
+import { readJsonFile } from "./jsonFile";
 
 export function conotesHome(home: string): string {
   return join(home, ".conotes");
@@ -31,10 +32,11 @@ export async function saveSettings(
 }
 
 export async function loadSettings(home: string): Promise<RuntimeSettingsFile> {
-  const text = await readFile(settingsPath(home), "utf8").catch(() => null);
-  if (text !== null) {
-    return runtimeSettingsFileSchema.parse(JSON.parse(text));
-  }
+  const existing = await readJsonFile(
+    settingsPath(home),
+    runtimeSettingsFileSchema,
+  );
+  if (existing !== null) return existing;
   const created: RuntimeSettingsFile = {
     id: randomUUID(),
     name: computerName(),
