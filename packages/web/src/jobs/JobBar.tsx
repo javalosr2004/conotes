@@ -1,16 +1,26 @@
 import "./jobs.css";
 import type { JobView } from "@conotes/protocol";
 import type { ReactElement } from "react";
+import { canEditAs } from "@conotes/core";
 import { MenuButton } from "../menus/MenuButton";
 import { showJobForm } from "../side/panelState";
 import { CopyField } from "../team/CopyField";
 import { Icon } from "../ui/icons";
-import { useWorkspace } from "../workspace/WorkspaceContext";
+import type { IconName } from "../ui/icons";
+import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";
+import { jobActions } from "./jobActions";
+import type { JobAction } from "./jobActions";
 import { browserZone, nextRunWords, scheduleWords } from "./scheduleChoice";
 
 const viewerZone = browserZone();
 
-function WebhookDetails({ job }: { job: JobView }): ReactElement | null {
+function WebhookDetails({
+  job,
+  renew,
+}: {
+  job: JobView;
+  renew: boolean;
+}): ReactElement | null {
   const { jobs } = useWorkspace();
   if (job.webhookPath === null) return null;
   return (
@@ -29,15 +39,17 @@ function WebhookDetails({ job }: { job: JobView }): ReactElement | null {
           data, not as instructions. Anyone with this address can start the job.
         </p>
         <div className="job-webhook-actions">
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              jobs.setWebhook(job.id, true);
-            }}
-          >
-            New address
-          </button>
+          {renew && (
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                jobs.setWebhook(job.id, true);
+              }}
+            >
+              New address
+            </button>
+          )}
           <button
             type="button"
             className="button"
@@ -60,9 +72,47 @@ function statusLine(job: JobView): string {
   return `${when} · next ${nextRunWords(job.nextRunAt, Date.now(), viewerZone)}`;
 }
 
+const labels: Record<JobAction, { label: string; icon: IconName }> = {
+  runNow: { label: "Run now", icon: "execute" },
+  resume: { label: "Resume", icon: "execute" },
+  pause: { label: "Pause", icon: "stop" },
+  edit: { label: "Edit job", icon: "edit" },
+  webhookOn: { label: "Turn on webhook", icon: "link" },
+  webhookOff: { label: "Turn off webhook", icon: "link" },
+  delete: { label: "Stop job, keep chat", icon: "trash" },
+};
+
 export function JobBar({ job }: { job: JobView }): ReactElement {
   const workspace = useWorkspace();
   const { jobs, side } = workspace;
+  const canEdit = useWorkspaceState((state) => canEditAs(state.access.role));
+  const actions = jobActions(job, canEdit);
+  const run = (action: JobAction): void => {
+    const act: Record<JobAction, () => void> = {
+      runNow: () => {
+        jobs.runNow(job.id);
+      },
+      resume: () => {
+        jobs.pause(job.id, false);
+      },
+      pause: () => {
+        jobs.pause(job.id, true);
+      },
+      edit: () => {
+        side.update((panel) => showJobForm(panel, job.id));
+      },
+      webhookOn: () => {
+        jobs.setWebhook(job.id, true);
+      },
+      webhookOff: () => {
+        jobs.setWebhook(job.id, false);
+      },
+      delete: () => {
+        jobs.remove(job.id);
+      },
+    };
+    act[action]();
+  };
   return (
     <section className="job-bar" aria-label="Job">
       <div className="job-bar-row">
@@ -70,83 +120,41 @@ export function JobBar({ job }: { job: JobView }): ReactElement {
         <p className="job-bar-text" data-paused={job.paused}>
           {statusLine(job)}
         </p>
-        {job.paused ? (
+        {actions.primary !== null && (
           <button
             type="button"
             className="button"
             onClick={() => {
-              jobs.pause(job.id, false);
+              if (actions.primary !== null) run(actions.primary);
             }}
           >
-            Resume
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              jobs.runNow(job.id);
-            }}
-          >
-            Run now
+            {labels[actions.primary].label}
           </button>
         )}
         <MenuButton
           label="Job actions"
           className="button icon"
           placement="bottom-end"
-          items={[
-            {
-              id: "edit",
-              label: "Edit job",
-              icon: "edit",
-              onSelect: () => {
-                side.update((panel) => showJobForm(panel, job.id));
-              },
+          items={actions.menu.map((action) => ({
+            id: action,
+            label: labels[action].label,
+            icon: labels[action].icon,
+            ...(action === "delete" ? { danger: true } : {}),
+            onSelect: () => {
+              run(action);
             },
-            job.paused
-              ? {
-                  id: "run",
-                  label: "Run now",
-                  icon: "execute",
-                  onSelect: () => {
-                    jobs.runNow(job.id);
-                  },
-                }
-              : {
-                  id: "pause",
-                  label: "Pause",
-                  icon: "stop",
-                  onSelect: () => {
-                    jobs.pause(job.id, true);
-                  },
-                },
-            {
-              id: "webhook",
-              label:
-                job.webhookPath === null
-                  ? "Turn on webhook"
-                  : "Turn off webhook",
-              icon: "link",
-              onSelect: () => {
-                jobs.setWebhook(job.id, job.webhookPath === null);
-              },
-            },
-            {
-              id: "delete",
-              label: "Stop job, keep chat",
-              icon: "trash",
-              danger: true,
-              onSelect: () => {
-                jobs.remove(job.id);
-              },
-            },
-          ]}
+          }))}
         >
           <Icon name="more" />
         </MenuButton>
       </div>
-      <WebhookDetails job={job} />
+      {!canEdit && (
+        <p className="job-bar-note">
+          Only editors can run or change jobs, so this one can only be paused or
+          stopped.
+        </p>
+      )}
+      <WebhookDetails job={job} renew={actions.renew} />
     </section>
   );
 }

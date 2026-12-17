@@ -201,3 +201,9 @@
   vertical-align: -3px;
   color: var(--muted);
 }
+
+.job-bar-note {
+  margin: 4px 0 2px 24px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
