@@ -363,7 +363,12 @@ ACP `session/request_permission` goes to the person who started the turn, inline
   - The server stores the computer's public key, owner, workspace and a hash of a new token, then hands the token over once. The computer keeps it in `~/.conotes/connections.json` (mode 0600) and uses it as a bearer token for `/runtime` and `/files`. The key pair is kept for encrypted sign-in secrets.
   - Removing the computer in Settings → Computers deletes it, closes its link with 4003 and terminates it a second later; the computer forgets the connection and stops. Every message from a computer is checked against the store first, and a hello cannot recreate a removed computer.
 - **Ownership.** Only the owner can install agents, change settings or sign in on a runtime. The owner can share a runtime's agents with a workspace. Members can then start turns on it, but they cannot change it.
-- **Sign-in from the web.** The runtime reports each agent's ACP `authMethods`. Browser sign-ins open their link on the person's device. The code they get back, and any API key typed in the web app, is encrypted in the browser to the runtime's public key, so the server relays only ciphertext.
+- **Sign-in from the web.**
+  - A runtime reports each agent's non-terminal ACP auth methods as `signInMethods`, and the attempt in progress as `signIn {methodId, step}` in its status. The steps are working, open (an https link), enter (a requestId and fields made by the runtime), done and failed. Agents with only terminal methods say to sign in from a terminal on that computer.
+  - Only the runtime's owner may start, answer or cancel a sign-in (`agent.signIn`, `agent.signInSecret`, `agent.signInCancel`). The server relays a secret only while that runtime's status shows an enter step with the same requestId, and never stores or logs it.
+  - Secrets are sealed in the browser to the runtime's P-256 key: ECDH with an ephemeral key, HKDF-SHA256, AES-GCM, with `conotes sign-in\n<runtimeId>\n<requestId>` as additional data. The runtime opens each requestId once.
+  - A paired runtime's hello must carry the key it paired with, or its link closes with 1008. The local runtime keeps its pair in `~/.conotes/runtime-key.json` (0600).
+  - A turn whose agent needs sign-in waits until the agent signs in or the turn is cancelled. An attempt with no answer fails after ten minutes. The UI names whose computer keeps the sign-in.
 - **Subscription sign-ins only on runtimes the user operates.** Runtimes we would run for managed hosting use API keys or cloud provider credentials. Per the Claude Agent SDK documentation, products may not offer claude.ai sign-in without Anthropic's approval.
 
 ## Accounts and access
