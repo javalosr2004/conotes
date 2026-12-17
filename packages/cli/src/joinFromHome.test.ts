@@ -141,8 +141,10 @@ test("leaving a server forgets the pairing, and a joined server reconnects on th
   await first.app.close();
 
   const second = await startHome(team, first.home);
-  const back = await serverIn(second, "joined");
-  assert.equal(back.state === "joined" && back.online, true);
+  await eventually(async () => {
+    const back = (await second.view()).servers[0];
+    return back?.state === "joined" && back.online;
+  }, "the joined server back online");
   assert.deepEqual(second.opened, []);
   const left = await second.post("/api/home/servers/leave", {
     server: team.url,
