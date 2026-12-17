@@ -51,6 +51,25 @@ for (const width of [390, 1440]) {
     );
 
     await step(
+      "a picture wider than half the column breaks onto its own line",
+      async () => {
+        const png = editor(page).locator(".image", {
+          has: page.getByRole("img", { name: "North bed" }),
+        });
+        await expect(png).toHaveClass(/is-wide/);
+        const line = editor(page).locator("p", {
+          hasText: "The north bed gets the most sun",
+        });
+        const [picture, paragraph] = await Promise.all([
+          png.boundingBox(),
+          line.boundingBox(),
+        ]);
+        expect(picture?.x).toBe(paragraph?.x);
+        expect(picture?.y ?? 0).toBeGreaterThan((paragraph?.y ?? 0) + 10);
+      },
+    );
+
+    await step(
       "an inline artifact runs walled off, sized to what it shows",
       async () => {
         const frame = page.frameLocator('iframe[title="Rainfall"]');

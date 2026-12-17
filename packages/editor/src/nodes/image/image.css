@@ -5,6 +5,16 @@
   border-radius: 6px;
 }
 
+.conotes-prose .image.is-wide {
+  display: block;
+  width: fit-content;
+  margin: 4px 0;
+}
+
+.conotes-prose .image.is-wide + br.ProseMirror-trailingBreak {
+  display: none;
+}
+
 .conotes-prose .image img {
   display: block;
   max-width: 100%;

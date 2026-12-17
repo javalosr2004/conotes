@@ -31,13 +31,27 @@ export function imageNodeView(
   image.alt = alt;
   const title = stringAttr(node.attrs, "title");
   if (title !== "") image.title = title;
+  const fitColumn = (): void => {
+    frame.classList.toggle(
+      "is-wide",
+      image.naturalWidth > view.dom.clientWidth / 2 &&
+        (frame.parentElement?.textContent ?? "").trim() !== "",
+    );
+  };
   image.addEventListener("load", () => {
     frame.dataset.state = "ready";
+    fitColumn();
   });
+  const window = doc.defaultView;
+  window?.addEventListener("resize", fitColumn);
   image.addEventListener("error", () => {
     frame.dataset.state = "failed";
   });
   image.src = links.fileUrl(src);
   frame.append(image);
-  return { dom: frame, ignoreMutation: () => true };
+  return {
+    dom: frame,
+    ignoreMutation: () => true,
+    destroy: () => window?.removeEventListener("resize", fitColumn),
+  };
 }
