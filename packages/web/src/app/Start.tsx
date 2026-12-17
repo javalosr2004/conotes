@@ -19,7 +19,7 @@ import { ShareLinkScreen } from "../accounts/ShareLinkScreen";
 import { SignInScreen } from "../accounts/SignInScreen";
 import { openBrowserSocket } from "../connection/browserSocket";
 import type { SocketClient } from "../connection/socketClient";
-import { Home } from "../home/Home";
+import { Home, homePath } from "../home/Home";
 import { PlacesPage } from "../places/PlacesPage";
 import { Starting } from "./Starting";
 
@@ -235,8 +235,8 @@ export function Start(): ReactElement {
             () => undefined,
           );
         }}
-        onHome={() => {
-          window.history.pushState(null, "", "/");
+        onHome={(open) => {
+          window.history.pushState(null, "", homePath(open));
           show(session, null);
         }}
         onSignOut={() => {

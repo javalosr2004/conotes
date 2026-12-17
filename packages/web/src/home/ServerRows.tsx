@@ -13,7 +13,7 @@ function hostOf(server: string): string {
   return new URL(server).host;
 }
 
-function teamLink(
+export function teamLink(
   server: string,
   workspaceId: string,
   runtimeId: string,

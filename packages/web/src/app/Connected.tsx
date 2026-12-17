@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import type { Session } from "@conotes/protocol";
 import { readSession } from "../accounts/accountApi";
 import type { SocketClient } from "../connection/socketClient";
+import type { HomeOpen } from "../home/Home";
 import { App } from "./App";
 
 export function Connected({
@@ -16,7 +17,7 @@ export function Connected({
   session: Exclude<Session, { kind: "signed-out" }>;
   onEnded: () => void;
   onSignOut: () => void;
-  onHome: () => void;
+  onHome: (open: HomeOpen) => void;
 }): ReactElement {
   useEffect(() => {
     if (session.kind === "local") return;
