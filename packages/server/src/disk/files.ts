@@ -20,13 +20,17 @@ function isMissing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
-export async function readTextOrNull(path: string): Promise<string | null> {
+export async function missingAsNull<T>(work: Promise<T>): Promise<T | null> {
   try {
-    return await readFile(path, "utf8");
+    return await work;
   } catch (error) {
     if (isMissing(error)) return null;
     throw error;
   }
+}
+
+export function readTextOrNull(path: string): Promise<string | null> {
+  return missingAsNull(readFile(path, "utf8"));
 }
 
 export async function ignoreMissing(work: Promise<unknown>): Promise<void> {

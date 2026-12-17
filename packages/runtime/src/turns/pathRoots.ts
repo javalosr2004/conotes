@@ -15,6 +15,7 @@ export interface Found {
   place: boolean;
   rel: string;
   real: string;
+  realRoot: string;
 }
 
 export async function realOf(path: string): Promise<string | null> {
@@ -60,13 +61,13 @@ export async function rootOf(
   for (const [index, root] of all.entries()) {
     const realRoot = await realpath(root).catch(() => null);
     const rel = realRoot === null ? null : within(realRoot, real);
-    if (rel === null) continue;
+    if (realRoot === null || rel === null) continue;
     const place = index > 0;
     if (!place && rel === "") continue;
     if (place && (within(conotes, real) !== null || hasStateSegment(rel))) {
       continue;
     }
-    return { root, place, rel: rel.split(sep).join("/"), real };
+    return { root, place, rel: rel.split(sep).join("/"), real, realRoot };
   }
   return null;
 }

@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@conotes/core": "workspace:*",
+    "@conotes/disk": "workspace:*",
     "@conotes/protocol": "workspace:*",
     "prosemirror-model": "1.25.13",
     "prosemirror-transform": "1.12.8",

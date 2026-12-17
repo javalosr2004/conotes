@@ -1,14 +1,25 @@
 import { realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { isStatePath } from "@conotes/core";
+import {
+  makeCheckedFolders,
+  readCheckedText,
+  removeCheckedFile,
+  replaceCheckedFile,
+} from "@conotes/disk";
+import { missingAsNull } from "./files";
 
 export const stateRefusal =
   "CoNotes keeps its own files in .conotes; write somewhere else";
 
+export interface FileTarget {
+  kind: "file";
+  absolute: string;
+  root: string;
+}
+
 export type RealTarget =
-  | { kind: "file"; absolute: string }
-  | { kind: "state"; inside: string }
-  | { kind: "outside" };
+  FileTarget | { kind: "state"; inside: string } | { kind: "outside" };
 
 function isMissing(error: unknown): boolean {
   return (
@@ -38,7 +49,8 @@ export async function realTarget(
   path: string,
 ): Promise<RealTarget> {
   const absolute = await realPath(join(folder, path));
-  const inside = relative(await realpath(folder), absolute);
+  const root = await realpath(folder);
+  const inside = relative(root, absolute);
   if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) {
     return { kind: "outside" };
   }
@@ -46,7 +58,7 @@ export async function realTarget(
   if (isStatePath(path) || isStatePath(posix)) {
     return { kind: "state", inside: posix.split("/").slice(1).join("/") };
   }
-  return { kind: "file", absolute };
+  return { kind: "file", absolute, root };
 }
 
 export function targetRefusal(path: string, target: RealTarget): string | null {
@@ -57,8 +69,26 @@ export function targetRefusal(path: string, target: RealTarget): string | null {
 export async function writableFile(
   folder: string,
   path: string,
-): Promise<string> {
+): Promise<FileTarget> {
   const target = await realTarget(folder, path);
-  if (target.kind === "file") return target.absolute;
+  if (target.kind === "file") return target;
   throw new Error(targetRefusal(path, target) ?? stateRefusal);
+}
+
+export function readTarget(target: FileTarget): Promise<string | null> {
+  return missingAsNull(readCheckedText(target.absolute));
+}
+
+export async function putFile(
+  target: FileTarget,
+  text: string | null,
+  replacing: () => void = () => undefined,
+): Promise<void> {
+  if (text === null) {
+    replacing();
+    await removeCheckedFile(target.absolute);
+    return;
+  }
+  await makeCheckedFolders(target.root, dirname(target.absolute));
+  await replaceCheckedFile(target.absolute, text, replacing);
 }

@@ -1,16 +1,13 @@
-import { randomUUID } from "node:crypto";
-import {
-  mkdir,
-  readFile,
-  stat,
-  realpath,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { mkdir, realpath, stat } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { isMarkdownName, isStatePath, stateFolderName } from "@conotes/core";
+import { isMarkdownName, isStatePath } from "@conotes/core";
+import {
+  makeCheckedFolders,
+  readCheckedFile,
+  removeCheckedFile,
+  replaceCheckedFile,
+} from "@conotes/disk";
 import { mirrorFileLimit } from "@conotes/protocol";
 import type {
   RuntimeToServerMessage,
@@ -23,6 +20,7 @@ import type { FileReport, FolderWatcher } from "../watch/watchFolder";
 import { Explained } from "../sentErrors";
 import { copyName } from "./copyName";
 import { MirrorState } from "./mirrorState";
+import { realOf, within } from "../turns/pathRoots";
 
 type Of<T extends ServerToRuntimeMessage["type"]> = Extract<
   ServerToRuntimeMessage,
@@ -187,35 +185,40 @@ export class Mirror implements FolderWatcher {
     return result;
   }
 
+  private async placeOf(
+    path: string,
+  ): Promise<{ root: string; parent: string } | null> {
+    const parent = await realOf(dirname(join(this.options.folder, path)));
+    const root = await realpath(this.options.folder);
+    return parent === null || within(root, parent) === null
+      ? null
+      : { root, parent };
+  }
+
   private async inMirror(path: string): Promise<string | null> {
-    const absolute = join(this.options.folder, path);
-    const parent = await realpath(dirname(absolute)).catch(() => null);
-    if (parent === null) return null;
-    const inside = relative(await realpath(this.options.folder), parent);
-    const leaves =
-      inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside);
-    return leaves ? null : absolute;
+    const place = await this.placeOf(path);
+    return place === null ? null : join(place.parent, basename(path));
   }
 
   private async target(path: string): Promise<string> {
-    await mkdir(dirname(join(this.options.folder, path)), { recursive: true });
-    const absolute = await this.inMirror(path);
-    if (absolute === null) throw new Error(`${path} leaves the mirror`);
-    return absolute;
+    const place = await this.placeOf(path);
+    if (place === null) throw new Error(`${path} leaves the mirror`);
+    await makeCheckedFolders(place.root, place.parent);
+    return join(place.parent, basename(path));
   }
 
   private async remove(path: string): Promise<void> {
-    const absolute = await this.inMirror(path);
-    if (absolute !== null) await rm(absolute, { force: true });
+    const real = await this.inMirror(path);
+    if (real !== null) await removeCheckedFile(real);
   }
 
   private async write(path: string, content: string | Buffer): Promise<void> {
-    const absolute = await this.target(path);
-    const scratch = join(this.options.folder, stateFolderName, "tmp");
-    await mkdir(scratch, { recursive: true });
-    const temporary = join(scratch, `mirror-${randomUUID()}`);
-    await writeFile(temporary, content);
-    await rename(temporary, absolute);
+    await replaceCheckedFile(await this.target(path), content);
+  }
+
+  private async readHere(path: string): Promise<Buffer | null> {
+    const real = await this.inMirror(path);
+    return real === null ? null : readCheckedFile(real).catch(() => null);
   }
 
   private async changedHere(path: string): Promise<boolean> {
@@ -225,7 +228,8 @@ export class Mirror implements FolderWatcher {
   }
 
   private async keepCopy(path: string): Promise<void> {
-    const bytes = await readFile(join(this.options.folder, path));
+    const bytes = await this.readHere(path);
+    if (bytes === null) return;
     await this.write(await copyName(this.options.folder, path), bytes);
   }
 
@@ -368,7 +372,7 @@ export class Mirror implements FolderWatcher {
       if (quietFor >= uploadQuietMs || quietFor < 0) break;
       await sleep(uploadQuietMs - quietFor);
     }
-    const bytes = await readFile(absolute).catch(() => null);
+    const bytes = await this.readHere(path);
     if (bytes === null || bytes.length > mirrorFileLimit) return;
     const base = this.state.record(path)?.hash ?? null;
     await this.options.uploadFile(path, bytes, base).catch((error: unknown) => {

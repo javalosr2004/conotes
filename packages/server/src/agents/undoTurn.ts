@@ -1,13 +1,15 @@
-import { rm } from "node:fs/promises";
 import { canEditAs, mergeDoc } from "@conotes/core";
 import type { ServerMessage } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
 import { now } from "../chats/chatBook";
-import { readTextOrNull, writeAtomically } from "../disk/files";
-import { realTarget, writableFile } from "../disk/realTarget";
+import {
+  putFile,
+  readTarget,
+  realTarget,
+  writableFile,
+} from "../disk/realTarget";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
-import { statePath } from "../workspace/workspaceFolder";
 import type { AgentContext } from "./agentContext";
 import type { Changes } from "./turnChanges";
 import { readTurnRecord } from "./turnHistory";
@@ -148,7 +150,7 @@ export class TurnUndo {
         blocked.push(file.path);
         continue;
       }
-      const current = await readTextOrNull(target.absolute);
+      const current = await readTarget(target);
       if (current === file.before) continue;
       if (current === file.after) changed = true;
       else blocked.push(file.path);
@@ -167,16 +169,10 @@ export class TurnUndo {
     }
     for (const file of changes.files) {
       await this.context.state.pause.during(async () => {
-        const path = await writableFile(this.context.folder, file.path);
-        if (file.before === null) await rm(path, { force: true });
-        else {
-          await writeAtomically(
-            statePath(this.context.folder, "tmp"),
-            path,
-            file.before,
-          );
-        }
-        this.context.wrote(file.path, file.before);
+        const target = await writableFile(this.context.folder, file.path);
+        await putFile(target, file.before, () => {
+          this.context.wrote(file.path, file.before);
+        });
       });
     }
     if (changes.files.length > 0) await this.context.rescan();

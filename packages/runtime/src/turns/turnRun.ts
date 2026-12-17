@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
   RequestError,
@@ -16,6 +15,11 @@ import type {
   RuntimeTurnEvent,
   ServerToRuntimeMessage,
 } from "@conotes/protocol";
+import {
+  makeCheckedFolders,
+  readCheckedText,
+  writeCheckedFile,
+} from "@conotes/disk";
 import type { SessionHandler } from "../agents/agentHost";
 import {
   absoluteIn,
@@ -25,7 +29,6 @@ import {
   updateTool,
 } from "./toolCalls";
 import type { TextDiff, ToolState } from "./toolCalls";
-import { readCheckedFile, writeCheckedFile } from "./checkedFile";
 import { allInside, rootOf } from "./pathRoots";
 import type { Found, Roots } from "./pathRoots";
 import { answerOnSharedComputer, checkSharedFile } from "./sharedGuard";
@@ -119,7 +122,7 @@ export class TurnRun {
       },
       permission: (request) => this.permission(request),
       readFile: async (path) =>
-        readCheckedFile((await this.located(path, false)).real),
+        readCheckedText((await this.located(path, false)).real),
       writeFile: (path, content) => this.writeFile(path, content),
       toolInput: (message) => {
         this.drafts.raw(message);
@@ -423,7 +426,7 @@ export class TurnRun {
       throw RequestError.invalidParams({ path: inside }, stateRefusal);
     }
     const result = this.resultOf(inside, editId);
-    await mkdir(dirname(found.real), { recursive: true });
+    await makeCheckedFolders(found.realRoot, dirname(found.real));
     const { version, ...before } = await this.context.writing(async () => {
       const known = this.context.runtimeWrote(inside, content);
       await writeCheckedFile(found.real, content);

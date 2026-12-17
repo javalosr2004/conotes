@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { rm } from "node:fs/promises";
 import { findText, isMarkdownName, readPage } from "@conotes/core";
 import type { Range } from "@conotes/core";
 import type {
@@ -7,11 +6,15 @@ import type {
   ServerToRuntimeMessage,
   Writer,
 } from "@conotes/protocol";
-import { readTextOrNull, writeAtomically } from "../disk/files";
-import { realTarget, targetRefusal, writableFile } from "../disk/realTarget";
+import {
+  putFile,
+  readTarget,
+  realTarget,
+  targetRefusal,
+  writableFile,
+} from "../disk/realTarget";
 import type { LivePage } from "../sync/livePage";
 import { diskAuthor } from "../sync/pageFiles";
-import { statePath } from "../workspace/workspaceFolder";
 import {
   caretPeer,
   mayHaveWritten,
@@ -211,16 +214,11 @@ export class AgentWrites {
     const { before, content } = await this.context.state.pause.during(
       async () => {
         const target = await writableFile(this.context.folder, path);
-        const before = await readTextOrNull(target);
+        const before = await readTarget(target);
         const content = edit(before);
-        await writeAtomically(
-          statePath(this.context.folder, "tmp"),
-          target,
-          content,
-          () => {
-            this.context.wrote(path, content);
-          },
-        );
+        await putFile(target, content, () => {
+          this.context.wrote(path, content);
+        });
         return { before, content };
       },
     );
@@ -257,21 +255,11 @@ export class AgentWrites {
       return true;
     }
     if (target.kind === "outside" || before === undefined) return false;
-    await this.context.state.pause.during(async () => {
-      if (before === null) {
-        await rm(target.absolute, { force: true });
-        this.context.wrote(path, null);
-        return;
-      }
-      await writeAtomically(
-        statePath(this.context.folder, "tmp"),
-        target.absolute,
-        before,
-        () => {
-          this.context.wrote(path, before);
-        },
-      );
-    });
+    await this.context.state.pause.during(() =>
+      putFile(target, before, () => {
+        this.context.wrote(path, before);
+      }),
+    );
     await this.context.rescan();
     return true;
   }

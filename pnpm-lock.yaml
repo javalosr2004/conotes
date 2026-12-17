@@ -124,6 +124,8 @@ importers:
         specifier: 4.11.0
         version: 4.11.0
 
+  packages/disk: {}
+
   packages/editor:
     dependencies:
       '@conotes/core':
@@ -202,6 +204,9 @@ importers:
       '@conotes/core':
         specifier: workspace:*
         version: link:../core
+      '@conotes/disk':
+        specifier: workspace:*
+        version: link:../disk
       '@conotes/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -227,6 +232,9 @@ importers:
       '@conotes/core':
         specifier: workspace:*
         version: link:../core
+      '@conotes/disk':
+        specifier: workspace:*
+        version: link:../disk
       '@conotes/protocol':
         specifier: workspace:*
         version: link:../protocol

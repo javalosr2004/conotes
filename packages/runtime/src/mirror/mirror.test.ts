@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { whileSwapping } from "@conotes/disk";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
 import { Mirror } from "./mirror";
 
@@ -258,3 +259,44 @@ test("a mirror closed while it starts watching leaves no watcher behind", async 
   }
   assert.equal(watchers(), before);
 });
+
+test(
+  "server writes and deletes racing a folder swapped for a link never land outside the mirror",
+  {
+    skip: process.platform === "win32",
+  },
+  async () => {
+    const root = await tempRoot();
+    const outside = join(root, "outside");
+    const docs = join(root, "mirror", "docs");
+    await mkdir(outside, { recursive: true });
+    await mkdir(docs, { recursive: true });
+    await writeFile(join(outside, "gone.txt"), "keep me\n");
+    const mirror = await openMirror(root);
+    let seq = 0;
+    const update = (path: string, content: string | null) => {
+      seq += 1;
+      mirror.serverWrote({
+        v: 1,
+        type: "file.update",
+        seq,
+        path,
+        content,
+        version: null,
+      });
+    };
+    await whileSwapping(docs, outside, async () => {
+      update("docs/gone.txt", "keep me\n");
+      update("docs/new/Plan.md", "a write through the link\n");
+      update("docs/gone.txt", null);
+      update("docs/new/Plan.md", null);
+      await mirror.saved();
+    });
+    await mirror.saved();
+    assert.deepEqual(await readdir(outside), ["gone.txt"]);
+    assert.equal(
+      await readFile(join(outside, "gone.txt"), "utf8"),
+      "keep me\n",
+    );
+  },
+);
