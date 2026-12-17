@@ -7,18 +7,22 @@ import {
   plainMentions,
 } from "@conotes/core";
 import type { Mention } from "@conotes/core";
-import type { Thread, TurnTrigger } from "@conotes/protocol";
+import type { ClientMessage, Thread, TurnTrigger } from "@conotes/protocol";
 import type { Step } from "prosemirror-transform";
 import { now, untitledChat } from "../chats/chatBook";
 import type { AgentContext, RunningTurn } from "../agents/agentContext";
 import type { Inbox } from "../inbox/inbox";
 import type { Author, LivePage } from "../sync/livePage";
+import { RequestError } from "../workspace/requestError";
 import { agentRuntimeFor } from "./agentRuntime";
 import { SeenMentions } from "./seenMentions";
 import type { ThreadChats } from "./threadChats";
 
 type Comment = Thread["comments"][number];
 type MentionTrigger = Extract<TurnTrigger, { kind: "mention" }>;
+type SendMention = Extract<ClientMessage, { type: "mention.send" }>;
+
+const waitsMs = 24 * 60 * 60_000;
 
 export interface MentionParts {
   context: AgentContext;
@@ -75,8 +79,17 @@ function idsOf(mentions: readonly Mention[]): string[] {
   return mentions.flatMap((mention) => mention.id ?? []);
 }
 
+function requestOf(mention: Mention): string {
+  const link = mentionMarkdown(mention.label, mention.target);
+  const at = mention.context.indexOf(mention.label);
+  if (at < 0 || mention.context.length > 10_000) return link;
+  const after = mention.context.slice(at + mention.label.length);
+  return `${mention.context.slice(0, at)}${link}${after}`;
+}
+
 export class Mentions {
   private readonly seen: SeenMentions;
+  private readonly waiting = new Map<string, { userId: string; at: number }>();
 
   constructor(private readonly parts: MentionParts) {
     this.seen = new SeenMentions(parts.context.state);
@@ -174,9 +187,53 @@ export class Mentions {
       by: turn?.agentName ?? this.parts.context.nameOf(author.userId),
       turn,
     };
+    if (turn === null) this.waitToSend(page.id, added, author.userId);
     void this.inPage(page.id, added, origin).catch((error: unknown) => {
       console.error("Could not act on a mention", error);
     });
+  }
+
+  async send(userId: string, request: SendMention): Promise<void> {
+    const { pageId, mentionId } = request;
+    const key = JSON.stringify([pageId, mentionId]);
+    const doc = this.parts.context.pages.liveDoc(pageId);
+    const mention =
+      doc === null
+        ? undefined
+        : mentionsInDoc(doc).find((item) => item.id === mentionId);
+    if (this.waiting.get(key)?.userId !== userId || mention === undefined) {
+      throw new RequestError("not-found", "That mention is not waiting to go");
+    }
+    this.waiting.delete(key);
+    const origin = {
+      userId,
+      by: this.parts.context.nameOf(userId),
+      turn: null,
+    };
+    await this.startAgent(mention, origin, {
+      pageId,
+      threadId: null,
+      commentId: null,
+      text: mention.context,
+    });
+  }
+
+  private waitToSend(
+    pageId: string,
+    mentions: readonly Mention[],
+    userId: string,
+  ): void {
+    const now = Date.now();
+    for (const [key, item] of this.waiting) {
+      if (now - item.at > waitsMs) this.waiting.delete(key);
+    }
+    for (const mention of mentions) {
+      if (mention.target.kind !== "agent" || mention.id === null) continue;
+      this.waiting.set(JSON.stringify([pageId, mention.id]), {
+        userId,
+        at: now,
+      });
+    }
   }
 
   private isPersonTab(author: Author): boolean {
@@ -201,6 +258,7 @@ export class Mentions {
         { pageId, threadId: null, commentId: null, text: mention.context },
       );
     }
+    if (origin.turn === null) return;
     for (const mention of this.agentsIn(added, origin)) {
       await this.startAgent(mention, origin, {
         pageId,
@@ -301,12 +359,7 @@ export class Mentions {
     }
     const where =
       at.threadId === null
-        ? await this.threadAt(
-            at.pageId,
-            mention,
-            origin,
-            mentionMarkdown(mention.label, mention.target),
-          )
+        ? await this.threadAt(at.pageId, mention, origin, requestOf(mention))
         : { ...at, threadId: at.threadId };
     if (where === null) return;
     const chatId = await this.parts.threadChats.open(

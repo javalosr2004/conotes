@@ -156,7 +156,7 @@ export function makeJob(client: TestClient): Promise<void> {
   });
 }
 
-export function mentionAt(
+export function placeMention(
   client: TestClient,
   id: string,
   at = 1,
@@ -171,6 +171,28 @@ export function mentionAt(
     state.tr.insert(at, [schema.text(`@${id}`, [link]), schema.text(" ")]),
   );
   return client.pushUntilConfirmed();
+}
+
+export function sendMention(
+  client: TestClient,
+  mentionId: string,
+): Promise<void> {
+  return client.request({
+    v: 1,
+    type: "mention.send",
+    pageId: client.pageId ?? "",
+    mentionId,
+  });
+}
+
+export async function mentionAt(
+  client: TestClient,
+  id: string,
+  at = 1,
+  mentionId = newMentionId(),
+): Promise<void> {
+  await placeMention(client, id, at, mentionId);
+  await sendMention(client, mentionId);
 }
 
 export function edit(

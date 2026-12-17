@@ -24,11 +24,12 @@ async function mentionOnPage(page: Page): Promise<void> {
   await page.keyboard.type("@Fake");
   await page.getByRole("listbox", { name: "Mention" }).waitFor();
   await page.keyboard.press("Enter");
-  await page.keyboard.type("say hello");
+  await page.keyboard.type("answer in the thread");
+  await page.keyboard.press("Enter");
   await page
     .getByRole("button", { name: /open comment. Show the next one/ })
     .click();
-  await page.getByRole("button", { name: /^Open as chat/ }).waitFor();
+  await page.getByText("Hello from the thread.").first().waitFor();
 }
 
 export const mentionLooks: Record<string, (page: Page) => Promise<void>> = {
@@ -45,6 +46,17 @@ export const mentionLooks: Record<string, (page: Page) => Promise<void>> = {
     await page.keyboard.press("Enter");
     await page.keyboard.type("@");
     await page.getByRole("listbox", { name: "Mention" }).waitFor();
+  },
+  "pending-mention": async (page) => {
+    const editor = page.locator(".page-view:not([hidden]) .conotes-prose");
+    await editor.click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("@Fake");
+    await page.getByRole("listbox", { name: "Mention" }).waitFor();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("tidy this table");
+    await editor.locator(".mention-hint").waitFor();
   },
   "thread-chat": mentionOnPage,
   "chat-list": async (page) => {

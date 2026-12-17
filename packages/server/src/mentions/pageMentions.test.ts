@@ -9,6 +9,8 @@ import {
   edit,
   mentionAt,
   openMentions,
+  placeMention,
+  sendMention,
   settle,
   starts,
 } from "../testing/mentionHost";
@@ -57,7 +59,7 @@ test("a mention restored by undo or redo, or split by Enter, starts nothing agai
   await runtime.waitFor("turn.start");
   for (let round = 0; round < 2; round += 1) {
     await edit(ana, (state) => state.tr.delete(1, 8));
-    await mentionAt(ana, "other", 1, "m1");
+    await placeMention(ana, "other", 1, "m1");
   }
   await edit(ana, (state) => state.tr.split(4));
   assert.deepEqual(mentionIds(ana), ["m1", "m1"]);
@@ -75,7 +77,7 @@ test("an undo after a restart starts nothing again", async () => {
   await opened.host.close();
   const { host, ana, runtime, pageId } = await openMentions(10, opened.folder);
   await ana.open(pageId);
-  await mentionAt(ana, "other", 1, "m1");
+  await placeMention(ana, "other", 1, "m1");
   await mentionAt(ana, "third", 1, "m2");
   await runtime.waitFor("turn.start");
   await settle(host);
@@ -93,7 +95,7 @@ test("a mention already on a page when it loads never starts, even with no recor
   const { host, ana, runtime, pageId } = await openMentions(10, folder);
   await ana.open(pageId);
   await edit(ana, (state) => state.tr.delete(1, 7));
-  await mentionAt(ana, "other", 1, "m1");
+  await placeMention(ana, "other", 1, "m1");
   await mentionAt(ana, "third", 1, "m2");
   await runtime.waitFor("turn.start");
   await settle(host);
@@ -164,5 +166,44 @@ test("a person's mentions are never limited", async () => {
     ana.of("chat.changed").map((message) => message.chat.id),
   );
   assert.equal(chats.size, 12);
+  await host.close();
+});
+
+test("a page mention waits for its send, then the agent gets the whole request", async () => {
+  const { host, ana, runtime, pageId } = await openMentions();
+  await ana.open(pageId);
+  await placeMention(ana, "other", 1, "m1");
+  ana.type(" tidy this table", (doc) => doc.child(0).nodeSize - 1);
+  await ana.pushUntilConfirmed();
+  await settle(host);
+  assert.equal(starts(runtime).length, 0);
+  await sendMention(ana, "m1");
+  const start = await runtime.waitFor("turn.start");
+  if (start.input.kind !== "comment") throw new Error("Not a comment turn");
+  const first = start.input.comments[0];
+  assert.match(first?.body ?? "", /^\[@other\]\(mention:agent\/other\) Plan/);
+  assert.match(first?.body ?? "", /tidy this table$/);
+  await host.close();
+});
+
+test("a send for an unknown, foreign, old or already sent mention is refused", async () => {
+  const folder = await makeWorkspace({
+    "Plan.md": "[@other](mention:agent/other#old) Plan for the week\n",
+  });
+  const { host, ana, runtime, pageId } = await openMentions(10, folder);
+  const bo = new TestClient(host, "bo-tab", "Bo", "bo");
+  await bo.joined;
+  await bo.open(pageId);
+  await ana.open(pageId);
+  await placeMention(ana, "third", 1, "m1");
+  const refused = /not waiting/;
+  await assert.rejects(sendMention(ana, "nope"), refused);
+  await assert.rejects(sendMention(ana, "old"), refused);
+  await assert.rejects(sendMention(bo, "m1"), refused);
+  await sendMention(ana, "m1");
+  await runtime.waitFor("turn.start");
+  await assert.rejects(sendMention(ana, "m1"), refused);
+  await settle(host);
+  assert.equal(starts(runtime).length, 1);
   await host.close();
 });

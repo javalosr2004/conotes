@@ -92,6 +92,7 @@ export function createPageSession(
   let catchingUp = false;
   let sentSelection = "null";
   let presenceTimer: ReturnType<typeof setTimeout> | null = null;
+  let unsentMentions: string[] = [];
 
   const sendPresence = (): void => {
     presenceTimer = null;
@@ -102,6 +103,14 @@ export function createPageSession(
     sentSelection = key;
     const version = editor.version();
     transport.send({ type: "presence.update", pageId, version, selection });
+  };
+
+  const sendMentions = (): void => {
+    if (editor === null || editor.hasPending() || !transport.isOpen()) return;
+    for (const mentionId of unsentMentions) {
+      transport.send({ type: "mention.send", pageId, mentionId });
+    }
+    unsentMentions = [];
   };
 
   const onChange = (snapshot: EditorSnapshot): void => {
@@ -146,6 +155,10 @@ export function createPageSession(
       onThreadClick: (threadId) => {
         links.showThread(pageId, threadId);
       },
+      onSendMention: (mentionId) => {
+        unsentMentions.push(mentionId);
+        sendMentions();
+      },
       fileUrl: (href) => links.fileUrl(pageId, href),
       watchPageIcon: (href, show) => links.watchPageIcon(pageId, href, show),
       remoteImages: links.remoteImages,
@@ -163,6 +176,7 @@ export function createPageSession(
     if (message.version === version) {
       catchingUp = false;
       editor.receiveSteps(message.steps, message.clientId, originOf(message));
+      sendMentions();
     } else if (message.version > version && !catchingUp) {
       catchingUp = true;
       subscribe();
@@ -248,6 +262,7 @@ export function createPageSession(
         catchingUp = false;
         if (editor === null) open(message.doc, message.version);
         else editor.rebase(message.doc, message.version);
+        sendMentions();
       } else if (message.type === "page.steps") {
         receiveSteps(message);
       } else if (

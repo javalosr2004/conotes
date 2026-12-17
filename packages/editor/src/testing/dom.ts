@@ -29,10 +29,14 @@ Object.assign(globalThis, {
 
 export { browser };
 
-export function mountView(doc: Node, cursor?: number): EditorView {
+export function mountView(
+  doc: Node,
+  cursor?: number,
+  onSendMention?: (mentionId: string) => void,
+): EditorView {
   const state = EditorState.create({
     doc,
-    plugins: editorPlugins(0, "me"),
+    plugins: editorPlugins(0, "me", undefined, onSendMention),
   });
   const place = document.createElement("div");
   document.body.append(place);
