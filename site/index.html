@@ -122,7 +122,6 @@
           <div class="start">
             <div class="command big">
               <pre><span class="prompt">❯</span> npx conotes</pre>
-              <button type="button" data-copy="npx conotes">Copy</button>
             </div>
             <a class="free" href="https://github.com/javalosr2004/conotes"
               >Free and open source</a
@@ -130,14 +129,18 @@
           </div>
         </div>
         <div class="shot">
-          <img
-            src="app.webp"
+          <video
+            poster="app.webp"
             width="2200"
             height="1280"
-            loading="eager"
-            decoding="async"
-            alt="The CoNotes app on a page called Attention under drift, with a bar chart and a results table. Claude Code's caret sits at the end of the Discussion paragraph while it checks the numbers."
-          />
+            muted
+            playsinline
+            preload="none"
+            aria-hidden="true"
+          >
+            <source src="app.webm" type="video/webm" />
+            <source src="app.mp4" type="video/mp4" />
+          </video>
         </div>
       </section>
 
@@ -176,9 +179,6 @@
           </div>
           <div class="command">
             <pre><span class="prompt">$</span> npx conotes serve ~/notes</pre>
-            <button type="button" data-copy="npx conotes serve ~/notes">
-              Copy
-            </button>
           </div>
         </article>
 
@@ -193,12 +193,6 @@
           </div>
           <div class="command">
             <pre><span class="prompt">$</span> npx conotes connect notes.example.com</pre>
-            <button
-              type="button"
-              data-copy="npx conotes connect notes.example.com"
-            >
-              Copy
-            </button>
           </div>
         </article>
 
@@ -235,89 +229,173 @@
             >
           </div>
           <div class="panel docker">
-            <p>
-              On your own server, with only the compose file. HTTPS is set up
-              for you, and the logs print a one-time setup link for the owner
-              account.
+            <p class="need">
+              You need a server with Docker, a domain whose DNS points at it,
+              and ports 80 and 443 open.
             </p>
-            <div class="command">
-              <pre><span class="prompt">$</span> curl -LO https://conotes.dev/docker-compose.yml
-<span class="prompt">$</span> CONOTES_DOMAIN=notes.example.com \
-    docker compose up -d</pre>
-              <button
-                type="button"
-                data-copy="curl -LO https://conotes.dev/docker-compose.yml&#10;CONOTES_DOMAIN=notes.example.com docker compose up -d"
-              >
-                Copy
-              </button>
-            </div>
+            <ol class="steps">
+              <li>
+                <p>
+                  Start it, with your domain in place of
+                  <code>notes.example.com</code>. Caddy gets the HTTPS
+                  certificate.
+                </p>
+                <div class="command">
+                  <pre><span class="prompt">$</span> mkdir conotes &amp;&amp; cd conotes
+<span class="prompt">$</span> curl -LO https://conotes.dev/docker-compose.yml
+<span class="prompt">$</span> echo CONOTES_DOMAIN=notes.example.com &gt; .env
+<span class="prompt">$</span> docker compose up --wait</pre>
+                </div>
+              </li>
+              <li>
+                <p>
+                  Print the setup link, then open it to make the owner account.
+                </p>
+                <div class="command">
+                  <pre><span class="prompt">$</span> docker compose logs conotes | grep setup</pre>
+                </div>
+              </li>
+            </ol>
           </div>
           <div class="panel tailscale">
-            <p>
-              On a computer of yours, reachable over HTTPS from your own devices
-              only. Nothing is open to the internet.
+            <p class="need">
+              You need Tailscale on this computer, with MagicDNS and HTTPS on in
+              the admin console's DNS page, and Node.js 22.13 or later. Only
+              your own tailnet can reach it.
             </p>
-            <div class="command">
-              <pre><span class="prompt">$</span> tailscale serve --bg 4747
+            <ol class="steps">
+              <li>
+                <p>Serve it to your tailnet, and keep the terminal open.</p>
+                <div class="command">
+                  <pre><span class="prompt">$</span> tailscale serve --bg 4747
 <span class="prompt">$</span> CONOTES_TRUSTED_PROXY=127.0.0.1 \
     npx conotes serve --team ~/team-data</pre>
-              <button
-                type="button"
-                data-copy="tailscale serve --bg 4747&#10;CONOTES_TRUSTED_PROXY=127.0.0.1 npx conotes serve --team ~/team-data"
-              >
-                Copy
-              </button>
-            </div>
+                </div>
+              </li>
+              <li>
+                <p>
+                  Open the setup link it prints, on this computer, to make the
+                  owner account. Your team opens the address
+                  <code>tailscale serve</code> printed,
+                  <code>https://&lt;machine&gt;.&lt;tailnet&gt;.ts.net</code>.
+                </p>
+              </li>
+            </ol>
           </div>
           <div class="panel render">
-            <p>
-              One click. Render keeps the data on a disk and makes the setup
-              code: it is <code>CONOTES_SETUP_CODE</code> under Environment, and
-              you open <code>/setup#&lt;code&gt;</code> with it. Render hides
-              each visitor's address, so failed sign-ins count against one
-              shared limit.
+            <p class="need">
+              You need a Render account on a paid plan, since the data lives on
+              a disk.
             </p>
-            <a
-              class="command deploy"
-              href="https://render.com/deploy?repo=https://github.com/javalosr2004/conotes"
-              >Deploy to Render <span aria-hidden="true">→</span></a
-            >
+            <ol class="steps">
+              <li>
+                <p>
+                  Deploy it. Render lists the service, which you approve, then
+                  builds it.
+                </p>
+                <a
+                  class="command deploy"
+                  href="https://render.com/deploy?repo=https://github.com/javalosr2004/conotes"
+                  >Deploy to Render <span aria-hidden="true">→</span></a
+                >
+              </li>
+              <li>
+                <p>
+                  When it is live, open the conotes service, choose
+                  <em>Environment</em> and copy <code>CONOTES_SETUP_CODE</code>.
+                  Open
+                  <code
+                    >https://&lt;service&gt;.onrender.com/setup#&lt;code&gt;</code
+                  >
+                  to make the owner account.
+                </p>
+              </li>
+            </ol>
+            <p class="note">
+              Render hides each visitor's address, so failed sign-ins count
+              against one shared limit.
+            </p>
           </div>
           <div class="panel fly">
-            <p>
-              From a clone of the repository. Fly keeps the data on a volume.
-              Choose the setup code yourself, then open
-              <code>/setup#&lt;code&gt;</code> with it.
+            <p class="need">
+              You need a Fly.io account. The data lives on a Fly volume.
             </p>
-            <div class="command">
-              <pre><span class="prompt">$</span> fly launch --copy-config --no-deploy
-<span class="prompt">$</span> fly secrets set CONOTES_SETUP_CODE=&lt;code&gt;
+            <ol class="steps">
+              <li>
+                <p>Install flyctl and sign in.</p>
+                <div class="command">
+                  <pre><span class="prompt">$</span> curl -L https://fly.io/install.sh | sh
+<span class="prompt">$</span> fly auth login</pre>
+                </div>
+              </li>
+              <li>
+                <p>
+                  Launch it from the published image, with a new setup code.
+                </p>
+                <div class="command">
+                  <pre><span class="prompt">$</span> mkdir conotes &amp;&amp; cd conotes
+<span class="prompt">$</span> curl -LO https://conotes.dev/fly.toml
+<span class="prompt">$</span> fly launch --copy-config --no-deploy \
+    --image ghcr.io/javalosr2004/conotes
+<span class="prompt">$</span> CODE=$(openssl rand -hex 16)
+<span class="prompt">$</span> fly secrets set CONOTES_SETUP_CODE=$CODE
 <span class="prompt">$</span> fly deploy</pre>
-              <button
-                type="button"
-                data-copy="fly launch --copy-config --no-deploy&#10;fly secrets set CONOTES_SETUP_CODE=&lt;code&gt;&#10;fly deploy"
-              >
-                Copy
-              </button>
-            </div>
+                </div>
+              </li>
+              <li>
+                <p>
+                  In the same terminal, open the setup page to make the owner
+                  account.
+                </p>
+                <div class="command">
+                  <pre><span class="prompt">$</span> fly apps open "/setup#$CODE"</pre>
+                </div>
+              </li>
+            </ol>
           </div>
           <div class="panel railway">
-            <p>
-              Deploy the repository, add a volume at <code>/data</code>, and set
-              these variables.
+            <p class="need">
+              You need a Railway account. The data lives on a Railway volume.
             </p>
-            <div class="command">
-              <pre>
-CONOTES_SETUP_CODE=&lt;a long random code&gt;
-CONOTES_CLIENT_IP_HEADER=X-Real-IP
-CONOTES_PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}</pre>
-              <button
-                type="button"
-                data-copy="CONOTES_SETUP_CODE=&#10;CONOTES_CLIENT_IP_HEADER=X-Real-IP&#10;CONOTES_PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}"
-              >
-                Copy
-              </button>
-            </div>
+            <ol class="steps">
+              <li>
+                <p>Install the Railway CLI and sign in.</p>
+                <div class="command">
+                  <pre><span class="prompt">$</span> bash &lt;(curl -fsSL railway.com/install.sh)
+<span class="prompt">$</span> railway login</pre>
+                </div>
+              </li>
+              <li>
+                <p>
+                  Create it from the published image, with a volume at
+                  <code>/data</code> and a new setup code.
+                </p>
+                <div class="command">
+                  <pre><span class="prompt">$</span> mkdir conotes &amp;&amp; cd conotes
+<span class="prompt">$</span> railway init --name conotes
+<span class="prompt">$</span> railway add --image ghcr.io/javalosr2004/conotes
+<span class="prompt">$</span> railway volume add --mount-path /data
+<span class="prompt">$</span> CODE=$(openssl rand -hex 16)
+<span class="prompt">$</span> railway variable set CONOTES_SETUP_CODE=$CODE \
+    CONOTES_CLIENT_IP_HEADER=X-Real-IP PORT=4747
+<span class="prompt">$</span> railway domain --port 4747</pre>
+                </div>
+              </li>
+              <li>
+                <p>
+                  Open
+                  <code
+                    >https://&lt;the domain it
+                    printed&gt;/setup#&lt;code&gt;</code
+                  >
+                  to make the owner account. In the same terminal, this prints
+                  the code:
+                </p>
+                <div class="command">
+                  <pre><span class="prompt">$</span> echo $CODE</pre>
+                </div>
+              </li>
+            </ol>
           </div>
           <p class="aside">
             <code>conotes backup --team</code> copies a server's data while it
@@ -349,13 +427,92 @@ CONOTES_PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}</pre>
       <a href="https://github.com/javalosr2004/conotes">Source on GitHub</a>
     </footer>
 
+    <p id="copy-status" class="hidden-status" role="status"></p>
+
+    <template id="copy-button">
+      <button type="button" class="copy" aria-label="Copy" title="Copy">
+        <svg
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path
+            d="M5.25 3.25h-1a.75.75 0 0 0-.75.75v9.25c0 .41.34.75.75.75h7.5c.41 0 .75-.34.75-.75V4a.75.75 0 0 0-.75-.75h-1"
+          />
+          <rect x="5.25" y="2" width="5.5" height="2.5" rx=".75" />
+          <path class="lines" pathLength="1" d="M6 7.5h4M6 10h2.5" />
+          <path class="tick" pathLength="1" d="M5.75 9.25l1.5 1.5 3-3.25" />
+        </svg>
+      </button>
+    </template>
+
     <script>
-      for (const button of document.querySelectorAll("[data-copy]")) {
+      const status = document.getElementById("copy-status");
+      const announce = (text) => {
+        status.textContent = "";
+        setTimeout(() => (status.textContent = text), 60);
+      };
+      const commandText = (pre) => {
+        const copy = pre.cloneNode(true);
+        for (const prompt of copy.querySelectorAll(".prompt")) {
+          const rest = prompt.nextSibling;
+          if (rest?.nodeType === Node.TEXT_NODE) {
+            rest.data = rest.data.replace(/^ /, "");
+          }
+          prompt.remove();
+        }
+        return copy.textContent.trim();
+      };
+      const template = document.getElementById("copy-button");
+      for (const pre of document.querySelectorAll(".command pre")) {
+        const button = template.content.firstElementChild.cloneNode(true);
+        pre.after(button);
+        let timer;
         button.addEventListener("click", async () => {
-          await navigator.clipboard.writeText(button.dataset.copy);
-          button.textContent = "Copied";
-          setTimeout(() => (button.textContent = "Copy"), 1600);
+          try {
+            await navigator.clipboard.writeText(commandText(pre));
+          } catch {
+            getSelection().selectAllChildren(pre);
+            announce("Selected. Copy it with your keyboard.");
+            return;
+          }
+          button.classList.add("copied");
+          announce("Copied");
+          clearTimeout(timer);
+          timer = setTimeout(() => button.classList.remove("copied"), 1500);
         });
+      }
+
+      const video = document.querySelector(".shot video");
+      const still =
+        matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        navigator.connection?.saveData === true;
+      if (!still) {
+        video.preload = "auto";
+        video.load();
+        video.addEventListener("loadeddata", () => {
+          if (video.paused && video.currentTime === 0) video.currentTime = 0;
+        });
+        const seen = document.documentElement.classList.contains("seen");
+        setTimeout(
+          () => {
+            new IntersectionObserver(
+              (entries, observer) => {
+                if (!entries.some((entry) => entry.isIntersecting)) return;
+                observer.disconnect();
+                video.play().catch(() => {
+                  if (video.duration) video.currentTime = video.duration;
+                });
+              },
+              { threshold: 0.4 },
+            ).observe(video);
+          },
+          seen ? 0 : 2200,
+        );
       }
     </script>
   </body>
