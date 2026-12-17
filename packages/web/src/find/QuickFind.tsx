@@ -1,7 +1,8 @@
 import "./find.css";
 import "../menus/menu.css";
 import { useEffect, useId, useRef, useState } from "react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { canEditAs } from "@conotes/core";
 import { useMayAddJobs } from "../jobs/useJobs";
 import { stepIndex } from "../menus/menuNavigation";
 import { useSlidingHighlight } from "../menus/useSlidingHighlight";
@@ -10,12 +11,32 @@ import { useStore } from "../state/store";
 import { EntryIcon } from "../ui/EntryIcon";
 import { Icon } from "../ui/icons";
 import { Modal } from "../ui/Modal";
-import { openDialog, openEntry, revealEntry } from "../workspace/actions";
-import { entryById, pageChildren } from "../workspace/pageTree";
+import {
+  createPage,
+  openDialog,
+  openEntry,
+  revealEntry,
+} from "../workspace/actions";
+import { entryById, pageChildren, templatesOf } from "../workspace/pageTree";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { Highlighted } from "./Highlighted";
 import { suggestions } from "./suggestions";
 import type { FindItem } from "./suggestions";
+
+interface FindAction {
+  id: string;
+  icon: ReactNode;
+  title: string;
+  detail: string;
+  run: () => void;
+}
+
+function offered(wanted: string, words: readonly string[]): boolean {
+  return (
+    wanted.length >= 2 &&
+    words.some((each) => each.startsWith(wanted.toLowerCase()))
+  );
+}
 
 export function QuickFind(): ReactElement {
   const workspace = useWorkspace();
@@ -27,6 +48,7 @@ export function QuickFind(): ReactElement {
     results: readonly FindItem[];
   } | null>(null);
   const [active, setActive] = useState(0);
+  const [picking, setPicking] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const listId = useId();
   const mayAddJobs = useMayAddJobs();
@@ -42,39 +64,81 @@ export function QuickFind(): ReactElement {
   }, [workspace]);
 
   useEffect(() => {
-    if (wanted === "") return;
+    if (picking || wanted === "") return;
     const timer = setTimeout(() => {
       workspace.client.send({ type: "search.query", query: wanted });
     }, 80);
     return () => {
       clearTimeout(timer);
     };
-  }, [workspace, wanted]);
-
-  const results: readonly FindItem[] =
-    wanted === ""
-      ? suggestions(tree, recent, pageChildren(tree, ""))
-      : found?.query === wanted
-        ? found.results
-        : [];
-  const searching = wanted !== "" && found?.query !== wanted;
-  const offersJob =
-    mayAddJobs &&
-    wanted.length >= 2 &&
-    ["new job", "jobs", "schedule"].some((words) =>
-      words.startsWith(wanted.toLowerCase()),
-    );
-  const count = results.length + (offersJob ? 1 : 0);
-  const current = Math.min(active, count - 1);
-  const highlight = useSlidingHighlight(list, current, "[role='option']");
+  }, [workspace, wanted, picking]);
 
   const close = (): void => {
     openDialog(workspace, null);
   };
-  const newJob = (): void => {
-    close();
-    workspace.side.update((panel) => showJobForm(showJobs(panel), null));
-  };
+  const templates = canEditAs(tree.access.role) ? templatesOf(tree) : [];
+  const templateActions = templates
+    .filter((template) =>
+      template.title.toLowerCase().includes(wanted.toLowerCase()),
+    )
+    .map((template) => ({
+      id: template.path,
+      icon: <EntryIcon entry={template} />,
+      title: template.title,
+      detail: "",
+      run: () => {
+        close();
+        createPage(workspace, null, template);
+      },
+    }));
+  const results: readonly FindItem[] = picking
+    ? []
+    : wanted === ""
+      ? suggestions(tree, recent, pageChildren(tree, ""))
+      : found?.query === wanted
+        ? found.results
+        : [];
+  const actions: readonly FindAction[] = picking
+    ? templateActions
+    : [
+        ...(templates.length > 0 &&
+        offered(wanted, ["new page from template", "templates"])
+          ? [
+              {
+                id: "template",
+                icon: <Icon name="page" />,
+                title: "New page from template…",
+                detail: "Start from a page in Templates",
+                run: () => {
+                  setPicking(true);
+                  setQuery("");
+                  setActive(0);
+                },
+              },
+            ]
+          : []),
+        ...(mayAddJobs && offered(wanted, ["new job", "jobs", "schedule"])
+          ? [
+              {
+                id: "job",
+                icon: <Icon name="clock" />,
+                title: "New job",
+                detail: "Give an agent instructions to run on a schedule",
+                run: () => {
+                  close();
+                  workspace.side.update((panel) =>
+                    showJobForm(showJobs(panel), null),
+                  );
+                },
+              },
+            ]
+          : []),
+      ];
+  const searching = !picking && wanted !== "" && found?.query !== wanted;
+  const count = results.length + actions.length;
+  const current = Math.min(active, count - 1);
+  const highlight = useSlidingHighlight(list, current, "[role='option']");
+
   const choose = (result: FindItem | undefined): void => {
     if (result === undefined) return;
     const entry =
@@ -93,14 +157,14 @@ export function QuickFind(): ReactElement {
         <input
           type="text"
           role="combobox"
-          aria-label="Search pages"
+          aria-label={picking ? "Choose a template" : "Search pages"}
           aria-expanded="true"
           aria-controls={listId}
           aria-activedescendant={
             current >= 0 ? `${listId}-${current}` : undefined
           }
           aria-autocomplete="list"
-          placeholder="Search pages"
+          placeholder={picking ? "Choose a template" : "Search pages"}
           autoComplete="off"
           spellCheck={false}
           value={query}
@@ -120,21 +184,26 @@ export function QuickFind(): ReactElement {
               );
             } else if (event.key === "Enter") {
               event.preventDefault();
-              if (offersJob && current === results.length) newJob();
-              else choose(results[current]);
+              if (current >= results.length) {
+                actions[current - results.length]?.run();
+              } else choose(results[current]);
             }
           }}
         />
       </div>
       <div className="modal-body">
         <p className="find-status" aria-live="polite">
-          {wanted === ""
-            ? "Recent"
-            : searching
-              ? "Searching…"
-              : results.length === 0
-                ? "No pages match"
-                : `${results.length} ${results.length === 1 ? "page" : "pages"}`}
+          {picking
+            ? actions.length === 0
+              ? "No templates match"
+              : "Templates"
+            : wanted === ""
+              ? "Recent"
+              : searching
+                ? "Searching…"
+                : results.length === 0
+                  ? "No pages match"
+                  : `${results.length} ${results.length === 1 ? "page" : "pages"}`}
         </p>
         <ul
           ref={list}
@@ -180,24 +249,31 @@ export function QuickFind(): ReactElement {
               </span>
             </li>
           ))}
-          {offersJob && (
-            <li
-              id={`${listId}-${results.length}`}
-              role="option"
-              aria-selected={current === results.length}
-              className="find-result"
-              onPointerMove={() => {
-                if (current !== results.length) setActive(results.length);
-              }}
-              onClick={newJob}
-            >
-              <Icon name="clock" />
-              <span>
-                <strong>New job</strong>
-                <small>Give an agent instructions to run on a schedule</small>
-              </span>
-            </li>
-          )}
+          {actions.map((action, offset) => {
+            const index = results.length + offset;
+            return (
+              <li
+                key={action.id}
+                id={`${listId}-${index}`}
+                role="option"
+                aria-selected={current === index}
+                className="find-result"
+                onPointerMove={() => {
+                  if (current !== index) setActive(index);
+                }}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                }}
+                onClick={action.run}
+              >
+                {action.icon}
+                <span>
+                  <strong>{action.title}</strong>
+                  {action.detail !== "" && <small>{action.detail}</small>}
+                </span>
+              </li>
+            );
+          })}
         </ul>
       </div>
     </Modal>

@@ -1,3 +1,4 @@
+import { templatesFolder } from "@conotes/core";
 import type { TreeEntry } from "@conotes/protocol";
 import { closeTab, openTab } from "../tabs/tabsState";
 import { parentOf } from "./pageTree";
@@ -57,16 +58,35 @@ export function closePage(workspace: Workspace, pageId: string): void {
 export function createPage(
   workspace: Workspace,
   parent: TreeEntry | null,
+  template: TreeEntry | null = null,
 ): void {
   const pageId = crypto.randomUUID();
-  workspace.client.send({
-    type: "page.create",
-    pageId,
-    parent: parent?.path ?? null,
-    title: "Untitled",
-  });
+  const at = { pageId, parent: parent?.path ?? null };
+  workspace.client.send(
+    template === null
+      ? { type: "page.create", ...at, title: "Untitled" }
+      : {
+          type: "page.fromTemplate",
+          ...at,
+          template: template.path,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        },
+  );
   if (parent !== null) setExpanded(workspace, parent.path, true);
   workspace.ui.update((ui) => ({ ...ui, focusTitle: pageId }));
+  openPageById(workspace, pageId);
+}
+
+export function saveAsTemplate(workspace: Workspace, entry: TreeEntry): void {
+  const pageId = crypto.randomUUID();
+  workspace.client.send({
+    type: "page.saveAsTemplate",
+    pageId,
+    path: entry.path,
+  });
+  const entries = workspace.state.get().entries;
+  const folder = entries.get(`${templatesFolder}.md`)?.path ?? templatesFolder;
+  setExpanded(workspace, folder, true);
   openPageById(workspace, pageId);
 }
 

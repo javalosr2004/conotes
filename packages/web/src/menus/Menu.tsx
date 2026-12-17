@@ -10,6 +10,7 @@ import {
 import type { Placement, ReferenceType } from "@floating-ui/react-dom";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactElement } from "react";
+import { PageEmoji } from "../ui/EntryIcon";
 import { Icon } from "../ui/icons";
 import type { IconName } from "../ui/icons";
 import { firstEnabled, isMenuKey, stepIndex } from "./menuNavigation";
@@ -19,6 +20,7 @@ export interface MenuItem {
   id: string;
   label: string;
   icon?: IconName;
+  emoji?: string;
   disabled?: boolean;
   checked?: boolean;
   danger?: boolean;
@@ -171,7 +173,11 @@ export function Menu({
             choose(item);
           }}
         >
-          {item.icon && <Icon name={item.icon} />}
+          {item.emoji !== undefined ? (
+            <PageEmoji icon={item.emoji} />
+          ) : (
+            item.icon && <Icon name={item.icon} />
+          )}
           <span className="menu-label">{item.label}</span>
           {item.checked === true && <Icon name="check" />}
         </button>,
