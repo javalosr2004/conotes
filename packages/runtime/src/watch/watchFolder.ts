@@ -60,6 +60,7 @@ function isWatchedState(path: string): boolean {
 export interface WatchOptions {
   seed?: ReadonlyMap<string, KnownFile>;
   opaque?: (path: string) => void;
+  reportsFolders?: boolean;
 }
 
 export async function watchFolder(
@@ -70,6 +71,7 @@ export async function watchFolder(
 ): Promise<FolderWatcher> {
   let ignored = await loadIgnored(folder);
   const known = new KnownFiles();
+  const folders = new Set<string>();
   const pending = new Set<string>();
   const markers = new Map<string, () => void>();
   const graceMs = Math.max(250, settleMs * 5);
@@ -137,18 +139,31 @@ export async function watchFolder(
     }
     const appeared = new Map<string, ReadFile>();
     const removed = new Set<string>();
+    const emptied = new Set<string>();
+    const under = (path: string) => (old: string) =>
+      old === path || old.startsWith(`${path}/`);
     for (const path of paths) {
       const file = await readForSync(folder, path);
-      if (file === "folder") {
-        for (const inside of await filesUnder(folder, path, ignored)) {
+      if (file === "folder" && !ignored(path, true)) {
+        folders.add(path);
+        for (const inside of await filesUnder(folder, path, ignored, folders)) {
           const read = await readForSync(folder, inside);
           if (read !== null && read !== "folder") appeared.set(inside, read);
         }
-      } else if (file !== null && !ignored(path, false)) {
+      } else if (file !== null && file !== "folder" && !ignored(path, false)) {
         appeared.set(path, file);
       } else if (file === null) {
-        for (const old of known.paths()) {
-          if (old === path || old.startsWith(`${path}/`)) removed.add(old);
+        for (const old of [...known.paths()].filter(under(path))) {
+          removed.add(old);
+        }
+        if (folders.has(path)) emptied.add(path);
+        for (const old of [...folders].filter(under(path))) folders.delete(old);
+      }
+    }
+    if (options.reportsFolders === true) {
+      for (const path of emptied) {
+        if (![...removed].some(under(path))) {
+          send({ v: 1, type: "file.removed", path });
         }
       }
     }
@@ -239,7 +254,7 @@ export async function watchFolder(
     listening = true;
   });
   const seed = options.seed;
-  for (const path of await filesUnder(folder, "", ignored)) {
+  for (const path of await filesUnder(folder, "", ignored, folders)) {
     const file = await readForSync(folder, path);
     if (file === null || file === "folder") continue;
     const seeded = seed?.get(path);

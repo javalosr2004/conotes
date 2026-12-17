@@ -87,6 +87,7 @@ export async function filesUnder(
   folder: string,
   start: string,
   ignored: IgnoreRule,
+  folders?: Set<string>,
 ): Promise<string[]> {
   const entries = await readdir(join(folder, start), {
     withFileTypes: true,
@@ -95,9 +96,10 @@ export async function filesUnder(
   for (const entry of entries) {
     const path = start === "" ? entry.name : `${start}/${entry.name}`;
     if (ignored(path, entry.isDirectory())) continue;
-    if (entry.isDirectory())
-      files.push(...(await filesUnder(folder, path, ignored)));
-    else if (entry.isFile()) files.push(path);
+    if (entry.isDirectory()) {
+      folders?.add(path);
+      files.push(...(await filesUnder(folder, path, ignored, folders)));
+    } else if (entry.isFile()) files.push(path);
   }
   return files;
 }

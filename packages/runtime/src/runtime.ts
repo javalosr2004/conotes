@@ -140,7 +140,9 @@ export class Runtime {
     };
     runtime.watcher =
       options.mirror?.reportingTo(owners) ??
-      (await watchFolder(options.folder, owners));
+      (await watchFolder(options.folder, owners, undefined, {
+        reportsFolders: true,
+      }));
     await options.people?.reportingTo(report).restore();
     runtime.tools = await ConotesMcp.start((chatId, name, input) =>
       runtime.callTool(chatId, name, input),

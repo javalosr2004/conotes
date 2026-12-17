@@ -251,3 +251,50 @@ test("settling waits for a file being written to go quiet before reading it", as
   await settling;
   assert.deepEqual(contents, ["Done\n"]);
 });
+
+test("an empty folder deleted outside the app is reported only by a watcher that reports folders", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "conotes-watch-"));
+  after(() => rm(folder, { recursive: true, force: true }));
+  await mkdir(join(folder, "Drafts", "Old"), { recursive: true });
+  await mkdir(join(folder, "build"));
+  await writeFile(join(folder, ".gitignore"), "build\n");
+  const reports = async (folders: boolean) => {
+    const messages: RuntimeToServerMessage[] = [];
+    const watcher = await watchFolder(
+      folder,
+      (message) => {
+        messages.push(message);
+      },
+      20,
+      { reportsFolders: folders },
+    );
+    return { messages, watcher };
+  };
+  const local = await reports(true);
+  after(() => {
+    local.watcher.close();
+  });
+  await mkdir(join(folder, "Later"));
+  await local.watcher.settled();
+  await rm(join(folder, "Drafts"), { recursive: true });
+  await rm(join(folder, "Later"), { recursive: true });
+  await rm(join(folder, "build"), { recursive: true });
+  await local.watcher.settled();
+  const removed = new Set(
+    local.messages.map((message) =>
+      message.type === "file.removed" ? message.path : message.type,
+    ),
+  );
+  assert.deepEqual(
+    [...removed].filter((path) => !path.startsWith("Drafts/")).sort(),
+    ["Drafts", "Later"],
+  );
+  await mkdir(join(folder, "Again"));
+  const mirror = await reports(false);
+  after(() => {
+    mirror.watcher.close();
+  });
+  await rm(join(folder, "Again"), { recursive: true });
+  await mirror.watcher.settled();
+  assert.deepEqual(mirror.messages, []);
+});

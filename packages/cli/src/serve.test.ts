@@ -96,6 +96,45 @@ test("in local mode an edit made in another program appears live", async () => {
   await server.close();
 });
 
+test("in local mode an empty folder deleted in another program leaves the page tree", async () => {
+  const { folder, web, home } = await workspace();
+  await mkdir(join(folder, "Drafts"));
+  const server = await serve({
+    folder,
+    port: 0,
+    webAppFolder: web,
+    home,
+    toolBridge: sourceToolBridge(),
+  });
+  const key = await localKeyFrom(server.openLink());
+  const socket = new WebSocket(`${server.url.replace("http", "ws")}/socket`);
+  socket.once("open", () => {
+    socket.send(JSON.stringify({ v: 1, type: "local.key", key }));
+  });
+  const messages: ServerMessage[] = [];
+  socket.on("message", (data) => {
+    if (Buffer.isBuffer(data)) {
+      messages.push(serverMessageSchema.parse(JSON.parse(data.toString())));
+    }
+  });
+  const listed = await waitFor(messages, "workspaces.listed");
+  socket.send(
+    JSON.stringify({
+      v: 1,
+      type: "workspace.join",
+      workspaceId: listed.workspaces[0]?.id,
+      clientId: "tab",
+    }),
+  );
+  const joined = await waitFor(messages, "workspace.joined");
+  assert.ok(joined.tree.some((entry) => entry.path === "Drafts"));
+  await rm(join(folder, "Drafts"), { recursive: true });
+  const changed = await waitFor(messages, "tree.changed");
+  assert.deepEqual(changed.changes[0], { kind: "removed", path: "Drafts" });
+  socket.close();
+  await server.close();
+});
+
 test("a second process on the same folder is refused", async () => {
   const { folder, web, home } = await workspace();
   const server = await serve({
