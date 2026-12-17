@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { OpenedSession } from "./agentHost";
 import { askingModeOf, modeChoiceOf } from "./askingMode";
+import { catalog } from "./catalog";
 
 const modes = (current: string, ...ids: string[]): OpenedSession => ({
   sessionId: "s1",
@@ -57,4 +58,11 @@ test("another person's turn runs only on an agent known to ask first, held to it
   });
   assert.deepEqual(askingModeOf(choice, undefined), { kind: "refused" });
   assert.deepEqual(askingModeOf(choice, "plan"), { kind: "refused" });
+});
+
+test("Claude Code sessions for other people load none of the owner's settings", () => {
+  const claudeCode = catalog.find((agent) => agent.id === "claude-code");
+  assert.deepEqual(claudeCode?.sessionMetaForOthers, {
+    claudeCode: { options: { settingSources: [] } },
+  });
 });

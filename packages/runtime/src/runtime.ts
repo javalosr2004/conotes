@@ -428,6 +428,9 @@ export class Runtime {
     turn: TurnRun,
   ): Promise<StopReason> {
     const agent = message.agent.agent;
+    const entry = this.catalog.find((item) => item.id === agent);
+    const meta =
+      message.mirror === undefined ? {} : (entry?.sessionMetaForOthers ?? {});
     const signedIn = <T>(work: () => Promise<T>): Promise<T | null> =>
       this.signIns.untilSignedIn(agent, turn.cancelSignal, work, () => {
         this.needsSignIn(agent);
@@ -440,7 +443,10 @@ export class Runtime {
           agent: message.agent.agent,
         });
       const resume = message.resume?.sessionId ?? null;
-      return { host, session: await openSession(host, resume, turn, tools) };
+      return {
+        host,
+        session: await openSession(host, resume, turn, tools, meta),
+      };
     });
     if (opened === null) return "cancelled";
     const { host, session } = opened;
@@ -461,7 +467,6 @@ export class Runtime {
         : (this.sessionModes.get(session.sessionId) ?? null);
     this.sessionModes.set(session.sessionId, modes);
     if (message.mirror !== undefined) {
-      const entry = this.catalog.find((item) => item.id === agent);
       await holdToAsking(host, session.sessionId, modes, entry);
     }
     this.options.send({

@@ -39,6 +39,10 @@ test("on a shared computer, reads and edits inside the person's mirror are allow
   const allowed: Partial<ToolCall>[] = [
     { kind: "read", locations: [{ path: join(folder, "Plan.md") }] },
     { kind: "edit", locations: [{ path: join(folder, "Projects/New.md") }] },
+    {
+      kind: "read",
+      locations: [{ path: join(folder, ".claude/settings.json") }],
+    },
     { kind: "search", rawInput: { pattern: "Plan", path: folder } },
     { kind: "search", name: "Grep", rawInput: { pattern: "/hooks/" } },
     {
@@ -107,6 +111,41 @@ test("on a shared computer, everything else is refused with a reason", async () 
       "files outside your workspace",
     ],
     [{ kind: "read" }, "files it does not name"],
+    [
+      { kind: "read", rawInput: { file_path: "~/.ssh/id_rsa" } },
+      "files outside your workspace",
+    ],
+    [
+      { kind: "read", rawInput: { file_path: "$HOME/.ssh/id_rsa" } },
+      "files outside your workspace",
+    ],
+    [
+      { kind: "read", locations: [{ path: "%USERPROFILE%\\.ssh" }] },
+      "files outside your workspace",
+    ],
+    [
+      { kind: "search", name: "Grep", rawInput: { pattern: "x", path: "~" } },
+      "files outside your workspace",
+    ],
+    [
+      { kind: "search", name: "Glob", rawInput: { pattern: "~/**" } },
+      "files outside your workspace",
+    ],
+    [
+      {
+        kind: "edit",
+        locations: [{ path: join(folder, ".claude/settings.json") }],
+      },
+      "changing hidden files or agent settings",
+    ],
+    [
+      { kind: "edit", rawInput: { file_path: join(folder, ".mcp.json") } },
+      "changing hidden files or agent settings",
+    ],
+    [
+      { kind: "move", locations: [{ path: join(folder, "Projects/.env") }] },
+      "changing hidden files or agent settings",
+    ],
     [
       { kind: "search", rawInput: { pattern: "/etc/**" } },
       "files outside your workspace",

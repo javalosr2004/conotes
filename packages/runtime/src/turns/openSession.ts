@@ -1,6 +1,7 @@
 import type { McpServer } from "@agentclientprotocol/sdk";
 import type { AgentChoice } from "@conotes/protocol";
 import type { AgentHost, OpenedSession } from "../agents/agentHost";
+import type { SessionMeta } from "../agents/catalog";
 import { optionsOf } from "../agents/agentStates";
 import type { AgentOptions } from "../agents/agentStates";
 import type { TurnRun } from "./turnRun";
@@ -10,6 +11,7 @@ export async function openSession(
   resume: string | null,
   turn: TurnRun,
   tools: () => McpServer[],
+  meta: SessionMeta,
 ): Promise<OpenedSession & { resumed: boolean }> {
   if (resume !== null) {
     if (host.hasSession(resume)) {
@@ -23,12 +25,17 @@ export async function openSession(
     }
     if (host.canLoad) {
       const loaded = await host
-        .loadSession(resume, turn.folder, turn.handler(), tools())
+        .loadSession(resume, turn.folder, turn.handler(), tools(), meta)
         .catch(() => null);
       if (loaded !== null) return { ...loaded, resumed: true };
     }
   }
-  const opened = await host.newSession(turn.folder, turn.handler(), tools());
+  const opened = await host.newSession(
+    turn.folder,
+    turn.handler(),
+    tools(),
+    meta,
+  );
   return { ...opened, resumed: false };
 }
 

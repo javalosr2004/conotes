@@ -27,7 +27,9 @@ import {
 import type { TextDiff, ToolState } from "./toolCalls";
 import {
   answerOnSharedComputer,
+  isHidden,
   realInside,
+  sharedHidden,
   sharedOutside,
 } from "./sharedGuard";
 import { writesState } from "./stateWrites";
@@ -414,8 +416,13 @@ export class TurnRun {
 
   private async writeFile(path: string, content: string): Promise<void> {
     const editId = this.latestEdit;
-    if (this.context.mirror !== undefined) await this.mayTouch(path);
     const inside = this.relative(path);
+    if (this.context.mirror !== undefined) {
+      if (isHidden(inside)) {
+        throw RequestError.invalidParams({ path: inside }, sharedHidden);
+      }
+      await this.mayTouch(path);
+    }
     if (await writesState(this.context.folder, inside)) {
       throw RequestError.invalidParams({ path: inside }, stateRefusal);
     }

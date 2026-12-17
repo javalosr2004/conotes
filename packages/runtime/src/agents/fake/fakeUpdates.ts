@@ -72,7 +72,9 @@ export function permissionCall(
       ? {}
       : {
           locations: step.locations.map((location) => ({
-            path: resolve(cwd, location.path),
+            path: location.path.startsWith("~")
+              ? location.path
+              : resolve(cwd, location.path),
           })),
         }),
   };

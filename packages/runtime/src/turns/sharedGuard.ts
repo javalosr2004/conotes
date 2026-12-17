@@ -6,12 +6,20 @@ import type {
   RequestPermissionResponse,
 } from "@agentclientprotocol/sdk";
 import type { RuntimeTurnEvent } from "@conotes/protocol";
+import { expandsInShell } from "./toolCalls";
 import type { ToolState } from "./toolCalls";
 
 const fileKinds = new Set(["read", "edit", "delete", "move"]);
+const writeKinds = new Set(["edit", "delete", "move"]);
 
 const refusedPrefix = "Not allowed on a shared computer: ";
 export const sharedOutside = `${refusedPrefix}files outside your workspace`;
+const hiddenWrites = "changing hidden files or agent settings";
+export const sharedHidden = `${refusedPrefix}${hiddenWrites}`;
+
+export function isHidden(path: string): boolean {
+  return path.split("/").some((part) => part.startsWith("."));
+}
 
 export async function realInside(
   folder: string,
@@ -49,7 +57,7 @@ function patternEscapes(tool: ToolState): boolean {
     const value = tool.rawInput[name];
     return (
       typeof value === "string" &&
-      (isAbsolute(value) || value.startsWith("~") || value.includes(".."))
+      (isAbsolute(value) || expandsInShell(value) || value.includes(".."))
     );
   });
 }
@@ -64,6 +72,9 @@ export async function sharedRefusal(
   if (fileKinds.has(tool.kind)) {
     if (tool.paths.length === 0 && !tool.outside) {
       return "files it does not name";
+    }
+    if (writeKinds.has(tool.kind) && tool.paths.some(isHidden)) {
+      return hiddenWrites;
     }
     return (await allInside(folder, tool))
       ? null

@@ -13,6 +13,7 @@ export {
 } from "./agents/fake/nativeScenarios";
 export {
   scenarioSchema,
+  sessionRecordSchema,
   type Scenario,
   type ScenarioStep,
 } from "./agents/fake/scenario";

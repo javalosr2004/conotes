@@ -21,7 +21,7 @@ import {
 } from "@agentclientprotocol/sdk";
 import { z } from "zod";
 import { rawMessageMethod, streamToolInput } from "../turns/toolDrafts";
-import type { AgentCommand } from "./catalog";
+import type { AgentCommand, SessionMeta } from "./catalog";
 
 export interface SessionHandler {
   update: (update: SessionUpdate) => void;
@@ -148,11 +148,12 @@ export class AgentHost {
     cwd: string,
     handler: SessionHandler,
     mcpServers: McpServer[],
+    meta: SessionMeta,
   ): Promise<OpenedSession> {
     const opened = await this.agent().request(methods.agent.session.new, {
       cwd,
       mcpServers,
-      ...this.meta(),
+      ...this.meta(meta),
     });
     this.handlers.set(opened.sessionId, handler);
     return {
@@ -167,13 +168,14 @@ export class AgentHost {
     cwd: string,
     handler: SessionHandler,
     mcpServers: McpServer[],
+    meta: SessionMeta,
   ): Promise<OpenedSession> {
     this.handlers.delete(sessionId);
     const loaded = await this.agent().request(methods.agent.session.load, {
       sessionId,
       cwd,
       mcpServers,
-      ...this.meta(),
+      ...this.meta(meta),
     });
     this.handlers.set(sessionId, handler);
     return {
@@ -250,8 +252,15 @@ export class AgentHost {
     this.child.kill();
   }
 
-  private meta(): { _meta?: typeof streamToolInput } {
-    return this.streamsToolInput ? { _meta: streamToolInput } : {};
+  private meta(extra: SessionMeta): { _meta?: SessionMeta } {
+    const base: SessionMeta = this.streamsToolInput ? streamToolInput : {};
+    const keys = [...new Set([...Object.keys(base), ...Object.keys(extra)])];
+    if (keys.length === 0) return {};
+    return {
+      _meta: Object.fromEntries(
+        keys.map((key) => [key, { ...base[key], ...extra[key] }]),
+      ),
+    };
   }
 
   private agent(): ClientConnection["agent"] {

@@ -42,7 +42,12 @@ function textField(
   return typeof value === "string" && value !== "" ? value : null;
 }
 
+export function expandsInShell(path: string): boolean {
+  return /^[~$%]/.test(path);
+}
+
 export function workspacePath(folder: string, path: string): string | null {
+  if (expandsInShell(path)) return null;
   const inside = relative(folder, resolve(folder, path));
   if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) {
     return null;

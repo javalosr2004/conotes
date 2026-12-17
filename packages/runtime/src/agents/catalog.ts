@@ -4,12 +4,15 @@ export interface AgentCommand {
   env: Record<string, string>;
 }
 
+export type SessionMeta = Record<string, Record<string, unknown>>;
+
 export interface CatalogAgent {
   id: string;
   name: string;
   finds: string;
   adapter?: { package: string; bin: string };
   askingMode?: string;
+  sessionMetaForOthers?: SessionMeta;
   launch: (found: string, adapter: string | null) => AgentCommand;
 }
 
@@ -37,6 +40,7 @@ export const catalog: readonly CatalogAgent[] = [
       bin: "claude-agent-acp",
     },
     askingMode: "default",
+    sessionMetaForOthers: { claudeCode: { options: { settingSources: [] } } },
     launch: throughAdapter((found) => ({ CLAUDE_CODE_EXECUTABLE: found })),
   },
   {

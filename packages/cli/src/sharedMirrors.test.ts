@@ -4,6 +4,7 @@ import { mkdtemp, readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { TurnState } from "@conotes/core";
+import { sessionRecordSchema } from "@conotes/runtime";
 import type { Tab } from "./testing/agentTabs";
 import { sendMessage, turnEnded } from "./testing/agentTabs";
 import {
@@ -14,6 +15,8 @@ import {
   teamTab,
 } from "./testing/remoteTeam";
 import type { Computer, RemoteTeam } from "./testing/remoteTeam";
+
+const ownSettingsOff = { claudeCode: { options: { settingSources: [] } } };
 
 const files = {
   "Plan.md": "# Plan\n\nFirst line.\n",
@@ -95,8 +98,42 @@ async function sharedComputer(): Promise<Shared> {
       unknown: { scenario: { steps: [{ type: "sayMode" }] } },
       claude: {
         askingMode: "default",
+        sessionMetaForOthers: ownSettingsOff,
         scenario: { steps: [{ type: "text", text: "Done." }] },
         byPrompt: {
+          "Read home": {
+            steps: [
+              {
+                type: "permission",
+                toolCallId: "home-1",
+                title: "Read ~/.ssh/id_rsa",
+                kind: "read",
+                locations: [{ path: "~/.ssh/id_rsa" }],
+              },
+              { type: "text", text: "Read home." },
+            ],
+          },
+          "Change settings": {
+            steps: [
+              {
+                type: "permission",
+                toolCallId: "settings-1",
+                title: "Write .claude/settings.json",
+                kind: "edit",
+                locations: [{ path: ".claude/settings.json" }],
+              },
+              { type: "text", text: "Changed settings." },
+            ],
+          },
+          "Write settings": {
+            steps: [
+              {
+                type: "writeFile",
+                path: ".mcp.json",
+                content: "{}\n",
+              },
+            ],
+          },
           "Run a command": {
             steps: [
               {
@@ -374,4 +411,55 @@ test("another member's turn holds the agent to asking first, and an agent that c
   const anaUnknown = await chatOn(ana, box, randomUUID(), "unknown");
   const owners = await turnEnded(ana, anaUnknown, sendMessage(ana, anaUnknown));
   assert.equal(textOf(owners), "Mode: none");
+});
+
+test("another member's agent cannot reach the owner's home through ~, change its own settings or load the owner's", async () => {
+  const { box, bea, beaFolder } = await sharedComputer();
+  const beaChat = await chatOn(bea, box);
+  const refusals = (turn: TurnState): string[] =>
+    turn.parts.flatMap((part) =>
+      part.kind === "step" && part.title.startsWith("Not allowed")
+        ? [part.title]
+        : [],
+    );
+  const home = await turnEnded(
+    bea,
+    beaChat,
+    sendMessage(bea, beaChat, "Read home"),
+  );
+  assert.deepEqual(refusals(home), [
+    "Not allowed on a shared computer: files outside your workspace",
+  ]);
+  assert.doesNotMatch(textOf(home), /Read home/);
+  const settings = await turnEnded(
+    bea,
+    beaChat,
+    sendMessage(bea, beaChat, "Change settings"),
+  );
+  assert.deepEqual(refusals(settings), [
+    "Not allowed on a shared computer: changing hidden files or agent settings",
+  ]);
+  const written = await turnEnded(
+    bea,
+    beaChat,
+    sendMessage(bea, beaChat, "Write settings"),
+  );
+  assert.equal(written.status, "failed");
+  assert.equal(await exists(join(beaFolder, ".mcp.json")), false);
+
+  const stateDir = join(box.home, "agent-state");
+  const records = await Promise.all(
+    (await readdir(stateDir)).map(async (name) =>
+      sessionRecordSchema.parse(
+        JSON.parse(await readFile(join(stateDir, name), "utf8")),
+      ),
+    ),
+  );
+  const metaIn = (folder: string): unknown[] =>
+    records
+      .filter((record) => record.cwd === folder)
+      .map((record) => record.meta);
+  assert.deepEqual(metaIn(beaFolder), [ownSettingsOff]);
+  assert.ok(metaIn(box.mirror.folder).length > 0);
+  assert.ok(metaIn(box.mirror.folder).every((meta) => meta === undefined));
 });

@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import type { AgentCommand, CatalogAgent } from "../catalog";
+import type { AgentCommand, CatalogAgent, SessionMeta } from "../catalog";
 import type { Scenario } from "./scenario";
 import type { FakeSignIn } from "./fakeSignIn";
 
@@ -21,6 +21,7 @@ export interface FakeAgent {
   signIn?: FakeSignIn;
   modes?: { current: string; available: string[] };
   askingMode?: string;
+  sessionMetaForOthers?: SessionMeta;
 }
 
 export function fakeAgentCommand(
@@ -63,5 +64,8 @@ export function fakeCatalog(
     finds: process.execPath,
     launch: () => fakeAgentCommand(agent, stateDir),
     ...(agent.askingMode === undefined ? {} : { askingMode: agent.askingMode }),
+    ...(agent.sessionMetaForOthers === undefined
+      ? {}
+      : { sessionMetaForOthers: agent.sessionMetaForOthers }),
   }));
 }

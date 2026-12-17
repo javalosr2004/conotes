@@ -117,6 +117,7 @@ export function fakeAgent({
       cwd: session.cwd,
       history: session.history,
       mcpServers: session.mcpServers,
+      meta: session.meta,
     };
     await mkdir(stateDir, { recursive: true });
     await writeFile(path, JSON.stringify(record));
@@ -360,6 +361,7 @@ export function fakeAgent({
         history: [],
         turn: undefined,
         mcpServers: params.mcpServers,
+        meta: params._meta,
         updateDelayMs: 0,
         rawStream: asksForStream(params._meta),
       };
@@ -376,6 +378,7 @@ export function fakeAgent({
       }
       session.cwd = params.cwd;
       session.mcpServers = params.mcpServers;
+      session.meta = params._meta;
       session.rawStream = asksForStream(params._meta);
       sessions.set(params.sessionId, session);
       for (const step of session.history) {
