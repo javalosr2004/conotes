@@ -12,12 +12,11 @@ import {
   type AgentContext,
   type ClientCapabilities,
   type McpServer,
-  type SessionUpdate,
   type StopReason,
-  type ToolCallContent,
 } from "@agentclientprotocol/sdk";
 import { fakeAuth, type FakeSignIn } from "./fakeSignIn";
 import { callMcpTool, type ToolResult } from "./mcpCall";
+import { permissionCall, sessionUpdateFor } from "./fakeUpdates";
 import {
   sessionRecordSchema,
   type Scenario,
@@ -31,6 +30,7 @@ interface Session extends SessionRecord {
   mcpServers: McpServer[];
   updateDelayMs: number;
   rawStream: boolean;
+  mode?: string;
 }
 
 interface FakeAgentOptions {
@@ -40,9 +40,8 @@ interface FakeAgentOptions {
   mcpOverHttp?: boolean;
   claudeCode?: boolean;
   signIn?: FakeSignIn;
+  modes?: { current: string; available: string[] };
 }
-
-type ToolStep = Extract<UpdateStep, { type: "toolCall" | "toolCallUpdate" }>;
 
 const allowOptionId = "allow";
 const rawMessageMethod = "_claude/sdkMessage";
@@ -64,58 +63,6 @@ function asksForStream(meta: unknown): boolean {
   );
 }
 const sessionIdPattern = /^[0-9a-f-]{36}$/;
-
-function toolCallFields(step: ToolStep, cwd: string) {
-  const content = step.content?.map((item): ToolCallContent =>
-    item.type === "diff" ? { ...item, path: resolve(cwd, item.path) } : item,
-  );
-  const locations = step.locations?.map((location) => ({
-    path: resolve(cwd, location.path),
-  }));
-  return {
-    ...(content === undefined ? {} : { content }),
-    ...(locations === undefined ? {} : { locations }),
-    ...("rawInput" in step ? { rawInput: step.rawInput } : {}),
-  };
-}
-
-function sessionUpdateFor(step: UpdateStep, cwd: string): SessionUpdate {
-  switch (step.type) {
-    case "userText":
-      return {
-        sessionUpdate: "user_message_chunk",
-        content: { type: "text", text: step.text },
-      };
-    case "text":
-      return {
-        sessionUpdate: "agent_message_chunk",
-        content: { type: "text", text: step.text },
-      };
-    case "thought":
-      return {
-        sessionUpdate: "agent_thought_chunk",
-        content: { type: "text", text: step.text },
-      };
-    case "toolCall":
-      return {
-        sessionUpdate: "tool_call",
-        toolCallId: step.toolCallId,
-        title: step.title,
-        kind: step.kind,
-        status: "pending",
-        ...(step.name === undefined ? {} : { name: step.name }),
-        ...toolCallFields(step, cwd),
-      };
-    case "toolCallUpdate":
-      return {
-        sessionUpdate: "tool_call_update",
-        toolCallId: step.toolCallId,
-        ...(step.status === undefined ? {} : { status: step.status }),
-        ...(step.title === undefined ? {} : { title: step.title }),
-        ...toolCallFields(step, cwd),
-      };
-  }
-}
 
 async function callTool(
   session: Session,
@@ -142,7 +89,17 @@ export function fakeAgent({
   mcpOverHttp = true,
   claudeCode = false,
   signIn,
+  modes,
 }: FakeAgentOptions): AgentApp {
+  const modeState = (session: Session) =>
+    modes === undefined
+      ? {}
+      : {
+          modes: {
+            currentModeId: session.mode ?? modes.current,
+            availableModes: modes.available.map((id) => ({ id, name: id })),
+          },
+        };
   const sessions = new Map<string, Session>();
   const auth = fakeAuth(signIn);
   let clientCapabilities: ClientCapabilities = {};
@@ -258,7 +215,7 @@ export function fakeAgent({
           methods.client.session.requestPermission,
           {
             sessionId,
-            toolCall: { toolCallId: step.toolCallId, title: step.title },
+            toolCall: permissionCall(step, session.cwd),
             options: [
               { optionId: allowOptionId, name: "Allow", kind: "allow_once" },
               { optionId: "reject", name: "Reject", kind: "reject_once" },
@@ -284,6 +241,15 @@ export function fakeAgent({
           step.content,
         );
         return undefined;
+      case "sayMode": {
+        const said: UpdateStep = {
+          type: "text",
+          text: `Mode: ${session.mode ?? modes?.current ?? "none"}`,
+        };
+        session.history.push(said);
+        await send(client, sessionId, session, said);
+        return undefined;
+      }
       case "readFile": {
         const text = await readText(
           client,
@@ -399,7 +365,7 @@ export function fakeAgent({
       };
       sessions.set(sessionId, session);
       await save(sessionId, session);
-      return { sessionId };
+      return { sessionId, ...modeState(session) };
     })
     .onRequest(methods.agent.session.load, async ({ params, client }) => {
       auth.required();
@@ -416,6 +382,14 @@ export function fakeAgent({
         await send(client, params.sessionId, session, step);
       }
       await delivered;
+      return modeState(session);
+    })
+    .onRequest(methods.agent.session.setMode, ({ params }) => {
+      const session = sessions.get(params.sessionId);
+      if (session === undefined) {
+        throw RequestError.sessionNotFound(params.sessionId);
+      }
+      session.mode = params.modeId;
       return {};
     })
     .onRequest(methods.agent.session.prompt, async ({ params, client }) => {

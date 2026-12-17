@@ -102,6 +102,7 @@ export const claudeLikeAgent: FakeAgent = {
 
 export const fakeAgent: FakeAgent = {
   directWrites: true,
+  askingMode: "default",
   scenario: fakeScenarios.reply,
   byPrompt: {
     "for a while": fakeScenarios.slow,

@@ -6,6 +6,7 @@ import {
   byPromptEnv,
   claudeCodeEnv,
   directWritesEnv,
+  modesEnv,
   noHttpMcpEnv,
   scenarioEnv,
   signInEnv,
@@ -35,6 +36,13 @@ const connection = fakeAgent({
   directWrites: process.env[directWritesEnv] === "1",
   mcpOverHttp: process.env[noHttpMcpEnv] !== "1",
   claudeCode: process.env[claudeCodeEnv] === "1",
+  ...(process.env[modesEnv] === undefined
+    ? {}
+    : {
+        modes: z
+          .object({ current: z.string(), available: z.array(z.string()) })
+          .parse(JSON.parse(process.env[modesEnv])),
+      }),
   ...(process.env[signInEnv] === undefined
     ? {}
     : { signIn: fakeSignInSchema.parse(JSON.parse(process.env[signInEnv])) }),

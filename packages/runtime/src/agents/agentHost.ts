@@ -15,6 +15,7 @@ import {
   type RequestPermissionRequest,
   type RequestPermissionResponse,
   type SessionConfigOption,
+  type SessionModeState,
   type SessionUpdate,
   type StopReason,
 } from "@agentclientprotocol/sdk";
@@ -48,6 +49,7 @@ export interface SignInHandler {
 export interface OpenedSession {
   sessionId: string;
   configOptions: SessionConfigOption[];
+  modes: SessionModeState | null;
 }
 
 const authRequiredCode = -32000;
@@ -156,6 +158,7 @@ export class AgentHost {
     return {
       sessionId: opened.sessionId,
       configOptions: opened.configOptions ?? [],
+      modes: opened.modes ?? null,
     };
   }
 
@@ -173,7 +176,11 @@ export class AgentHost {
       ...this.meta(),
     });
     this.handlers.set(sessionId, handler);
-    return { sessionId, configOptions: loaded.configOptions ?? [] };
+    return {
+      sessionId,
+      configOptions: loaded.configOptions ?? [],
+      modes: loaded.modes ?? null,
+    };
   }
 
   hasSession(sessionId: string): boolean {
@@ -193,6 +200,13 @@ export class AgentHost {
       sessionId,
       configId,
       value,
+    });
+  }
+
+  async setMode(sessionId: string, modeId: string): Promise<void> {
+    await this.agent().request(methods.agent.session.setMode, {
+      sessionId,
+      modeId,
     });
   }
 

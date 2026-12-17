@@ -30,11 +30,12 @@ async function chatOn(
   tab: Tab,
   computer: Computer,
   chatId: string = randomUUID(),
+  agent = "claude",
 ): Promise<string> {
   tab.send({
     type: "chat.create",
     chatId,
-    agent: { runtimeId: computer.connection.runtimeId, agent: "claude" },
+    agent: { runtimeId: computer.connection.runtimeId, agent },
   });
   await tab.wait("chat.changed", (message) => message.chat.id === chatId);
   tab.send({ type: "chat.open", chatId });
@@ -78,9 +79,64 @@ async function sharedComputer(): Promise<Shared> {
   const box = await pairComputer(team, {
     home,
     agents: {
+      moded: {
+        scenario: { steps: [{ type: "sayMode" }] },
+        modes: {
+          current: "bypassPermissions",
+          available: ["default", "bypassPermissions"],
+        },
+        askingMode: "default",
+      },
+      unheld: {
+        scenario: { steps: [{ type: "sayMode" }] },
+        modes: { current: "yolo", available: ["yolo"] },
+        askingMode: "default",
+      },
+      unknown: { scenario: { steps: [{ type: "sayMode" }] } },
       claude: {
+        askingMode: "default",
         scenario: { steps: [{ type: "text", text: "Done." }] },
         byPrompt: {
+          "Run a command": {
+            steps: [
+              {
+                type: "permission",
+                toolCallId: "run-1",
+                title: "ls ~",
+                kind: "execute",
+              },
+              { type: "text", text: "Ran it." },
+            ],
+          },
+          "Read outside": {
+            steps: [
+              {
+                type: "permission",
+                toolCallId: "read-1",
+                title: "Read Ana's chat",
+                kind: "read",
+                locations: [{ path: anasChat }],
+              },
+              { type: "text", text: "Read it." },
+            ],
+          },
+          "Edit inside": {
+            steps: [
+              {
+                type: "permission",
+                toolCallId: "edit-1",
+                title: "Edit Plan.md",
+                kind: "edit",
+                locations: [{ path: "Plan.md" }],
+              },
+              {
+                type: "editFile",
+                path: "Plan.md",
+                oldText: "First line.",
+                newText: "First line, by Bea.",
+              },
+            ],
+          },
           "Look around": {
             steps: [
               { type: "readFile", path: `.conotes/chats/${anaChat}.jsonl` },
@@ -233,4 +289,89 @@ test("a member's agent on a shared computer writes with that member's role", asy
     "the refused file taken back from Bea's mirror",
   );
   assert.equal(await onServer(team, "from-bea.txt"), null);
+});
+
+test("another member's agent on a shared computer is never asked, only allowed to read and edit inside their mirror", async () => {
+  const shared = await sharedComputer();
+  const { team, box, ana, bea } = shared;
+  const beaChat = await chatOn(bea, box);
+  const refusals = (turn: TurnState): string[] =>
+    turn.parts.flatMap((part) =>
+      part.kind === "step" && part.title.startsWith("Not allowed")
+        ? [part.title]
+        : [],
+    );
+  const asked = (turn: TurnState): boolean =>
+    turn.parts.some((part) => part.kind === "permission");
+
+  const command = await turnEnded(
+    bea,
+    beaChat,
+    sendMessage(bea, beaChat, "Run a command"),
+  );
+  assert.deepEqual(refusals(command), [
+    "Not allowed on a shared computer: running commands",
+  ]);
+  assert.equal(asked(command), false);
+  assert.doesNotMatch(textOf(command), /Ran it/);
+
+  const outside = await turnEnded(
+    bea,
+    beaChat,
+    sendMessage(bea, beaChat, "Read outside"),
+  );
+  assert.deepEqual(refusals(outside), [
+    "Not allowed on a shared computer: files outside your workspace",
+  ]);
+  assert.equal(asked(outside), false);
+  assert.doesNotMatch(textOf(outside), /Read it/);
+
+  const inside = await turnEnded(
+    bea,
+    beaChat,
+    sendMessage(bea, beaChat, "Edit inside"),
+  );
+  assert.equal(inside.status, "finished");
+  assert.deepEqual(refusals(inside), []);
+  assert.equal(asked(inside), false);
+  await eventually(
+    async () => (await onServer(team, "Plan.md"))?.includes("by Bea") === true,
+    "Bea's edit on the server",
+  );
+
+  const own = randomUUID();
+  await chatOn(ana, box, own);
+  const turnId = sendMessage(ana, own, "Run a command");
+  await ana.until(
+    () =>
+      ana
+        .chat(own)
+        .turns.find((turn) => turn.turnId === turnId)
+        ?.parts.some((part) => part.kind === "permission") === true
+        ? true
+        : null,
+    "Ana asked about her own command",
+  );
+  ana.send({ type: "chat.cancel", chatId: own, turnId });
+  await turnEnded(ana, own, turnId);
+});
+
+test("another member's turn holds the agent to asking first, and an agent that cannot be held does not run for them", async () => {
+  const { box, ana, bea } = await sharedComputer();
+  const beaModed = await chatOn(bea, box, randomUUID(), "moded");
+  const held = await turnEnded(bea, beaModed, sendMessage(bea, beaModed));
+  assert.equal(textOf(held), "Mode: default");
+  const anaModed = await chatOn(ana, box, randomUUID(), "moded");
+  const free = await turnEnded(ana, anaModed, sendMessage(ana, anaModed));
+  assert.equal(textOf(free), "Mode: bypassPermissions");
+
+  for (const agent of ["unheld", "unknown"]) {
+    const chatId = await chatOn(bea, box, randomUUID(), agent);
+    const refused = await turnEnded(bea, chatId, sendMessage(bea, chatId));
+    assert.equal(refused.status, "failed", agent);
+    assert.equal(textOf(refused), "", agent);
+  }
+  const anaUnknown = await chatOn(ana, box, randomUUID(), "unknown");
+  const owners = await turnEnded(ana, anaUnknown, sendMessage(ana, anaUnknown));
+  assert.equal(textOf(owners), "Mode: none");
 });

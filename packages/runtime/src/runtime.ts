@@ -1,6 +1,5 @@
 import type { McpServer, StopReason } from "@agentclientprotocol/sdk";
 import type {
-  AgentChoice,
   RuntimeChange,
   RuntimeKeyFile,
   RuntimeSettingsFile,
@@ -9,10 +8,10 @@ import type {
   ServerToRuntimeMessage,
 } from "@conotes/protocol";
 import { errorText } from "./agents/agentHost";
-import type { AgentHost, OpenedSession } from "./agents/agentHost";
+import type { AgentHost } from "./agents/agentHost";
 import { AgentHosts } from "./agents/agentHosts";
 import { SignIns } from "./agents/signIns";
-import { installAdapter, optionsOf, resolveAgents } from "./agents/agentStates";
+import { installAdapter, resolveAgents } from "./agents/agentStates";
 import type {
   AgentOptions,
   AgentProblem,
@@ -35,7 +34,9 @@ import { rejectionNote, TurnRun } from "./turns/turnRun";
 import type { Mirror } from "./mirror/mirror";
 import { withMirror } from "./mirror/personMirrors";
 import type { PersonMirrors } from "./mirror/personMirrors";
-import { openSession } from "./turns/openSession";
+import { holdToAsking, modeChoiceOf } from "./agents/askingMode";
+import type { ModeChoice } from "./agents/askingMode";
+import { configureSession, openSession } from "./turns/openSession";
 import { attributeToTurns } from "./turns/turnWrites";
 import { watchFolder } from "./watch/watchFolder";
 import type { FileReport, FolderWatcher } from "./watch/watchFolder";
@@ -75,6 +76,7 @@ export class Runtime {
   private readonly turns = new Map<string, TurnRun>();
   private readonly problems = new Map<string, AgentProblem>();
   private readonly learned = new Map<string, AgentOptions>();
+  private readonly sessionModes = new Map<string, ModeChoice | null>();
   private agents: ResolvedAgent[] = [];
   private watcher: FolderWatcher | null = null;
   private tools: ConotesMcp | null = null;
@@ -359,26 +361,6 @@ export class Runtime {
     return [bridgeServer(this.options.toolBridge, server.url)];
   }
 
-  private async configureSession(
-    host: AgentHost,
-    session: OpenedSession,
-    agent: AgentChoice,
-  ): Promise<void> {
-    if (session.configOptions.length === 0) return;
-    this.learned.set(agent.agent, optionsOf(session.configOptions));
-    void this.announce();
-    const choose = async (category: string, value: string | undefined) => {
-      const option = session.configOptions.find(
-        (item) => item.category === category,
-      );
-      if (value === undefined || option === undefined) return;
-      if (option.currentValue === value) return;
-      await host.configure(session.sessionId, option.id, value);
-    };
-    await choose("model", agent.model);
-    await choose("thought_level", agent.effort);
-  }
-
   private async placeOf(mirror: string | undefined): Promise<Place> {
     if (mirror === undefined) {
       return { folder: this.options.folder, watcher: this.watcher, mirror };
@@ -469,7 +451,19 @@ export class Runtime {
     if (problem !== undefined && problem.state !== "installing") {
       this.setProblem(agent, null);
     }
-    await this.configureSession(host, session, message.agent);
+    await configureSession(host, session, message.agent, (options) => {
+      this.learned.set(agent, options);
+      void this.announce();
+    });
+    const modes =
+      session.configOptions.length > 0 || session.modes !== null
+        ? modeChoiceOf(session)
+        : (this.sessionModes.get(session.sessionId) ?? null);
+    this.sessionModes.set(session.sessionId, modes);
+    if (message.mirror !== undefined) {
+      const entry = this.catalog.find((item) => item.id === agent);
+      await holdToAsking(host, session.sessionId, modes, entry);
+    }
     this.options.send({
       ...turn.address(),
       type: "session.ready",

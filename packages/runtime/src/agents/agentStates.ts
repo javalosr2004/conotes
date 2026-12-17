@@ -58,7 +58,7 @@ async function findAdapter(home: string, bin: string): Promise<string | null> {
   return (await executable(installed)) ? installed : findProgram(bin);
 }
 
-function choicesOf(option: SessionConfigOption): Choice[] {
+export function choicesOf(option: SessionConfigOption): Choice[] {
   if (option.type !== "select") return [];
   return option.options
     .flatMap((item) => ("group" in item ? item.options : [item]))

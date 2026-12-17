@@ -64,7 +64,10 @@ const actionStepSchema = z.discriminatedUnion("type", [
     type: z.literal("permission"),
     toolCallId: toolCallIdSchema,
     title: z.string(),
+    kind: toolKindSchema.exactOptional(),
+    locations: z.array(locationSchema).exactOptional(),
   }),
+  z.strictObject({ type: z.literal("sayMode") }),
   z.strictObject({
     type: z.literal("writeFile"),
     path: pathSchema,

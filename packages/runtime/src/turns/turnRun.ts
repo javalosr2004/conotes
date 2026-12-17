@@ -25,6 +25,11 @@ import {
   workspacePath,
 } from "./toolCalls";
 import type { TextDiff, ToolState } from "./toolCalls";
+import {
+  answerOnSharedComputer,
+  realInside,
+  sharedOutside,
+} from "./sharedGuard";
 import { writesState } from "./stateWrites";
 import type { FolderWatcher } from "../watch/watchFolder";
 import { editLanded } from "../watch/writeAttribution";
@@ -111,7 +116,10 @@ export class TurnRun {
         this.update(update);
       },
       permission: (request) => this.permission(request),
-      readFile: (path) => readFile(this.absolute(path), "utf8"),
+      readFile: async (path) => {
+        if (this.context.mirror !== undefined) await this.mayTouch(path);
+        return readFile(this.absolute(path), "utf8");
+      },
       writeFile: (path, content) => this.writeFile(path, content),
       toolInput: (message) => {
         this.drafts.raw(message);
@@ -240,6 +248,16 @@ export class TurnRun {
     const allowOnce = request.options.find(
       (option) => option.kind === "allow_once",
     );
+    if (this.context.mirror !== undefined) {
+      return answerOnSharedComputer(
+        tool,
+        request,
+        this.context.folder,
+        (event) => {
+          this.event(event);
+        },
+      );
+    }
     const policy = this.context.permissionDefault();
     const insideWorkspace =
       workspaceKinds.has(tool.kind) && tool.paths.length > 0 && !tool.outside;
@@ -389,12 +407,18 @@ export class TurnRun {
     return false;
   }
 
+  private async mayTouch(path: string): Promise<void> {
+    if (await realInside(this.context.folder, this.relative(path))) return;
+    throw RequestError.invalidParams({ path }, sharedOutside);
+  }
+
   private async writeFile(path: string, content: string): Promise<void> {
+    const editId = this.latestEdit;
+    if (this.context.mirror !== undefined) await this.mayTouch(path);
     const inside = this.relative(path);
     if (await writesState(this.context.folder, inside)) {
       throw RequestError.invalidParams({ path: inside }, stateRefusal);
     }
-    const editId = this.latestEdit;
     const result = this.resultOf(inside, editId);
     await mkdir(dirname(this.absolute(inside)), { recursive: true });
     const { version, ...before } = await this.context.writing(async () => {

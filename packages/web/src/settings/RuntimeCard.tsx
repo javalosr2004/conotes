@@ -198,8 +198,9 @@ export function RuntimeCard({
           <span>
             <span className="permission-label">Share with this workspace</span>
             <span className="permission-detail">
-              Members can run its agents, and their jobs can run here. Each turn
-              acts as whoever started it. Settings and sign-in stay yours.
+              Members can run agents and jobs here. Their agents can read and
+              change only what they can open in this workspace, and can&apos;t
+              run commands on this computer. Settings and sign-in stay yours.
             </span>
           </span>
           <span className="switch">

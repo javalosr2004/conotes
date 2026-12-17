@@ -10,6 +10,7 @@ export const directWritesEnv = "CONOTES_FAKE_AGENT_DIRECT_WRITES";
 export const noHttpMcpEnv = "CONOTES_FAKE_AGENT_NO_HTTP_MCP";
 export const claudeCodeEnv = "CONOTES_FAKE_AGENT_CLAUDE_CODE";
 export const signInEnv = "CONOTES_FAKE_AGENT_SIGN_IN";
+export const modesEnv = "CONOTES_FAKE_AGENT_MODES";
 
 export interface FakeAgent {
   scenario: Scenario;
@@ -18,6 +19,8 @@ export interface FakeAgent {
   mcpOverHttp?: boolean;
   claudeCode?: boolean;
   signIn?: FakeSignIn;
+  modes?: { current: string; available: string[] };
+  askingMode?: string;
 }
 
 export function fakeAgentCommand(
@@ -43,6 +46,9 @@ export function fakeAgentCommand(
       ...(agent.signIn === undefined
         ? {}
         : { [signInEnv]: JSON.stringify(agent.signIn) }),
+      ...(agent.modes === undefined
+        ? {}
+        : { [modesEnv]: JSON.stringify(agent.modes) }),
     },
   };
 }
@@ -56,5 +62,6 @@ export function fakeCatalog(
     name: `Fake ${id}`,
     finds: process.execPath,
     launch: () => fakeAgentCommand(agent, stateDir),
+    ...(agent.askingMode === undefined ? {} : { askingMode: agent.askingMode }),
   }));
 }

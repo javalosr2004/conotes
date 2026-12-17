@@ -78,7 +78,8 @@ function pathsOf(
     ),
     ...pathFields.flatMap((name) => textField(input, name) ?? []),
   ];
-  const inside = raw.map((path) => workspacePath(folder, path));
+  const named = raw.filter((path) => resolve(folder, path) !== folder);
+  const inside = named.map((path) => workspacePath(folder, path));
   const paths = inside.flatMap((path) => path ?? []);
   return {
     paths: [...new Set(paths)].slice(0, 100),

@@ -9,6 +9,7 @@ export interface CatalogAgent {
   name: string;
   finds: string;
   adapter?: { package: string; bin: string };
+  askingMode?: string;
   launch: (found: string, adapter: string | null) => AgentCommand;
 }
 
@@ -35,6 +36,7 @@ export const catalog: readonly CatalogAgent[] = [
       package: "@agentclientprotocol/claude-agent-acp",
       bin: "claude-agent-acp",
     },
+    askingMode: "default",
     launch: throughAdapter((found) => ({ CLAUDE_CODE_EXECUTABLE: found })),
   },
   {
