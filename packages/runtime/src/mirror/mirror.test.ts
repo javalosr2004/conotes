@@ -3,7 +3,9 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   rm,
+  stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
@@ -173,4 +175,33 @@ test("server writes and deletes never follow a symlinked folder out of the mirro
   assert.equal(await read("other.txt"), null);
   assert.equal(await read("secret.txt"), "secret\n");
   assert.equal(await read("gone.txt"), "keep me\n");
+});
+
+test("the mirror's own records are readable only by their owner", async () => {
+  const root = await tempRoot();
+  const mirror = await openMirror(root);
+  mirror.serverWrote({
+    v: 1,
+    type: "file.update",
+    seq: 1,
+    path: "Plan.md",
+    content: "# Plan\n",
+    version: 3,
+  });
+  mirror.serverWrote({
+    v: 1,
+    type: "mirror.caughtUp",
+    seq: 1,
+    epoch,
+    paths: ["Plan.md"],
+  });
+  await mirror.ready();
+  await mirror.saved();
+  const mode = async (path: string): Promise<number> =>
+    (await stat(join(root, "state", path))).mode & 0o777;
+  assert.equal(await mode(""), 0o700);
+  assert.equal(await mode("bases"), 0o700);
+  assert.equal(await mode("state.json"), 0o600);
+  const [base] = await readdir(join(root, "state", "bases"));
+  assert.equal(await mode(join("bases", base ?? "")), 0o600);
 });
