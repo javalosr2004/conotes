@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import { mentionMarkdown, ownerAccess, schema } from "@conotes/core";
 import type { Access } from "@conotes/core";
+import { inboxFileSchema } from "@conotes/protocol";
 import type { ServerMessage } from "@conotes/protocol";
 import { WorkspaceHost } from "../workspace/workspaceHost";
 import { FakeRuntime } from "../testing/fakeRuntime";
@@ -255,5 +258,109 @@ test("someone who joins later is offered to those already here", async () => {
     listed.people.map((person) => person.name),
     ["Ana", "Cy"],
   );
+  await host.close();
+});
+
+test("a page guest is told only about themselves, members about everyone", async () => {
+  const opened: { host: WorkspaceHost | null } = { host: null };
+  const { host, ana, bo } = await open((userId) => {
+    if (userId !== "bo") return ownerAccess;
+    const pageId =
+      opened.host === null ? null : pageIdAt(opened.host, "Plan.md");
+    return {
+      role: null,
+      pages: pageId === null ? [] : [{ pageId, role: "viewer" }],
+    };
+  }, opened);
+  assert.deepEqual(ana.last("people.listed")?.people, people);
+  assert.deepEqual(bo.last("people.listed")?.people, [
+    { userId: "bo", name: "Bo" },
+  ]);
+  await host.close();
+});
+
+async function inboxOnDisk(folder: string): Promise<unknown> {
+  const names = await readdir(join(folder, ".conotes", "inbox"));
+  const [name] = names;
+  if (name === undefined) return null;
+  return JSON.parse(
+    await readFile(join(folder, ".conotes", "inbox", name), "utf8"),
+  );
+}
+
+test("the time someone first came is kept across a restart", async () => {
+  const folder = await makeWorkspace({ "Plan.md": "Plan\n" });
+  const first = await WorkspaceHost.open(folder, {
+    ...never,
+    people: () => people,
+  });
+  const ana = new TestClient(first, "ana-tab", "Ana", "ana");
+  await ana.joined;
+  await first.close();
+  const before = await inboxOnDisk(folder);
+  assert.ok(before !== null);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const second = await WorkspaceHost.open(folder, {
+    ...never,
+    people: () => people,
+  });
+  const again = new TestClient(second, "ana-tab-2", "Ana", "ana");
+  await again.joined;
+  await second.close();
+  assert.deepEqual(await inboxOnDisk(folder), before);
+});
+
+test("seen marks only pages that exist and forget pages that are gone", async () => {
+  const folder = await makeWorkspace({
+    "Plan.md": "Plan\n",
+    "Old.md": "Old\n",
+  });
+  const host = await WorkspaceHost.open(folder, {
+    ...never,
+    people: () => people,
+  });
+  const ana = new TestClient(host, "ana-tab", "Ana", "ana");
+  await ana.joined;
+  await assert.rejects(
+    ana.request({
+      v: 1,
+      type: "seen.mark",
+      target: { kind: "page", pageId: randomUUID() },
+    }),
+  );
+  const old = pageIdAt(host, "Old.md");
+  const plan = pageIdAt(host, "Plan.md");
+  await ana.request({
+    v: 1,
+    type: "seen.mark",
+    target: { kind: "page", pageId: old },
+  });
+  await ana.request({ v: 1, type: "page.trash", path: "Old.md" });
+  await ana.request({
+    v: 1,
+    type: "seen.mark",
+    target: { kind: "page", pageId: plan },
+  });
+  await host.close();
+  const file = inboxFileSchema.parse(await inboxOnDisk(folder));
+  assert.deepEqual(Object.keys(file.seen), [`page:${plan}`]);
+});
+
+test("a comment is kept when telling people about it fails", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  const folder = await makeWorkspace({ "Plan.md": "Plan for the week\n" });
+  await mkdir(join(folder, ".conotes"), { recursive: true });
+  await writeFile(join(folder, ".conotes", "inbox"), "not a folder");
+  const host = await WorkspaceHost.open(folder, {
+    ...never,
+    people: () => people,
+  });
+  const ana = new TestClient(host, "ana-tab", "Ana", "ana");
+  await ana.joined;
+  const pageId = pageIdAt(host, "Plan.md");
+  await ana.open(pageId);
+  const bob = mentionMarkdown("Bo", { kind: "person", id: "bo" });
+  await ana.request(comment(pageId, `Look ${bob}`));
+  assert.equal(ana.last("thread.changed")?.thread.comments.length, 1);
   await host.close();
 });

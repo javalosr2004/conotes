@@ -178,6 +178,12 @@ export const agentClientMessages = [
     v: 1,
     type: "runtime.configure",
     runtimeId: "mac",
+    change: { kind: "handoffs", agentHandoffs: 0 },
+  },
+  {
+    v: 1,
+    type: "runtime.configure",
+    runtimeId: "mac",
     change: { kind: "members", unlimited: true },
   },
 ];

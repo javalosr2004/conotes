@@ -323,6 +323,12 @@ testExamples("client message", clientMessageSchema, {
       admin: true,
     },
     { v: 1, type: "workspace.join", workspaceId: ids.workspace },
+    ...["conotes", "disk", "agent:turn-1"].map((clientId) => ({
+      v: 1,
+      type: "workspace.join",
+      workspaceId: ids.workspace,
+      clientId,
+    })),
     {
       v: 1,
       type: "page.create",

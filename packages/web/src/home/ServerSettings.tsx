@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import type { JoinedServer, JoinedServerSettings } from "@conotes/protocol";
 import { FormError } from "../accounts/AccountCard";
+import { AgentHandoffs } from "../settings/AgentHandoffs";
 import {
   limitedDetail,
   permissionChoices,
@@ -170,6 +171,12 @@ export function ServerSettings({
             </label>
           ))}
         </fieldset>
+        <AgentHandoffs
+          value={settings.agentHandoffs}
+          onSave={(agentHandoffs) => {
+            save({ agentHandoffs });
+          }}
+        />
         <FormError message={error} />
       </div>
       {asking && (

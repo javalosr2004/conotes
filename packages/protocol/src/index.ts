@@ -90,6 +90,8 @@ export {
   agentStateSchema,
   agentSlashCommandSchema,
   agentStatusSchema,
+  agentHandoffsSchema,
+  defaultAgentHandoffs,
   joinedServerSettingsSchema,
   permissionDefaultSchema,
   runtimeChangeSchema,
@@ -306,7 +308,6 @@ export {
 export {
   inboxFileSchema,
   inboxItemSchema,
-  maxHops,
   noticeSchema,
   personSchema,
   seenTargetSchema,

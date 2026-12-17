@@ -49,7 +49,7 @@ export function useTextPicker<T extends PickItem>(
   const { refs, floatingStyles } = useFloating({
     placement: "top-start",
     strategy: "fixed",
-    elements: { reference: field },
+    elements: { reference: field?.form ?? field },
     whileElementsMounted: autoUpdate,
     middleware: [
       offset(6),

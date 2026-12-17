@@ -378,6 +378,7 @@ teamTest(
           })
           .toEqual({
             permissionDefault: "allow-all",
+            agentHandoffs: 10,
             membersUnlimited: false,
             shared: true,
           });

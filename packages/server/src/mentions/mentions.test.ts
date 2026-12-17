@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { mentionMarkdown } from "@conotes/core";
+import { mentionMarkdown, schema } from "@conotes/core";
 import type { MentionTarget } from "@conotes/core";
 import type { ServerToRuntimeMessage } from "@conotes/protocol";
 import { WorkspaceHost } from "../workspace/workspaceHost";
@@ -18,7 +18,7 @@ function agent(id: string): MentionTarget {
   return { kind: "agent", id };
 }
 
-async function open(): Promise<{
+async function open(agentHandoffs = 10): Promise<{
   host: WorkspaceHost;
   ana: TestClient;
   runtime: FakeRuntime;
@@ -40,6 +40,7 @@ async function open(): Promise<{
     {
       ...fakeRuntimeStatus,
       maxTurns: 8,
+      agentHandoffs,
       agents: agents.map((id) => ({ ...base, id, name: id })),
     },
   );
@@ -113,11 +114,11 @@ test("mentioning an agent in a comment starts its turn and its reply lands in th
   await host.close();
 });
 
-test("agents hand work to each other until the hop limit, then leave a note", async () => {
-  const { host, ana, runtime, pageId } = await open();
+test("agents hand work along only as often as the computer allows, then leave a note", async () => {
+  const { host, ana, runtime, pageId } = await open(2);
   await commentOn(ana, pageId, `${mentionMarkdown("fake", agent("fake"))} go`);
   let start = await runtime.waitFor("turn.start");
-  for (const next of ["other", "third", "fourth"]) {
+  for (const next of ["other", "third"]) {
     await agentReplies(
       runtime,
       start,
@@ -128,11 +129,11 @@ test("agents hand work to each other until the hop limit, then leave a note", as
       (message) => message.agent.agent === next,
     );
   }
-  assert.equal(starts(runtime).length, 4);
+  assert.equal(starts(runtime).length, 3);
   await agentReplies(
     runtime,
     start,
-    `Passing to ${mentionMarkdown("fifth", agent("fifth"))}`,
+    `Passing to ${mentionMarkdown("fourth", agent("fourth"))}`,
   );
   const note = await eventually(() =>
     ana
@@ -140,8 +141,9 @@ test("agents hand work to each other until the hop limit, then leave a note", as
       .flatMap((message) => message.thread.comments)
       .find((comment) => comment.body.includes("did not hand this")),
   );
-  assert.equal(note.author.kind === "agent" && note.author.agent, "fourth");
-  assert.equal(starts(runtime).length, 4);
+  assert.match(note.body, /2 agents in a row/);
+  assert.equal(note.author.kind === "agent" && note.author.agent, "third");
+  assert.equal(starts(runtime).length, 3);
   await host.close();
 });
 
@@ -200,5 +202,167 @@ test("an agent mentioned in page text starts a turn on that page", async () => {
   assert.equal(start.input.kind, "message");
   assert.equal(start.input.page?.pageId, pageId);
   assert.match(start.input.text, /Ana mentioned you/);
+  await host.close();
+});
+
+function makeJob(ana: TestClient): Promise<void> {
+  return ana.request({
+    v: 1,
+    type: "job.create",
+    jobId: randomUUID(),
+    chatId: randomUUID(),
+    agent: { runtimeId: "ana-computer", agent: "third" },
+    name: "Digest",
+    prompt: "Sum up the plan.",
+    schedule: null,
+  });
+}
+
+async function callTool(
+  runtime: FakeRuntime,
+  start: TurnStart,
+  name: string,
+  input: Record<string, unknown>,
+): Promise<void> {
+  await runtime.receive({
+    v: 1,
+    type: "tool.call",
+    chatId: start.chatId,
+    turnId: start.turnId,
+    requestId: randomUUID(),
+    name,
+    input,
+  });
+}
+
+test("a computer that allows no handoffs starts no agent from another agent", async () => {
+  const { host, ana, runtime, pageId } = await open(0);
+  await commentOn(ana, pageId, `${mentionMarkdown("fake", agent("fake"))} go`);
+  const start = await runtime.waitFor("turn.start");
+  await agentReplies(
+    runtime,
+    start,
+    `Passing to ${mentionMarkdown("other", agent("other"))}`,
+  );
+  const note = await eventually(() =>
+    ana
+      .of("thread.changed")
+      .flatMap((message) => message.thread.comments)
+      .find((comment) => comment.body.includes("did not hand this")),
+  );
+  assert.match(note.body, /0 agents in a row/);
+  await makeJob(ana);
+  await callTool(runtime, start, "run_job", { job: "Digest" });
+  await host.idle();
+  assert.equal(starts(runtime).length, 1);
+  await host.close();
+});
+
+test("a job an agent starts counts as a handoff, and so does what the job hands on", async () => {
+  const { host, ana, runtime, pageId } = await open(1);
+  await makeJob(ana);
+  await commentOn(ana, pageId, `${mentionMarkdown("fake", agent("fake"))} go`);
+  const start = await runtime.waitFor("turn.start");
+  await callTool(runtime, start, "run_job", { job: "Digest" });
+  const job = await runtime.waitFor(
+    "turn.start",
+    (message) => message.input.kind === "job",
+  );
+  await callTool(runtime, job, "comment", {
+    action: "open",
+    path: "Plan.md",
+    find: "Plan",
+    body: `Over to ${mentionMarkdown("other", agent("other"))}`,
+  });
+  await eventually(() =>
+    ana
+      .of("thread.changed")
+      .flatMap((message) => message.thread.comments)
+      .find((comment) => comment.body.includes("did not hand this")),
+  );
+  assert.deepEqual(
+    starts(runtime).map((message) => message.agent.agent),
+    ["fake", "third"],
+  );
+  await host.close();
+});
+
+function mentionAtStart(ana: TestClient, id: string): Promise<void> {
+  const state = ana.editor();
+  const link = schema.marks.link.create({
+    href: `mention:agent/${id}`,
+    title: null,
+  });
+  ana.state = state.apply(state.tr.insert(1, schema.text(`@${id} `, [link])));
+  return ana.pushUntilConfirmed();
+}
+
+test("writing the same agent again on a page while its turn waits, runs or just ended starts nothing", async () => {
+  const { host, ana, runtime, pageId } = await open();
+  await ana.open(pageId);
+  await mentionAtStart(ana, "other");
+  const start = await runtime.waitFor("turn.start");
+  await mentionAtStart(ana, "other");
+  await runtime.receive({
+    v: 1,
+    type: "turn.ended",
+    chatId: start.chatId,
+    turnId: start.turnId,
+    result: { kind: "finished", stopReason: "end_turn" },
+  });
+  await mentionAtStart(ana, "other");
+  await mentionAtStart(ana, "third");
+  await runtime.waitFor(
+    "turn.start",
+    (message) => message.agent.agent === "third",
+  );
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(
+    starts(runtime).map((message) => message.agent.agent),
+    ["other", "third"],
+  );
+  await host.close();
+});
+
+test("one person starts only so many agents by mention in a while", async () => {
+  const { host, ana, runtime, pageId } = await open();
+  for (let count = 0; count < 12; count += 1) {
+    await commentOn(
+      ana,
+      pageId,
+      `${mentionMarkdown("other", agent("other"))} item ${String(count)}`,
+    );
+  }
+  await host.idle();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const chats = new Set(
+    ana.of("chat.changed").map((message) => message.chat.id),
+  );
+  assert.equal(chats.size, 10);
+  assert.ok(starts(runtime).length <= 8);
+  await host.close();
+});
+
+test("a comment sent to an agent that also mentions it starts one turn", async () => {
+  const { host, ana, runtime, pageId } = await open();
+  await ana.open(pageId);
+  await ana.request({
+    v: 1,
+    type: "comment.create",
+    pageId,
+    threadId: randomUUID(),
+    commentId: randomUUID(),
+    anchor: { quote: "Plan", before: "", after: "" },
+    body: `${mentionMarkdown("other", agent("other"))} look`,
+    toAgent: {
+      kind: "new",
+      chatId: randomUUID(),
+      agent: { runtimeId: "ana-computer", agent: "other" },
+    },
+  });
+  await runtime.waitFor("turn.start");
+  await host.idle();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(starts(runtime).length, 1);
   await host.close();
 });

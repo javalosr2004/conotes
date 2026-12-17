@@ -6,6 +6,7 @@ import type {
 import { useId, useState } from "react";
 import type { ReactElement } from "react";
 import { useWorkspace } from "../workspace/WorkspaceContext";
+import { AgentHandoffs } from "./AgentHandoffs";
 import { AgentRow } from "./AgentRow";
 import { ComputerRules } from "./ComputerRules";
 import { permissionChoices } from "./permissionChoices";
@@ -233,6 +234,15 @@ export function RuntimeCard({
       )}
       {runtime.local && (
         <PermissionDefault runtime={runtime} configure={configure} />
+      )}
+      {runtime.local && (
+        <AgentHandoffs
+          value={runtime.agentHandoffs}
+          disabled={!runtime.online}
+          onSave={(agentHandoffs) => {
+            configure({ kind: "handoffs", agentHandoffs });
+          }}
+        />
       )}
     </section>
   );

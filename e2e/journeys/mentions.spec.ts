@@ -66,12 +66,29 @@ test("an agent mentioned in a comment answers in the thread", async ({
   });
 });
 
-test("agents hand a thread along until the hop limit stops them", async ({
+test("agents hand a thread along until the computer's limit stops them", async ({
   page,
   step,
 }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await openApp(page, "/Roadmap");
+
+  await step(
+    "the owner lets three agents in a row hand work along",
+    async () => {
+      await page.getByRole("button", { name: "Computers" }).click();
+      const computers = page.getByRole("dialog", { name: "Computers" });
+      const handoffs = computers.getByRole("spinbutton", {
+        name: /Agent handoffs/,
+      });
+      await expect(handoffs).toHaveValue("10");
+      await handoffs.fill("3");
+      await handoffs.press("Enter");
+      await expect(handoffs).toHaveValue("3");
+      await expectAccessible(page);
+      await computers.getByRole("button", { name: "Close" }).click();
+    },
+  );
 
   await step("a person asks one agent to pass it along", async () => {
     await commentMentioning(page, "Fake agent", passAlong);
@@ -81,7 +98,9 @@ test("agents hand a thread along until the hop limit stops them", async ({
     "the agents mention each other, then the chain stops",
     async () => {
       await expect(
-        thread(page).getByText(/did not hand this to @Fake agent/),
+        thread(page).getByText(
+          /did not hand this to @Fake agent: 3 agents in a row/,
+        ),
       ).toBeVisible({ timeout: 30_000 });
       await expect(
         thread(page).locator(".comment-body", { hasText: passAlong }),

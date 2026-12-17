@@ -21,8 +21,13 @@ export const permissionDefaultSchema = z.enum([
   "allow-all",
 ]);
 
+export const defaultAgentHandoffs = 10;
+
+export const agentHandoffsSchema = z.int().min(0).max(50);
+
 export const joinedServerSettingsSchema = z.strictObject({
   permissionDefault: permissionDefaultSchema,
+  agentHandoffs: agentHandoffsSchema,
   membersUnlimited: z.boolean(),
   shared: z.boolean(),
 });
@@ -67,6 +72,7 @@ export const runtimeStatusSchema = z.strictObject({
   local: z.boolean(),
   folder: z.string().min(1).max(4096),
   permissionDefault: permissionDefaultSchema,
+  agentHandoffs: agentHandoffsSchema.default(defaultAgentHandoffs),
   membersUnlimited: z.boolean(),
   shared: z.boolean(),
   localApp: z
@@ -117,6 +123,10 @@ export const runtimeChangeSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("permissions"),
     permissionDefault: permissionDefaultSchema,
+  }),
+  z.strictObject({
+    kind: z.literal("handoffs"),
+    agentHandoffs: agentHandoffsSchema,
   }),
   z.strictObject({ kind: z.literal("members"), unlimited: z.boolean() }),
   z.strictObject({ kind: z.literal("agents.check") }),

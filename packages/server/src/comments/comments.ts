@@ -218,8 +218,7 @@ export class Comments {
         threads.push(created);
         return Promise.resolve(created);
       });
-      if (thread !== null)
-        await this.noticed(page.pageId, thread, opened, turn);
+      if (thread !== null) await this.tell(page.pageId, thread, opened, turn);
       return threadId;
     }
     const pageId = await this.pageOfThread(action.threadId);
@@ -234,7 +233,7 @@ export class Comments {
       found?.comments.push(reply);
       return Promise.resolve(found ?? null);
     });
-    if (thread !== null) await this.noticed(pageId, thread, reply, turn);
+    if (thread !== null) await this.tell(pageId, thread, reply, turn);
     return action.threadId;
   }
 
@@ -293,16 +292,23 @@ export class Comments {
       sent.fresh = false;
       return Promise.resolve(known);
     });
-    if (thread !== null && sent.fresh) {
-      await this.noticed(message.pageId, thread, comment, null);
+    if (sent.turnId !== null && message.toAgent !== null) {
+      await this.inbox.send(listener, message.toAgent, {
+        pageId: message.pageId,
+        threadId: message.threadId,
+        commentId: message.commentId,
+        body: message.body,
+        turnId: sent.turnId,
+      });
     }
-    if (sent.turnId === null || message.toAgent === null) return;
-    await this.inbox.send(listener, message.toAgent, {
-      pageId: message.pageId,
-      threadId: message.threadId,
-      commentId: message.commentId,
-      body: message.body,
-      turnId: sent.turnId,
+    if (thread !== null && sent.fresh) {
+      await this.tell(message.pageId, thread, comment, null);
+    }
+  }
+
+  private async tell(...about: Parameters<CommentNoticed>): Promise<void> {
+    await this.noticed(...about).catch((error: unknown) => {
+      console.error("Could not tell people about a comment", error);
     });
   }
 

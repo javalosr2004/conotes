@@ -43,6 +43,7 @@ export const homeView = {
       online: true,
       settings: {
         permissionDefault: "ask",
+        agentHandoffs: 10,
         membersUnlimited: false,
         shared: true,
       },

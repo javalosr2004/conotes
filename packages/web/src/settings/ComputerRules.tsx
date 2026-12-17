@@ -38,6 +38,14 @@ export function ComputerRules({
           <dt>Permissions</dt>
           <dd>{permissionLabel(runtime.permissionDefault)}</dd>
         </div>
+        <div>
+          <dt>Agent handoffs</dt>
+          <dd>
+            {runtime.agentHandoffs === 0
+              ? "Only people start agents."
+              : `Up to ${String(runtime.agentHandoffs)} agents in a row.`}
+          </dd>
+        </div>
       </dl>
       <p className="permission-detail">
         Sharing, limits, permissions and your own agents are set in CoNotes on{" "}

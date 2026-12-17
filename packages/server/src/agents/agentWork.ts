@@ -25,6 +25,7 @@ import { Turns } from "./turns";
 import { TurnUndo } from "./undoTurn";
 import { turnInputOf } from "./turnInput";
 import { Inbox } from "../inbox/inbox";
+import { hopsAfter } from "../mentions/handoffs";
 import { Mentions } from "../mentions/mentions";
 import { PlacesRelay } from "./placesRelay";
 import type { Clock } from "../jobs/clock";
@@ -143,6 +144,9 @@ export class AgentWork {
       people: base.people,
       mayOpen: (userId, pageId) =>
         base.pathOf(pageId) !== null && base.roleOn(userId, pageId) !== null,
+      pageExists: (pageId) => base.pathOf(pageId) !== null,
+      readsAll: base.isMember,
+      nameOf: base.nameOf,
     });
     this.mentions = new Mentions({
       context,
@@ -184,7 +188,9 @@ export class AgentWork {
         longEdits: this.longEdits,
         tools: {
           comment: commentTool(this.comments),
-          ...jobTools(this.jobs, jobOptions.clock.now),
+          ...jobTools(this.jobs, jobOptions.clock.now, (turn) =>
+            hopsAfter(context, turn),
+          ),
         },
       },
       this.feed,
@@ -200,7 +206,7 @@ export class AgentWork {
     await this.jobs.load();
   }
 
-  joined(listener: Subscriber): void {
+  joined(listener: Subscriber): Promise<void> {
     listener.send({
       v: 1,
       type: "runtimes.listed",
@@ -212,7 +218,7 @@ export class AgentWork {
       chats: this.chats.summaries(listener.userId),
     });
     this.jobs.joined(listener);
-    this.inboxes.joined(listener);
+    return this.inboxes.joined(listener);
   }
 
   async subscribed(listener: Subscriber, pageId: string): Promise<void> {

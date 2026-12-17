@@ -82,6 +82,7 @@ testExamples("server request", serverRequestSchema, {
 
 const settings = {
   permissionDefault: "ask",
+  agentHandoffs: 0,
   membersUnlimited: true,
   shared: true,
 };

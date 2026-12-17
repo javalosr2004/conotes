@@ -77,7 +77,7 @@ test("conotes computer changes what a joined server may do, and a running CoNote
   assert.equal(listed.code, 0);
   assert.equal(
     listed.out,
-    `${server} (Acme)\n  share        off\n  limits       on\n  permissions  ask\n`,
+    `${server} (Acme)\n  share        off\n  limits       on\n  permissions  ask\n  handoffs     10\n`,
   );
   const shared = await conotes(home, "share", `${server}/w/abc`, "on");
   assert.equal(shared.code, 0, shared.errors);
@@ -89,10 +89,14 @@ test("conotes computer changes what a joined server may do, and a running CoNote
   await until(
     () => running.allowedFor(server).permissionDefault === "allow-all",
   );
+  const handoffs = await conotes(home, "handoffs", server, "0");
+  assert.equal(handoffs.code, 0, handoffs.errors);
+  await until(() => running.allowedFor(server).agentHandoffs === 0);
   assert.deepEqual(running.allowedFor(server), {
     ...joinedServerDefaults,
     shared: true,
     permissionDefault: "allow-all",
+    agentHandoffs: 0,
   });
 });
 
@@ -118,10 +122,11 @@ test("turning limits off warns and needs a yes", async () => {
 
 test("conotes computer refuses servers it has not joined and unknown values", async () => {
   const home = await joinedHome();
-  const [unknown, wrongValue, notAddress] = await Promise.all([
+  const [unknown, wrongValue, notAddress, tooMany] = await Promise.all([
     conotes(home, "share", "https://other.example", "on"),
     conotes(home, "permissions", server, "sometimes"),
     conotes(home, "share", "ftp://nowhere", "on"),
+    conotes(home, "handoffs", server, "51"),
   ]);
   assert.equal(unknown.code, 1);
   assert.match(
@@ -132,6 +137,7 @@ test("conotes computer refuses servers it has not joined and unknown values", as
   assert.match(wrongValue.errors, /conotes computer permissions/);
   assert.equal(notAddress.code, 1);
   assert.match(notAddress.errors, /ftp:\/\/nowhere is not a server address/);
+  assert.equal(tooMany.code, 1);
 });
 
 test("conotes computer takes a server the way the home shows it, without a scheme", async () => {

@@ -76,6 +76,12 @@ testExamples("chat, comment and computer client message", clientMessageSchema, {
       runtimeId: "mac",
       change: { kind: "permissions", permissionDefault: "yolo" },
     },
+    ...[-1, 51, 2.5].map((agentHandoffs) => ({
+      v: 1,
+      type: "runtime.configure",
+      runtimeId: "mac",
+      change: { kind: "handoffs", agentHandoffs },
+    })),
   ],
 });
 

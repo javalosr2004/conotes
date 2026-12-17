@@ -12,6 +12,8 @@ export class LearnedOptions {
     const after = { ...empty, ...before, ...options };
     if (isDeepStrictEqual(before, after)) return;
     this.known.set(agent, after);
-    void this.changed();
+    this.changed().catch((error: unknown) => {
+      console.error("Could not announce what an agent offers", error);
+    });
   }
 }

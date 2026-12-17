@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { unwatchFile, watchFile } from "node:fs";
 import { hostname } from "node:os";
 import { join, resolve } from "node:path";
-import { runtimeSettingsFileSchema } from "@conotes/protocol";
+import {
+  defaultAgentHandoffs,
+  runtimeSettingsFileSchema,
+} from "@conotes/protocol";
 import type {
   JoinedServerSettings,
   JoinedServerSettingsChange,
@@ -31,6 +34,7 @@ function newSettings(): RuntimeSettingsFile {
     id: randomUUID(),
     name: computerName(),
     permissionDefault: "ask",
+    agentHandoffs: defaultAgentHandoffs,
     servers: {},
     maxTurns: 4,
     disabled: [],
@@ -79,11 +83,14 @@ export function changedSettings(
       };
     case "permissions":
       return { ...settings, permissionDefault: change.permissionDefault };
+    case "handoffs":
+      return { ...settings, agentHandoffs: change.agentHandoffs };
   }
 }
 
 export const joinedServerDefaults: JoinedServerSettings = {
   permissionDefault: "ask",
+  agentHandoffs: defaultAgentHandoffs,
   membersUnlimited: false,
   shared: false,
 };
@@ -119,8 +126,13 @@ export class ComputerSettings {
     if (server !== undefined) {
       return this.settings.servers[server] ?? joinedServerDefaults;
     }
-    const { permissionDefault } = this.settings;
-    return { permissionDefault, membersUnlimited: false, shared: false };
+    const { permissionDefault, agentHandoffs } = this.settings;
+    return {
+      permissionDefault,
+      agentHandoffs,
+      membersUnlimited: false,
+      shared: false,
+    };
   }
 
   change(
@@ -153,6 +165,7 @@ export class ComputerSettings {
           [server]: {
             permissionDefault:
               change.permissionDefault ?? known.permissionDefault,
+            agentHandoffs: change.agentHandoffs ?? known.agentHandoffs,
             membersUnlimited: change.membersUnlimited ?? known.membersUnlimited,
             shared: change.shared ?? known.shared,
           },

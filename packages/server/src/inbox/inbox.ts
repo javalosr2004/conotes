@@ -10,6 +10,7 @@ import { now } from "../chats/chatBook";
 import type { ChatBook } from "../chats/chatBook";
 import type { StateFiles } from "../disk/stateFiles";
 import type { Subscriber } from "../sync/livePages";
+import { RequestError } from "../workspace/requestError";
 import { readInbox, writeInbox } from "./inboxFiles";
 import { latestComments } from "./latestComments";
 
@@ -22,6 +23,9 @@ export interface InboxContext {
   tabs: () => Iterable<Subscriber>;
   people: () => Person[];
   mayOpen: (userId: string, pageId: string) => boolean;
+  pageExists: (pageId: string) => boolean;
+  readsAll: (userId: string) => boolean;
+  nameOf: (userId: string) => string;
 }
 
 type Listed = Extract<ServerMessage, { type: "inbox.changed" }>;
@@ -45,17 +49,23 @@ export class Inbox {
     this.latest = await latestComments(this.context.state);
   }
 
-  joined(listener: Subscriber): void {
+  joined(listener: Subscriber): Promise<void> {
     const people = this.people();
     const listed = JSON.stringify(people);
-    const message = { v: 1, type: "people.listed", people } as const;
     const told = new Set([
       listener,
       ...(listed === this.listed ? [] : this.context.tabs()),
     ]);
     this.listed = listed;
-    for (const tab of told) tab.send(message);
-    this.sendSoon(listener.userId);
+    for (const tab of told) {
+      tab.send({ v: 1, type: "people.listed", people: this.peopleFor(tab) });
+    }
+    return this.sendSoon(listener.userId);
+  }
+
+  private peopleFor(tab: Subscriber): Person[] {
+    if (this.context.readsAll(tab.userId)) return this.people();
+    return [{ userId: tab.userId, name: this.context.nameOf(tab.userId) }];
   }
 
   people(): Person[] {
@@ -69,6 +79,8 @@ export class Inbox {
   seen(userId: string, target: SeenTarget): Promise<void> {
     if (target.kind === "chat") {
       this.context.chats.ownedBy(target.chatId, userId);
+    } else if (!this.context.pageExists(target.pageId)) {
+      throw new RequestError("not-found", "No such page");
     }
     return this.change(userId, (file) => {
       file.seen[keyOf(target)] = now();
@@ -93,12 +105,12 @@ export class Inbox {
     const people = new Set<string>();
     for (const tab of this.context.tabs()) people.add(tab.userId);
     for (const userId of people) {
-      if (userId !== by) this.sendSoon(userId);
+      if (userId !== by) void this.sendSoon(userId);
     }
   }
 
   changed(userId: string): void {
-    this.sendSoon(userId);
+    void this.sendSoon(userId);
   }
 
   async idle(): Promise<void> {
@@ -113,6 +125,7 @@ export class Inbox {
       const file = await this.file(userId);
       const before = JSON.stringify(file);
       edit(file);
+      file.seen = this.stillThere(file.seen);
       if (JSON.stringify(file) !== before) {
         await writeInbox(this.context.state, userId, file);
       }
@@ -122,12 +135,24 @@ export class Inbox {
     return result;
   }
 
-  private sendSoon(userId: string): void {
-    this.queue = this.queue
+  private stillThere(seen: InboxFile["seen"]): InboxFile["seen"] {
+    return Object.fromEntries(
+      Object.entries(seen).filter(([key]) =>
+        key.startsWith("page:")
+          ? this.context.pageExists(key.slice("page:".length))
+          : this.context.chats.has(key.slice("chat:".length)),
+      ),
+    );
+  }
+
+  private sendSoon(userId: string): Promise<void> {
+    const sent = this.queue
       .then(() => this.send(userId))
       .catch((error: unknown) => {
         console.error("Could not update an inbox", error);
       });
+    this.queue = sent;
+    return sent;
   }
 
   private file(userId: string): Promise<InboxFile> {
@@ -140,11 +165,12 @@ export class Inbox {
   }
 
   private async send(userId: string): Promise<void> {
+    const file = await this.file(userId);
     const tabs = [...this.context.tabs()].filter(
       (tab) => tab.userId === userId,
     );
     if (tabs.length === 0) return;
-    const message = this.listFor(userId, await this.file(userId));
+    const message = this.listFor(userId, file);
     for (const tab of tabs) tab.send(message);
   }
 

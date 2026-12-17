@@ -20,7 +20,9 @@ export async function readInbox(
   } catch {
     if (text !== null) console.error("An inbox file was not JSON; it restarts");
   }
-  return { since, seen: {}, notices: [] };
+  const fresh = { since, seen: {}, notices: [] };
+  await writeInbox(state, userId, fresh);
+  return fresh;
 }
 
 export async function writeInbox(
