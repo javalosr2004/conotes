@@ -2,7 +2,10 @@ import { createSvgFrame, repairPartialSvg } from "@conotes/editor";
 import { useLayoutEffect, useRef } from "react";
 import type { ReactElement } from "react";
 import { workspaceFileUrl } from "../../files/fileUrl";
-import { useWorkspace } from "../../workspace/WorkspaceContext";
+import {
+  useWorkspace,
+  useWorkspaceState,
+} from "../../workspace/WorkspaceContext";
 
 export function LiveSvg({ source }: { source: string }): ReactElement {
   const host = useRef<HTMLDivElement>(null);
@@ -35,7 +38,10 @@ export function ArtifactView({
   version: string;
 }): ReactElement {
   const filesRoot = useWorkspace().place.filesRoot;
-  const url = `${workspaceFileUrl(filesRoot, path)}?v=${encodeURIComponent(version)}`;
+  const current = useWorkspaceState(
+    (state) => state.entries.get(path)?.version,
+  );
+  const url = workspaceFileUrl(filesRoot, path, current ?? version);
   const name = path.slice(path.lastIndexOf("/") + 1);
   if (/\.svg$/i.test(path)) {
     return <img className="artifact-image" src={url} alt={name} />;

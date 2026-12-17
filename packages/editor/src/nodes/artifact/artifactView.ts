@@ -43,7 +43,9 @@ function inlineFrame(
   frame.loading = "lazy";
   frame.setAttribute("sandbox", artifactSandbox(href));
   frame.setAttribute("referrerpolicy", "no-referrer");
-  frame.src = embeddedUrl(links.fileUrl(href));
+  const stopWatching = links.watchFileUrl(href, (url) => {
+    frame.src = embeddedUrl(url);
+  });
   const onMessage = (event: MessageEvent): void => {
     if (event.source !== frame.contentWindow) return;
     const height = heightOf(event.data);
@@ -53,7 +55,10 @@ function inlineFrame(
   window?.addEventListener("message", onMessage);
   return {
     frame,
-    stop: () => window?.removeEventListener("message", onMessage),
+    stop: () => {
+      stopWatching();
+      window?.removeEventListener("message", onMessage);
+    },
   };
 }
 

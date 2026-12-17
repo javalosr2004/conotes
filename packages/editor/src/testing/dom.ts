@@ -39,7 +39,10 @@ export function mountView(doc: Node, cursor?: number): EditorView {
   const view = new EditorView(place, {
     state,
     nodeViews: createNodeViews({
-      fileUrl: (href) => href,
+      watchFileUrl: (href, show) => {
+        show(href);
+        return () => undefined;
+      },
       openLink: () => undefined,
       watchPageIcon: () => () => undefined,
       remoteImages: noRemoteImages,
