@@ -18,6 +18,7 @@ import { previewServerMessageSchemas } from "./previewMessages";
 import { runtimeSettingsServerMessageSchemas } from "./runtimeSettingsMessages";
 import { jobServerMessageSchemas } from "./jobMessages";
 import { placeServerMessageSchemas } from "./placeMessages";
+import { inboxServerMessageSchemas } from "./inboxMessages";
 import { versionField } from "./envelope";
 
 const peerSchema = z.strictObject({
@@ -187,6 +188,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
   ...accessServerMessageSchemas,
   ...jobServerMessageSchemas,
   ...placeServerMessageSchemas,
+  ...inboxServerMessageSchemas,
 ]);
 
 export type ServerMessage = z.infer<typeof serverMessageSchema>;

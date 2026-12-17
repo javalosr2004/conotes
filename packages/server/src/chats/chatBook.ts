@@ -25,8 +25,22 @@ export function now(): string {
   return new Date().toISOString();
 }
 
+interface Ended {
+  at: string;
+  job: string | null;
+  failed: boolean;
+}
+
+export interface ChatForInbox {
+  chatId: string;
+  title: string;
+  asking: { at: string; text: string } | null;
+  ended: Ended | null;
+}
+
 interface Chat {
   brief: ChatState;
+  ended: Ended | null;
   state: ChatState | null;
   named: boolean;
   updatedAt: string;
@@ -46,6 +60,35 @@ function isBusy(state: ChatState | null): boolean {
   );
 }
 
+function endedOf(state: ChatState): Ended | null {
+  const turn = state.turns.findLast(
+    (item) =>
+      item.endedAt !== null &&
+      (item.status === "finished" || item.status === "failed"),
+  );
+  if (turn?.endedAt == null) return null;
+  const { trigger } = turn;
+  return {
+    at: turn.endedAt,
+    job:
+      trigger.kind === "job" || trigger.kind === "webhook" ? trigger.job : null,
+    failed: turn.status === "failed",
+  };
+}
+
+function askingOf(chat: Chat): ChatForInbox["asking"] {
+  const turn = chat.state?.turns.find((item) => item.status === "running");
+  for (const part of turn?.parts ?? []) {
+    if (part.kind === "permission" && part.status === "waiting") {
+      return { at: chat.updatedAt, text: part.title };
+    }
+    if (part.kind === "question" && part.status === "waiting") {
+      return { at: chat.updatedAt, text: part.text };
+    }
+  }
+  return null;
+}
+
 function summaryOf(chat: Chat): ChatSummary | null {
   const { brief } = chat;
   if (brief.owner === null || brief.agent === null || brief.createdAt === null)
@@ -61,10 +104,11 @@ function summaryOf(chat: Chat): ChatSummary | null {
   };
 }
 
-function shownPart(summary: ChatSummary | null): string {
+function shownPart(chat: Chat | undefined): string {
+  const summary = chat === undefined ? null : summaryOf(chat);
   if (summary === null) return "";
   const { title, status, agent } = summary;
-  return JSON.stringify({ title, status, agent });
+  return JSON.stringify({ title, status, agent, ended: chat?.ended?.at });
 }
 
 function paragraphEnd(draft: string, delta: string): number {
@@ -79,6 +123,7 @@ export class ChatBook {
   constructor(
     private readonly files: StateFiles,
     private readonly tabsOf: (userId: string) => Iterable<Subscriber>,
+    private readonly changed: (owner: string) => void = () => undefined,
   ) {}
 
   async load(): Promise<void> {
@@ -89,6 +134,7 @@ export class ChatBook {
       if (state.owner === null) continue;
       this.chats.set(chatId, {
         brief: briefOf(state),
+        ended: endedOf(state),
         state: isBusy(state) ? state : null,
         usedAt: 0,
         working: false,
@@ -137,6 +183,21 @@ export class ChatBook {
     });
   }
 
+  inboxOf(userId: string): ChatForInbox[] {
+    return [...this.chats.values()].flatMap((chat) =>
+      chat.brief.owner === userId
+        ? [
+            {
+              chatId: chat.brief.chatId,
+              title: chat.brief.title,
+              asking: askingOf(chat),
+              ended: chat.ended,
+            },
+          ]
+        : [],
+    );
+  }
+
   onRuntime(runtimeId: string, owner?: string): Set<string> {
     return new Set(
       [...this.chats.values()].flatMap((chat) =>
@@ -166,6 +227,7 @@ export class ChatBook {
     const state = reduceChat(foldChat(chatId, []), created);
     this.chats.set(chatId, {
       brief: briefOf(state),
+      ended: null,
       state,
       usedAt: Date.now(),
       working: false,
@@ -257,6 +319,7 @@ export class ChatBook {
     await chat.queue;
     await deleteChatFile(this.files, chatId);
     if (owner === null) return;
+    this.changed(owner);
     for (const tab of this.tabsOf(owner)) {
       tab.send({ v: 1, type: "chat.removed", chatId });
     }
@@ -271,7 +334,7 @@ export class ChatBook {
     chat: Chat,
     event: SavedChatEvent,
   ): Promise<void> {
-    const before = shownPart(summaryOf(chat));
+    const before = shownPart(chat);
     const draft =
       "turnId" in event && event.type !== "text"
         ? (chat.state?.turns.find((turn) => turn.turnId === event.turnId)
@@ -291,6 +354,9 @@ export class ChatBook {
       chat.state = state;
       chat.brief = briefOf(state);
       if (saved.type === "chat.renamed") chat.named = true;
+      if (saved.type === "turn.finished" || saved.type === "turn.failed") {
+        chat.ended = endedOf(state);
+      }
       chat.updatedAt = saved.at;
       this.broadcast(chat, chatId, saved);
     }
@@ -310,10 +376,11 @@ export class ChatBook {
   private announce(chatId: string, before: string): void {
     const chat = this.chats.get(chatId);
     const summary = chat === undefined ? null : summaryOf(chat);
-    if (summary === null || shownPart(summary) === before) return;
+    if (summary === null || shownPart(chat) === before) return;
     for (const tab of this.tabsOf(summary.owner)) {
       tab.send({ v: 1, type: "chat.changed", chat: summary });
     }
+    this.changed(summary.owner);
   }
 
   private inQueue<T>(

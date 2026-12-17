@@ -88,6 +88,7 @@ export {
 export {
   agentChoiceSchema,
   agentStateSchema,
+  agentSlashCommandSchema,
   agentStatusSchema,
   joinedServerSettingsSchema,
   permissionDefaultSchema,
@@ -96,6 +97,7 @@ export {
   runtimeSummarySchema,
   type AgentChoice,
   type AgentState,
+  type AgentSlashCommand,
   type AgentStatus,
   type JoinedServerSettings,
   type PermissionDefault,
@@ -290,3 +292,16 @@ export {
   type PlacesFile,
   type WorkspacePlaces,
 } from "./files/placesFile";
+export {
+  inboxFileSchema,
+  inboxItemSchema,
+  maxHops,
+  noticeSchema,
+  personSchema,
+  seenTargetSchema,
+  type InboxFile,
+  type InboxItem,
+  type Notice,
+  type Person,
+  type SeenTarget,
+} from "./inbox/inbox";

@@ -23,6 +23,9 @@ const hrefs = [
   "a b.md",
   "",
   "x(y).md",
+  "mention:person/local",
+  "mention:agent/claude",
+  "mention:person/a%40b.c",
 ];
 
 const inlineHtml = ["<kbd>", "</kbd>", "<sup>", "</sup>"];

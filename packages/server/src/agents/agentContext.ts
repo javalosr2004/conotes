@@ -38,6 +38,8 @@ export interface AgentContext {
   roleAt: (userId: string, path: string) => Role | null;
   isMember: (userId: string) => boolean;
   nameOf: (userId: string) => string;
+  people: () => { userId: string; name: string }[];
+  roleOn: (userId: string, pageId: string) => Role | null;
   tabs: () => Iterable<Subscriber>;
   broadcast: (message: ServerMessage) => void;
   wrote: (path: string, content: string | null) => void;

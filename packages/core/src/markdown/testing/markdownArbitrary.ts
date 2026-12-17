@@ -48,6 +48,8 @@ const fragments = [
   "<!--",
   "[link](https://example.com)",
   "[Plan](Roadmap.md)",
+  "[@Ada](mention:person/ada)",
+  "[@Claude](mention:agent/claude)",
   "[draw](a.svg)",
   "![img](x.png)",
   "[a][ref]",

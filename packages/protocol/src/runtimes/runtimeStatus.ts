@@ -33,6 +33,12 @@ export const configChoiceSchema = z.strictObject({
   description: z.string().max(1000).optional(),
 });
 
+export const agentSlashCommandSchema = z.strictObject({
+  name: z.string().trim().min(1).max(100),
+  description: z.string().max(500),
+  hint: z.string().max(200).optional(),
+});
+
 export const agentStatusSchema = z.strictObject({
   id: agentIdSchema,
   name: nameSchema,
@@ -53,6 +59,7 @@ export const agentStatusSchema = z.strictObject({
   signInMethods: z.array(configChoiceSchema).optional(),
   signIn: signInSchema.optional(),
   extraFolders: z.boolean().optional(),
+  commands: z.array(agentSlashCommandSchema).max(200).optional(),
 });
 
 export const runtimeStatusSchema = z.strictObject({
@@ -118,6 +125,7 @@ export const runtimeChangeSchema = z.discriminatedUnion("kind", [
 export type AgentState = z.infer<typeof agentStateSchema>;
 export type PermissionDefault = z.infer<typeof permissionDefaultSchema>;
 export type AgentStatus = z.infer<typeof agentStatusSchema>;
+export type AgentSlashCommand = z.infer<typeof agentSlashCommandSchema>;
 export type RuntimeStatus = z.infer<typeof runtimeStatusSchema>;
 export type RuntimeSummary = z.infer<typeof runtimeSummarySchema>;
 export type AgentChoice = z.infer<typeof agentChoiceSchema>;

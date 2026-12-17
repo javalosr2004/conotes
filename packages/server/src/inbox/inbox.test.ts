@@ -1,0 +1,234 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { mentionMarkdown, ownerAccess, schema } from "@conotes/core";
+import type { Access } from "@conotes/core";
+import type { ServerMessage } from "@conotes/protocol";
+import { WorkspaceHost } from "../workspace/workspaceHost";
+import { FakeRuntime } from "../testing/fakeRuntime";
+import { TestClient, pageIdAt } from "../testing/testClient";
+import { eventually, makeWorkspace } from "../testing/workspaceFolder";
+
+type Listed = Extract<ServerMessage, { type: "inbox.changed" }>;
+
+const never = { saveDelayMs: 600_000, snapshotDelayMs: 600_000 };
+const people = [
+  { userId: "ana", name: "Ana" },
+  { userId: "bo", name: "Bo" },
+];
+const anchor = { quote: "Plan", before: "", after: "" };
+
+async function open(
+  accessOf: (userId: string) => Access = () => ownerAccess,
+  opened: { host: WorkspaceHost | null } = { host: null },
+): Promise<{ host: WorkspaceHost; ana: TestClient; bo: TestClient }> {
+  const folder = await makeWorkspace({
+    "Plan.md": "Plan for the week\n",
+    "Secret.md": "Secret plan\n",
+  });
+  const host = await WorkspaceHost.open(folder, {
+    ...never,
+    people: () => people,
+    accessOf,
+  });
+  opened.host = host;
+  const ana = new TestClient(host, "ana-tab", "Ana", "ana");
+  const bo = new TestClient(host, "bo-tab", "Bo", "bo");
+  await ana.joined;
+  await bo.joined;
+  return { host, ana, bo };
+}
+
+function inbox(client: TestClient): Listed {
+  const listed = client.last("inbox.changed");
+  if (listed === undefined) throw new Error("No inbox yet");
+  return listed;
+}
+
+function comment(pageId: string, body: string, threadId = randomUUID()) {
+  return {
+    v: 1 as const,
+    type: "comment.create" as const,
+    pageId,
+    threadId,
+    commentId: randomUUID(),
+    anchor,
+    body,
+    toAgent: null,
+  };
+}
+
+test("a mention in a comment reaches the person's inbox until they look", async () => {
+  const { host, ana, bo } = await open();
+  const pageId = pageIdAt(host, "Plan.md");
+  const bob = mentionMarkdown("Bo", { kind: "person", id: "bo" });
+  await ana.request(comment(pageId, `Can you check this ${bob}?`));
+  const listed = await eventually(() =>
+    inbox(bo).items.some((entry) => entry.unread) ? inbox(bo) : null,
+  );
+  const [first] = listed.items;
+  assert.equal(first?.item.kind, "mention");
+  assert.equal(first.item.by, "Ana");
+  assert.match(first.item.text, /check this @Bo/);
+  assert.deepEqual(listed.pages, [pageId]);
+  assert.deepEqual(inbox(ana).pages, []);
+  await bo.request({
+    v: 1,
+    type: "seen.mark",
+    target: { kind: "page", pageId },
+  });
+  await eventually(() => inbox(bo).pages.length === 0);
+  assert.equal(inbox(bo).items[0]?.unread, false);
+  await host.close();
+});
+
+test("a reply in a thread tells the people already in it", async () => {
+  const { host, ana, bo } = await open();
+  const pageId = pageIdAt(host, "Plan.md");
+  const first = comment(pageId, "First thought");
+  await ana.request(first);
+  await bo.request({
+    v: 1,
+    type: "comment.reply",
+    pageId,
+    threadId: first.threadId,
+    commentId: randomUUID(),
+    body: "Agreed",
+    toAgent: null,
+  });
+  const reply = await eventually(() =>
+    inbox(ana).items.find((entry) => entry.item.kind === "reply"),
+  );
+  assert.equal(reply.unread, true);
+  assert.equal(reply.item.kind === "reply" && reply.item.by, "Bo");
+  await host.close();
+});
+
+test("no inbox item or dot reveals a page the person cannot open", async () => {
+  const opened: { host: WorkspaceHost | null } = { host: null };
+  const { host, ana, bo } = await open((userId) => {
+    if (userId !== "bo") return ownerAccess;
+    const pageId =
+      opened.host === null ? null : pageIdAt(opened.host, "Plan.md");
+    return {
+      role: null,
+      pages: pageId === null ? [] : [{ pageId, role: "viewer" }],
+    };
+  }, opened);
+  const plan = pageIdAt(host, "Plan.md");
+  const secret = pageIdAt(host, "Secret.md");
+  const bob = mentionMarkdown("Bo", { kind: "person", id: "bo" });
+  await ana.request(comment(secret, `Secret for ${bob}`));
+  await ana.request(comment(plan, `Open for ${bob}`));
+  await eventually(() => inbox(bo).items.length === 1);
+  await host.idle();
+  const listed = inbox(bo);
+  assert.equal(listed.items.length, 1);
+  assert.deepEqual(
+    listed.items.map((entry) =>
+      entry.item.kind === "mention" ? entry.item.pageId : null,
+    ),
+    [plan],
+  );
+  assert.deepEqual(listed.pages, [plan]);
+  assert.ok(!JSON.stringify(bo.of("inbox.changed")).includes(secret));
+  await host.close();
+});
+
+test("a waiting question shows first, and a finished turn leaves its chat unread", async () => {
+  const { host, ana } = await open();
+  const runtime = await FakeRuntime.attach(host, {
+    userId: "ana",
+    name: "Ana",
+  });
+  const chatId = randomUUID();
+  const turnId = randomUUID();
+  await ana.request({
+    v: 1,
+    type: "chat.create",
+    chatId,
+    agent: { runtimeId: runtime.id, agent: "fake" },
+  });
+  await ana.request({
+    v: 1,
+    type: "chat.send",
+    chatId,
+    turnId,
+    text: "Go",
+    context: null,
+  });
+  await runtime.waitFor("turn.start");
+  const address = { v: 1 as const, chatId, turnId };
+  await runtime.receive({
+    ...address,
+    type: "turn.event",
+    event: { type: "question.asked", questionId: "q1", text: "Which plan?" },
+  });
+  const asking = await eventually(() =>
+    inbox(ana).items.find((entry) => entry.item.kind === "asking"),
+  );
+  assert.equal(
+    asking.item.kind === "asking" && asking.item.text,
+    "Which plan?",
+  );
+  await runtime.receive({
+    ...address,
+    type: "turn.ended",
+    result: { kind: "finished", stopReason: "end_turn" },
+  });
+  await eventually(() =>
+    inbox(ana).chats.includes(chatId) &&
+    !inbox(ana).items.some((entry) => entry.item.kind === "asking")
+      ? true
+      : null,
+  );
+  await ana.request({
+    v: 1,
+    type: "seen.mark",
+    target: { kind: "chat", chatId },
+  });
+  await eventually(() => inbox(ana).chats.length === 0);
+  await host.close();
+});
+
+test("someone else's chat cannot be marked seen", async () => {
+  const { host, ana, bo } = await open();
+  const runtime = await FakeRuntime.attach(host, {
+    userId: "ana",
+    name: "Ana",
+  });
+  const chatId = randomUUID();
+  await ana.request({
+    v: 1,
+    type: "chat.create",
+    chatId,
+    agent: { runtimeId: runtime.id, agent: "fake" },
+  });
+  await assert.rejects(
+    bo.request({ v: 1, type: "seen.mark", target: { kind: "chat", chatId } }),
+    /owner/,
+  );
+  await host.close();
+});
+
+test("a mention typed into a page tells the person mentioned", async () => {
+  const { host, ana, bo } = await open();
+  const pageId = pageIdAt(host, "Plan.md");
+  await ana.open(pageId);
+  const state = ana.editor();
+  const href = "mention:person/bo";
+  const link = schema.marks.link.create({ href });
+  ana.state = state.apply(
+    state.tr.insert(state.doc.content.size - 1, schema.text(" @Bo", [link])),
+  );
+  await ana.pushUntilConfirmed();
+  const mention = await eventually(() =>
+    inbox(bo).items.find((entry) => entry.item.kind === "mention"),
+  );
+  assert.equal(mention.item.kind === "mention" && mention.item.threadId, null);
+  assert.equal(mention.item.kind === "mention" && mention.item.by, "Ana");
+  await ana.pushUntilConfirmed();
+  await host.idle();
+  assert.equal(inbox(bo).items.length, 1);
+  await host.close();
+});

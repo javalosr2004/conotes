@@ -88,6 +88,21 @@ export const savedEvents = [
       text: "Can you check this?",
     },
   },
+  {
+    type: "turn.queued",
+    ...base,
+    startedBy: "ana",
+    agent: agentChoice,
+    trigger: {
+      kind: "mention",
+      pageId: ids.page,
+      threadId: null,
+      commentId: null,
+      by: "Codex",
+      text: "@Claude can you check this?",
+      hops: 2,
+    },
+  },
   ...jobTriggers.map((trigger) => ({
     type: "turn.queued",
     ...base,

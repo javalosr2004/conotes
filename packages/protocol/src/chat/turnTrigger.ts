@@ -40,6 +40,15 @@ export const turnTriggerSchema = z.discriminatedUnion("kind", [
     text: z.string().min(1).max(20_000),
   }),
   z.strictObject({
+    kind: z.literal("mention"),
+    pageId: pageIdSchema,
+    threadId: threadIdSchema.nullable(),
+    commentId: commentIdSchema.nullable(),
+    by: z.string().min(1).max(200),
+    text: z.string().min(1).max(20_000),
+    hops: z.int().nonnegative().max(16),
+  }),
+  z.strictObject({
     kind: z.literal("job"),
     ...jobRun,
     scheduledFor: timestampSchema.nullable(),

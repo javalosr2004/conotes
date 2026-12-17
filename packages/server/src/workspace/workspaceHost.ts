@@ -149,6 +149,8 @@ export class WorkspaceHost {
         pathOf: filePathOf,
         workspaceRole: (userId) => this.access.workspaceRole(userId),
         roleAt: (userId, path) => this.access.roleAt(userId, path),
+        roleOn: (userId, pageId) => this.access.roleOn(userId, pageId),
+        people: options.people ?? (() => []),
         isMember: (userId) => this.access.readsAll(userId),
         nameOf: (userId) =>
           options.nameOf?.(userId) ??

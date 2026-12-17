@@ -29,6 +29,11 @@ import {
   placeClientMessages,
   placeServerMessages,
 } from "../testing/placeExamples";
+import {
+  inboxClientMessages,
+  inboxRejects,
+  inboxServerMessages,
+} from "../testing/inboxExamples";
 
 const step = { stepType: "replace", from: 3, to: 3, slice: { content: [] } };
 
@@ -87,6 +92,7 @@ const clientMessages = [
   ...teamClientMessages,
   ...jobClientMessages,
   ...placeClientMessages,
+  ...inboxClientMessages,
 ];
 
 const entry = {
@@ -250,6 +256,7 @@ const serverMessages = [
   ...teamServerMessages,
   ...jobServerMessages,
   ...placeServerMessages,
+  ...inboxServerMessages,
 ];
 
 const malformedEnvelopes = [
@@ -298,6 +305,7 @@ testExamples("client message", clientMessageSchema, {
     { v: 1, type: "trash.restore", trashId: "old" },
     { v: 1, type: "favorite.set", pageId: "Roadmap.md", favorite: true },
     { v: 1, type: "favorite.set", pageId: ids.page },
+    ...inboxRejects.slice(0, 1),
   ],
 });
 
@@ -313,6 +321,7 @@ testExamples("server message", serverMessageSchema, {
       doc: { type: "paragraph" },
     },
     { v: 1, type: "tree.changed", seq: 1, changes: [] },
+    ...inboxRejects.slice(1),
     {
       v: 1,
       type: "page.steps",

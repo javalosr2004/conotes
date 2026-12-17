@@ -67,6 +67,18 @@ export {
 } from "./anchors/anchorText";
 export type { DocText, Range } from "./anchors/anchorText";
 export { artifactsShownInline, shownInline } from "./markdown/inlineArtifacts";
+export {
+  mentionHref,
+  mentionKey,
+  mentionMarkdown,
+  mentionTarget,
+  mentionsInDoc,
+  mentionsInText,
+  newMentions,
+  plainMentions,
+  splitMentions,
+} from "./markdown/mentions";
+export type { Mention, MentionPart, MentionTarget } from "./markdown/mentions";
 export { openSealed, sealSecret } from "./secrets/sealedSecret";
 export { isTimeZone, nextRun, parseCron } from "./schedule/cron";
 export type { Cron } from "./schedule/cron";

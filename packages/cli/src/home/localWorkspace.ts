@@ -26,7 +26,10 @@ export async function openLocalWorkspace(
   folder: string,
   options: LocalWorkspaceOptions,
 ): Promise<LocalWorkspace> {
-  const host = await WorkspaceHost.open(folder, options.hostOptions);
+  const host = await WorkspaceHost.open(folder, {
+    people: () => [localPerson],
+    ...options.hostOptions,
+  });
   try {
     const early: ServerToRuntimeMessage[] = [];
     let runtime: Runtime | null = null;

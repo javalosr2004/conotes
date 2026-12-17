@@ -131,6 +131,10 @@ export async function startTeamServer(
           })),
           accessOf: (userId) => accessOf(store, workspaceId, userId),
           nameOf: (userId) => store.accounts.user(userId)?.name ?? null,
+          people: () =>
+            store.workspaces
+              .members(workspaceId)
+              .map(({ userId, name }) => ({ userId, name })),
           accessRequests: (listener, message) =>
             answerAccessRequest(team, workspaceId, listener, message),
           runtimeRequests: (listener, message) =>

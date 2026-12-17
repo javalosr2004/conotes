@@ -53,6 +53,10 @@ export function requirementsOf(message: ClientMessage): Requirement[] {
       ];
     case "thread.resolve":
       return [{ on: "page", pageId: message.pageId, role: "commenter" }];
+    case "seen.mark":
+      return message.target.kind === "page"
+        ? [{ on: "page", pageId: message.target.pageId, role: "viewer" }]
+        : [];
     case "access.list":
     case "member.setRole":
     case "member.remove":

@@ -35,6 +35,7 @@ export interface HostOptions {
   missingGraceMs?: number;
   clock?: Clock;
   nameOf?: (userId: string) => string | null;
+  people?: () => { userId: string; name: string }[];
   accessOf?: (userId: string) => Access;
   identity?: { id: string; name: string };
   computers?: readonly { runtime: PairedComputer; owner: Person }[];

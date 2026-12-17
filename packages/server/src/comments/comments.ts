@@ -30,6 +30,13 @@ export interface CommentToAgent {
   turnId: string;
 }
 
+export type CommentNoticed = (
+  pageId: string,
+  thread: Thread,
+  comment: Comment,
+  turn: RunningTurn | null,
+) => Promise<void>;
+
 export interface AgentInbox {
   check: (listener: Subscriber, target: AgentTarget) => void;
   send: (
@@ -46,6 +53,7 @@ export class Comments {
   constructor(
     private readonly context: AgentContext,
     private readonly inbox: AgentInbox,
+    private readonly noticed: CommentNoticed,
   ) {}
 
   async listed(listener: Subscriber, pageId: string): Promise<void> {
@@ -191,7 +199,8 @@ export class Comments {
       }
       this.turnMayComment(turn, page.path);
       const threadId = randomUUID();
-      await this.change(page.pageId, (threads, live) => {
+      const opened = comment(action.body);
+      const thread = await this.change(page.pageId, (threads, live) => {
         const range = findText(live.doc, action.find);
         if (range === null) {
           throw new RequestError(
@@ -200,15 +209,17 @@ export class Comments {
           );
         }
         this.known(live).set(threadId, range);
-        const thread: Thread = {
+        const created: Thread = {
           id: threadId,
           anchor: anchorAt(live.doc, range),
           resolved: false,
-          comments: [comment(action.body)],
+          comments: [opened],
         };
-        threads.push(thread);
-        return Promise.resolve(thread);
+        threads.push(created);
+        return Promise.resolve(created);
       });
+      if (thread !== null)
+        await this.noticed(page.pageId, thread, opened, turn);
       return threadId;
     }
     const pageId = await this.pageOfThread(action.threadId);
@@ -217,11 +228,13 @@ export class Comments {
       await this.setResolved(pageId, action.threadId, true);
       return action.threadId;
     }
-    await this.change(pageId, (threads) => {
-      const thread = threads.find((item) => item.id === action.threadId);
-      thread?.comments.push(comment(action.body));
-      return Promise.resolve(thread ?? null);
+    const reply = comment(action.body);
+    const thread = await this.change(pageId, (threads) => {
+      const found = threads.find((item) => item.id === action.threadId);
+      found?.comments.push(reply);
+      return Promise.resolve(found ?? null);
     });
+    if (thread !== null) await this.noticed(pageId, thread, reply, turn);
     return action.threadId;
   }
 
@@ -262,10 +275,11 @@ export class Comments {
         ? {}
         : { sentTo: { chatId: message.toAgent.chatId, turnId } }),
     };
-    const sent: { turnId: string | null } = {
+    const sent: { turnId: string | null; fresh: boolean } = {
       turnId: message.toAgent === null ? null : turnId,
+      fresh: true,
     };
-    await this.change(message.pageId, (threads, page) => {
+    const thread = await this.change(message.pageId, (threads, page) => {
       const known = threads.find((thread) =>
         thread.comments.some((item) => item.id === message.commentId),
       );
@@ -276,8 +290,12 @@ export class Comments {
         (item) => item.id === message.commentId,
       );
       sent.turnId = earlier?.sentTo?.turnId ?? null;
+      sent.fresh = false;
       return Promise.resolve(known);
     });
+    if (thread !== null && sent.fresh) {
+      await this.noticed(message.pageId, thread, comment, null);
+    }
     if (sent.turnId === null || message.toAgent === null) return;
     await this.inbox.send(listener, message.toAgent, {
       pageId: message.pageId,
@@ -306,13 +324,13 @@ export class Comments {
   private change(
     pageId: string,
     work: (threads: Thread[], page: LivePage) => Promise<Thread | null>,
-  ): Promise<void> {
+  ): Promise<Thread | null> {
     const result = this.queue.then(() =>
       this.context.pages.withPage(pageId, async (page) => {
         const threads = await readThreads(this.context.state, pageId);
         const before = JSON.stringify(threads);
         const thread = await work(threads, page);
-        if (thread === null) return;
+        if (thread === null) return null;
         if (JSON.stringify(threads) !== before) {
           await writeThreads(this.context.state, pageId, threads);
         }
@@ -326,6 +344,7 @@ export class Comments {
             thread: view,
           });
         }
+        return structuredClone(thread);
       }),
     );
     this.queue = result.catch(() => undefined);

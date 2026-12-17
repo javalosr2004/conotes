@@ -22,7 +22,9 @@ import { answerTurn } from "./turnAnswers";
 import { snapshotBeforeTurn } from "./turnHistory";
 import { Turns } from "./turns";
 import { TurnUndo } from "./undoTurn";
-import { plainInput } from "./turnInput";
+import { turnInputOf } from "./turnInput";
+import { Inbox } from "../inbox/inbox";
+import { Mentions } from "../mentions/mentions";
 import { PlacesRelay } from "./placesRelay";
 import type { Clock } from "../jobs/clock";
 import { isJobRequest, Jobs } from "../jobs/jobs";
@@ -45,6 +47,7 @@ export type AgentRequest = Extract<
       | "agent.signInSecret"
       | "agent.signInCancel"
       | "places.show"
+      | "seen.mark"
       | `job.${string}`;
   }
 >;
@@ -61,6 +64,7 @@ const agentRequestTypes = new Set<string>([
   "agent.signInSecret",
   "agent.signInCancel",
   "places.show",
+  "seen.mark",
 ]);
 
 export function isAgentRequest(
@@ -84,6 +88,8 @@ export class AgentWork {
   private readonly comments: Comments;
   private readonly inbox: RuntimeInbox;
   readonly jobs: Jobs;
+  private readonly inboxes: Inbox;
+  private readonly mentions: Mentions;
 
   private readonly context: AgentContext;
   private readonly chats: ChatBook;
@@ -96,8 +102,12 @@ export class AgentWork {
     jobOptions: { clock: Clock; workspaceId: string },
   ) {
     this.feed = base.mirrors.feed;
-    this.chats = new ChatBook(base.state, (userId) =>
-      [...base.tabs()].filter((tab) => tab.userId === userId),
+    this.chats = new ChatBook(
+      base.state,
+      (userId) => [...base.tabs()].filter((tab) => tab.userId === userId),
+      (owner) => {
+        this.inboxes.changed(owner);
+      },
     );
     this.runtimes = new Runtimes(
       base.tabs,
@@ -109,22 +119,39 @@ export class AgentWork {
     this.context = context;
     this.writes = new AgentWrites(context, this.changes);
     this.longEdits = new LongEdits(context, this.writes);
-    this.comments = new Comments(context, {
-      check: (listener, target) => {
-        this.checkTarget(listener, target);
+    this.comments = new Comments(
+      context,
+      {
+        check: (listener, target) => {
+          this.checkTarget(listener, target);
+        },
+        send: (listener, target, comment) =>
+          this.commentToAgent(listener, target, comment),
       },
-      send: (listener, target, comment) =>
-        this.commentToAgent(listener, target, comment),
-    });
-    this.turns = new Turns(context, this.longEdits, this.changes, (trigger) =>
-      trigger.kind === "comment"
-        ? this.comments.inputFor(
-            trigger.pageId,
-            trigger.threadId,
-            trigger.commentId,
-          )
-        : Promise.resolve(plainInput(trigger, context.pathOf)),
+      (pageId, thread, comment, turn) =>
+        this.mentions.commented(pageId, thread, comment, turn),
     );
+    this.turns = new Turns(context, this.longEdits, this.changes, (trigger) =>
+      Promise.resolve(turnInputOf(trigger, this.comments, context.pathOf)),
+    );
+    this.inboxes = new Inbox({
+      state: base.state,
+      chats: this.chats,
+      tabs: base.tabs,
+      people: base.people,
+      mayOpen: (userId, pageId) =>
+        base.pathOf(pageId) !== null && base.roleOn(userId, pageId) !== null,
+    });
+    this.mentions = new Mentions({
+      context,
+      inbox: this.inboxes,
+      turnOf: (turnId) => this.turns.running.get(turnId) ?? null,
+      queue: (chatId, turnId, startedBy, trigger) =>
+        this.turns.queue(chatId, turnId, startedBy, trigger),
+      replyInThread: async (turn, threadId, body) => {
+        await this.comments.act(turn, { kind: "reply", threadId, body });
+      },
+    });
     this.jobs = new Jobs({
       ...jobOptions,
       state: base.state,
@@ -163,6 +190,7 @@ export class AgentWork {
 
   async load(): Promise<void> {
     await this.chats.load();
+    await this.inboxes.load();
     await this.turns.recover();
     await this.jobs.load();
   }
@@ -179,6 +207,7 @@ export class AgentWork {
       chats: this.chats.summaries(listener.userId),
     });
     this.jobs.joined(listener);
+    this.inboxes.joined(listener);
   }
 
   async subscribed(listener: Subscriber, pageId: string): Promise<void> {
@@ -196,8 +225,9 @@ export class AgentWork {
     this.comments.settled(page);
   }
 
-  idle(): Promise<void> {
-    return this.comments.idle();
+  async idle(): Promise<void> {
+    await this.comments.idle();
+    await this.inboxes.idle();
   }
 
   applied(
@@ -208,6 +238,7 @@ export class AgentWork {
   ): void {
     this.longEdits.mapThrough(page.id, steps);
     this.comments.mapThrough(page, steps);
+    this.mentions.pageChanged(page, steps, before, author);
     if (author.turnId === undefined) return;
     const running = this.turns.running.get(author.turnId);
     if (running !== undefined && !running.touched.has(page.id)) {
@@ -248,6 +279,7 @@ export class AgentWork {
   }
 
   accessChanged(userId: string): Promise<void> {
+    this.inboxes.changed(userId);
     return this.people.accessChanged(userId);
   }
 
@@ -374,6 +406,9 @@ export class AgentWork {
         return;
       case "places.show":
         this.places.show(listener, message);
+        return;
+      case "seen.mark":
+        await this.inboxes.seen(listener.userId, message.target);
         return;
     }
   }
