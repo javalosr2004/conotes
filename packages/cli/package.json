@@ -22,6 +22,7 @@
     }
   },
   "scripts": {
+    "prepack": "pnpm --workspace-root build",
     "build": "esbuild src/bin.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/conotes.mjs --log-level=warning --external:bufferutil --external:utf-8-validate \"--banner:js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" && node -e \"const fs = require('node:fs'); fs.rmSync('dist/web', { recursive: true, force: true }); fs.cpSync('../web/dist', 'dist/web', { recursive: true })\""
   },
   "devDependencies": {
