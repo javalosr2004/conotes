@@ -12,6 +12,12 @@ export function RenameField({
 }): ReactElement {
   const field = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(title);
+  const finished = useRef(false);
+  const finish = (result: string | null): void => {
+    if (finished.current) return;
+    finished.current = true;
+    onDone(result);
+  };
 
   useEffect(() => {
     field.current?.focus();
@@ -32,11 +38,11 @@ export function RenameField({
       }}
       onKeyDown={(event) => {
         event.stopPropagation();
-        if (event.key === "Enter") onDone(value);
-        if (event.key === "Escape") onDone(null);
+        if (event.key === "Enter") finish(value);
+        if (event.key === "Escape") finish(null);
       }}
       onBlur={() => {
-        onDone(value);
+        finish(value);
       }}
     />
   );
