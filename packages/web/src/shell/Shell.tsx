@@ -2,6 +2,7 @@ import "../ui/button.css";
 import "./shell.css";
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
+import { panelChats } from "../agents/agentsState";
 import { useAgents } from "../agents/useAgents";
 import { OpenPages } from "../page/OpenPages";
 import { SidePanel } from "../side/SidePanel";
@@ -26,7 +27,7 @@ export function Shell(): ReactElement {
   const narrow = useNarrowScreen();
   const side = useSide((panel) => panel.open);
   const working = useAgents((state) =>
-    [...state.chats.values()].some(
+    panelChats(state.chats).some(
       (chat) => chat.status === "running" || chat.status === "asking",
     ),
   );

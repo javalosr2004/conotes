@@ -1,6 +1,7 @@
 import type { ChatSummary } from "@conotes/protocol";
 import type { ReactElement } from "react";
 import { agentName, signInWait, waitingFor } from "../agents/agentChoice";
+import { panelChats } from "../agents/agentsState";
 import { useAgents } from "../agents/useAgents";
 import { jobWords } from "../jobs/scheduleChoice";
 import { useJobs } from "../jobs/useJobs";
@@ -50,9 +51,9 @@ export function ChatList(): ReactElement {
   const current = useSide((panel) => panel.chatId);
   const unread = useInbox((inbox) => inbox.chats);
   const now = new Date();
-  const sorted = [...chats.values()]
-    .filter((chat) => chat.thread === undefined)
-    .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const sorted = panelChats(chats).toSorted((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt),
+  );
   const open = (chatId: string | null): void => {
     workspace.side.update((panel) => showChat(panel, chatId));
   };

@@ -4,7 +4,7 @@ import { agentName } from "../agents/agentChoice";
 import { showChat } from "../side/panelState";
 import { entryById } from "../workspace/pageTree";
 import type { Workspace } from "../workspace/workspace";
-import { openInboxItem } from "./inboxActions";
+import { openInboxItem, openPageThread } from "./inboxActions";
 import type { InboxEntry } from "./inboxState";
 
 const choiceKey = "conotes:browser-notices";
@@ -88,7 +88,12 @@ export function showBrowserNotices(workspace: Workspace): () => void {
         `${agentName(runtimes, chat.agent)} finished`,
         chat.title,
         () => {
-          workspace.side.update((panel) => showChat(panel, chat.id));
+          const { thread } = chat;
+          if (thread === undefined) {
+            workspace.side.update((panel) => showChat(panel, chat.id));
+          } else {
+            openPageThread(workspace, thread.pageId, thread.threadId);
+          }
         },
       );
     }
