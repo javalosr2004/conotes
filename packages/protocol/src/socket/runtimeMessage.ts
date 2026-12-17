@@ -45,7 +45,6 @@ const epochSchema = z.uuid();
 const sessionIdSchema = z.string().min(1).max(500);
 const errorTextSchema = z.string().min(1).max(5000);
 const findSchema = z.string().min(1).max(100_000);
-const bodySchema = z.string().trim().min(1).max(20_000);
 
 export const writerSchema = z.strictObject({
   chatId: chatIdSchema,
@@ -92,24 +91,6 @@ export const turnInputSchema = z.discriminatedUnion("kind", [
     kind: z.literal("webhook"),
     ...jobInput,
     payload: z.string().max(webhookPayloadLimit),
-  }),
-]);
-
-export const commentActionSchema = z.discriminatedUnion("kind", [
-  z.strictObject({
-    kind: z.literal("reply"),
-    threadId: threadIdSchema,
-    body: bodySchema,
-  }),
-  z.strictObject({
-    kind: z.literal("open"),
-    path: workspacePathSchema,
-    find: findSchema,
-    body: bodySchema,
-  }),
-  z.strictObject({
-    kind: z.literal("resolve"),
-    threadId: threadIdSchema,
   }),
 ]);
 
@@ -223,9 +204,10 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ ...editAddress, type: z.literal("edit.dropped") }),
   z.strictObject({
     ...turnAddress,
-    type: z.literal("comment.act"),
+    type: z.literal("tool.call"),
     requestId: itemIdSchema,
-    action: commentActionSchema,
+    name: z.string().min(1).max(64),
+    input: z.record(z.string(), z.unknown()),
   }),
   ...placeRuntimeToServerSchemas,
 ]);
@@ -274,12 +256,10 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     ...turnAddress,
-    type: z.literal("comment.acted"),
+    type: z.literal("tool.result"),
     requestId: itemIdSchema,
-    result: z.discriminatedUnion("kind", [
-      z.strictObject({ kind: z.literal("done"), threadId: threadIdSchema }),
-      z.strictObject({ kind: z.literal("refused"), error: errorTextSchema }),
-    ]),
+    text: z.string().min(1).max(100_000),
+    isError: z.boolean(),
   }),
   z.strictObject({
     ...versionField,
@@ -346,4 +326,3 @@ export type ServerToRuntimeMessage = z.infer<
 >;
 export type TurnInput = z.infer<typeof turnInputSchema>;
 export type Writer = z.infer<typeof writerSchema>;
-export type CommentAction = z.infer<typeof commentActionSchema>;

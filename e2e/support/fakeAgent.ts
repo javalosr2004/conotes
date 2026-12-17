@@ -118,6 +118,7 @@ export const fakeAgent: FakeAgent = {
     "Where are you": { steps: [{ type: "sayWhere" }] },
     "Ask before": fakeScenarios.permission,
     "Look something up": fakeScenarios.toolCalls,
+    "Set up an hourly digest job": fakeScenarios.createJob,
     "Show a picture": {
       steps: [
         {

@@ -10,7 +10,6 @@ import {
   type ToolCallUpdate,
 } from "@agentclientprotocol/sdk";
 import type {
-  CommentAction,
   PermissionDefault,
   RuntimeToServerMessage,
   RuntimeTurnEvent,
@@ -76,9 +75,9 @@ export class TurnRun {
     (answer: string | null) => void
   >();
   private readonly results = new Map<string, (result: FileResult) => void>();
-  private readonly comments = new Map<
+  private readonly serverTools = new Map<
     string,
-    (result: Message<"comment.acted">["result"]) => void
+    (result: { text: string; isError: boolean }) => void
   >();
   private latestEdit: string | null = null;
   readonly longEdit = new LongEdit({
@@ -261,8 +260,9 @@ export class TurnRun {
       allowOnce !== undefined &&
       (policy === "allow-all" ||
         (policy === "allow-workspace-changes" &&
-          workspaceKinds.has(tool.kind) &&
-          (await allInside(tool, this.roots()))))
+          (tool.conotes !== null ||
+            (workspaceKinds.has(tool.kind) &&
+              (await allInside(tool, this.roots()))))))
     ) {
       return { outcome: { outcome: "selected", optionId: allowOnce.optionId } };
     }
@@ -315,25 +315,30 @@ export class TurnRun {
     this.questions.delete(questionId);
   }
 
-  async comment(
-    action: CommentAction,
-  ): Promise<Message<"comment.acted">["result"]> {
+  async callServerTool(
+    name: string,
+    input: Record<string, unknown>,
+  ): Promise<{ text: string; isError: boolean }> {
     const requestId = randomUUID();
-    const acted = new Promise<Message<"comment.acted">["result"]>((resolve) => {
-      this.comments.set(requestId, resolve);
-    });
+    const result = new Promise<{ text: string; isError: boolean }>(
+      (resolve) => {
+        this.serverTools.set(requestId, resolve);
+      },
+    );
     this.context.send({
       ...this.address(),
-      type: "comment.act",
+      type: "tool.call",
       requestId,
-      action,
+      name,
+      input,
     });
-    return acted;
+    return result;
   }
 
-  commentActed(message: Message<"comment.acted">): void {
-    this.comments.get(message.requestId)?.(message.result);
-    this.comments.delete(message.requestId);
+  serverToolResult(message: Message<"tool.result">): void {
+    const { text, isError } = message;
+    this.serverTools.get(message.requestId)?.({ text, isError });
+    this.serverTools.delete(message.requestId);
   }
 
   fileResult(message: Message<"file.result">): void {
@@ -364,10 +369,10 @@ export class TurnRun {
       resolve({ kind: "rejected", reason: "The turn was cancelled" });
     }
     this.results.clear();
-    for (const resolve of this.comments.values()) {
-      resolve({ kind: "refused", error: "The turn was cancelled" });
+    for (const resolve of this.serverTools.values()) {
+      resolve({ text: "The turn was cancelled.", isError: true });
     }
-    this.comments.clear();
+    this.serverTools.clear();
     this.longEdit.cancel();
     this.finish();
   }

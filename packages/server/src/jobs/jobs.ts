@@ -17,6 +17,7 @@ import { readOrCreateKey } from "./workspaceKey";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
 import type { Clock } from "./clock";
+import type { JobPlan } from "./jobTools";
 import { hookToken, newHookNonce, sameToken } from "./hookToken";
 import { foldedName, jobFileText, jobPath, readJobFiles } from "./jobFiles";
 import {
@@ -97,14 +98,29 @@ export class Jobs {
     listener.send({
       v: 1,
       type: "jobs.listed",
-      jobs: [...this.jobs.values()]
-        .filter((job) => job.file.owner === listener.userId)
-        .map((job) => this.view(job)),
+      jobs: this.owned(listener.userId).map((job) => this.view(job)),
     });
   }
 
   handle(listener: Subscriber, message: JobRequest): Promise<void> {
     return this.inOrder(() => this.answer(listener.userId, message));
+  }
+
+  act(
+    userId: string,
+    decide: (own: readonly JobFile[]) => JobPlan,
+  ): Promise<JobView[]> {
+    return this.inOrder(async () => {
+      this.mayHaveJobs(userId);
+      const plan = decide(this.owned(userId).map((job) => job.file));
+      if (plan.manages) this.mayManage(userId);
+      for (const request of plan.requests) await this.answer(userId, request);
+      if (plan.jobId === null) {
+        return this.owned(userId).map((job) => this.view(job));
+      }
+      const changed = this.jobs.get(plan.jobId);
+      return changed === undefined ? [] : [this.view(changed)];
+    });
   }
 
   hook(jobId: string, token: string, payload: string): Promise<HookResult> {
@@ -205,10 +221,7 @@ export class Jobs {
     }
     this.mayManage(userId);
     this.context.mayUse(userId, message.agent.runtimeId);
-    const owned = [...this.jobs.values()].filter(
-      (job) => job.file.owner === userId,
-    ).length;
-    if (owned >= jobsPerMember) {
+    if (this.owned(userId).length >= jobsPerMember) {
       throw new RequestError(
         "forbidden",
         `You already have ${String(jobsPerMember)} jobs in this workspace, the most allowed. Delete one to add another`,
@@ -339,6 +352,16 @@ export class Jobs {
         console.error("Could not run a scheduled job", error);
       });
     });
+  }
+
+  private owned(userId: string): Job[] {
+    return [...this.jobs.values()].filter((job) => job.file.owner === userId);
+  }
+
+  private mayHaveJobs(userId: string): void {
+    if (!this.context.isMember(userId)) {
+      throw new RequestError("forbidden", "Guests cannot set up jobs");
+    }
   }
 
   private mayManage(userId: string): void {

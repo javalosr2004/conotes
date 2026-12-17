@@ -1,8 +1,6 @@
 import { isStatePath } from "@conotes/core";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
 import { now } from "../chats/chatBook";
-import type { Comments } from "../comments/comments";
-import { RequestError } from "../workspace/requestError";
 import { noteWritingStep } from "./agentContext";
 import type { AgentContext, RunningTurn } from "./agentContext";
 import type { AgentWrites } from "./agentWrites";
@@ -11,12 +9,10 @@ import type { MirrorFeed } from "../mirror/mirrorFeed";
 import type { PersonMirrors } from "./personMirrors";
 import type { PlacesRelay } from "./placesRelay";
 import type { Person, RuntimeLink, RuntimeRecord } from "./runtimes";
+import { callServerTool } from "./serverTools";
+import type { ServerToolHandlers } from "./serverTools";
 import type { Turns } from "./turns";
 
-type FromRuntime<T extends RuntimeToServerMessage["type"]> = Extract<
-  RuntimeToServerMessage,
-  { type: T }
->;
 type TurnMessage = Extract<RuntimeToServerMessage, { turnId: string }>;
 
 export interface RuntimeConnection {
@@ -28,7 +24,7 @@ interface TurnParts {
   turns: Turns;
   writes: AgentWrites;
   longEdits: LongEdits;
-  comments: Comments;
+  tools: ServerToolHandlers;
 }
 
 export class RuntimeInbox {
@@ -177,7 +173,7 @@ export class RuntimeInbox {
       case "edit.end":
       case "edit.draft":
       case "edit.dropped":
-      case "comment.act": {
+      case "tool.call": {
         const turn = this.parts.turns.of(message.chatId, message.turnId);
         if (turn?.runtimeId !== record.id) return;
         await this.forTurn(turn, message);
@@ -241,31 +237,21 @@ export class RuntimeInbox {
       case "edit.dropped":
         this.parts.longEdits.dropDraft(turn, message.editId);
         return;
-      case "comment.act":
-        await this.commentAct(turn, message);
+      case "tool.call":
+        this.context.runtimes.send(turn.runtimeId, {
+          v: 1,
+          type: "tool.result",
+          chatId: turn.chatId,
+          turnId: turn.turnId,
+          requestId: message.requestId,
+          ...(await callServerTool(
+            this.parts.tools,
+            turn,
+            message.name,
+            message.input,
+          )),
+        });
         return;
     }
-  }
-
-  private async commentAct(
-    turn: RunningTurn,
-    message: FromRuntime<"comment.act">,
-  ): Promise<void> {
-    const result = await this.parts.comments.act(turn, message.action).then(
-      (threadId) => ({ kind: "done" as const, threadId }),
-      (error: unknown) => ({
-        kind: "refused" as const,
-        error:
-          error instanceof RequestError ? error.message : "Could not comment",
-      }),
-    );
-    this.context.runtimes.send(turn.runtimeId, {
-      v: 1,
-      type: "comment.acted",
-      chatId: turn.chatId,
-      turnId: turn.turnId,
-      requestId: message.requestId,
-      result,
-    });
   }
 }

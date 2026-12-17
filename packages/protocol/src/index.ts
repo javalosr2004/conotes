@@ -193,6 +193,14 @@ export {
   type JobView,
   type Schedule,
 } from "./jobs/job";
+export {
+  handleTool,
+  isServerTool,
+  serverTools,
+  ToolInputError,
+  type ServerToolHandler,
+  type ServerToolName,
+} from "./tools/serverTools";
 export { treeEntrySchema, type TreeEntry } from "./socket/treeEntry";
 export {
   clientMessageSchema,
@@ -214,7 +222,6 @@ export {
   serverToRuntimeMessageSchema,
   turnInputSchema,
   writerSchema,
-  type CommentAction,
   type RuntimeToServerMessage,
   type ServerToRuntimeMessage,
   type TurnInput,

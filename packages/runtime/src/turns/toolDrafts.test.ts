@@ -169,9 +169,14 @@ test("an agent without the raw stream drafts nothing and keeps edit_start", asyn
   assert.deepEqual(await toolNames(record.mcpServers[0]), [
     "ask",
     "comment",
+    "create_job",
+    "delete_job",
     "edit_end",
     "edit_start",
+    "list_jobs",
+    "run_job",
     "show",
+    "update_job",
   ]);
 });
 
@@ -184,7 +189,12 @@ test("a Claude Code session is told to write with its own tools and gets no edit
   assert.deepEqual(await toolNames(record.mcpServers[0]), [
     "ask",
     "comment",
+    "create_job",
+    "delete_job",
+    "list_jobs",
+    "run_job",
     "show",
+    "update_job",
   ]);
 });
 

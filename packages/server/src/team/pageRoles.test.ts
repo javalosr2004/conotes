@@ -4,7 +4,7 @@ import { access, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { sessionSchema } from "@conotes/protocol";
-import type { CommentAction, PageRole } from "@conotes/protocol";
+import type { PageRole } from "@conotes/protocol";
 import { FakeRuntime } from "../testing/fakeRuntime";
 import type { Tab } from "../testing/socketTab";
 import { pageIdAt } from "../testing/testClient";
@@ -190,24 +190,28 @@ test("an agent comments only where the person who started it may comment", async
   const { runtime, chatId, turnId } = await startTurn(host, cyTab, cy.userId);
   const act = async (
     requestId: string,
-    action: CommentAction,
+    input: Record<string, string>,
   ): Promise<{ kind: string; threadId?: string }> => {
     await runtime.receive({
       v: 1,
-      type: "comment.act",
+      type: "tool.call",
       chatId,
       turnId,
       requestId,
-      action,
+      name: "comment",
+      input,
     });
     const acted = await runtime.waitFor(
-      "comment.acted",
+      "tool.result",
       (message) => message.requestId === requestId,
     );
-    return acted.result;
+    const threadId = /The thread is ([\w-]+)\./.exec(acted.text)?.[1];
+    return acted.isError
+      ? { kind: "refused" }
+      : { kind: "done", ...(threadId === undefined ? {} : { threadId }) };
   };
   const opened = await act("open", {
-    kind: "open",
+    action: "open",
     path: "Roadmap.md",
     find: "Ship it",
     body: "Opened while Cy may edit",
@@ -218,15 +222,15 @@ test("an agent comments only where the person who started it may comment", async
   for (const [requestId, action] of [
     [
       "open-again",
-      { kind: "open", path: "Roadmap.md", find: "Ship it", body: "x" },
+      { action: "open", path: "Roadmap.md", find: "Ship it", body: "x" },
     ],
-    ["reply", { kind: "reply", threadId, body: "x" }],
-    ["resolve", { kind: "resolve", threadId }],
+    ["reply", { action: "reply", threadId, body: "x" }],
+    ["resolve", { action: "resolve", threadId }],
   ] as const) {
     assert.equal((await act(requestId, action)).kind, "refused", requestId);
   }
   const welcome = await act("welcome", {
-    kind: "open",
+    action: "open",
     path: "Welcome.md",
     find: "Hello",
     body: "Cy may still comment here",

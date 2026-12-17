@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { CommentAction } from "@conotes/protocol";
+import { isServerTool, serverTools } from "@conotes/protocol";
 import { workspacePath } from "../turns/toolCalls";
 import { rejectionNote } from "../turns/turnRun";
 import type { TurnRun } from "../turns/turnRun";
@@ -14,17 +14,6 @@ const text = z.string().min(1);
 const optionalText = text.optional();
 
 export const conotesToolList = {
-  comment: {
-    description:
-      "Reply to, open or resolve a comment thread. reply needs threadId and body, open needs path, find and body, resolve needs threadId.",
-    input: z.object({
-      action: z.enum(["reply", "open", "resolve"]),
-      threadId: z.uuid().optional(),
-      path: optionalText.describe("The page to comment on"),
-      find: optionalText.describe("The exact text the comment is about"),
-      body: optionalText,
-    }),
-  },
   ask: {
     description:
       "Ask the person who started the turn a question and wait for their answer.",
@@ -51,16 +40,8 @@ export const conotesToolList = {
       "Close the open edit and apply the reply text you wrote since edit_start as one change. Call it after writing the content as visible text.",
     input: z.object({}),
   },
+  ...serverTools,
 };
-
-function given(
-  value: string | undefined,
-  field: string,
-  action: string,
-): string {
-  if (value === undefined) throw new Error(`comment ${action} needs ${field}`);
-  return value;
-}
 
 function ok(text: string): ToolResult {
   return { text, isError: false };
@@ -117,41 +98,22 @@ async function run(
       const answer = await turn.ask(question, choices);
       return answer === null ? failed("The turn was cancelled.") : ok(answer);
     }
-    case "comment": {
-      const {
-        action: kind,
-        threadId,
-        path,
-        find,
-        body,
-      } = conotesToolList.comment.input.parse(input);
-      const action: CommentAction =
-        kind === "reply"
-          ? {
-              kind,
-              threadId: given(threadId, "threadId", kind),
-              body: given(body, "body", kind),
-            }
-          : kind === "resolve"
-            ? { kind, threadId: given(threadId, "threadId", kind) }
-            : {
-                kind,
-                path: inside(folder, given(path, "path", kind)),
-                find: given(find, "find", kind),
-                body: given(body, "body", kind),
-              };
-      const result = await turn.comment(action);
-      return result.kind === "done"
-        ? ok(`Done. The thread is ${result.threadId}.`)
-        : failed(result.error);
-    }
     case "show": {
       const path = inside(folder, conotesToolList.show.input.parse(input).path);
       turn.event({ type: "page.shown", path });
       return ok(`Showing ${path}.`);
     }
-    default:
-      return failed(`CoNotes has no tool named ${name}.`);
+    default: {
+      if (!isServerTool(name)) {
+        return failed(`CoNotes has no tool named ${name}.`);
+      }
+      const fields = z.record(z.string(), z.unknown()).parse(input);
+      for (const field of serverTools[name].paths) {
+        const value = fields[field];
+        if (typeof value === "string") fields[field] = inside(folder, value);
+      }
+      return turn.callServerTool(name, fields);
+    }
   }
 }
 

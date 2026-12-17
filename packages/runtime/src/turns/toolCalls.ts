@@ -1,15 +1,20 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { ToolCall, ToolCallUpdate } from "@agentclientprotocol/sdk";
-import { stepKindSchema } from "@conotes/protocol";
-import type { RuntimeTurnEvent, StepKind } from "@conotes/protocol";
+import { isServerTool, stepKindSchema } from "@conotes/protocol";
+import type {
+  RuntimeTurnEvent,
+  ServerToolName,
+  StepKind,
+} from "@conotes/protocol";
 
 export interface TextDiff {
   oldText: string | null;
   newText: string;
 }
 
-export type ConotesTool =
-  "edit_start" | "edit_end" | "ask" | "comment" | "show";
+const localTools = ["edit_start", "edit_end", "ask", "show"] as const;
+
+export type ConotesTool = (typeof localTools)[number] | ServerToolName;
 
 export interface ToolState {
   id: string;
@@ -24,8 +29,7 @@ export interface ToolState {
   overflow: boolean;
 }
 
-const conotesToolPattern =
-  /^(?:mcp__)?conotes(?:__|: | - |\.|_)(edit_start|edit_end|ask|comment|show)$/i;
+const conotesToolPattern = /^(?:mcp__)?conotes(?:__|: | - |\.|_)(\w+)$/i;
 const pathFields = ["file_path", "path", "notebook_path"];
 
 function record(value: unknown): Record<string, unknown> {
@@ -71,14 +75,9 @@ function toolNameOf(call: ToolCall | ToolCallUpdate): string | null {
 }
 
 function conotesToolOf(name: string | null): ConotesTool | null {
-  const tool = conotesToolPattern.exec(name ?? "")?.[1]?.toLowerCase();
-  return tool === "edit_start" ||
-    tool === "edit_end" ||
-    tool === "ask" ||
-    tool === "comment" ||
-    tool === "show"
-    ? tool
-    : null;
+  const tool = conotesToolPattern.exec(name ?? "")?.[1]?.toLowerCase() ?? "";
+  if (isServerTool(tool)) return tool;
+  return localTools.find((local) => local === tool) ?? null;
 }
 
 const pathLimit = 100;
