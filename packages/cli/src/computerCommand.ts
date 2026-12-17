@@ -25,8 +25,8 @@ export const computerUsage = `  conotes computer
       Whether agents ask before running commands or changing files, ask only
       outside the workspace, or never ask.
   conotes computer handoffs <server address> 0-50
-      How many agents in a row may start another agent here. 0 means only
-      people start agents.`;
+      How many agent turns agents may start from one thing you did. 0 means
+      only people start agents.`;
 
 const unlimitedWarning = `Let members' agents run without limits?
 Members' agents will run as you on this computer. They can read any file you

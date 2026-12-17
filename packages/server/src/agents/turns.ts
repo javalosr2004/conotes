@@ -15,7 +15,7 @@ import type { LongEdits } from "./longEdits";
 import type { Person, RuntimeRecord } from "./runtimes";
 import type { TurnChanges } from "./turnChanges";
 import { saveTurnRecord } from "./turnHistory";
-import { handedTooFar, handoffsAllowed, hopsOf } from "../mentions/handoffs";
+import { HandoffBudget, chainOf } from "../mentions/handoffs";
 
 const cancelTimeoutMs = 10_000;
 const waitingOnOthersLimit = 20;
@@ -63,6 +63,7 @@ export function pagesAbove(
 
 export class Turns {
   readonly running = new Map<string, RunningTurn>();
+  readonly handoffs: HandoffBudget;
   private kicking: Promise<void> = Promise.resolve();
 
   constructor(
@@ -70,7 +71,9 @@ export class Turns {
     private readonly longEdits: LongEdits,
     private readonly changes: TurnChanges,
     private readonly inputOf: InputOf,
-  ) {}
+  ) {
+    this.handoffs = new HandoffBudget(context);
+  }
 
   async recover(): Promise<void> {
     for (const state of this.context.chats.busyStates()) {
@@ -108,7 +111,14 @@ export class Turns {
       throw new RequestError("not-found", "No such chat");
     }
     if (state.turns.some((turn) => turn.turnId === turnId)) return;
-    this.mayHandOff(state.agent.runtimeId, trigger);
+    const chain = chainOf(trigger);
+    const refusal =
+      chain === null
+        ? null
+        : this.handoffs.refusal(state.agent.runtimeId, chain);
+    if (refusal !== null) {
+      throw new RequestError("forbidden", `Not started: ${refusal}`);
+    }
     const events: SavedChatEvent[] = [
       {
         type: "turn.queued",
@@ -122,6 +132,8 @@ export class Turns {
     const tooMany = this.tooManyWaiting(state.agent.runtimeId, startedBy);
     if (tooMany !== null) {
       events.push({ type: "turn.failed", turnId, at: now(), error: tooMany });
+    } else if (chain !== null) {
+      this.handoffs.take(chain);
     }
     const text = trigger.kind === "message" ? trigger.text : null;
     if (
@@ -281,16 +293,6 @@ export class Turns {
     if (failed) void this.kick();
   }
 
-  private mayHandOff(runtimeId: string, trigger: TurnTrigger): void {
-    const handoffs = handoffsAllowed(this.context, runtimeId);
-    if (hopsOf(trigger) > handoffs) {
-      throw new RequestError(
-        "forbidden",
-        `Not started: ${handedTooFar(handoffs)}`,
-      );
-    }
-  }
-
   private tooManyWaiting(runtimeId: string, startedBy: string): string | null {
     const record = this.context.runtimes.get(runtimeId);
     if (record === null || record.owner.userId === startedBy) return null;
@@ -333,6 +335,7 @@ export class Turns {
     const running: RunningTurn = {
       chatId,
       turnId: turn.turnId,
+      chain: chainOf(turn.trigger) ?? turn.turnId,
       runtimeId: turn.agent.runtimeId,
       agent: turn.agent,
       agentName:

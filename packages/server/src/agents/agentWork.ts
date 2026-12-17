@@ -25,7 +25,6 @@ import { Turns } from "./turns";
 import { TurnUndo } from "./undoTurn";
 import { turnInputOf } from "./turnInput";
 import { Inbox } from "../inbox/inbox";
-import { hopsAfter } from "../mentions/handoffs";
 import { Mentions } from "../mentions/mentions";
 import { PlacesRelay } from "./placesRelay";
 import type { Clock } from "../jobs/clock";
@@ -152,6 +151,8 @@ export class AgentWork {
       context,
       inbox: this.inboxes,
       turnOf: (turnId) => this.turns.running.get(turnId) ?? null,
+      handoffRefusal: (runtimeId, chain) =>
+        this.turns.handoffs.refusal(runtimeId, chain),
       queue: (chatId, turnId, startedBy, trigger) =>
         this.turns.queue(chatId, turnId, startedBy, trigger),
       replyInThread: async (turn, threadId, body) => {
@@ -188,9 +189,7 @@ export class AgentWork {
         longEdits: this.longEdits,
         tools: {
           comment: commentTool(this.comments),
-          ...jobTools(this.jobs, jobOptions.clock.now, (turn) =>
-            hopsAfter(context, turn),
-          ),
+          ...jobTools(this.jobs, jobOptions.clock.now),
         },
       },
       this.feed,

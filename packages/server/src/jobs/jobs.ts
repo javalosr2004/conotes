@@ -109,14 +109,14 @@ export class Jobs {
   act(
     userId: string,
     decide: (own: readonly JobFile[]) => JobPlan,
-    hops = 0,
+    chain: string | null = null,
   ): Promise<JobView[]> {
     return this.inOrder(async () => {
       this.mayHaveJobs(userId);
       const plan = decide(this.owned(userId).map((job) => job.file));
       if (plan.manages) this.mayManage(userId);
       for (const request of plan.requests) {
-        await this.answer(userId, request, hops);
+        await this.answer(userId, request, chain);
       }
       if (plan.jobId === null) {
         return this.owned(userId).map((job) => this.view(job));
@@ -171,7 +171,7 @@ export class Jobs {
   private async answer(
     userId: string,
     message: JobRequest,
-    hops = 0,
+    chain: string | null = null,
   ): Promise<void> {
     if (message.type === "job.create") {
       await this.create(userId, message);
@@ -205,7 +205,7 @@ export class Jobs {
         this.mayManage(userId);
         await this.run(job, message.turnId, {
           kind: "job",
-          ...this.runOf(job, hops),
+          ...this.runOf(job, chain),
           scheduledFor: null,
         });
         return;
@@ -344,10 +344,15 @@ export class Jobs {
 
   private runOf(
     job: Job,
-    hops = 0,
-  ): { jobId: string; job: string; prompt: string; hops?: number } {
+    chain: string | null = null,
+  ): { jobId: string; job: string; prompt: string; chain?: string } {
     const { id, name, prompt } = job.file;
-    return { jobId: id, job: name, prompt, ...(hops > 0 ? { hops } : {}) };
+    return {
+      jobId: id,
+      job: name,
+      prompt,
+      ...(chain === null ? {} : { chain }),
+    };
   }
 
   private sleepUntilDue(): void {

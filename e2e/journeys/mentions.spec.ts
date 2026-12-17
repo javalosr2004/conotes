@@ -74,7 +74,7 @@ test("agents hand a thread along until the computer's limit stops them", async (
   await openApp(page, "/Roadmap");
 
   await step(
-    "the owner lets three agents in a row hand work along",
+    "the owner lets agents start three turns from one request",
     async () => {
       await page.getByRole("button", { name: "Computers" }).click();
       const computers = page.getByRole("dialog", { name: "Computers" });
@@ -99,7 +99,7 @@ test("agents hand a thread along until the computer's limit stops them", async (
     async () => {
       await expect(
         thread(page).getByText(
-          /did not hand this to @Fake agent: 3 agents in a row/,
+          /did not hand this to @Fake agent: agents already started 3 turns/,
         ),
       ).toBeVisible({ timeout: 30_000 });
       await expect(

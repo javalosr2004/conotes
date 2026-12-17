@@ -10,7 +10,16 @@ import { makeWorkspace } from "./workspaceFolder";
 export type TurnStart = Extract<ServerToRuntimeMessage, { type: "turn.start" }>;
 
 const never = { saveDelayMs: 600_000, snapshotDelayMs: 600_000 };
-const agents = ["fake", "other", "third", "fourth", "fifth"];
+const agents = [
+  "fake",
+  "other",
+  "third",
+  "fourth",
+  "fifth",
+  "sixth",
+  "seventh",
+  "eighth",
+];
 
 export function agent(id: string): MentionTarget {
   return { kind: "agent", id };
@@ -26,7 +35,7 @@ export async function attachRuntime(
   const name = userId === "ana" ? "Ana" : "Bo";
   return FakeRuntime.attach(host, { userId, name }, `${userId}-computer`, {
     ...fakeRuntimeStatus,
-    maxTurns: 8,
+    maxTurns: 20,
     agentHandoffs,
     agents: agents.map((id) => ({ ...base, id, name: id })),
   });

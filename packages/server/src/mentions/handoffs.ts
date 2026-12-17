@@ -1,21 +1,37 @@
 import type { TurnTrigger } from "@conotes/protocol";
-import type { AgentContext, RunningTurn } from "../agents/agentContext";
+import type { AgentContext } from "../agents/agentContext";
 
-export function hopsOf(trigger: TurnTrigger | undefined): number {
-  return trigger !== undefined && "hops" in trigger ? (trigger.hops ?? 0) : 0;
+const chainKeptMs = 24 * 60 * 60_000;
+
+export function chainOf(trigger: TurnTrigger): string | null {
+  return "chain" in trigger ? (trigger.chain ?? null) : null;
 }
 
-export function hopsAfter(context: AgentContext, turn: RunningTurn): number {
-  return hopsOf(context.chats.liveTurn(turn.chatId, turn.turnId)?.trigger) + 1;
+export function handedTooFar(allowed: number): string {
+  return allowed === 0
+    ? "this computer lets only people start agents"
+    : `agents already started ${String(allowed)} turns from this request`;
 }
 
-export function handoffsAllowed(
-  context: AgentContext,
-  runtimeId: string,
-): number {
-  return context.runtimes.get(runtimeId)?.status.agentHandoffs ?? 0;
-}
+export class HandoffBudget {
+  private readonly used = new Map<string, { count: number; at: number }>();
 
-export function handedTooFar(handoffs: number): string {
-  return `${String(handoffs)} agents in a row already passed it along`;
+  constructor(private readonly context: AgentContext) {}
+
+  refusal(runtimeId: string, chain: string): string | null {
+    const allowed =
+      this.context.runtimes.get(runtimeId)?.status.agentHandoffs ?? 0;
+    return (this.used.get(chain)?.count ?? 0) < allowed
+      ? null
+      : handedTooFar(allowed);
+  }
+
+  take(chain: string): void {
+    const now = Date.now();
+    for (const [known, use] of this.used) {
+      if (now - use.at > chainKeptMs) this.used.delete(known);
+    }
+    const count = (this.used.get(chain)?.count ?? 0) + 1;
+    this.used.set(chain, { count, at: now });
+  }
 }

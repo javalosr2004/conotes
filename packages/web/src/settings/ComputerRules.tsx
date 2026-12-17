@@ -43,7 +43,7 @@ export function ComputerRules({
           <dd>
             {runtime.agentHandoffs === 0
               ? "Only people start agents."
-              : `Up to ${String(runtime.agentHandoffs)} agents in a row.`}
+              : `Up to ${String(runtime.agentHandoffs)} agent turns from one thing you did.`}
           </dd>
         </div>
       </dl>

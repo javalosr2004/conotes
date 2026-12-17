@@ -100,7 +100,7 @@ export const savedEvents = [
       commentId: null,
       by: "Codex",
       text: "@Claude can you check this?",
-      hops: 2,
+      chain: ids.turn,
     },
   },
   ...jobTriggers.map((trigger) => ({

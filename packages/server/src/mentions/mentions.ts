@@ -13,7 +13,6 @@ import type { AgentContext, RunningTurn } from "../agents/agentContext";
 import type { Inbox } from "../inbox/inbox";
 import type { Author, LivePage } from "../sync/livePage";
 import { agentRuntimeFor } from "./agentRuntime";
-import { handedTooFar, handoffsAllowed, hopsAfter } from "./handoffs";
 import { SeenMentions } from "./seenMentions";
 
 type Comment = Thread["comments"][number];
@@ -23,6 +22,7 @@ export interface MentionParts {
   context: AgentContext;
   inbox: Inbox;
   turnOf: (turnId: string) => RunningTurn | null;
+  handoffRefusal: (runtimeId: string, chain: string) => string | null;
   queue: (
     chatId: string,
     turnId: string,
@@ -266,10 +266,11 @@ export class Mentions {
       origin.turn?.runtimeId ?? null,
     );
     if (runtimeId === null) return;
-    const hops = origin.turn === null ? 0 : hopsAfter(context, origin.turn);
-    const handoffs = handoffsAllowed(context, runtimeId);
-    if (origin.turn !== null && hops > handoffs) {
-      await this.stopChain(origin.turn, name, handoffs, where);
+    const chain = origin.turn?.chain ?? null;
+    const refusal =
+      chain === null ? null : this.parts.handoffRefusal(runtimeId, chain);
+    if (origin.turn !== null && refusal !== null) {
+      await this.stopChain(origin.turn, name, refusal, where);
       return;
     }
     const chatId = randomUUID();
@@ -292,7 +293,7 @@ export class Mentions {
       commentId: where.commentId,
       by: origin.by,
       text: where.text.slice(0, 20_000) || "@",
-      hops,
+      ...(chain === null ? {} : { chain }),
     };
     await this.parts.queue(chatId, turnId, origin.userId, trigger);
   }
@@ -300,10 +301,10 @@ export class Mentions {
   private async stopChain(
     turn: RunningTurn,
     name: string,
-    handoffs: number,
+    refusal: string,
     where: Where,
   ): Promise<void> {
-    const note = `I did not hand this to @${name}: ${handedTooFar(handoffs)}. Mention it yourself to keep going.`;
+    const note = `I did not hand this to @${name}: ${refusal}. Mention it yourself to keep going.`;
     if (where.threadId !== null) {
       await this.parts
         .replyInThread(turn, where.threadId, note)
