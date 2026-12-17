@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -121,25 +121,20 @@ test("a second process on the same folder is refused", async () => {
   await server.close();
 });
 
-test("a team server prints its setup link once and keeps quiet about SQLite", async () => {
-  const { home } = await workspace();
-  const data = join(home, "team");
+async function runUntil(
+  args: string[],
+  options: { cwd?: string; env: NodeJS.ProcessEnv },
+  done: RegExp,
+): Promise<{ output: string; errors: string }> {
   const child = spawn(
     process.execPath,
     [
       "--import",
-      "tsx",
+      import.meta.resolve("tsx"),
       join(import.meta.dirname, "bin.ts"),
-      "serve",
-      "--team",
-      data,
-      "--port",
-      "0",
+      ...args,
     ],
-    {
-      stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, CONOTES_SETUP_CODE: "from-the-host-dashboard" },
-    },
+    { ...options, stdio: ["ignore", "pipe", "pipe"] },
   );
   let output = "";
   let errors = "";
@@ -149,12 +144,45 @@ test("a team server prints its setup link once and keeps quiet about SQLite", as
   child.stderr.on("data", (chunk: Buffer) => {
     errors += chunk.toString();
   });
+  const exited = new Promise((resolve) => child.once("exit", resolve));
   const deadline = Date.now() + 10_000;
-  while (!output.includes("setup#") && Date.now() < deadline) {
+  while (!done.test(output) && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   child.kill("SIGTERM");
-  await new Promise((resolve) => child.once("exit", resolve));
+  await exited;
+  return { output, errors };
+}
+
+test("a team server prints its setup link once and keeps quiet about SQLite", async () => {
+  const { home } = await workspace();
+  const { output, errors } = await runUntil(
+    ["serve", "--team", join(home, "team"), "--port", "0"],
+    {
+      env: { ...process.env, CONOTES_SETUP_CODE: "from-the-host-dashboard" },
+    },
+    /setup#/,
+  );
   assert.match(output, /\/setup#from-the-host-dashboard\n/);
   assert.doesNotMatch(errors, /ExperimentalWarning/);
+});
+
+test("conotes with no command serves the current folder for you alone", async () => {
+  const { folder, home } = await workspace();
+  const { output } = await runUntil(
+    ["--port", "0"],
+    { cwd: folder, env: { ...process.env, CONOTES_HOME: home } },
+    /Open http/,
+  );
+  assert.match(
+    output,
+    new RegExp(
+      `^CoNotes is serving ${(await realpath(folder)).replaceAll("/", "\\/")}\nOpen http://127\\.0\\.0\\.1:\\d+/`,
+    ),
+  );
+  const help = await runUntil(["--help"], { env: process.env }, /Usage/);
+  assert.match(
+    help.output,
+    /With no command, conotes serves the current folder/,
+  );
 });

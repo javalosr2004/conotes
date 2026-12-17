@@ -13,6 +13,7 @@ import { stopOnSignals } from "./stopOnSignals";
 const usage = `Usage:
   conotes serve [folder] [--port <number>]
       Opens a folder of Markdown pages for you alone, on this computer.
+      With no command, conotes serves the current folder.
   conotes serve --team <data folder> [--port <number>] [--host <address>]
       Runs a team server. A new one prints a setup link holding its one-time
       code, or takes the code from CONOTES_SETUP_CODE.
@@ -123,7 +124,7 @@ async function main(args: string[]): Promise<void> {
       name: { type: "string" },
     },
   });
-  const [command, folder = "."] = positionals;
+  const [command = "serve", folder = "."] = positionals;
   if (values.help === true || command === "help") {
     console.log(usage);
     return;
