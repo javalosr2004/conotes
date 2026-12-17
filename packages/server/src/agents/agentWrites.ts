@@ -205,15 +205,20 @@ export class AgentWrites {
     path: string,
     edit: (before: string | null) => string,
   ): Promise<void> {
-    const target = await writableFile(this.context.folder, path);
-    const before = await readTextOrNull(target);
-    const content = edit(before);
-    await writeAtomically(
-      statePath(this.context.folder, "tmp"),
-      target,
-      content,
-      () => {
-        this.context.wrote(path, content);
+    const { before, content } = await this.context.state.pause.during(
+      async () => {
+        const target = await writableFile(this.context.folder, path);
+        const before = await readTextOrNull(target);
+        const content = edit(before);
+        await writeAtomically(
+          statePath(this.context.folder, "tmp"),
+          target,
+          content,
+          () => {
+            this.context.wrote(path, content);
+          },
+        );
+        return { before, content };
       },
     );
     this.changes.fileChanged(turn.turnId, editId, {
@@ -249,10 +254,12 @@ export class AgentWrites {
       return true;
     }
     if (target.kind === "outside" || before === undefined) return false;
-    if (before === null) {
-      await rm(target.absolute, { force: true });
-      this.context.wrote(path, null);
-    } else {
+    await this.context.state.pause.during(async () => {
+      if (before === null) {
+        await rm(target.absolute, { force: true });
+        this.context.wrote(path, null);
+        return;
+      }
       await writeAtomically(
         statePath(this.context.folder, "tmp"),
         target.absolute,
@@ -261,7 +268,7 @@ export class AgentWrites {
           this.context.wrote(path, before);
         },
       );
-    }
+    });
     await this.context.rescan();
     return true;
   }

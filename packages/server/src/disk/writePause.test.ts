@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import { test } from "node:test";
 import { WritePause } from "./writePause";
 
@@ -83,4 +84,59 @@ test("a failed write still lets a pause begin", async () => {
     return Promise.resolve();
   });
   assert.ok(paused);
+});
+
+test("a waiting pause holds back new writes, so taking turns cannot starve it", async () => {
+  const pause = new WritePause();
+  let running = true;
+  let writes = 0;
+  const writer = async (offset: number): Promise<void> => {
+    await sleep(offset);
+    while (running) {
+      await pause.during(async () => {
+        writes += 1;
+        await sleep(10);
+      });
+    }
+  };
+  const writers = [writer(0), writer(5)];
+  await sleep(15);
+  const started = Date.now();
+  let writesWhileHeld = -1;
+  await pause.hold(async () => {
+    const before = writes;
+    await sleep(30);
+    writesWhileHeld = writes - before;
+  });
+  const waited = Date.now() - started;
+  running = false;
+  await Promise.all(writers);
+  assert.ok(waited < 200, `the pause waited ${String(waited)} ms`);
+  assert.equal(writesWhileHeld, 0);
+});
+
+test("a write started from inside an ended write waits for the pause", async () => {
+  const pause = new WritePause();
+  const timer = later();
+  const order: string[] = [];
+  let late: Promise<void> = Promise.resolve();
+  await pause.during(() => {
+    setTimeout(() => {
+      timer.resolve();
+    }, 20);
+    late = timer.promise.then(() =>
+      pause.during(() => {
+        order.push("late write");
+        return Promise.resolve();
+      }),
+    );
+    return Promise.resolve();
+  });
+  const held = pause.hold(async () => {
+    order.push("pause started");
+    await sleep(40);
+    order.push("pause ended");
+  });
+  await Promise.all([held, late]);
+  assert.deepEqual(order, ["pause started", "pause ended", "late write"]);
 });

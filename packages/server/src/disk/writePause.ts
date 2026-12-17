@@ -1,14 +1,25 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
+interface Turn {
+  ended: boolean;
+}
+
 export class WritePause {
+  private readonly turns = new AsyncLocalStorage<Turn>();
   private writing = 0;
-  private paused: Promise<void> | null = null;
+  private holding: Promise<void> | null = null;
   private drained: (() => void)[] = [];
 
   async during<T>(write: () => Promise<T>): Promise<T> {
-    while (this.paused !== null) await this.paused;
+    if (this.turns.getStore()?.ended !== false) {
+      while (this.holding !== null) await this.holding;
+    }
+    const turn: Turn = { ended: false };
     this.writing += 1;
     try {
-      return await write();
+      return await this.turns.run(turn, write);
     } finally {
+      turn.ended = true;
       this.writing -= 1;
       if (this.writing === 0) {
         for (const resume of this.drained.splice(0)) resume();
@@ -17,21 +28,19 @@ export class WritePause {
   }
 
   async hold<T>(work: () => Promise<T>): Promise<T> {
-    for (;;) {
-      if (this.paused !== null) await this.paused;
-      else if (this.writing > 0) {
-        await new Promise<void>((resume) => this.drained.push(resume));
-      } else break;
-    }
-    let resume = (): void => undefined;
-    this.paused = new Promise((done) => {
-      resume = done;
+    while (this.holding !== null) await this.holding;
+    let release = (): void => undefined;
+    this.holding = new Promise((done) => {
+      release = done;
     });
     try {
+      if (this.writing > 0) {
+        await new Promise<void>((resume) => this.drained.push(resume));
+      }
       return await work();
     } finally {
-      this.paused = null;
-      resume();
+      this.holding = null;
+      release();
     }
   }
 }

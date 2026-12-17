@@ -166,18 +166,18 @@ export class TurnUndo {
       await this.context.pages.snapshotNow(page.pageId, userId, null);
     }
     for (const file of changes.files) {
-      const path = await writableFile(this.context.folder, file.path);
-      if (file.before === null) {
-        await rm(path, { force: true });
-      } else {
-        const before = file.before;
-        await writeAtomically(
-          statePath(this.context.folder, "tmp"),
-          path,
-          before,
-        );
-      }
-      this.context.wrote(file.path, file.before);
+      await this.context.state.pause.during(async () => {
+        const path = await writableFile(this.context.folder, file.path);
+        if (file.before === null) await rm(path, { force: true });
+        else {
+          await writeAtomically(
+            statePath(this.context.folder, "tmp"),
+            path,
+            file.before,
+          );
+        }
+        this.context.wrote(file.path, file.before);
+      });
     }
     if (changes.files.length > 0) await this.context.rescan();
   }
