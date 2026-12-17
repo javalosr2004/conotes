@@ -73,7 +73,12 @@ export class Mirror implements FolderWatcher {
         this.watcher = null;
         this.caughtUp = this.nextCatchUp();
       }
-      this.options.send({ v: 1, type: "mirror.since", seq: this.state.seq });
+      this.options.send({
+        v: 1,
+        type: "mirror.since",
+        seq: this.state.seq,
+        epoch: this.state.epoch,
+      });
     });
   }
 
@@ -248,7 +253,7 @@ export class Mirror implements FolderWatcher {
       }
       this.state.forget(path);
     }
-    this.state.seq = message.seq;
+    this.state.caughtUp(message.epoch, message.seq);
     await this.state.flush();
     if (this.closed) return;
     this.watcher = await watchFolder(

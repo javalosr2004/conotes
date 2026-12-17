@@ -59,21 +59,24 @@ export class MirrorFeed {
     this.mirrors.delete(runtimeId);
   }
 
-  since(runtimeId: string, seq: number): Promise<void> {
+  since(runtimeId: string, seq: number, epoch: string | null): Promise<void> {
     return this.inOrder(async () => {
       await this.refresh();
       const mirror = this.mirrors.get(runtimeId);
       if (mirror === undefined) return;
-      for (const [path, file] of [...this.source.index.entries()]) {
-        if (file.seq > seq && this.visible(mirror, path)) {
+      const { index } = this.source;
+      const from = epoch === index.epoch && seq <= index.current ? seq : 0;
+      for (const [path, file] of [...index.entries()]) {
+        if (file.seq > from && this.visible(mirror, path)) {
           await this.sendFile(mirror, path);
         }
       }
       mirror.send({
         v: 1,
         type: "mirror.caughtUp",
-        seq: this.source.index.current,
-        paths: [...this.source.index.entries()].flatMap(([path]) =>
+        seq: index.current,
+        epoch: index.epoch,
+        paths: [...index.entries()].flatMap(([path]) =>
           this.visible(mirror, path) ? [path] : [],
         ),
       });

@@ -194,7 +194,7 @@ export class WorkspaceHost {
         workspace.name,
         state,
         await WrittenStore.load(state),
-        await MirrorIndex.open(folder, state),
+        new MirrorIndex(folder),
         releaseLock,
         options,
       );

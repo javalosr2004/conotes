@@ -16,6 +16,7 @@ export const connectionSchema = z.strictObject({
 export const connectionsFileSchema = z.record(z.string(), connectionSchema);
 
 export const mirrorStateFileSchema = z.strictObject({
+  epoch: z.uuid().nullable().default(null),
   seq: z.int().nonnegative(),
   files: z.record(
     workspacePathSchema,

@@ -39,7 +39,7 @@ export class MirrorState {
       folder,
       parsed?.success === true
         ? parsed.data
-        : { seq: 0, files: {}, listed: {} },
+        : { epoch: null, seq: 0, files: {}, listed: {} },
     );
   }
 
@@ -47,7 +47,12 @@ export class MirrorState {
     return this.data.seq;
   }
 
-  set seq(seq: number) {
+  get epoch(): string | null {
+    return this.data.epoch;
+  }
+
+  caughtUp(epoch: string, seq: number): void {
+    this.data.epoch = epoch;
     this.data.seq = seq;
     this.changed();
   }

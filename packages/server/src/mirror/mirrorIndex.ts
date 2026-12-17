@@ -1,8 +1,7 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { mirrorFileLimit } from "@conotes/protocol";
-import type { StateFiles } from "../disk/stateFiles";
 
 export interface MirroredFile {
   seq: number;
@@ -12,9 +11,7 @@ export interface MirroredFile {
   text: boolean;
 }
 
-const seqFile = "seq";
 const writtenAhead = -1;
-const seqReserve = 10_000;
 const alwaysText = /\.(md|markdown|html|htm|svg)$/i;
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
@@ -33,22 +30,11 @@ export function sha256Of(bytes: Buffer | string): string {
 }
 
 export class MirrorIndex {
+  readonly epoch = randomUUID();
   private readonly files = new Map<string, MirroredFile>();
+  private seq = 0;
 
-  private constructor(
-    private readonly folder: string,
-    private readonly state: StateFiles,
-    private seq: number,
-    private reserved: number,
-  ) {}
-
-  static async open(folder: string, state: StateFiles): Promise<MirrorIndex> {
-    const stored = Number((await state.read(seqFile)) ?? "0");
-    const start = Number.isSafeInteger(stored) && stored > 0 ? stored : 0;
-    const index = new MirrorIndex(folder, state, start, start + seqReserve);
-    await state.write(seqFile, `${String(index.reserved)}\n`);
-    return index;
-  }
+  constructor(private readonly folder: string) {}
 
   get current(): number {
     return this.seq;
@@ -124,14 +110,6 @@ export class MirrorIndex {
 
   private next(): number {
     this.seq += 1;
-    if (this.seq > this.reserved - seqReserve / 2) {
-      this.reserved += seqReserve;
-      this.state
-        .write(seqFile, `${String(this.reserved)}\n`)
-        .catch((error: unknown) => {
-          console.error("Could not keep the mirror sequence", error);
-        });
-    }
     return this.seq;
   }
 }

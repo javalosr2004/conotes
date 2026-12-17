@@ -188,7 +188,7 @@ test("a removed computer that keeps its socket open can no longer write, re-regi
     content: "written after removal\n",
   });
   hello();
-  raw.send({ v: 1, type: "mirror.since", seq: 0 });
+  raw.send({ v: 1, type: "mirror.since", seq: 0, epoch: null });
   await new Promise((resolve) => setTimeout(resolve, 500));
   assert.equal(
     await readFile(join(team.folder, "notes.txt"), "utf8"),

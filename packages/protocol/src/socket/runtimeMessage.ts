@@ -31,6 +31,7 @@ import { versionField } from "./envelope";
 export const mirrorFileLimit = 20 * 1024 * 1024;
 
 const seqSchema = z.int().nonnegative();
+const epochSchema = z.uuid();
 const sessionIdSchema = z.string().min(1).max(500);
 const errorTextSchema = z.string().min(1).max(5000);
 const findSchema = z.string().min(1).max(100_000);
@@ -115,6 +116,7 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
     ...versionField,
     type: z.literal("mirror.since"),
     seq: seqSchema,
+    epoch: epochSchema.nullable(),
   }),
   z.strictObject({
     ...versionField,
@@ -284,6 +286,7 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
     ...versionField,
     type: z.literal("mirror.caughtUp"),
     seq: seqSchema,
+    epoch: epochSchema,
     paths: z.array(workspacePathSchema),
   }),
   z.strictObject({

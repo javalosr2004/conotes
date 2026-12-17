@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import type { ServerToRuntimeMessage } from "@conotes/protocol";
-import { StateFiles } from "../disk/stateFiles";
 import { MirrorFeed } from "./mirrorFeed";
 import { MirrorIndex } from "./mirrorIndex";
 
@@ -17,15 +16,14 @@ async function folderWith(files: Record<string, string>): Promise<string> {
   return folder;
 }
 
-async function feedOn(
+function feedOn(
   folder: string,
   tree: string[],
   mayRead: (ownerId: string, path: string) => boolean = () => true,
-): Promise<MirrorFeed> {
-  const index = await MirrorIndex.open(folder, await StateFiles.load(folder));
+): MirrorFeed {
   const feed = new MirrorFeed({
     folder,
-    index,
+    index: new MirrorIndex(folder),
     treeFiles: () => tree,
     mayRead,
     mayReadPage: () => true,
@@ -61,7 +59,7 @@ const page = "---\nid: 4a7a4c1e-2f6b-4d3a-9c1e-5b6d7e8f9a0b\n---\n# New\n";
 test("a page saved while a computer catches up stays in its mirror", async () => {
   const folder = await folderWith({ "a.txt": "a\n", "b.txt": "b\n" });
   const tree = ["a.txt", "b.txt"];
-  const feed = await feedOn(folder, tree);
+  const feed = feedOn(folder, tree);
   const messages: ServerToRuntimeMessage[] = [];
   let saved = false;
   feed.attach({ runtimeId: "laptop", ownerId: "ana" }, (message) => {
@@ -72,14 +70,14 @@ test("a page saved while a computer catches up stays in its mirror", async () =>
     void writeFile(join(folder, "New.md"), page);
     tree.push("New.md");
   });
-  await feed.since("laptop", 0);
+  await feed.since("laptop", 0, null);
   assert.equal(mirrorOf(messages).get("New.md"), page);
 });
 
 test("a file rewritten while it is being sent never arrives stale", async () => {
   const folder = await folderWith({ "a.txt": "old\n" });
   let rewritten = false;
-  const feed: MirrorFeed = await feedOn(folder, ["a.txt"], () => {
+  const feed: MirrorFeed = feedOn(folder, ["a.txt"], () => {
     if (!rewritten) {
       rewritten = true;
       feed.wrote("a.txt", "new\n", null);
@@ -90,7 +88,62 @@ test("a file rewritten while it is being sent never arrives stale", async () => 
   feed.attach({ runtimeId: "laptop", ownerId: "ana" }, (message) =>
     messages.push(message),
   );
-  await feed.since("laptop", 0);
+  await feed.since("laptop", 0, null);
   assert.ok(rewritten);
   assert.equal(mirrorOf(messages).get("a.txt"), "new\n");
+});
+
+function feedInto(feed: MirrorFeed): ServerToRuntimeMessage[] {
+  const messages: ServerToRuntimeMessage[] = [];
+  feed.attach({ runtimeId: "laptop", ownerId: "ana" }, (message) =>
+    messages.push(message),
+  );
+  return messages;
+}
+
+function caughtUpOf(messages: readonly ServerToRuntimeMessage[]): {
+  seq: number;
+  epoch: string;
+} {
+  const last = messages.findLast((m) => m.type === "mirror.caughtUp");
+  assert.ok(last?.type === "mirror.caughtUp");
+  return { seq: last.seq, epoch: last.epoch };
+}
+
+function updated(messages: readonly ServerToRuntimeMessage[]): string[] {
+  return messages.flatMap((m) => (m.type === "file.update" ? [m.path] : []));
+}
+
+test("a restarted server, even on a restored or rolled-back folder, sends a mirror everything again", async () => {
+  const folder = await folderWith({ "notes.txt": "first\n" });
+  const first = feedOn(folder, ["notes.txt"]);
+  const seen = feedInto(first);
+  await first.since("laptop", 0, null);
+  for (let change = 0; change < 50; change += 1) {
+    first.wrote("scratch.txt", String(change), null);
+  }
+  await first.since("laptop", 0, null);
+  const mirror = caughtUpOf(seen);
+  first.close();
+  assert.deepEqual(await readdir(join(folder, ".conotes")).catch(() => []), []);
+
+  await writeFile(join(folder, "notes.txt"), "changed on the server\n");
+  const restarted = feedOn(folder, ["notes.txt"]);
+  const resent = feedInto(restarted);
+  await restarted.since("laptop", mirror.seq, mirror.epoch);
+  assert.deepEqual(updated(resent), ["notes.txt"]);
+  assert.notEqual(caughtUpOf(resent).epoch, mirror.epoch);
+});
+
+test("a mirror up to date with this server is sent nothing, and one claiming to be ahead is sent everything", async () => {
+  const folder = await folderWith({ "notes.txt": "first\n" });
+  const feed = feedOn(folder, ["notes.txt"]);
+  const messages = feedInto(feed);
+  await feed.since("laptop", 0, null);
+  const mirror = caughtUpOf(messages);
+  messages.length = 0;
+  await feed.since("laptop", mirror.seq, mirror.epoch);
+  assert.deepEqual(updated(messages), []);
+  await feed.since("laptop", mirror.seq + 1000, mirror.epoch);
+  assert.deepEqual(updated(messages), ["notes.txt"]);
 });
