@@ -125,6 +125,7 @@ export class Mirror implements FolderWatcher {
   }
 
   serverWrote(message: ServerToRuntimeMessage): void {
+    if (this.closed) return;
     if (message.type === "file.update") {
       void this.enqueue(() => this.writing(() => this.update(message)));
     } else if (message.type === "file.listed") {

@@ -53,7 +53,7 @@ export function linkToServer(options: ServerLinkOptions): ServerLink {
       options.opened();
     });
     current.on("message", (data) => {
-      if (!Buffer.isBuffer(data)) return;
+      if (closed || !Buffer.isBuffer(data)) return;
       const parsed = serverToRuntimeMessageSchema.safeParse(
         JSON.parse(data.toString()),
       );

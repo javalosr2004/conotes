@@ -205,3 +205,31 @@ test("the mirror's own records are readable only by their owner", async () => {
   const [base] = await readdir(join(root, "state", "bases"));
   assert.equal(await mode(join("bases", base ?? "")), 0o600);
 });
+
+test("a closed mirror takes no more server writes, so they cannot land over offline edits", async () => {
+  const root = await tempRoot();
+  const mirror = await openMirror(root);
+  mirror.serverWrote({
+    v: 1,
+    type: "mirror.caughtUp",
+    seq: 0,
+    epoch,
+    paths: [],
+  });
+  await mirror.ready();
+  mirror.close();
+  await mirror.saved();
+  mirror.serverWrote({
+    v: 1,
+    type: "file.update",
+    seq: 1,
+    path: "notes.txt",
+    content: "arrived after closing\n",
+    version: null,
+  });
+  await mirror.saved();
+  assert.equal(
+    await readFile(join(root, "mirror", "notes.txt"), "utf8").catch(() => null),
+    null,
+  );
+});
