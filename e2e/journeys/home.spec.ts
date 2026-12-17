@@ -53,9 +53,7 @@ homeTest(
         stranger.getByRole("heading", { name: "Open CoNotes from its link" }),
       ).toBeVisible();
       await expect(
-        stranger.getByText(
-          "This link was used or is too old. Run conotes open for a new one.",
-        ),
+        stranger.getByText("This link was used or is too old."),
       ).toBeVisible();
       await stranger.reload();
       await expect(

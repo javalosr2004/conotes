@@ -90,7 +90,7 @@ export async function startServer(options: {
         response,
         key === null
           ? {
-              refused: `This link was used or is too old. Run ${options.command} open for a new one.`,
+              refused: "This link was used or is too old.",
             }
           : { key },
       );

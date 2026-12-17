@@ -51,7 +51,7 @@ export function PlacesPage({
     return (
       <LocalLocked
         command={command}
-        lead={`${lockedReason()} Until it does, it cannot choose folders here.`}
+        lead={`${lockedReason()} Choosing folders here needs CoNotes opened in this browser first.`}
       />
     );
   }

@@ -160,8 +160,7 @@ test("an open code gives the key once, only to this app's page, and expires", as
   const used = await claim(code, server.url);
   assert.equal(used.status, 200);
   assert.deepEqual(localCodeRefusalSchema.parse(await used.json()), {
-    refused:
-      "This link was used or is too old. Run conotes open for a new one.",
+    refused: "This link was used or is too old.",
   });
   assert.notEqual(codeOf(server.openLink("/")), code);
   const again = localKeyAnswerSchema.parse(

@@ -127,6 +127,21 @@ export const homeLooks: Record<string, HomeLook> = {
     await stranger.getByRole("heading", { name: /from its link/ }).waitFor();
     return stranger;
   },
+  "home-link-used": async ({ home, browser, page }) => {
+    const link = home.link;
+    const claimed = page.waitForResponse((response) =>
+      response.url().endsWith("/api/local/key"),
+    );
+    await page.goto(link);
+    await claimed;
+    const stranger = await openContextPage(
+      browser,
+      page.viewportSize() ?? { width: 1440, height: 900 },
+    );
+    await stranger.goto(link);
+    await stranger.getByText(/was used or is too old/).waitFor();
+    return stranger;
+  },
   ...placesLooks,
   "home-switcher": async (look) => {
     const page = await withWorkspaces(look);

@@ -57,6 +57,11 @@ export const teamLooks: Record<string, TeamLook> = {
     await owner.getByRole("heading", { name: "Set up CoNotes" }).waitFor();
     return owner;
   },
+  "team-welcome": async (owner, team) => {
+    await setUpOwner(owner, team.setupLink);
+    await owner.getByText("Connect a computer.").waitFor();
+    return owner;
+  },
   "team-sign-in": async (owner, team) => {
     await setUpOwner(owner, team.setupLink);
     await openSwitcher(owner);

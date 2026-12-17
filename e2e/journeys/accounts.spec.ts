@@ -38,6 +38,9 @@ teamTest(
       await expect(ana.getByLabel("Setup code")).not.toHaveValue("");
       await expectAccessible(ana);
       await setUpOwner(ana, team.setupLink);
+      await expect(pageTitle(ana)).toHaveText("Welcome");
+      await expect(editor(ana)).toContainText("Invite people.");
+      await expect(editor(ana)).toContainText("Connect a computer.");
     });
 
     await teamTest.step("signing out and back in returns to work", async () => {
