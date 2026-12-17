@@ -1,8 +1,8 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { connect, hideSqliteWarning, serveTeam } from "@conotes/cli";
-import type { ConnectedRuntime } from "@conotes/cli";
+import { connect, hideSqliteWarning, serveTeam } from "conotes";
+import type { ConnectedRuntime } from "conotes";
 import { fakeCatalog, sourceToolBridge } from "@conotes/runtime";
 import { fakeAgent } from "./fakeAgent";
 

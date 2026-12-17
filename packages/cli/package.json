@@ -1,26 +1,35 @@
 {
-  "name": "@conotes/cli",
+  "name": "conotes",
   "version": "0.0.0",
-  "private": true,
+  "description": "A writing app where people and their own agents work on the same Markdown pages live",
   "type": "module",
   "bin": {
     "conotes": "./dist/conotes.mjs"
   },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
   "exports": {
     ".": "./src/index.ts"
   },
-  "scripts": {
-    "build": "esbuild src/bin.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/conotes.mjs --log-level=warning --external:bufferutil --external:utf-8-validate \"--banner:js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\""
+  "publishConfig": {
+    "exports": {
+      "./package.json": "./package.json"
+    }
   },
-  "dependencies": {
-    "@conotes/protocol": "workspace:*",
-    "@conotes/runtime": "workspace:*",
-    "@conotes/server": "workspace:*"
+  "scripts": {
+    "build": "esbuild src/bin.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/conotes.mjs --log-level=warning --external:bufferutil --external:utf-8-validate \"--banner:js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" && node -e \"const fs = require('node:fs'); fs.rmSync('dist/web', { recursive: true, force: true }); fs.cpSync('../web/dist', 'dist/web', { recursive: true })\""
   },
   "devDependencies": {
     "@conotes/core": "workspace:*",
+    "@conotes/protocol": "workspace:*",
+    "@conotes/runtime": "workspace:*",
+    "@conotes/server": "workspace:*",
     "@types/ws": "8.18.2",
-    "ws": "8.23.1",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "ws": "8.23.1"
   }
 }

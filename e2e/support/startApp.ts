@@ -1,7 +1,7 @@
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { serve } from "@conotes/cli";
+import { serve } from "conotes";
 import { fakeCatalog, sourceToolBridge } from "@conotes/runtime";
 import { claudeLikeAgent, fakeAgent } from "./fakeAgent";
 

@@ -7,7 +7,7 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "build": "pnpm --filter @conotes/web build && pnpm --filter @conotes/cli build",
+    "build": "pnpm --filter @conotes/web build && pnpm --filter conotes build",
     "conotes": "node packages/cli/dist/conotes.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
