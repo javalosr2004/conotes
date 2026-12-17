@@ -101,6 +101,7 @@
 .reply table {
   display: block;
   overflow-x: auto;
+  overflow-wrap: normal;
   border-collapse: collapse;
   font-size: 13px;
 }
@@ -227,6 +228,15 @@
   font-size: 13.5px;
 }
 
+.shown-title {
+  overflow-wrap: anywhere;
+}
+
+.edit-head .icon,
+.shown-title .icon {
+  flex: none;
+}
+
 .edit-title {
   flex: 1;
   min-width: 0;
@@ -320,6 +330,11 @@
   color: var(--accent);
 }
 
+.prompt-title span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .prompt-title strong {
   font-weight: 500;
 }
@@ -331,8 +346,12 @@
 }
 
 .button.answer {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 4px 10px;
   border: 1px solid var(--line);
-  padding: 0 10px;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 
 .button.answer.is-primary {

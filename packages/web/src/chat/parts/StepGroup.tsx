@@ -29,7 +29,9 @@ function StepLine({ step }: { step: StepPart }): ReactElement {
   return (
     <li className="step" data-status={step.status}>
       <Icon name={stepIcons[step.toolKind]} />
-      <span className="step-title">{step.title}</span>
+      <span className="step-title" title={step.title}>
+        {step.title}
+      </span>
       {step.status === "running" && (
         <span className="pulse" role="img" aria-label="Running" />
       )}
