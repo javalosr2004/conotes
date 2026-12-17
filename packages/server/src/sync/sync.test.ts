@@ -224,3 +224,32 @@ test("subscribing while the last subscriber leaves joins the live page", async (
   assert.equal(ana.text(), "Hi! from ben");
   await host.close();
 });
+
+test("a caret from too far behind is shown as no caret instead of mapped through every step", async () => {
+  const folder = await makeWorkspace({ "Notes.md": "Hello\n" });
+  const host = await WorkspaceHost.open(folder, never);
+  const id = pageIdAt(host, "Notes.md");
+  const ana = new TestClient(host, "ana");
+  const ben = new TestClient(host, "ben");
+  await ana.open(id);
+  await ben.open(id);
+  for (let batch = 0; batch < 200; batch += 1) {
+    for (const letter of "abc") ben.type(letter);
+    await ben.push();
+  }
+  const caret = async (version: number): Promise<unknown> => {
+    await ana.request({
+      v: 1,
+      type: "presence.update",
+      pageId: id,
+      version,
+      selection: { anchor: 1, head: 1 },
+    });
+    return ben
+      .last("presence.changed")
+      ?.peers.find((peer) => peer.clientId === "ana")?.selection;
+  };
+  assert.equal(await caret(0), null);
+  assert.deepEqual(await caret(102), { anchor: 1, head: 1 });
+  await host.close();
+});
