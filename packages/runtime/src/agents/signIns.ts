@@ -36,6 +36,7 @@ export interface SignInsOptions {
   runtimeId: () => string;
   privateKey: string;
   timeoutMs: number;
+  retryMs: number;
   host: (agent: string) => Promise<AgentHost>;
   methods: (agent: string) => SignInMethod[];
   changed: () => void;
@@ -103,7 +104,7 @@ function ended(attempt: Attempt): boolean {
 export class SignIns {
   private readonly attempts = new Map<string, Attempt>();
   private readonly waiters = new Map<string, Set<() => void>>();
-  private readonly signedInCount = new Map<string, number>();
+  private readonly wakes = new Map<string, number>();
 
   constructor(private readonly options: SignInsOptions) {}
 
@@ -128,9 +129,12 @@ export class SignIns {
     for (;;) {
       const since = this.generation(agent);
       try {
-        return await work();
+        const result = await work();
+        this.confirmSignedIn(agent, null);
+        return result;
       } catch (error) {
-        if (!isAuthRequired(error) || signal.aborted) throw error;
+        if (!isAuthRequired(error)) throw error;
+        if (signal.aborted) return null;
         needed();
         if (!(await this.wait(agent, since, signal))) return null;
       }
@@ -166,11 +170,10 @@ export class SignIns {
         },
         attempt.stop.signal,
       );
-      if (this.attempts.get(agent) !== attempt || ended(attempt)) return;
+      if (this.attempts.get(agent) !== attempt) return;
+      clearTimeout(attempt.timer);
       await this.options.signedIn(agent);
-      this.signedInCount.set(agent, this.generation(agent) + 1);
-      for (const wake of [...(this.waiters.get(agent) ?? [])]) wake();
-      this.finish(agent, attempt, { kind: "done" });
+      this.confirmSignedIn(agent, attempt);
     } catch (error) {
       this.finish(agent, attempt, {
         kind: "failed",
@@ -208,7 +211,25 @@ export class SignIns {
   }
 
   private generation(agent: string): number {
-    return this.signedInCount.get(agent) ?? 0;
+    return this.wakes.get(agent) ?? 0;
+  }
+
+  private wake(agent: string): void {
+    this.wakes.set(agent, this.generation(agent) + 1);
+    for (const woken of [...(this.waiters.get(agent) ?? [])]) woken();
+  }
+
+  private confirmSignedIn(agent: string, succeeded: Attempt | null): void {
+    const attempt = this.attempts.get(agent);
+    if (
+      attempt !== undefined &&
+      (attempt === succeeded || attempt.step.kind === "failed")
+    ) {
+      this.stop(attempt);
+      attempt.step = { kind: "done" };
+      this.options.changed();
+    }
+    this.wake(agent);
   }
 
   private wait(
@@ -227,10 +248,11 @@ export class SignIns {
       }
       const waiters = this.waiters.get(agent) ?? new Set();
       this.waiters.set(agent, waiters);
-      const settle = (signedIn: boolean): void => {
+      const settle = (again: boolean): void => {
+        clearTimeout(retry);
         waiters.delete(woken);
         signal.removeEventListener("abort", aborted);
-        resolve(signedIn);
+        resolve(again);
       };
       const woken = (): void => {
         settle(true);
@@ -238,6 +260,7 @@ export class SignIns {
       const aborted = (): void => {
         settle(false);
       };
+      const retry = setTimeout(woken, this.options.retryMs);
       waiters.add(woken);
       signal.addEventListener("abort", aborted, { once: true });
     });
@@ -309,12 +332,12 @@ export class SignIns {
     this.options.changed();
   }
 
-  private finish(agent: string, attempt: Attempt, step: SignInStep): boolean {
-    if (this.attempts.get(agent) !== attempt || ended(attempt)) return false;
+  private finish(agent: string, attempt: Attempt, step: SignInStep): void {
+    if (this.attempts.get(agent) !== attempt || ended(attempt)) return;
     this.stop(attempt);
     attempt.step = step;
     this.options.changed();
-    return true;
+    this.wake(agent);
   }
 
   private drop(agent: string): boolean {
@@ -322,6 +345,7 @@ export class SignIns {
     if (attempt === undefined) return false;
     this.attempts.delete(agent);
     this.stop(attempt);
+    this.wake(agent);
     return true;
   }
 

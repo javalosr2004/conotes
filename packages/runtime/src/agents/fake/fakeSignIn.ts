@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import {
   methods,
   RequestError,
@@ -8,10 +9,15 @@ import {
 } from "@agentclientprotocol/sdk";
 import { z } from "zod";
 
-export const fakeSignInSchema = z.strictObject({
-  key: z.string().min(1),
-  code: z.string().min(1),
-});
+const terminalFile = z.string().min(1);
+export const fakeSignInSchema = z.union([
+  z.strictObject({
+    key: z.string().min(1),
+    code: z.string().min(1),
+    terminalFile: terminalFile.optional(),
+  }),
+  z.strictObject({ terminalFile }),
+]);
 
 export type FakeSignIn = z.infer<typeof fakeSignInSchema>;
 
@@ -58,38 +64,48 @@ async function ask(
 
 export function fakeAuth(signIn: FakeSignIn | undefined): FakeAuth {
   let signedIn = signIn === undefined;
+  const web = signIn !== undefined && "key" in signIn ? signIn : undefined;
+  const terminal = {
+    type: "terminal",
+    id: "terminal",
+    name: "Sign in in a terminal",
+  } as const;
   return {
     authMethods:
       signIn === undefined
         ? []
-        : [
-            {
-              id: "api-key",
-              name: "Use an API key",
-              description: "Paste a key from the fake console.",
-            },
-            {
-              id: "browser",
-              name: "Sign in with a browser",
-              description:
-                "Open the sign-in page, then paste the code it shows.",
-            },
-            { type: "terminal", id: "terminal", name: "Sign in in a terminal" },
-          ],
+        : web === undefined
+          ? [terminal]
+          : [
+              {
+                id: "api-key",
+                name: "Use an API key",
+                description: "Paste a key from the fake console.",
+              },
+              {
+                id: "browser",
+                name: "Sign in with a browser",
+                description:
+                  "Open the sign-in page, then paste the code it shows.",
+              },
+              terminal,
+            ],
     required: () => {
-      if (!signedIn) throw RequestError.authRequired();
+      const file = signIn?.terminalFile;
+      if (signedIn || (file !== undefined && existsSync(file))) return;
+      throw RequestError.authRequired();
     },
     authenticate: async (client, requestId, methodId) => {
       if (signIn === undefined) return;
-      if (methodId === "api-key") {
+      if (web !== undefined && methodId === "api-key") {
         const key = await ask(client, requestId, "Paste your Fake API key.", {
           name: "key",
           title: "API key",
         });
-        if (key !== signIn.key) {
+        if (key !== web.key) {
           throw new RequestError(refusedCode, "That API key was not accepted");
         }
-      } else if (methodId === "browser") {
+      } else if (web !== undefined && methodId === "browser") {
         await client.request(methods.client.elicitation.create, {
           requestId,
           mode: "url",
@@ -103,7 +119,7 @@ export function fakeAuth(signIn: FakeSignIn | undefined): FakeAuth {
           "Paste the code the sign-in page shows.",
           { name: "code", title: "Code" },
         );
-        if (code !== signIn.code) {
+        if (code !== web.code) {
           throw new RequestError(refusedCode, "That code was not accepted");
         }
       } else {

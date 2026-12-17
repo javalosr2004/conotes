@@ -53,7 +53,7 @@ export class RuntimeHarness {
 
   async restart(
     agents: Record<string, FakeAgent>,
-    options: { signInTimeoutMs?: number } = {},
+    options: { signInTimeoutMs?: number; signInRetryMs?: number } = {},
   ): Promise<Runtime> {
     await this.runtime?.close();
     this.runtime = await Runtime.start({
