@@ -28,6 +28,9 @@ export function Home({
 }): ReactElement {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [open, setOpen] = useState<Open>("none");
+  const [renamed, setRenamed] = useState<{ id: string; from: string } | null>(
+    null,
+  );
   const [settingsFor] = useState(() =>
     new URLSearchParams(window.location.search).get("server"),
   );
@@ -74,6 +77,9 @@ export function Home({
   }
   const { view: home } = loaded;
   const firstRun = home.workspaces.length === 0 && home.servers.length === 0;
+  const renamedAs =
+    home.workspaces.find((workspace) => workspace.id === renamed?.id)?.name ??
+    null;
   const creating = open === "create" || (firstRun && open !== "join");
 
   return (
@@ -91,37 +97,51 @@ export function Home({
         )}
       </header>
 
-      {home.workspaces.length > 0 && (
-        <ul className="home-list" aria-label="Workspaces on this computer">
-          {home.workspaces.map((workspace) => (
-            <WorkspaceRow
-              key={workspace.id}
-              workspace={workspace}
-              homeFolder={home.homeFolder}
-              onOpen={onOpen}
-              onForgot={refresh}
-            />
-          ))}
-        </ul>
+      {renamedAs !== null && renamed !== null && (
+        <p className="home-notice" role="status">
+          Opened “{renamed.from}” as “{renamedAs}”, because you already have a
+          workspace called “{renamed.from}”.
+        </p>
       )}
 
-      {home.servers.length > 0 && (
-        <section className="home-section" aria-labelledby="servers-title">
-          <h2 id="servers-title" className="home-section-title">
-            Team servers
+      {home.workspaces.length > 0 && (
+        <section className="home-section" aria-labelledby="local-title">
+          <h2 id="local-title" className="home-section-title">
+            On this computer
           </h2>
-          <ul className="home-list" aria-label="Team servers">
-            {home.servers.map((server) => (
-              <ServerRow
-                key={server.server}
-                server={server}
-                settingsFirst={server.server === settingsFor}
-                onChanged={refresh}
+          <ul className="home-list" aria-label="Workspaces on this computer">
+            {home.workspaces.map((workspace) => (
+              <WorkspaceRow
+                key={workspace.id}
+                workspace={workspace}
+                homeFolder={home.homeFolder}
+                onOpen={onOpen}
+                onForgot={refresh}
               />
             ))}
           </ul>
         </section>
       )}
+
+      {home.servers.map((server) => {
+        const host = new URL(server.server).host;
+        return (
+          <section
+            key={server.server}
+            className="home-section"
+            aria-label={`On ${host}`}
+          >
+            <h2 className="home-section-title">{host}</h2>
+            <ul className="home-list">
+              <ServerRow
+                server={server}
+                settingsFirst={server.server === settingsFor}
+                onChanged={refresh}
+              />
+            </ul>
+          </section>
+        );
+      })}
 
       {creating ? (
         <CreateWorkspace
@@ -191,7 +211,14 @@ export function Home({
           onChoose={async (folder) => {
             const answer = await workspaceFrom("/api/home/open", { folder });
             if (!answer.ok) return answer.error.message;
-            onOpen(answer.value);
+            const { workspaceId, renamedFrom } = answer.value;
+            if (renamedFrom === undefined) {
+              onOpen(workspaceId);
+              return null;
+            }
+            setRenamed({ id: workspaceId, from: renamedFrom });
+            setOpen("none");
+            await refresh();
             return null;
           }}
           onClose={() => {

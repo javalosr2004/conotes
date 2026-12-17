@@ -86,6 +86,13 @@ export const homeLooks: Record<string, HomeLook> = {
     await page.getByLabel("Name").waitFor();
     return page;
   },
+  "home-name-taken": async (look) => {
+    const page = await withWorkspaces(look);
+    await page.getByRole("button", { name: "New workspace" }).click();
+    await page.getByLabel("Name").fill("Garden");
+    await page.getByText("You already have a workspace called").waitFor();
+    return page;
+  },
   "home-join": async (look) => {
     const page = await withWorkspaces(look);
     await page.getByRole("button", { name: "Join a team server" }).click();

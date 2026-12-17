@@ -40,7 +40,7 @@ function homeItems(workspace: Workspace): MenuItem[] {
       id: "all-workspaces",
       label: "All workspaces…",
       icon: "list",
-      section: "This computer",
+      section: "On this computer",
       onSelect: home.showAll,
     },
   ];
@@ -62,7 +62,11 @@ export function WorkspaceSwitcher({ name }: { name: string }): ReactElement {
         id: item.id,
         label: item.name,
         ...(local ? {} : { icon: item.private ? "lock" : "people" }),
-        ...(item.private ? {} : { section: "Teamspaces" }),
+        ...(local
+          ? { section: "On this computer" }
+          : item.private
+            ? {}
+            : { section: "Teamspaces" }),
         checked: item.id === workspace.id,
         onSelect: () => {
           if (item.id !== workspace.id) switchTo?.(item.id);

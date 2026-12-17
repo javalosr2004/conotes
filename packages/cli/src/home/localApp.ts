@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
-import type { HomeView } from "@conotes/protocol";
+import { workspaceNameKey } from "@conotes/protocol";
+import type { HomeView, WorkspaceRef } from "@conotes/protocol";
 import {
   ComputerSettings,
   listFolder,
@@ -17,7 +18,7 @@ import { openLocalWorkspace } from "./localWorkspace";
 import type { LocalWorkspace } from "./localWorkspace";
 import {
   folderToOpen,
-  giveNewWorkspaceId,
+  settleWorkspaceFile,
   makeWorkspaceFolder,
   refuseUnsafeFolder,
   statOrNull,
@@ -57,6 +58,7 @@ export async function startLocalApp(
   const defaultLocation = join(options.home, "CoNotes");
   const list = await WorkspaceList.load(options.home);
   const opened = new Map<string, Promise<LocalWorkspace>>();
+  const renamed = new Map<string, string>();
   const servers = new JoinedServers({
     home: options.home,
     computer: await ComputerSettings.of(options.home),
@@ -72,14 +74,18 @@ export async function startLocalApp(
     const opening = (async () => {
       const id = await workspaceIdIn(folder);
       const listed = id === null ? null : list.byId(id);
-      if (
+      const newId =
         listed !== null &&
         listed.folder !== folder &&
-        (await workspaceIdIn(listed.folder)) === id
-      ) {
-        await giveNewWorkspaceId(folder);
-      }
-      return openLocalWorkspace(folder, {
+        (await workspaceIdIn(listed.folder)) === id;
+      const renamedFrom = await settleWorkspaceFile(folder, {
+        newId,
+        takenNames: list
+          .all()
+          .filter((item) => item.folder !== folder && (newId || item.id !== id))
+          .map((item) => item.name),
+      });
+      const workspace = await openLocalWorkspace(folder, {
         home: options.home,
         toolBridge: options.toolBridge,
         catalog: options.catalog,
@@ -91,6 +97,8 @@ export async function startLocalApp(
           `Another CoNotes (process ${String(error.pid)}) has this workspace open. Close it there, then try again.`,
         );
       });
+      if (renamedFrom !== null) renamed.set(workspace.host.id, renamedFrom);
+      return workspace;
     })();
     opened.set(folder, opening);
     opening.catch(() => opened.delete(folder));
@@ -121,8 +129,15 @@ export async function startLocalApp(
     );
     await refuseUnsafeFolder(folder, options.home, mirrors);
   };
-  const openExisting = async (folder: string): Promise<string> =>
-    (await openFolder(await folderToOpen(folder, refuse))).host.id;
+  const openExisting = async (folder: string): Promise<WorkspaceRef> => {
+    const workspaceId = (await openFolder(await folderToOpen(folder, refuse)))
+      .host.id;
+    const renamedFrom = renamed.get(workspaceId);
+    renamed.delete(workspaceId);
+    return renamedFrom === undefined
+      ? { workspaceId }
+      : { workspaceId, renamedFrom };
+  };
   const home: LocalHome = {
     workspaces: () =>
       list
@@ -136,7 +151,10 @@ export async function startLocalApp(
       homeFolder: options.home,
       here: options.here,
       defaultLocation,
-      suggestedName: await suggestedName(defaultLocation),
+      suggestedName: await suggestedName(
+        defaultLocation,
+        list.all().map((item) => item.name),
+      ),
       workspaces: await Promise.all(
         list.all().map(async (item) => ({
           id: item.id,
@@ -148,6 +166,18 @@ export async function startLocalApp(
       servers: servers.view(),
     }),
     createWorkspace: async (request) => {
+      const taken = list
+        .all()
+        .some(
+          (item) =>
+            workspaceNameKey(item.name) === workspaceNameKey(request.name),
+        );
+      if (taken) {
+        throw new ApiRefusal(
+          "conflict",
+          `You already have a workspace called “${request.name.trim()}”. Choose another name.`,
+        );
+      }
       const folder = await makeWorkspaceFolder(
         request.location,
         request.name,
@@ -187,7 +217,7 @@ export async function startLocalApp(
       key: await readOrCreateBrowserKey(options.home),
     });
     await servers.start(`${server.url}/`);
-    const start = startFolder === null ? "/" : `/w/${startFolder}`;
+    const start = startFolder === null ? "/" : `/w/${startFolder.workspaceId}`;
     const address = await rememberAddress(options.home, server.url);
     return {
       ...server,

@@ -54,9 +54,10 @@ function migrate(db: DatabaseSync): void {
   if (applied > migrations.length) {
     throw new Error("This database was made by a newer version of CoNotes");
   }
-  migrations.slice(applied).forEach((sql, index) => {
+  migrations.slice(applied).forEach((step, index) => {
     inTransaction(db, () => {
-      db.exec(sql);
+      if (typeof step === "string") db.exec(step);
+      else step(db);
       db.exec(`PRAGMA user_version = ${String(applied + index + 1)}`);
     });
   });

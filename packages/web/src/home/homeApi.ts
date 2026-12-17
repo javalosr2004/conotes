@@ -7,6 +7,7 @@ import type {
   FolderAnswer,
   FolderListRequest,
   HomeView,
+  WorkspaceRef,
 } from "@conotes/protocol";
 import { anything, askServer } from "../accounts/accountApi";
 import type { Answer } from "../accounts/accountApi";
@@ -28,12 +29,11 @@ export async function listFolders(
     : { kind: "failed", message: answer.error.message };
 }
 
-export async function workspaceFrom(
+export function workspaceFrom(
   path: "/api/home/workspaces" | "/api/home/open",
   body: unknown,
-): Promise<Answer<string>> {
-  const answer = await askServer(path, body, workspaceRefSchema);
-  return answer.ok ? { ok: true, value: answer.value.workspaceId } : answer;
+): Promise<Answer<WorkspaceRef>> {
+  return askServer(path, body, workspaceRefSchema);
 }
 
 export function askHome(

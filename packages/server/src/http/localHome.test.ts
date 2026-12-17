@@ -56,7 +56,7 @@ async function setUp() {
     },
     openFolder: (request) => {
       calls.push(`open ${request.folder}`);
-      return Promise.resolve(garden.id);
+      return Promise.resolve({ workspaceId: garden.id });
     },
     forgetWorkspace: (workspaceId) => {
       calls.push(`forget ${workspaceId}`);

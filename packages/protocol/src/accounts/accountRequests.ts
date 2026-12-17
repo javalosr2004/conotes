@@ -72,6 +72,7 @@ export const joinLinkRequestSchema = linkTokenSchema.extend({
 
 export const workspaceRefSchema = z.strictObject({
   workspaceId: workspaceIdSchema,
+  renamedFrom: z.string().min(1).max(200).optional(),
 });
 
 export const workspaceNameSchema = z

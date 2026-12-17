@@ -185,6 +185,27 @@ homeTest(
         await expect(row(page, "Garden")).toBeVisible();
       },
     );
+
+    await homeTest.step(
+      "a name already on this computer is pointed out, with the next free one",
+      async () => {
+        await expect(
+          page.getByRole("heading", { name: "On this computer" }),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "New workspace" }).click();
+        const name = page.getByLabel("Name");
+        await name.fill("garden");
+        await expect(
+          page.getByText("You already have a workspace called “garden”."),
+        ).toBeVisible();
+        await expectAccessible(page);
+        await page.getByRole("button", { name: "Name it “garden 2”" }).click();
+        await expect(name).toHaveValue("garden 2");
+        await expect(
+          page.getByText("You already have a workspace called"),
+        ).toHaveCount(0);
+      },
+    );
   },
 );
 

@@ -229,6 +229,7 @@ export {
   type FolderListRequest,
   type FolderListing,
 } from "./home/folders";
+export { freeWorkspaceName, workspaceNameKey } from "./accounts/workspaceNames";
 export {
   homeViewSchema,
   homeWorkspaceSchema,

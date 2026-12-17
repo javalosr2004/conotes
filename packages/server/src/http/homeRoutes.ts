@@ -14,6 +14,7 @@ import type {
   NewWorkspaceRequest,
   OpenFolderRequest,
   ServerSettingsRequest,
+  WorkspaceRef,
 } from "@conotes/protocol";
 import type { WorkspaceSummary } from "../socket/acceptSockets";
 import type { WorkspaceHost } from "../workspace/workspaceHost";
@@ -24,7 +25,7 @@ export interface LocalHome {
   open: (workspaceId: string) => Promise<WorkspaceHost | null>;
   view: () => Promise<HomeView>;
   createWorkspace: (request: NewWorkspaceRequest) => Promise<string>;
-  openFolder: (request: OpenFolderRequest) => Promise<string>;
+  openFolder: (request: OpenFolderRequest) => Promise<WorkspaceRef>;
   forgetWorkspace: (workspaceId: string) => Promise<void>;
   listFolder: (request: FolderListRequest) => Promise<FolderAnswer>;
   joinServer: (server: string) => Promise<void>;
@@ -56,9 +57,9 @@ export async function answerHomeRequest(
     }
     case "/api/home/open": {
       const body = await readJson(request, openFolderRequestSchema);
-      const workspaceId = await home.openFolder(body);
+      const opened = await home.openFolder(body);
       relist();
-      sendJson(response, { workspaceId });
+      sendJson(response, opened);
       return;
     }
     case "/api/home/forget": {

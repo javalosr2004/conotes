@@ -1,7 +1,34 @@
+import type { DatabaseSync } from "node:sqlite";
+import { freeWorkspaceName } from "@conotes/protocol";
+import { textOf } from "./database";
+
 const roles = "'owner', 'editor', 'commenter', 'viewer'";
 const pageRoles = "'editor', 'commenter', 'viewer'";
 
-export const migrations: readonly string[] = [
+function renameSharedDuplicates(db: DatabaseSync): void {
+  const rows = db
+    .prepare(
+      "SELECT id, name FROM workspaces WHERE private_to IS NULL ORDER BY created_at, id",
+    )
+    .all();
+  const kept: string[] = ["Private"];
+  for (const row of rows) {
+    const name = textOf(row, "name");
+    const free = freeWorkspaceName(name, kept);
+    if (free !== name) {
+      db.prepare("UPDATE workspaces SET name = ? WHERE id = ?").run(
+        free,
+        textOf(row, "id"),
+      );
+    }
+    kept.push(free);
+  }
+  db.exec(
+    "CREATE UNIQUE INDEX shared_workspace_names ON workspaces (lower(trim(name))) WHERE private_to IS NULL",
+  );
+}
+
+export const migrations: readonly (string | ((db: DatabaseSync) => void))[] = [
   `
   CREATE TABLE users (
     id TEXT PRIMARY KEY,
@@ -102,4 +129,5 @@ export const migrations: readonly string[] = [
   ALTER TABLE workspaces ADD COLUMN folder_made INTEGER NOT NULL DEFAULT 0
     CHECK (folder_made IN (0, 1));
   `,
+  renameSharedDuplicates,
 ];

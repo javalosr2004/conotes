@@ -10,7 +10,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { workspaceFileSchema } from "@conotes/protocol";
+import { freeWorkspaceName, workspaceFileSchema } from "@conotes/protocol";
 import type { WorkspaceFile } from "@conotes/protocol";
 import { ApiRefusal } from "@conotes/server";
 
@@ -42,24 +42,39 @@ export async function workspaceIdIn(folder: string): Promise<string | null> {
   return (await workspaceFileIn(folder))?.id ?? null;
 }
 
-export async function giveNewWorkspaceId(folder: string): Promise<void> {
+export async function settleWorkspaceFile(
+  folder: string,
+  change: { newId: boolean; takenNames: readonly string[] },
+): Promise<string | null> {
   const file = await workspaceFileIn(folder);
-  if (file === null) return;
+  if (file === null) return null;
+  const name = freeWorkspaceName(file.name, change.takenNames);
+  if (!change.newId && name === file.name) return null;
   const path = join(folder, ".conotes", "workspace.json");
   const temporary = `${path}.${randomUUID()}`;
-  const changed: WorkspaceFile = { ...file, id: randomUUID() };
+  const changed: WorkspaceFile = {
+    ...file,
+    id: change.newId ? randomUUID() : file.id,
+    name,
+  };
   await writeFile(temporary, `${JSON.stringify(changed, null, 2)}\n`);
   await rename(temporary, path);
+  return name === file.name ? null : file.name;
 }
 
 export async function workspaceAt(folder: string): Promise<string | null> {
   return (await workspaceIdIn(folder)) === null ? null : folder;
 }
 
-export async function suggestedName(location: string): Promise<string> {
-  for (let count = 1; ; count += 1) {
-    const name = count === 1 ? "My notes" : `My notes ${String(count)}`;
+export async function suggestedName(
+  location: string,
+  takenNames: readonly string[],
+): Promise<string> {
+  const taken = [...takenNames];
+  for (;;) {
+    const name = freeWorkspaceName("My notes", taken);
     if ((await statOrNull(join(location, name))) === null) return name;
+    taken.push(name);
   }
 }
 

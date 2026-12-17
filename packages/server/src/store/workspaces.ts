@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import {
+  freeWorkspaceName,
   pageRoleSchema,
   roleSchema,
   type PageRole,
@@ -37,6 +38,14 @@ function workspaceFrom(row: Row): WorkspaceRecord {
   };
 }
 
+export class WorkspaceNameTaken extends Error {
+  constructor(taken: string) {
+    super(
+      `There is already a teamspace called “${taken}” here. Choose another name.`,
+    );
+  }
+}
+
 export class Workspaces {
   constructor(
     private readonly db: DatabaseSync,
@@ -45,6 +54,13 @@ export class Workspaces {
 
   create(name: string, ownerId: string): WorkspaceRecord {
     return inTransaction(this.db, () => {
+      const taken = this.db
+        .prepare("SELECT name FROM workspaces WHERE private_to IS NULL")
+        .all()
+        .map((row) => textOf(row, "name"));
+      if (freeWorkspaceName(name, ["Private", ...taken]) !== name.trim()) {
+        throw new WorkspaceNameTaken(name.trim());
+      }
       const workspace = { id: randomUUID(), name, private: false };
       this.db
         .prepare(

@@ -16,6 +16,7 @@ import { after, test } from "node:test";
 import {
   folderAnswerSchema,
   homeViewSchema,
+  workspaceFileSchema,
   workspaceRefSchema,
   workspacesFileSchema,
 } from "@conotes/protocol";
@@ -24,7 +25,7 @@ import { sourceToolBridge } from "@conotes/runtime";
 import type { WebSocket } from "ws";
 import { startLocalApp } from "./home/localApp";
 import type { LocalApp } from "./home/localApp";
-import { workspaceAt } from "./home/workspaceFolders";
+import { statOrNull, workspaceAt } from "./home/workspaceFolders";
 import { Tab } from "./testing/agentTabs";
 import { localKeyFrom } from "./testing/localKey";
 
@@ -291,14 +292,76 @@ test("a copied workspace folder opens beside the original with its own id", asyn
   await cp(join(where.home, "CoNotes", "Notes"), copy, { recursive: true });
   const opened = await post("/api/home/open", { folder: copy });
   assert.equal(opened.status, 200);
-  const { workspaceId } = workspaceRefSchema.parse(await opened.json());
+  const { workspaceId, renamedFrom } = workspaceRefSchema.parse(
+    await opened.json(),
+  );
   assert.notEqual(workspaceId, original);
+  assert.equal(renamedFrom, "Notes");
   assert.deepEqual(
-    (await view()).workspaces.map((item) => [item.id, item.folder]).toSorted(),
+    (await view()).workspaces
+      .map((item) => [item.id, item.name, item.folder])
+      .toSorted(),
     [
-      [original, join(where.home, "CoNotes", "Notes")],
-      [workspaceId, copy],
+      [original, "Notes", join(where.home, "CoNotes", "Notes")],
+      [workspaceId, "Notes 2", copy],
     ].toSorted(),
+  );
+});
+
+test("local workspace names are unique: a taken name is refused and the next free one suggested", async () => {
+  const where = await place();
+  const { post, view, created } = await open(where);
+  await created({ name: "My notes", location: join(where.home, "CoNotes") });
+  await created({ name: "My notes 2", location: where.here });
+  assert.equal((await view()).suggestedName, "My notes 3");
+  for (const name of ["My notes", " my NOTES "]) {
+    const refused = await post("/api/home/workspaces", {
+      name,
+      location: where.here,
+    });
+    assert.equal(refused.status, 409);
+    assert.match(
+      JSON.stringify(await refused.json()),
+      /You already have a workspace called/,
+    );
+  }
+  assert.equal(await statOrNull(join(where.here, "My notes")), null);
+});
+
+test("an opened folder whose name is taken is renamed once, in its workspace.json", async () => {
+  const where = await place();
+  const { post, view, created } = await open(where);
+  await created({ name: "Plans", location: join(where.home, "CoNotes") });
+  const other = join(where.here, "Elsewhere");
+  await mkdir(join(other, ".conotes"), { recursive: true });
+  await writeFile(
+    join(other, ".conotes", "workspace.json"),
+    JSON.stringify({
+      id: "9b2f7c0e-3d4a-4f6b-8a1c-2e5d7f9a0b11",
+      name: "plans",
+      formatVersion: 2,
+    }),
+  );
+  const opened = workspaceRefSchema.parse(
+    await (await post("/api/home/open", { folder: other })).json(),
+  );
+  assert.deepEqual(opened, {
+    workspaceId: "9b2f7c0e-3d4a-4f6b-8a1c-2e5d7f9a0b11",
+    renamedFrom: "plans",
+  });
+  const file = workspaceFileSchema.parse(
+    JSON.parse(
+      await readFile(join(other, ".conotes", "workspace.json"), "utf8"),
+    ),
+  );
+  assert.equal(file.name, "plans 2");
+  const again = workspaceRefSchema.parse(
+    await (await post("/api/home/open", { folder: other })).json(),
+  );
+  assert.deepEqual(again, { workspaceId: opened.workspaceId });
+  assert.deepEqual(
+    (await view()).workspaces.map((item) => item.name).toSorted(),
+    ["Plans", "plans 2"],
   );
 });
 

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ReactElement } from "react";
+import { freeWorkspaceName } from "@conotes/protocol";
 import type { HomeView } from "@conotes/protocol";
 import { FormError, textOf } from "../accounts/AccountCard";
 import { useFormSubmit } from "../accounts/useFormSubmit";
@@ -29,10 +30,12 @@ export function CreateWorkspace({
       location,
     });
     if (!answer.ok) return answer.error.message;
-    onCreated(answer.value);
+    onCreated(answer.value.workspaceId);
     return null;
   });
   const short = (path: string): string => shortPath(path, view.homeFolder);
+  const names = view.workspaces.map((workspace) => workspace.name);
+  const free = name.trim() === "" ? name : freeWorkspaceName(name, names);
   const places: MenuItem[] = [
     {
       id: "default",
@@ -85,6 +88,20 @@ export function CreateWorkspace({
           }}
         />
       </label>
+      {free !== name.trim() && (
+        <p className="home-name-taken" role="status">
+          You already have a workspace called “{name.trim()}”.{" "}
+          <button
+            type="button"
+            className="button home-where-change"
+            onClick={() => {
+              setName(free);
+            }}
+          >
+            Name it “{free}”
+          </button>
+        </p>
+      )}
       <div className="home-where">
         <p className="home-where-text">
           <span className="home-where-label">Saved in </span>

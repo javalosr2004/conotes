@@ -10,6 +10,7 @@ import {
   RateLimit,
 } from "../accounts/rateLimit";
 import { ApiRefusal, sendRefusal } from "../http/apiMessages";
+import { WorkspaceNameTaken } from "../store/workspaces";
 import { respondWithWebApp } from "../http/webAppFiles";
 import { answerWebhook } from "../http/webhooks";
 import { respondWithWorkspaceFile } from "../http/workspaceFiles";
@@ -158,7 +159,14 @@ export async function startTeamServer(
     runtimeLinks: runtimeLinks(store, open),
     open,
     makeWorkspace: async (name, ownerId) => {
-      const workspace = store.workspaces.create(name, ownerId);
+      const workspace = (() => {
+        try {
+          return store.workspaces.create(name, ownerId);
+        } catch (error) {
+          if (!(error instanceof WorkspaceNameTaken)) throw error;
+          throw new ApiRefusal("conflict", error.message);
+        }
+      })();
       await makeWorkspaceFolder(store, dataFolder, workspace.id);
       return workspace;
     },
