@@ -13,11 +13,10 @@ import { now } from "../chats/chatBook";
 import type { LivePage } from "../sync/livePage";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
-import { canCommentAs } from "@conotes/core";
+import { anchorAt, canCommentAs, findAnchor, findText } from "@conotes/core";
 import { turnRoleAt } from "../agents/agentContext";
 import type { AgentContext, RunningTurn } from "../agents/agentContext";
-import { anchorAt, findAnchor, findText } from "../agents/docText";
-import type { Range } from "../agents/docText";
+import type { Range } from "@conotes/core";
 import { readThreads, threadPageIds, writeThreads } from "./threadFiles";
 
 type Of<T extends ClientMessage["type"]> = Extract<ClientMessage, { type: T }>;

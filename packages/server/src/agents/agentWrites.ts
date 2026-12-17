@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
-import { isMarkdownName, readPage } from "@conotes/core";
+import { findText, isMarkdownName, readPage } from "@conotes/core";
+import type { Range } from "@conotes/core";
 import type {
   RuntimeToServerMessage,
   ServerToRuntimeMessage,
@@ -22,8 +23,6 @@ import type { AgentContext, PageRef, RunningTurn } from "./agentContext";
 import type { MirrorOwner } from "../mirror/mirrorFeed";
 import { sha256Of } from "../mirror/mirrorIndex";
 import { now } from "../chats/chatBook";
-import { findText } from "./docText";
-import type { Range } from "./docText";
 import type { TurnChanges } from "./turnChanges";
 import { snapshotBeforeTurn } from "./turnHistory";
 

@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { isArtifactPath, readPage, schema, writePage } from "@conotes/core";
+import {
+  findText,
+  isArtifactPath,
+  readPage,
+  schema,
+  writePage,
+} from "@conotes/core";
 import type { PageSource } from "@conotes/core";
 import type { RuntimeToServerMessage, ServerMessage } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
@@ -13,7 +19,6 @@ import type { Subscriber } from "../sync/livePages";
 import { turnAuthor, turnRoleAt, writeRefusal } from "./agentContext";
 import type { AgentContext, PageRef, RunningTurn } from "./agentContext";
 import type { AgentWrites } from "./agentWrites";
-import { findText } from "./docText";
 
 type Of<T extends RuntimeToServerMessage["type"]> = Extract<
   RuntimeToServerMessage,

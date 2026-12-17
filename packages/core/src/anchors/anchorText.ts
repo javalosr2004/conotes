@@ -7,6 +7,8 @@ export interface Range {
   to: number;
 }
 
+export const objectMark = "\uFFFC";
+
 export interface DocText {
   text: string;
   positions: number[];
@@ -15,12 +17,20 @@ export interface DocText {
 export function docText(doc: Node): DocText {
   let text = "";
   const positions: number[] = [];
+  const separate = (pos: number): void => {
+    if (text === "") return;
+    text += "\n";
+    positions.push(pos);
+  };
   doc.descendants((node, pos) => {
-    if (!node.isTextblock) return true;
-    if (text !== "") {
-      text += "\n";
+    if (node.isBlock && node.isLeaf) {
+      separate(pos);
+      text += objectMark;
       positions.push(pos);
+      return false;
     }
+    if (!node.isTextblock) return true;
+    separate(pos);
     node.forEach((child, offset) => {
       const start = pos + 1 + offset;
       if (child.isText) {
@@ -30,7 +40,7 @@ export function docText(doc: Node): DocText {
           positions.push(start + index);
         }
       } else {
-        text += "￼";
+        text += objectMark;
         positions.push(start);
       }
     });
@@ -105,11 +115,23 @@ export function anchorAt(doc: Node, range: Range): CommentAnchor {
   const flat = docText(doc);
   const start = flat.positions.findIndex((pos) => pos >= range.from);
   const end = flat.positions.findIndex((pos) => pos >= range.to);
-  const from = start === -1 ? flat.text.length : start;
-  const to = Math.max(from + 1, end === -1 ? flat.text.length : end);
+  let from = start === -1 ? flat.text.length : start;
+  let to = Math.max(from + 1, end === -1 ? flat.text.length : end);
+  while (to - from > 1 && flat.text[from] === "\n") from += 1;
+  while (to - from > 1 && flat.text[to - 1] === "\n") to -= 1;
   return {
     quote: flat.text.slice(from, to),
     before: flat.text.slice(Math.max(0, from - anchorContextLength), from),
     after: flat.text.slice(to, to + anchorContextLength),
   };
+}
+
+export function anchorOf(doc: Node, range: Range): CommentAnchor | null {
+  const { positions } = docText(doc);
+  const covered = positions
+    .slice(0, -1)
+    .some((pos) => pos >= range.from && pos < range.to);
+  if (!covered) return null;
+  const anchor = anchorAt(doc, range);
+  return anchor.quote.trim() === "" ? null : anchor;
 }

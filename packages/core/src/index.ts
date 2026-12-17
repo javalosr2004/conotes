@@ -57,3 +57,12 @@ export {
   roleOnPage,
 } from "./access/access";
 export type { Access, PageRule } from "./access/access";
+export {
+  anchorAt,
+  anchorOf,
+  docText,
+  findAnchor,
+  findText,
+  objectMark,
+} from "./anchors/anchorText";
+export type { DocText, Range } from "./anchors/anchorText";
