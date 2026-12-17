@@ -41,6 +41,7 @@ export {
 export { pair, type PairingPrompt } from "./connect/pairing";
 export { linkToServer, type ServerLink } from "./connect/serverLink";
 export { listFolder } from "./folders/listFolder";
+export { unsafeFolderReason } from "./folders/unsafeFolder";
 export { readOwnerOnly } from "./settings/jsonFile";
 export { writeOwnerOnly } from "./connect/connections";
 export { PlacesStore } from "./places/placesStore";

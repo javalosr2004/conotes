@@ -1,3 +1,4 @@
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import {
@@ -50,9 +51,36 @@ homeTest(
     });
 
     await homeTest.step(
+      "the home folder, hidden and system folders cannot be picked",
+      async () => {
+        await mkdir(join(homeApp.home, ".ssh"), { recursive: true });
+        await placesChip(page).click();
+        await placesDialog(page)
+          .getByRole("button", { name: "Add folder…" })
+          .click();
+        const browser = page.getByRole("dialog", { name: "Add a folder" });
+        const add = browser.getByRole("button", { name: "Add this folder" });
+        await expect(add).toBeDisabled();
+        await expect(add).toHaveAccessibleDescription(
+          "Open a folder inside your home folder to add it.",
+        );
+        await browser.getByLabel("Show hidden folders").check();
+        await browser
+          .getByRole("button", { name: ".ssh", exact: true })
+          .click();
+        await add.click();
+        await expect(browser.getByRole("alert")).toHaveText(
+          "CoNotes does not use hidden or system folders, such as ~/.ssh. Choose another folder.",
+        );
+        await expectAccessible(page);
+        await browser.getByRole("button", { name: "Close" }).click();
+        await expect(placesDialog(page).getByText("~/.ssh")).toHaveCount(0);
+      },
+    );
+
+    await homeTest.step(
       "the first folder picked becomes the workspace's, and that can be undone",
       async () => {
-        await placesChip(page).click();
         await pickFolder(page, ["code", "app"]);
         const dialog = placesDialog(page);
         await expect(dialog.getByRole("status")).toHaveText(

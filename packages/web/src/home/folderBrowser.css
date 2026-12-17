@@ -119,6 +119,14 @@
   display: none;
 }
 
+.folder-refused {
+  flex-basis: 100%;
+  order: -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .folder-hidden {
   display: flex;
   flex: 1;

@@ -8,7 +8,7 @@ export interface Places {
   view: PlacesView | null;
   problem: string | null;
   madeDefault: boolean;
-  apply: (change: PlacesChange) => void;
+  apply: (change: PlacesChange) => Promise<string | null>;
 }
 
 function useOnReturn(again: () => void): void {
@@ -35,9 +35,9 @@ export function usePlaces(scope: PickFor): Places {
   }>({ key, view: null, problem: null, madeDefault: false });
 
   const ask = useCallback(
-    (change: PlacesChange | null) => {
+    async (change: PlacesChange | null): Promise<string | null> => {
       const request = { ...scope, pages: [...scope.pages], change };
-      void askPlaces(request).then((answer) => {
+      return askPlaces(request).then((answer) => {
         setState((before) =>
           answer.kind === "shown"
             ? {
@@ -46,15 +46,18 @@ export function usePlaces(scope: PickFor): Places {
                 problem: null,
                 madeDefault: answer.madeDefault,
               }
-            : { ...before, key, problem: answer.message },
+            : change === null
+              ? { ...before, key, problem: answer.message }
+              : before,
         );
+        return answer.kind === "shown" ? null : answer.message;
       });
     },
     [key, scope],
   );
 
   const refresh = useCallback(() => {
-    ask(null);
+    void ask(null);
   }, [ask]);
   useEffect(refresh, [refresh]);
   useOnReturn(refresh);

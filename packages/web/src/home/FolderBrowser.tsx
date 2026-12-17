@@ -20,6 +20,7 @@ export function FolderBrowser({
   shortcuts,
   choose,
   files = false,
+  refuse,
   onChoose,
   onClose,
 }: {
@@ -29,6 +30,7 @@ export function FolderBrowser({
   shortcuts: readonly FolderShortcut[];
   choose: string;
   files?: boolean;
+  refuse?: (path: string, home: string) => string | null;
   onChoose: (path: string) => Promise<string | null>;
   onClose: () => void;
 }): ReactElement {
@@ -56,6 +58,8 @@ export function FolderBrowser({
   const answer = shown?.answer ?? null;
   const listing = answer?.kind === "listed" ? answer.listing : null;
   const home = listing?.home ?? "";
+  const refused =
+    listing === null ? null : (refuse?.(listing.path, home) ?? null);
   const go = (next: string | null): void => {
     setProblem(null);
     setPath(next);
@@ -170,11 +174,17 @@ export function FolderBrowser({
           {files ? "Show hidden" : "Show hidden folders"}
         </label>
         <FormError message={problem} />
+        {!files && refused !== null && (
+          <p className="folder-refused" id="folder-refused">
+            {refused}
+          </p>
+        )}
         {!files && (
           <button
             type="button"
             className="button primary"
-            disabled={listing === null || loading || busy}
+            aria-describedby={refused === null ? undefined : "folder-refused"}
+            disabled={listing === null || loading || busy || refused !== null}
             onClick={() => {
               if (listing !== null) pick(listing.path);
             }}

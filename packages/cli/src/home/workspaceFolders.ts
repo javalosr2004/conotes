@@ -9,9 +9,10 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { freeWorkspaceName, workspaceFileSchema } from "@conotes/protocol";
 import type { WorkspaceFile } from "@conotes/protocol";
+import { unsafeFolderReason } from "@conotes/runtime";
 import { ApiRefusal } from "@conotes/server";
 
 export const welcomePage = `Your pages are Markdown files in this folder, so any editor can open them and agents can work on them with their own tools.
@@ -92,57 +93,13 @@ async function realOrResolved(path: string): Promise<string> {
   return realpath(path).catch(() => resolve(path));
 }
 
-const systemFolders = [
-  "/bin",
-  "/boot",
-  "/dev",
-  "/etc",
-  "/lib",
-  "/proc",
-  "/root",
-  "/run",
-  "/sbin",
-  "/sys",
-  "/usr",
-  "/var/lib",
-  "/var/db",
-  "/Applications",
-  "/Library",
-  "/System",
-  "/private/etc",
-  "/private/var/db",
-  "/private/var/root",
-];
-
 export async function refuseUnsafeFolder(
   real: string,
   homeFolder: string,
   mirrors: readonly MirrorPlace[],
 ): Promise<void> {
-  if (real === (await realOrResolved(homeFolder))) {
-    throw new ApiRefusal(
-      "bad-request",
-      "Choose a folder of notes inside your home folder, not the whole home folder",
-    );
-  }
-  if (dirname(real) === real) {
-    throw new ApiRefusal(
-      "bad-request",
-      "Choose a folder of notes, not the whole disk",
-    );
-  }
-  const home = await realOrResolved(homeFolder);
-  if (
-    real.split(sep).some((part) => part.startsWith(".")) ||
-    [...systemFolders, join(home, "Library")].some((folder) =>
-      within(real, folder),
-    )
-  ) {
-    throw new ApiRefusal(
-      "bad-request",
-      "CoNotes does not open hidden or system folders, such as ~/.ssh. Choose a folder of notes.",
-    );
-  }
+  const unsafe = await unsafeFolderReason(real, homeFolder);
+  if (unsafe !== null) throw new ApiRefusal("bad-request", unsafe);
   for (const mirror of mirrors) {
     const folder = await realOrResolved(mirror.folder);
     const host = new URL(mirror.server).host;

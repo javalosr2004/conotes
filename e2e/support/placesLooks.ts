@@ -163,6 +163,32 @@ export const placesLooks: Record<string, HomeLook> = {
     await browser.getByRole("button", { name: "app", exact: true }).waitFor();
     return page;
   },
+  "places-browse-home": async (look) => {
+    const page = await editing(look);
+    await placesDialog(page)
+      .getByRole("button", { name: "Add folder…" })
+      .click();
+    await page
+      .getByText("Open a folder inside your home folder to add it.")
+      .waitFor();
+    return page;
+  },
+  "places-refused": async (look) => {
+    await mkdir(join(look.home.home, ".ssh"), { recursive: true });
+    const page = await editing(look);
+    await placesDialog(page)
+      .getByRole("button", { name: "Add folder…" })
+      .click();
+    const browser = page.getByRole("dialog", { name: "Add a folder" });
+    await browser.getByLabel("Show hidden folders").check();
+    await browser.getByRole("button", { name: ".ssh", exact: true }).click();
+    await browser.getByRole("button", { name: "Add this folder" }).click();
+    await browser
+      .getByRole("alert")
+      .getByText(/hidden or system/)
+      .waitFor();
+    return page;
+  },
   "places-browse-file": async (look) => {
     const page = await editing(look);
     await placesDialog(page).getByRole("button", { name: "Add file…" }).click();

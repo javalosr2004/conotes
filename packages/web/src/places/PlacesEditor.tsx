@@ -1,5 +1,10 @@
 import "./places.css";
-import type { DefaultLevel, Place, PlaceView } from "@conotes/protocol";
+import type {
+  DefaultLevel,
+  Place,
+  PlacesChange,
+  PlaceView,
+} from "@conotes/protocol";
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { FormError } from "../accounts/AccountCard";
@@ -24,6 +29,12 @@ const fromText = {
   workspace: "From this workspace's default",
   none: null,
 };
+
+function homeItself(path: string, home: string): string | null {
+  return path === home
+    ? "Open a folder inside your home folder to add it."
+    : null;
+}
 
 function placeOf(view: PlaceView): Place {
   return { kind: view.kind, path: view.path };
@@ -100,6 +111,7 @@ export function PlacesEditor({
   onlyFirst: string | null;
 }): ReactElement {
   const [adding, setAdding] = useState<"folder" | "file" | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const { view, problem, madeDefault, apply } = places;
   if (view === null) {
     return (
@@ -109,13 +121,16 @@ export function PlacesEditor({
     );
   }
   const list = view.places.map(placeOf);
+  const change = (next: PlacesChange): void => {
+    void apply(next).then(setFailed);
+  };
   const setList = (next: Place[]): void => {
-    apply({ kind: "chat", places: next });
+    change({ kind: "chat", places: next });
   };
-  const add = (place: Place): void => {
-    const rest = list.filter((item) => item.path !== place.path);
-    setList([...rest, place]);
-  };
+  const withPlace = (place: Place): PlacesChange => ({
+    kind: "chat",
+    places: [...list.filter((item) => item.path !== place.path), place],
+  });
   const recent = view.recent.filter(
     (item) => !list.some((place) => place.path === item.path),
   );
@@ -194,7 +209,7 @@ export function PlacesEditor({
                     aria-label={`Add ${name}`}
                     title={shortPath(item.path, view.home)}
                     onClick={() => {
-                      add(placeOf(item));
+                      change(withPlace(placeOf(item)));
                     }}
                   >
                     <Icon name="plus" />
@@ -222,7 +237,7 @@ export function PlacesEditor({
                 }
                 disabled={list.length === 0}
                 onChange={(event) => {
-                  apply({
+                  change({
                     kind: "default",
                     level: item.level,
                     places: event.currentTarget.checked
@@ -244,14 +259,14 @@ export function PlacesEditor({
             type="button"
             className="button"
             onClick={() => {
-              apply({ kind: "default", level: "workspace", places: [] });
+              change({ kind: "default", level: "workspace", places: [] });
             }}
           >
             Undo
           </button>
         </div>
       )}
-      <FormError message={problem} />
+      <FormError message={failed ?? problem} />
       {adding !== null && (
         <FolderBrowser
           title={adding === "folder" ? "Add a folder" : "Add a file"}
@@ -260,10 +275,14 @@ export function PlacesEditor({
           shortcuts={[{ label: "Home", path: view.home }]}
           choose="Add this folder"
           files={adding === "file"}
-          onChoose={(path) => {
-            add({ kind: adding, path });
-            setAdding(null);
-            return Promise.resolve(null);
+          refuse={homeItself}
+          onChoose={async (path) => {
+            const refused = await apply(withPlace({ kind: adding, path }));
+            if (refused === null) {
+              setFailed(null);
+              setAdding(null);
+            }
+            return refused;
           }}
           onClose={() => {
             setAdding(null);
