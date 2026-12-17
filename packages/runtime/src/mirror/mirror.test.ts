@@ -207,6 +207,28 @@ test("the mirror's own records are readable only by their owner", async () => {
   assert.equal(await mode(join("bases", base ?? "")), 0o600);
 });
 
+test("server writes stage in the mirror's own scratch folder, made on first use", async () => {
+  const root = await tempRoot();
+  const folder = join(root, "mirror");
+  await mkdir(folder);
+  const mirror = await openMirror(root);
+  mirror.serverWrote({
+    v: 1,
+    type: "file.update",
+    seq: 1,
+    path: "docs/Plan.md",
+    content: "# Plan\n",
+    version: null,
+  });
+  await mirror.saved();
+  assert.deepEqual(await readdir(join(folder, ".conotes", "tmp")), []);
+  assert.deepEqual(await readdir(join(folder, "docs")), ["Plan.md"]);
+  assert.equal(
+    await readFile(join(folder, "docs", "Plan.md"), "utf8"),
+    "# Plan\n",
+  );
+});
+
 test("a closed mirror takes no more server writes, so they cannot land over offline edits", async () => {
   const root = await tempRoot();
   const mirror = await openMirror(root);

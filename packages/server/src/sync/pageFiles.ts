@@ -1,15 +1,17 @@
-import { basename, dirname } from "node:path";
+import { dirname } from "node:path";
 import { mergeDoc, readPage, writePage } from "@conotes/core";
-import { inCheckedFolder, makeCheckedFolders } from "@conotes/disk";
+import {
+  makeCheckedFolders,
+  replaceCheckedFileIfUnchanged,
+} from "@conotes/disk";
 import type { ServerMessage } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
-import { replaceUnchanged, sha256 } from "../disk/files";
-import { pageTarget, putFile, readTarget } from "../disk/realTarget";
+import { sha256 } from "../disk/files";
+import { pageTarget, putFile, readTarget, scratchOf } from "../disk/realTarget";
 import type { FileTarget } from "../disk/realTarget";
 import type { StateFiles } from "../disk/stateFiles";
 import { withFrontmatterField } from "../workspace/frontmatter";
 import { frontmatterPageId } from "../workspace/pageIds";
-import { statePath } from "../workspace/workspaceFolder";
 import { LivePage, parseSteps } from "./livePage";
 import type { Author, Conflict, StepsBatch } from "./livePage";
 import { PageLog } from "./pageLog";
@@ -133,22 +135,19 @@ export interface SaveOutcome {
 }
 
 async function replaceIfUnchanged(
-  context: PageFilesContext,
   target: FileTarget,
   content: string,
   replacing: () => void,
   expected: string | null,
 ): Promise<boolean> {
-  const folder = dirname(target.absolute);
-  await makeCheckedFolders(target.root, folder);
-  return inCheckedFolder(folder, (at) =>
-    replaceUnchanged(
-      statePath(context.folder, "tmp"),
-      at(basename(target.absolute)),
-      content,
-      expected,
-      replacing,
-    ),
+  await makeCheckedFolders(target.root, dirname(target.absolute));
+  return replaceCheckedFileIfUnchanged(
+    scratchOf(target),
+    target.absolute,
+    content,
+    (bytes) =>
+      (bytes === null ? null : sha256(bytes.toString("utf8"))) === expected,
+    replacing,
   );
 }
 
@@ -188,7 +187,6 @@ export async function savePage(
       context.wrote(page.path, content, page.version);
     } else {
       const renamed = await replaceIfUnchanged(
-        context,
         target,
         content,
         () => {
