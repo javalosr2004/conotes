@@ -204,7 +204,14 @@ export async function moveCheckedFile(
         try {
           moveInto(target, source, aside, basename(to));
         } catch (error) {
-          moveInto(source, source, aside, basename(from));
+          try {
+            moveInto(source, source, aside, basename(from));
+          } catch {
+            throw new Error(
+              `${from} could not be moved or put back; it is kept at ${join(source.real, aside)}`,
+              { cause: error },
+            );
+          }
           throw codeOf(error) === "ENOENT" ? changed() : error;
         }
       }),

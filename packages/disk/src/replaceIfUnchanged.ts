@@ -1,6 +1,6 @@
 import { constants, linkSync, lstatSync, renameSync } from "node:fs";
 import type { Stats } from "node:fs";
-import { basename, dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   closing,
   discard,
@@ -106,7 +106,7 @@ async function swapIn(
       } catch (error) {
         edit.keep = true;
         throw new Error(
-          `An edit made during the save could not be put back; it is kept at ${holder.path(kept)}`,
+          `An edit made during the save could not be put back; it is kept at ${join(holder.real, kept)}`,
           { cause: error },
         );
       }

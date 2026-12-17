@@ -14,7 +14,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
-import {
+import fs, {
   closeSync,
   constants,
   mkdirSync,
@@ -23,11 +23,13 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import {
   makeCheckedFolders,
+  moveCheckedFile,
   readCheckedFile,
   readCheckedText,
   removeCheckedFile,
@@ -347,5 +349,64 @@ test(
     });
     assert.deepEqual(leaks, []);
     await untouched();
+  },
+);
+
+test(
+  "a move between folders lands, refuses a swapped target, and keeps a file it cannot put back",
+  links,
+  async () => {
+    const { root, keys, secrets, untouched } = await rootBesideSecrets();
+    const cwd = process.cwd();
+    const shelf = join(root, "shelf");
+    await mkdir(shelf);
+    assert.equal(
+      await moveCheckedFile(join(keys, "id"), join(shelf, "id")),
+      true,
+    );
+    assert.deepEqual(await readdir(keys), []);
+    assert.equal(await readFile(join(shelf, "id"), "utf8"), "inside\n");
+    assert.equal(
+      await moveCheckedFile(join(keys, "id"), join(shelf, "x")),
+      false,
+    );
+    await swapForLink(keys, secrets);
+    await assert.rejects(
+      moveCheckedFile(join(shelf, "id"), join(keys, "id")),
+      refused,
+    );
+    assert.equal(process.cwd(), cwd);
+    assert.deepEqual(await readdir(shelf), ["id"]);
+    await untouched();
+    const rename = fs.renameSync;
+    let calls = 0;
+    fs.renameSync = (from, to) => {
+      calls += 1;
+      if (calls > 1) throw Object.assign(new Error("no room"), { code: "EIO" });
+      rename(from, to);
+    };
+    syncBuiltinESMExports();
+    try {
+      await assert.rejects(
+        moveCheckedFile(join(shelf, "id"), join(root, "id")),
+        (error: Error) => {
+          assert.match(error.message, /kept at .*\.conotes-.*\.tmp/);
+          assert.ok(error.cause instanceof Error);
+          assert.match(error.cause.message, /no room/);
+          return true;
+        },
+      );
+    } finally {
+      fs.renameSync = rename;
+      syncBuiltinESMExports();
+    }
+    assert.equal(process.cwd(), cwd);
+    const kept = await readdir(shelf);
+    assert.equal(kept.length, 1);
+    assert.match(kept[0] ?? "", /^\.conotes-.*\.tmp$/);
+    assert.equal(
+      await readFile(join(shelf, kept[0] ?? ""), "utf8"),
+      "inside\n",
+    );
   },
 );

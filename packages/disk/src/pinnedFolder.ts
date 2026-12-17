@@ -6,6 +6,7 @@ import { join } from "node:path";
 const noLinkAnywhereOnDarwin = 0x20000000;
 
 export interface PinnedFolder {
+  real: string;
   open: (name: string, flags: number, mode?: number) => Promise<FileHandle>;
   path: (name: string) => string;
   act: <T>(work: (here: (name: string) => string) => T) => T;
@@ -44,6 +45,7 @@ async function pinOnLinux(real: string): Promise<PinnedFolder> {
     const { dev } = await handle.stat({ bigint: true });
     const path = (name: string) => join(opened, name);
     return {
+      real,
       open: opener(path, constants.O_NOFOLLOW),
       path,
       act: (work) => work(path),
@@ -95,6 +97,7 @@ async function pinOnDarwin(real: string): Promise<PinnedFolder> {
     const { dev, ino } = await handle.stat({ bigint: true });
     const path = (name: string) => join(real, name);
     return {
+      real,
       open: opener(path, noLinkAnywhereOnDarwin),
       path,
       act: (work) => {
@@ -118,6 +121,7 @@ async function pinOnDarwin(real: string): Promise<PinnedFolder> {
 function pinByPath(real: string): Promise<PinnedFolder> {
   const path = (name: string) => join(real, name);
   return Promise.resolve({
+    real,
     open: opener(path, 0),
     path,
     act: (work) => work(path),
