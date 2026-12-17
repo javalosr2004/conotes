@@ -29,7 +29,9 @@ function readManifest(folder) {
 }
 
 const workspacePackages = [
-  ...readdirSync(join(root, "packages")).map((name) => `packages/${name}`),
+  ...readdirSync(join(root, "packages"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => `packages/${entry.name}`),
   "e2e",
   "bench",
 ].map(readManifest);
