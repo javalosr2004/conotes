@@ -178,6 +178,7 @@ export async function conotesOn(
   ...args: string[]
 ): Promise<void> {
   await promisify(execFile)(process.execPath, [builtCli, ...args], {
+    cwd: home,
     env: { ...process.env, CONOTES_HOME: home },
   });
 }
