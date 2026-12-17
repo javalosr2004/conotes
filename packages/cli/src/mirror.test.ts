@@ -319,7 +319,7 @@ test("a computer that keeps asking to catch up without reading cannot grow the s
   assert.ok(grownMb < 150, `the server grew by ${grownMb.toFixed(0)} MB`);
 });
 
-test("an agent's two quick edits of a plain file on its computer land as one file, with no conflict copy", async () => {
+test("an agent's two quick edits of a plain file on its computer land as one file, with no conflict copy, and reach the browser", async () => {
   const path = "Space/space.svg";
   const drawing =
     '<svg viewBox="0 0 10 10"><text>SUN</text><text>1 star</text></svg>\n';
@@ -362,6 +362,9 @@ test("an agent's two quick edits of a plain file on its computer land as one fil
   await owner.wait("chat.changed", (message) => message.chat.id === chatId);
   owner.send({ type: "chat.open", chatId });
   await owner.wait("chat.opened", (message) => message.chatId === chatId);
+  const joined = await owner.wait("workspace.joined");
+  const before = joined.tree.find((entry) => entry.path === path)?.version;
+  assert.ok(before !== undefined);
   await turnEnded(owner, chatId, sendMessage(owner, chatId, "Draw a beaver"));
   const drawn = drawing.replace("SUN", "BEAVER").replace("1 star", "1 beaver");
   await eventually(
@@ -374,4 +377,12 @@ test("an agent's two quick edits of a plain file on its computer land as one fil
   assert.deepEqual(await readdir(join(ana.mirror.folder, "Space")), [
     "space.svg",
   ]);
+  await owner.wait("tree.changed", (message) =>
+    message.changes.some(
+      (change) =>
+        change.kind === "upserted" &&
+        change.entry.path === path &&
+        change.entry.version !== before,
+    ),
+  );
 });
