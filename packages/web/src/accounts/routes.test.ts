@@ -23,6 +23,7 @@ test("account links keep their secret in the fragment", () => {
     linkId,
     token: "secret",
   });
+  assert.deepEqual(routeOf("/places", "#server=x"), { kind: "places" });
   assert.deepEqual(routeOf("/share/Roadmap", "#x"), { kind: "app" });
   assert.deepEqual(routeOf("/Roadmap", ""), { kind: "app" });
 });

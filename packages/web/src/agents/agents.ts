@@ -27,6 +27,7 @@ export interface Agents {
     agent: AgentChoice,
     text: string,
     context: ChatContext | null,
+    chatId?: string,
   ) => string;
   send: (chatId: string, text: string, context: ChatContext | null) => void;
   retry: (turnId: string) => void;
@@ -139,8 +140,7 @@ export function createAgents(transport: AgentsTransport): Agents {
       }
     },
     open,
-    start: (agent, text, context) => {
-      const chatId = transport.newId();
+    start: (agent, text, context, chatId = transport.newId()) => {
       queue(chatId, text, context, agent);
       open(chatId);
       return chatId;

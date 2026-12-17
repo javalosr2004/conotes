@@ -1,0 +1,104 @@
+import type { PlacesChange, PlacesShown, PlacesView } from "@conotes/protocol";
+import { useCallback, useEffect, useState } from "react";
+import type { SocketClient } from "../connection/socketClient";
+import { askPlaces } from "../home/homeApi";
+import type { PickFor } from "./placesWhere";
+
+export interface Places {
+  view: PlacesView | null;
+  problem: string | null;
+  madeDefault: boolean;
+  apply: (change: PlacesChange) => void;
+}
+
+function useOnReturn(again: () => void): void {
+  useEffect(() => {
+    const seen = (): void => {
+      if (document.visibilityState === "visible") again();
+    };
+    window.addEventListener("focus", again);
+    document.addEventListener("visibilitychange", seen);
+    return () => {
+      window.removeEventListener("focus", again);
+      document.removeEventListener("visibilitychange", seen);
+    };
+  }, [again]);
+}
+
+export function usePlaces(scope: PickFor): Places {
+  const key = JSON.stringify(scope);
+  const [state, setState] = useState<{
+    key: string;
+    view: PlacesView | null;
+    problem: string | null;
+    madeDefault: boolean;
+  }>({ key, view: null, problem: null, madeDefault: false });
+
+  const ask = useCallback(
+    (change: PlacesChange | null) => {
+      const request = { ...scope, pages: [...scope.pages], change };
+      void askPlaces(request).then((answer) => {
+        setState((before) =>
+          answer.kind === "shown"
+            ? {
+                key,
+                view: answer.view,
+                problem: null,
+                madeDefault: answer.madeDefault,
+              }
+            : { ...before, key, problem: answer.message },
+        );
+      });
+    },
+    [key, scope],
+  );
+
+  const refresh = useCallback(() => {
+    ask(null);
+  }, [ask]);
+  useEffect(refresh, [refresh]);
+  useOnReturn(refresh);
+
+  const current = state.key === key ? state : null;
+  return {
+    view: current?.view ?? null,
+    problem: current?.problem ?? null,
+    madeDefault: current?.madeDefault ?? false,
+    apply: ask,
+  };
+}
+
+export function useShownPlaces(
+  client: SocketClient,
+  runtimeId: string | null,
+  chatId: string,
+  pages: readonly string[],
+): PlacesShown | null {
+  const key = JSON.stringify([runtimeId, chatId, pages]);
+  const [shown, setShown] = useState<{
+    key: string;
+    answer: PlacesShown;
+  } | null>(null);
+
+  const ask = useCallback(() => {
+    if (runtimeId === null) return;
+    const requestId = crypto.randomUUID();
+    const stop = client.onMessage((message) => {
+      if (message.type !== "places.shown" || message.requestId !== requestId) {
+        return;
+      }
+      stop();
+      setShown({ key, answer: message.answer });
+    });
+    client.send({
+      type: "places.show",
+      requestId,
+      runtimeId,
+      request: { chatId, pages: [...pages] },
+    });
+  }, [key, client, runtimeId, chatId, pages]);
+
+  useEffect(ask, [ask]);
+  useOnReturn(ask);
+  return shown?.key === key ? shown.answer : null;
+}

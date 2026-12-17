@@ -129,6 +129,23 @@ test("the first pick in a workspace with no default becomes its default", () => 
   assert.deepEqual(workspacePlaces(second.file, scope).workspace, [app]);
 });
 
+test("an undone first pick leaves an empty workspace default, so later picks stay in their chat", () => {
+  const first = apply(empty, { kind: "chat", places: [app] });
+  const undone = apply(first.file, {
+    kind: "default",
+    level: "workspace",
+    places: [],
+  });
+  const again = apply(undone.file, { kind: "chat", places: [app, lib] });
+  assert.equal(again.madeDefault, false);
+  assert.deepEqual(workspacePlaces(again.file, scope).workspace, []);
+  assert.deepEqual(at(again.file, [page], null), {
+    places: [],
+    from: "workspace",
+    fromPage: null,
+  });
+});
+
 test("a pick never becomes the default where a page or folder already has one", () => {
   const file = settled([
     [{ kind: "default", level: "folder", places: [docs] }, [top]],

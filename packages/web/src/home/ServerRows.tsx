@@ -72,7 +72,7 @@ export function ServerRow({
     <li className="home-row">
       <a
         className="home-row-main home-row-open"
-        href={`${server.server}/w/${server.workspaceId}`}
+        href={`${server.server}/w/${server.workspaceId}#${new URLSearchParams({ computer: server.runtimeId, picker: window.location.origin }).toString()}`}
         target="_blank"
         rel="noreferrer"
       >

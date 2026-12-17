@@ -6,6 +6,7 @@ import { useAgents } from "../agents/useAgents";
 import { Icon } from "../ui/icons";
 import { openDialog } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
+import { PlacesChip } from "../places/PlacesChip";
 import { AgentPicker } from "./AgentPicker";
 import { useChatContext, useSendMessage } from "./chatContext";
 import { ContextLine } from "./TriggerView";
@@ -29,6 +30,7 @@ export function Composer({
   const send = useSendMessage();
   const [text, setText] = useState("");
   const [leftOut, setLeftOut] = useState<string | null>(null);
+  const [draftId] = useState(() => crypto.randomUUID());
   const area = useRef<HTMLTextAreaElement>(null);
   const withContext = context !== null && leftOut !== context.pageId;
   const name = choice === null ? null : agentName(runtimes, choice);
@@ -41,7 +43,7 @@ export function Composer({
   const submit = (): void => {
     const message = text.trim();
     if (message === "" || !ready) return;
-    send(chatId, choice, message, withContext);
+    send(chatId, choice, message, withContext, draftId);
     setText("");
   };
 
@@ -122,7 +124,14 @@ export function Composer({
         onKeyDown={onKeyDown}
       />
       <div className="composer-bar">
-        <AgentPicker choice={choice} onChoose={onChoose} />
+        <div className="composer-tools">
+          <AgentPicker choice={choice} onChoose={onChoose} />
+          <PlacesChip
+            chatId={chatId ?? draftId}
+            choice={choice}
+            pageId={withContext ? context.pageId : null}
+          />
+        </div>
         {onStop !== null && text.trim() === "" ? (
           <button
             type="button"

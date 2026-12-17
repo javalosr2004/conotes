@@ -12,6 +12,7 @@ import { SignInScreen } from "../accounts/SignInScreen";
 import { openBrowserSocket } from "../connection/browserSocket";
 import type { SocketClient } from "../connection/socketClient";
 import { Home } from "../home/Home";
+import { PlacesPage } from "../places/PlacesPage";
 import { Connected } from "./Connected";
 import { Starting } from "./Starting";
 
@@ -155,6 +156,9 @@ export function Start(): ReactElement {
         }}
       />
     );
+  }
+  if (route.kind === "places" && session.kind === "local") {
+    return <PlacesPage />;
   }
   if (session.kind === "local" && client === null) {
     return (
