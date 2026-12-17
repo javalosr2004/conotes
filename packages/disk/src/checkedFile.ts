@@ -132,6 +132,11 @@ export function writeCheckedFile(real: string, content: string): Promise<void> {
   return inFolder(dirname(real), async (folder) => {
     const now = entryIn(folder, name);
     if (now?.isSymbolicLink() === true) throw changed();
+    if (now?.isFile() === true && (now.mode & 0o200) === 0) {
+      throw Object.assign(new Error(`${real} is read-only`), {
+        code: "EACCES",
+      });
+    }
     await withTemporary(folder, content, now, (temporary) => {
       moveInto(folder, folder, temporary, name);
     });

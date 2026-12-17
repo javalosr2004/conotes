@@ -17,8 +17,10 @@ import { execFileSync } from "node:child_process";
 import {
   closeSync,
   constants,
+  mkdirSync,
   openSync,
   readdirSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -137,6 +139,62 @@ test(
     await replaceCheckedFile(scratchOf(root), script, "echo three\n");
     assert.equal((await stat(script)).mode & 0o777, 0o750);
     assert.equal(await readFile(script, "utf8"), "echo three\n");
+    const locked = join(keys, "locked");
+    await writeFile(locked, "keep\n");
+    await chmod(locked, 0o444);
+    await assert.rejects(writeCheckedFile(locked, "x"), /read-only/);
+    assert.equal(await readFile(locked, "utf8"), "keep\n");
+  },
+);
+
+test(
+  "an edit that lands in place after the rename is put back, and kept when it cannot be",
+  links,
+  async () => {
+    const { root, keys } = await rootBesideSecrets();
+    const key = join(keys, "id");
+    const scratch = join(root, ".conotes", "tmp");
+    const editLate = (expected: string, edit: string, after: () => void) => {
+      let calls = 0;
+      return (bytes: Buffer | null) => {
+        calls += 1;
+        if (calls === 1) return bytes?.toString("utf8") === expected;
+        const kept = readdirSync(scratch);
+        assert.equal(kept.length, 1);
+        writeFileSync(join(scratch, kept[0] ?? ""), edit);
+        after();
+        return false;
+      };
+    };
+    const save = (unchanged: (bytes: Buffer | null) => boolean) =>
+      replaceCheckedFileIfUnchanged(
+        scratchOf(root),
+        key,
+        "saved\n",
+        unchanged,
+        () => undefined,
+      );
+    assert.equal(
+      await save(editLate("inside\n", "late\n", () => undefined)),
+      false,
+    );
+    assert.equal(await readFile(key, "utf8"), "late\n");
+    assert.deepEqual(readdirSync(scratch), []);
+    const blockName = () => {
+      rmSync(key);
+      mkdirSync(key);
+      writeFileSync(join(key, "inside"), "");
+    };
+    await assert.rejects(
+      save(editLate("late\n", "later\n", blockName)),
+      /kept at/,
+    );
+    const kept = readdirSync(scratch);
+    assert.equal(kept.length, 1);
+    assert.equal(
+      await readFile(join(scratch, kept[0] ?? ""), "utf8"),
+      "later\n",
+    );
   },
 );
 
@@ -263,18 +321,28 @@ test(
   async () => {
     const { root, secrets, keys, untouched } = await rootBesideSecrets();
     const leaks: string[] = [];
+    const cwd = process.cwd();
+    const stays = async (work: Promise<unknown>) => {
+      await work.catch(() => undefined);
+      if (process.cwd() !== cwd) leaks.push(`cwd ${process.cwd()}`);
+    };
     await whileSwapping(keys, secrets, async () => {
       const read = await readCheckedText(join(keys, "id")).catch(() => "");
       if (read.includes("PRIVATE")) leaks.push("read");
-      await writeCheckedFile(join(keys, "id"), "w").catch(() => undefined);
-      await writeCheckedFile(join(keys, "made"), "w").catch(() => undefined);
-      await replaceCheckedFile(scratchOf(root), join(keys, "id"), "r").catch(
-        () => undefined,
+      await stays(writeCheckedFile(join(keys, "id"), "w"));
+      await stays(writeCheckedFile(join(keys, "made"), "w"));
+      await stays(replaceCheckedFile(scratchOf(root), join(keys, "id"), "r"));
+      await stays(
+        replaceCheckedFileIfUnchanged(
+          scratchOf(root),
+          join(keys, "id"),
+          "s",
+          (bytes) => bytes !== null,
+          () => undefined,
+        ),
       );
-      await removeCheckedFile(join(keys, "made")).catch(() => undefined);
-      await makeCheckedFolders(root, join(keys, "deeper")).catch(
-        () => undefined,
-      );
+      await stays(removeCheckedFile(join(keys, "made")));
+      await stays(makeCheckedFolders(root, join(keys, "deeper")));
       await rm(join(root, "keys", "deeper"), { recursive: true, force: true });
     });
     assert.deepEqual(leaks, []);

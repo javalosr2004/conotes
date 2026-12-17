@@ -78,6 +78,7 @@ async function swapIn(
 ): Promise<boolean> {
   const checked = entryIn(folder, name);
   const kept = scratchName();
+  const edit = { keep: false };
   try {
     return await withTemporary(holder, content, checked, async (temporary) => {
       let bytes: Buffer | null = null;
@@ -100,14 +101,22 @@ async function swapIn(
       if (!linked || (await keptIsUnchanged(holder, kept, unchanged))) {
         return true;
       }
-      moveInto(folder, holder, kept, name);
+      try {
+        moveInto(folder, holder, kept, name);
+      } catch (error) {
+        edit.keep = true;
+        throw new Error(
+          `An edit made during the save could not be put back; it is kept at ${holder.path(kept)}`,
+          { cause: error },
+        );
+      }
       return false;
     });
   } catch (error) {
     if (codeOf(error) === "ENOENT") return false;
     throw error;
   } finally {
-    discard(holder, kept);
+    if (!edit.keep) discard(holder, kept);
   }
 }
 
