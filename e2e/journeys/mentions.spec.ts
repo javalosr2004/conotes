@@ -218,12 +218,13 @@ test("the composer offers the agent's commands and says when none match", async 
   });
 });
 
-test("a page mention of an agent starts it on the page", async ({
+test("a page mention of an agent goes with the request once it is written", async ({
   page,
   step,
 }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await openApp(page, "/Roadmap");
+  const request = "answer in the thread";
 
   await step("typing an at sign in the page opens the picker", async () => {
     await editor(page).click();
@@ -240,25 +241,44 @@ test("a page mention of an agent starts it on the page", async ({
     ).toHaveText("@Fake agent");
   });
 
-  await step(
-    "the agent's conversation opens in a thread on the mention",
-    async () => {
-      await page.keyboard.type("say hello");
-      await page
-        .getByRole("button", { name: /^Comment on .@Fake agent/ })
-        .click();
-      const openAsChat = page.getByRole("button", { name: /^Open as chat/ });
-      await expect(openAsChat).toBeVisible();
-      await expect(
-        thread(page).locator(".comment-body", { hasText: "@Fake agent" }),
-      ).toBeVisible();
-      await expectAccessible(page);
-      await openAsChat.click();
-      await expect(
-        chatPanel(page).getByText("Here is a streamed reply."),
-      ).toBeVisible();
-    },
-  );
+  await step("the mention waits while the request is typed", async () => {
+    await page.keyboard.type(request);
+    await expect(editor(page).locator(".mention-hint")).toHaveText(
+      "↵ to send to Fake agent",
+    );
+    await expect(editor(page).locator(".mention-pending")).toBeVisible();
+    await expectAccessible(page);
+    await page.waitForTimeout(500);
+    await expect(
+      page.getByRole("button", { name: /^Comment on .@Fake agent/ }),
+    ).toHaveCount(0);
+  });
+
+  await step("Enter sends it and the agent answers in the thread", async () => {
+    await page.keyboard.press("Enter");
+    await expect(editor(page).locator(".mention-hint")).toHaveCount(0);
+    await page
+      .getByRole("button", { name: /^Comment on .@Fake agent/ })
+      .click();
+    await expect(
+      thread(page).locator(".comment-body", {
+        hasText: `@Fake agent ${request}`,
+      }),
+    ).toBeVisible();
+    await expect(thread(page).getByText(threadReply)).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(chatPanel(page)).toHaveCount(0);
+    await expect(page.locator(".panel-working")).toHaveCount(0);
+    await expectAccessible(page);
+  });
+
+  await step("the full chat opens only on request", async () => {
+    await page.getByRole("button", { name: /^Open as chat/ }).click();
+    await expect(
+      chatPanel(page).locator(".you-text", { hasText: request }),
+    ).toBeVisible();
+  });
 
   await step("the chat list leaves thread chats out", async () => {
     await chatPanel(page).getByRole("button", { name: "All chats" }).click();

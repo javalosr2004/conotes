@@ -74,7 +74,7 @@ export function CommentMarkers({
           className="comment-marker"
           data-active={marker.threadId === active}
           style={{ top: marker.top }}
-          aria-label={`Comment on ${quoteText(marker.quote)}`}
+          aria-label={`Comment on ${quoteText(marker.quote)}${marker.replies > 1 ? `, ${String(marker.replies)} comments` : ""}`}
           title={`${marker.replies} ${marker.replies === 1 ? "comment" : "comments"}`}
           onClick={() => {
             showCard(session, { kind: "thread", threadId: marker.threadId });

@@ -33,6 +33,7 @@ const attempts: Record<string, string> = {
   "comment.create": "add the comment",
   "comment.reply": "reply",
   "thread.resolve": "change the thread",
+  "mention.send": "send the mention",
   "runtime.configure": "change that computer's settings",
   "runtime.forget": "remove that computer",
   "job.pause": "change the job",

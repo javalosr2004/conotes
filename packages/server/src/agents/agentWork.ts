@@ -44,6 +44,7 @@ export type AgentRequest = Extract<
       | "comment.create"
       | "comment.reply"
       | "thread.resolve"
+      | "mention.send"
       | "runtime.configure"
       | "agent.signIn"
       | "agent.signInSecret"
@@ -61,6 +62,7 @@ const agentRequestTypes = new Set<string>([
   "comment.create",
   "comment.reply",
   "thread.resolve",
+  "mention.send",
   "runtime.configure",
   "agent.signIn",
   "agent.signInSecret",
@@ -422,6 +424,9 @@ export class AgentWork {
         return;
       case "thread.resolve":
         await this.comments.resolve(listener, message);
+        return;
+      case "mention.send":
+        await this.mentions.send(listener.userId, message);
         return;
       case "runtime.configure":
         this.runtimes.configure(

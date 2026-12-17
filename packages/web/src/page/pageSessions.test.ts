@@ -478,3 +478,23 @@ test("a caret goes out only once this tab's steps are confirmed, with their vers
     },
   ]);
 });
+
+test("a mention sent from the page waits until the page's own steps are confirmed", () => {
+  const { pages, sent, editors, snapshot, steps } = harness();
+  pages.retain([pageA]);
+  snapshot(pageA, 4);
+  const editor = editors[0];
+  assert.ok(editor);
+  editor.pending = true;
+  editor.options.onSendMention?.("m1");
+  assert.deepEqual(kinds(sent), ["page.subscribe"]);
+  editor.pending = false;
+  steps(pageA, 4, "tab-1");
+  steps(pageA, 5, "tab-2");
+  assert.deepEqual(sent.at(-1), {
+    type: "mention.send",
+    pageId: pageA,
+    mentionId: "m1",
+  });
+  assert.deepEqual(kinds(sent), ["page.subscribe", "mention.send"]);
+});

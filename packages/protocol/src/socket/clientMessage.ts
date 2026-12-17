@@ -11,6 +11,7 @@ import { inboxClientMessageSchemas } from "./inboxMessages";
 import { versionField } from "./envelope";
 import { pageIconSchema } from "./treeEntry";
 import { timeZoneSchema } from "../jobs/job";
+import { mentionIdSchema } from "../files/seenMentionsFile";
 
 const parentSchema = workspacePathSchema.nullable();
 const titleSchema = z.string().trim().min(1).max(200);
@@ -140,6 +141,12 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("history.restore"),
     pageId: pageIdSchema,
     entryId: z.string().min(1),
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("mention.send"),
+    pageId: pageIdSchema,
+    mentionId: mentionIdSchema,
   }),
   ...chatClientMessageSchemas,
   ...commentClientMessageSchemas,

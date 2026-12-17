@@ -69,6 +69,7 @@ import { selectionAnchor } from "./plugins/selectionAnchor";
 import { highlightRect, selectionRect } from "./view/rects";
 import type { Rect } from "./view/rects";
 import { pastedMentionsPlugin } from "./plugins/pastedMentions";
+import { pendingMentionsPlugin, waitToSend } from "./plugins/pendingMentions";
 import {
   closeMention,
   closeSlash,
@@ -93,6 +94,7 @@ export interface EditorOptions {
   onFollowChange?: (clientId: string | null) => void;
   onKeyDown?: (event: KeyboardEvent) => boolean;
   onThreadClick?: (threadId: string) => void;
+  onSendMention?: (mentionId: string) => void;
   fileUrl?: (href: string) => string;
   watchPageIcon?: (
     href: string,
@@ -145,10 +147,12 @@ export function editorPlugins(
   version: number,
   clientId: string,
   onThreadClick: (threadId: string) => void = () => undefined,
+  onSendMention: (mentionId: string) => void = () => undefined,
 ): Plugin[] {
   return [
     slashPlugin,
     mentionPlugin,
+    pendingMentionsPlugin(onSendMention),
     pastedMentionsPlugin,
     markdownInputRules(),
     ...editorKeymaps(),
@@ -217,6 +221,9 @@ export function createEditor(
   const threadClick = (threadId: string): void => {
     options.onThreadClick?.(threadId);
   };
+  const sendMention = (mentionId: string): void => {
+    options.onSendMention?.(mentionId);
+  };
 
   const keepFollowing = (): void => {
     const followed = follower.followed;
@@ -242,7 +249,12 @@ export function createEditor(
       state: EditorState.create({
         doc: confirmed,
         plugins: [
-          ...editorPlugins(options.version, options.clientId, threadClick),
+          ...editorPlugins(
+            options.version,
+            options.clientId,
+            threadClick,
+            sendMention,
+          ),
           cardSlotPlugin,
         ],
       }),
@@ -332,7 +344,7 @@ export function createEditor(
         doc: target,
         selection: Selection.near(target.resolve(head)),
         plugins: [
-          ...editorPlugins(version, options.clientId, threadClick),
+          ...editorPlugins(version, options.clientId, threadClick, sendMention),
           cardSlotPlugin,
         ],
       });
@@ -430,7 +442,7 @@ export function createEditor(
         view.state.schema.text(`@${label}`, [link.create({ href })]),
         view.state.schema.text(" "),
       ]);
-      view.dispatch(closeMention(tr));
+      view.dispatch(waitToSend(closeMention(tr), href));
       view.focus();
       return true;
     },

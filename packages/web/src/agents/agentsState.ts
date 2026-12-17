@@ -156,6 +156,12 @@ function refuse(
   return { ...state, refusals: [...others, refusal] };
 }
 
+export function panelChats(
+  chats: ReadonlyMap<string, ChatSummary>,
+): ChatSummary[] {
+  return [...chats.values()].filter((chat) => chat.thread === undefined);
+}
+
 export function reduceAgents(
   state: AgentsState,
   message: ServerMessage,

@@ -89,6 +89,7 @@ const clientMessages = [
   { v: 1, type: "history.list", pageId: ids.page },
   { v: 1, type: "history.read", pageId: ids.page, entryId: "h1" },
   { v: 1, type: "history.restore", pageId: ids.page, entryId: "h1" },
+  { v: 1, type: "mention.send", pageId: ids.page, mentionId: "a1b2c3d4e5f6" },
   { v: 1, type: "page.unsubscribe", pageId: ids.page },
   {
     v: 1,

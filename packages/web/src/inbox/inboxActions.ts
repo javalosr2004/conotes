@@ -24,15 +24,21 @@ function openThread(
   }, 100);
 }
 
+export function openPageThread(
+  workspace: Workspace,
+  pageId: string,
+  threadId: string | null,
+): void {
+  openPageById(workspace, pageId);
+  if (threadId !== null) openThread(workspace, pageId, threadId, threadTries);
+}
+
 export function openInboxItem(workspace: Workspace, item: InboxItem): void {
   if (item.kind === "asking" || item.kind === "job") {
     workspace.side.update((panel) => showChat(panel, item.chatId));
     return;
   }
-  openPageById(workspace, item.pageId);
-  if (item.threadId !== null) {
-    openThread(workspace, item.pageId, item.threadId, threadTries);
-  }
+  openPageThread(workspace, item.pageId, item.threadId);
 }
 
 function shownTargets(workspace: Workspace): SeenTarget[] {

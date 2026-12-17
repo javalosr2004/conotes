@@ -5,7 +5,7 @@ import { openSealed } from "@conotes/core";
 import type { ChatEvent, ServerMessage } from "@conotes/protocol";
 import type { OutgoingMessage } from "../connection/messages";
 import { createAgents } from "./agents";
-import { openChatLimit } from "./agentsState";
+import { openChatLimit, panelChats } from "./agentsState";
 
 const at = "2026-12-16T10:00:00.000Z";
 const agent = { runtimeId: "mac", agent: "claude-code" };
@@ -259,4 +259,33 @@ test("sign-in answers leave the browser only sealed for that computer and reques
     await openSealed(privateKey, "mac", requestId, secret.sealed),
     JSON.stringify({ key: "sk-browser-only" }),
   );
+});
+
+test("a mention's thread chat is known but stays out of the panel and opens nothing", () => {
+  const { agents, sent, receive } = harness();
+  const summary = (id: string, thread: boolean) => ({
+    id: `00000000-0000-4000-8000-00000000000${id}`,
+    title: thread ? "tidy this table" : "Say hello",
+    owner: "me",
+    agent,
+    status: "running" as const,
+    createdAt: at,
+    updatedAt: at,
+    ...(thread
+      ? {
+          thread: {
+            pageId: "00000000-0000-4000-8000-00000000000a",
+            threadId: "00000000-0000-4000-8000-0000000000e1",
+          },
+        }
+      : {}),
+  });
+  const own = summary("1", false);
+  receive({ v: 1, type: "chats.listed", chats: [own] });
+  receive({ v: 1, type: "chat.changed", chat: summary("2", true) });
+  const { chats, opened } = agents.state.get();
+  assert.equal(chats.size, 2);
+  assert.deepEqual(panelChats(chats), [own]);
+  assert.deepEqual(opened, []);
+  assert.deepEqual(sent, []);
 });
