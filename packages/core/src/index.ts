@@ -68,3 +68,5 @@ export {
 export type { DocText, Range } from "./anchors/anchorText";
 export { artifactsShownInline, shownInline } from "./markdown/inlineArtifacts";
 export { openSealed, sealSecret } from "./secrets/sealedSecret";
+export { isTimeZone, nextRun, parseCron } from "./schedule/cron";
+export type { Cron } from "./schedule/cron";
