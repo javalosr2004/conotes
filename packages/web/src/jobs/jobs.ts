@@ -1,3 +1,8 @@
+import {
+  jobNameSchema,
+  jobPromptSchema,
+  scheduleSchema,
+} from "@conotes/protocol";
 import type {
   AgentChoice,
   JobView,
@@ -19,6 +24,24 @@ export interface JobFields {
   name: string;
   prompt: string;
   schedule: Schedule | null;
+}
+
+export function asSentence(text: string): string {
+  const trimmed = text.trim();
+  const capital = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+  return /[.!?]$/.test(capital) ? capital : `${capital}.`;
+}
+
+export function fieldsProblem(fields: JobFields): string | null {
+  const results = [
+    fields.name === "" ? null : jobNameSchema.safeParse(fields.name),
+    fields.prompt === "" ? null : jobPromptSchema.safeParse(fields.prompt),
+    scheduleSchema.nullable().safeParse(fields.schedule),
+  ];
+  const issue = results.flatMap((result) =>
+    result === null || result.success ? [] : result.error.issues,
+  )[0];
+  return issue === undefined ? null : asSentence(issue.message);
 }
 
 export interface Jobs {

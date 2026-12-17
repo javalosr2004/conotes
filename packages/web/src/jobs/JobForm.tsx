@@ -10,6 +10,7 @@ import { Icon } from "../ui/icons";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { browserZone, draftOf, scheduleOf } from "./scheduleChoice";
 import { ScheduleFields, scheduleProblem } from "./ScheduleFields";
+import { fieldsProblem } from "./jobs";
 import { useJobs } from "./useJobs";
 
 const viewerZone = browserZone();
@@ -52,17 +53,18 @@ export function JobForm({ jobId }: { jobId: string | null }): ReactElement {
   const close = (): void => {
     side.update((panel) => ({ ...panel, jobForm: null }));
   };
-  const problem = scheduleProblem(draft);
+  const fields = {
+    name: name.trim(),
+    prompt: prompt.trim(),
+    schedule: scheduleOf(draft),
+  };
+  const scheduleWrong = scheduleProblem(draft) !== null;
+  const problem = scheduleWrong ? null : fieldsProblem(fields);
   const saving = sent !== null && refusal === null;
 
   const submit = (event: SyntheticEvent): void => {
     event.preventDefault();
-    if (problem !== null || saving) return;
-    const fields = {
-      name: name.trim(),
-      prompt: prompt.trim(),
-      schedule: scheduleOf(draft),
-    };
+    if (scheduleWrong || problem !== null || saving) return;
     if (job !== null) {
       firstJob.current = job;
       jobs.forgetRefusal(job.id);
@@ -163,9 +165,9 @@ export function JobForm({ jobId }: { jobId: string | null }): ReactElement {
           Runs act as you, with your current access to this workspace. If the
           agent’s computer is off, a run waits for it.
         </p>
-        {refusal !== null && (
+        {(problem ?? refusal) !== null && (
           <p className="form-error" role="alert">
-            {refusal}
+            {problem ?? refusal}
           </p>
         )}
       </div>
@@ -176,7 +178,9 @@ export function JobForm({ jobId }: { jobId: string | null }): ReactElement {
         <button
           type="submit"
           className="button primary"
-          disabled={saving || problem !== null || chosen === null}
+          disabled={
+            saving || scheduleWrong || problem !== null || chosen === null
+          }
         >
           {saving ? "Saving…" : job === null ? "Create job" : "Save"}
         </button>

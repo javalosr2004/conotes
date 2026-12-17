@@ -1,4 +1,5 @@
 import { isTimeZone, nextRun, parseCron } from "@conotes/core";
+import { scheduleSchema } from "@conotes/protocol";
 import { useId, useMemo } from "react";
 import type { ReactElement } from "react";
 import {
@@ -8,6 +9,7 @@ import {
   weekdayNames,
 } from "./scheduleChoice";
 import type { ScheduleDraft } from "./scheduleChoice";
+import { asSentence } from "./jobs";
 
 const minutes = Array.from({ length: 12 }, (_, index) => index * 5);
 
@@ -19,6 +21,8 @@ function zonesWith(current: string): string[] {
 export function scheduleProblem(draft: ScheduleDraft): string | null {
   const schedule = scheduleOf(draft);
   if (schedule === null) return null;
+  const issue = scheduleSchema.safeParse(schedule).error?.issues[0];
+  if (issue !== undefined) return asSentence(issue.message);
   if (!isTimeZone(schedule.timeZone)) {
     return `${schedule.timeZone} is not a time zone`;
   }

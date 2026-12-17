@@ -84,7 +84,7 @@ export function scheduleOf(draft: ScheduleDraft): Schedule | null {
     daily: `${at} * * *`,
     weekdays: `${at} * * 1-5`,
     weekly: `${at} * * ${String(draft.weekday)}`,
-    custom: draft.cron.trim(),
+    custom: draft.cron.trim().split(/\s+/).join(" "),
   };
   const chosen = cron[draft.repeat];
   return chosen === null ? null : { cron: chosen, timeZone: draft.timeZone };

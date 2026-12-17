@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { JobView } from "@conotes/protocol";
 import type { OutgoingMessage } from "../connection/messages";
-import { createJobs, jobOfChat } from "./jobs";
+import { createJobs, fieldsProblem, jobOfChat } from "./jobs";
 
 const job: JobView = {
   id: "00000000-0000-4000-8000-000000000101",
@@ -95,4 +95,25 @@ test("creating a job names its chat up front and can turn on its webhook", () =>
   ]);
   jobs.runNow(created.jobId);
   assert.equal(sent.at(-1)?.type, "job.runNow");
+});
+
+test("the job form names what the server would refuse, as a sentence", () => {
+  const fields = {
+    name: "Digest",
+    prompt: "Summarize.",
+    schedule: { cron: "0 9 * * *", timeZone: "UTC" },
+  };
+  assert.equal(fieldsProblem(fields), null);
+  assert.equal(fieldsProblem({ ...fields, name: "" }), null);
+  assert.equal(
+    fieldsProblem({ ...fields, name: "Daily/digest" }),
+    "A job name is a file name: no slashes, colons or leading dots.",
+  );
+  assert.equal(
+    fieldsProblem({
+      ...fields,
+      schedule: { cron: "@daily", timeZone: "UTC" },
+    }),
+    "A schedule is five cron fields.",
+  );
 });

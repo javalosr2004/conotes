@@ -2,6 +2,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import {
   clientMessageSchema,
+  pageIdSchema,
   protocolVersion,
   serverMessageSchema,
 } from "@conotes/protocol";
@@ -44,13 +45,15 @@ export const accessEnded = 4003;
 
 const maxMessageBytes = 8 * 1024 * 1024;
 
-function decode(data: unknown): ClientMessage {
-  let json: unknown;
+function parsed(data: unknown): unknown {
   try {
-    json = JSON.parse(String(data));
+    return JSON.parse(String(data));
   } catch {
     throw new RequestError("bad-message", "Messages are JSON");
   }
+}
+
+function decode(json: unknown): ClientMessage {
   const result = clientMessageSchema.safeParse(json);
   if (result.success) return result.data;
   const version: unknown =
@@ -61,18 +64,46 @@ function decode(data: unknown): ClientMessage {
       `Use protocol ${protocolVersion}`,
     );
   }
-  throw new RequestError("bad-message", result.error.message);
+  const issue = result.error.issues[0];
+  const field = issue?.path.join(".") ?? "";
+  throw new RequestError(
+    "bad-message",
+    `${field === "" ? "" : `${field}: `}${issue?.message ?? "Not a valid request"}`,
+  );
 }
 
-function idOf(request: ClientMessage): { id?: string } {
-  if ("requestId" in request) return { id: request.requestId };
-  if ("jobId" in request) return { id: request.jobId };
-  if ("questionId" in request) return { id: request.questionId };
-  if ("commentId" in request) return { id: request.commentId };
-  if ("turnId" in request) return { id: request.turnId };
-  if ("threadId" in request) return { id: request.threadId };
-  if ("chatId" in request) return { id: request.chatId };
-  return {};
+const idFields = [
+  "requestId",
+  "jobId",
+  "questionId",
+  "commentId",
+  "turnId",
+  "threadId",
+  "chatId",
+];
+
+function aboutOf(json: unknown): {
+  request?: string;
+  pageId?: string;
+  id?: string;
+} {
+  if (typeof json !== "object" || json === null) return {};
+  const fields = new Map<string, unknown>(Object.entries(json));
+  const text = (name: string): string | undefined => {
+    const value = fields.get(name);
+    return typeof value === "string" && value !== "" && value.length <= 200
+      ? value
+      : undefined;
+  };
+  const request = text("type");
+  const page = pageIdSchema.safeParse(fields.get("pageId"));
+  const pageId = page.success ? page.data : undefined;
+  const id = idFields.map(text).find((value) => value !== undefined);
+  return {
+    ...(request === undefined ? {} : { request }),
+    ...(pageId === undefined ? {} : { pageId }),
+    ...(id === undefined ? {} : { id }),
+  };
 }
 
 function connect(
@@ -120,25 +151,18 @@ function connect(
   };
 
   socket.on("message", (data) => {
-    let request: ClientMessage | null = null;
+    let json: unknown = null;
     queue = queue
       .then(() => {
         if (!door.signedIn(person)) {
           socket.close(accessEnded, "Your session ended");
           return;
         }
-        request = decode(data);
-        return handle(request);
+        json = parsed(data);
+        return handle(decode(json));
       })
       .catch((error: unknown) => {
-        const about =
-          request === null
-            ? {}
-            : {
-                request: request.type,
-                ...("pageId" in request ? { pageId: request.pageId } : {}),
-                ...idOf(request),
-              };
+        const about = aboutOf(json);
         if (error instanceof RequestError) {
           send({
             v: 1,

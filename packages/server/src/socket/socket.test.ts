@@ -106,6 +106,27 @@ test("two tabs edit one page live over sockets", async () => {
   assert.equal((await ben.next("error")).code, "forbidden");
   ben.send({ v: 1, type: "page.subscribe", pageId: "not-an-id" });
   assert.equal((await ben.next("error")).code, "bad-message");
+  const jobId = "00000000-0000-4000-8000-000000000301";
+  ben.send({
+    v: 1,
+    type: "job.create",
+    jobId,
+    chatId: "00000000-0000-4000-8000-000000000302",
+    agent: { runtimeId: "box", agent: "fake" },
+    name: "Digest",
+    prompt: "Summarize.",
+    schedule: { cron: "0  9 * * *", timeZone: "UTC" },
+  });
+  const refused = await ben.next("error");
+  assert.deepEqual(
+    [refused.code, refused.request, refused.id, refused.message],
+    [
+      "bad-message",
+      "job.create",
+      jobId,
+      "schedule.cron: a schedule is five cron fields",
+    ],
+  );
   ben.send({ v: 9, type: "page.subscribe", pageId });
   assert.equal((await ben.next("error")).code, "unsupported-version");
   ana.send({

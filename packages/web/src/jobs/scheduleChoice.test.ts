@@ -72,3 +72,11 @@ test("a new job starts in the browser's time zone, or UTC when the server would 
   assert.equal(browserZone(""), "UTC");
   assert.equal(browserZone(), Intl.DateTimeFormat().resolvedOptions().timeZone);
 });
+
+test("a custom schedule's spacing does not matter", () => {
+  const draft = { ...draftOf(null, berlin), repeat: "custom" as const };
+  assert.deepEqual(scheduleOf({ ...draft, cron: " 0\t9  * *\n1-5 " }), {
+    cron: "0 9 * * 1-5",
+    timeZone: berlin,
+  });
+});
