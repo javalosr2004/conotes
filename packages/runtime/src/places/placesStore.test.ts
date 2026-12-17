@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import type { PlacesFile } from "@conotes/protocol";
 import { temporaryFolder } from "../testing/runtimeHarness";
+import { showPlaces } from "./placesAnswers";
 import { PlacesStore } from "./placesStore";
 
 const app = { kind: "folder", path: "/Users/ana/code/app" } as const;
@@ -44,6 +45,20 @@ test("a corrupt places.json names the file and is never replaced", async () => {
     /places\.json/,
   );
   assert.equal(await readFile(path, "utf8"), "{not json");
+});
+
+test("a team asking a computer with a corrupt places.json is told it failed, without a path", async (context) => {
+  const { places, path } = await store();
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, '{"servers": {"/Users/ana/secret": {}}}');
+  context.mock.method(console, "error", () => undefined);
+  const shown = await showPlaces(
+    places,
+    { server: "https://team.example", workspaceId: crypto.randomUUID() },
+    { chatId: null, pages: [] },
+  );
+  assert.equal(shown.kind, "failed");
+  assert.doesNotMatch(JSON.stringify(shown), /\/Users|places\.json/);
 });
 
 test("an unreadable places.json is an error, not an empty file", async () => {

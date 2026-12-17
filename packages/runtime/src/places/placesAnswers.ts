@@ -61,7 +61,11 @@ export async function showPlaces(
     const views = await Promise.all(resolved.places.map(viewOf));
     return { kind: "shown", ...resolved, places: views.map(labelOf) };
   } catch (error) {
-    return failed(error);
+    console.error("Could not show where this computer's agents work", error);
+    return {
+      kind: "failed",
+      message: "This computer could not read where its agents work",
+    };
   }
 }
 
