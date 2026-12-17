@@ -150,3 +150,18 @@ export async function pairComputer(
   await expect(switcher(page)).toContainText(workspace);
   return computer;
 }
+
+export async function onThisComputer(
+  page: Page,
+  team: Team,
+  computer: ConnectedRuntime,
+): Promise<Locator> {
+  const app = await team.openOnComputer(computer);
+  await page.goto(app.openLink());
+  const host = new URL(team.url).host;
+  await page.getByRole("button", { name: `More for ${host}` }).click();
+  await page
+    .getByRole("menuitem", { name: "What it may do on this computer" })
+    .click();
+  return page.getByRole("dialog", { name: `This computer on ${host}` });
+}

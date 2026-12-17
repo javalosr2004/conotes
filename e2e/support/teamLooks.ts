@@ -8,6 +8,7 @@ import {
   newPage,
   newTeamspace,
   openAsGuest,
+  onThisComputer,
   openShare,
   openSwitcher,
   pairComputer,
@@ -39,11 +40,10 @@ async function ownerWithPage(owner: Page, team: Team): Promise<void> {
 
 async function askUnlimited(owner: Page, team: Team): Promise<Locator> {
   await ownerWithPage(owner, team);
-  await pairComputer(owner, team, "Studio");
-  await showSidebar(owner);
-  await owner.getByRole("button", { name: "Computers" }).click();
-  await owner.getByRole("switch", { name: /^Share / }).click();
-  await owner.getByRole("switch", { name: /without limits/ }).click();
+  const computer = await pairComputer(owner, team, "Studio");
+  const settings = await onThisComputer(owner, team, computer);
+  await settings.getByRole("switch", { name: /^Share / }).click();
+  await settings.getByRole("switch", { name: /without limits/ }).click();
   const dialog = owner.getByRole("dialog", {
     name: "Let members' agents run without limits?",
   });
@@ -116,11 +116,18 @@ export const teamLooks: Record<string, TeamLook> = {
   },
   "team-shared": async (owner, team, browser) => {
     await ownerWithPage(owner, team);
-    await pairComputer(owner, team, "Studio");
-    await showSidebar(owner);
-    await owner.getByRole("button", { name: "Computers" }).click();
-    await owner.getByRole("switch", { name: /^Share / }).click();
-    await owner.keyboard.press("Escape");
+    const computer = await pairComputer(owner, team, "Studio");
+    const local = await openContextPage(
+      browser,
+      owner.viewportSize() ?? { width: 1440, height: 900 },
+    );
+    const share = (await onThisComputer(local, team, computer)).getByRole(
+      "switch",
+      { name: /^Share / },
+    );
+    await share.click();
+    await share.and(local.locator(":checked")).waitFor();
+    await local.close();
     const invitation = await createInvitation(await openShare(owner));
     await owner.keyboard.press("Escape");
     const member = await openContextPage(

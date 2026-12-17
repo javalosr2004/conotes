@@ -11,6 +11,7 @@ import {
   fillAccount,
   newPage,
   newTeamspace,
+  onThisComputer,
   openShare,
   pairComputer,
   setUpOwner,
@@ -60,17 +61,38 @@ teamTest(
   async ({ team, people }) => {
     const ana = await people.open(1440, 900);
     await teamTest.step(
-      "the owner pairs a computer and shares it",
+      "the owner pairs a computer and shares it from CoNotes on that computer",
       async () => {
         await ownerWithRoadmap(ana, team);
-        await pairComputer(ana, team, "Studio");
+        const computer = await pairComputer(ana, team, "Studio");
         const dialog = await openComputers(ana);
-        const share = dialog.getByRole("switch", {
-          name: `Share ${computerName}`,
+        await expect(
+          dialog.getByRole("switch", { name: /^Share / }),
+        ).toHaveCount(0);
+        await expect(dialog).toContainText(
+          "Only you can use this computer's agents.",
+        );
+        await expect(dialog).toContainText(
+          `run npx conotes on ${computerName}`,
+        );
+        await ana.keyboard.press("Escape");
+        const local = await people.open(1440, 900);
+        const settings = await onThisComputer(local, team, computer);
+        const share = settings.getByRole("switch", {
+          name: "Share this computer with Studio",
         });
         await expect(share).not.toBeChecked();
         await share.click();
         await expect(share).toBeChecked();
+        await expectAccessible(local);
+        await local.close();
+        const shared = await openComputers(ana);
+        await expect(shared).toContainText(
+          "Members can run agents and jobs here.",
+        );
+        await expect(
+          shared.getByRole("link", { name: "Change on this computer" }),
+        ).toBeVisible();
         await expectAccessible(ana);
         await ana.keyboard.press("Escape");
       },
@@ -206,26 +228,27 @@ teamTest(
   "@team the owner lets members' agents run without limits only after confirming",
   async ({ team, people }) => {
     const ana = await people.open(1440, 900);
+    const local = await people.open(1440, 900);
     const dialog = await teamTest.step(
-      "the owner shares a computer, held to its limits",
+      "the owner shares a computer from CoNotes on it, held to its limits",
       async () => {
         await ownerWithRoadmap(ana, team);
-        await pairComputer(ana, team, "Studio");
-        const computers = await openComputers(ana);
-        await computers
-          .getByRole("switch", { name: `Share ${computerName}` })
+        const computer = await pairComputer(ana, team, "Studio");
+        const settings = await onThisComputer(local, team, computer);
+        await settings
+          .getByRole("switch", { name: "Share this computer with Studio" })
           .click();
         await expect(
-          computers.getByRole("switch", { name: /without limits/ }),
+          settings.getByRole("switch", { name: /without limits/ }),
         ).not.toBeChecked();
-        await expect(computers).toContainText(
+        await expect(settings).toContainText(
           "can't run commands on this computer",
         );
-        return computers;
+        return settings;
       },
     );
     const unlimited = dialog.getByRole("switch", { name: /without limits/ });
-    const confirm = ana.getByRole("dialog", {
+    const confirm = local.getByRole("dialog", {
       name: "Let members' agents run without limits?",
     });
 
@@ -240,7 +263,7 @@ teamTest(
         await expect(
           confirm.getByRole("button", { name: "Cancel" }),
         ).toBeFocused();
-        await expectAccessible(ana);
+        await expectAccessible(local);
         await confirm.getByRole("button", { name: "Cancel" }).click();
         await expect(confirm).toHaveCount(0);
         await expect(unlimited).not.toBeChecked();
@@ -248,7 +271,7 @@ teamTest(
     );
 
     await teamTest.step(
-      "Allow turns it on and the share switch says so",
+      "Allow turns it on, the switch says so, and the team sees it",
       async () => {
         await unlimited.click();
         await confirm.getByRole("button", { name: "Allow" }).click();
@@ -256,7 +279,12 @@ teamTest(
         await expect(dialog).toContainText(
           "Their agents run without limits: they can read any file you can and run commands.",
         );
-        await expectAccessible(ana);
+        await expectAccessible(local);
+        const computers = await openComputers(ana);
+        await expect(computers).toContainText(
+          "Their agents run without limits",
+        );
+        await ana.keyboard.press("Escape");
       },
     );
 

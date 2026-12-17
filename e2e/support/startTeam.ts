@@ -1,8 +1,8 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { connect, hideSqliteWarning, serveTeam } from "conotes";
-import type { ConnectedRuntime } from "conotes";
+import { connect, hideSqliteWarning, serveHome, serveTeam } from "conotes";
+import type { ConnectedRuntime, LocalApp } from "conotes";
 import { fakeCatalog, sourceToolBridge } from "@conotes/runtime";
 import { fakeAgent, lockedAgent } from "./fakeAgent";
 import { TeamClock } from "./teamClock";
@@ -15,6 +15,7 @@ export interface Team {
     approve: (link: string, code: string) => Promise<void>,
   ) => Promise<ConnectedRuntime>;
   reconnect: (computer: ConnectedRuntime) => Promise<ConnectedRuntime>;
+  openOnComputer: (computer: ConnectedRuntime) => Promise<LocalApp>;
   close: () => Promise<void>;
 }
 
@@ -34,7 +35,10 @@ export async function startTeam(): Promise<Team> {
   });
   if (server.setupLink === null) throw new Error("A new team needs setup");
   const computers: ConnectedRuntime[] = [];
+  const apps: LocalApp[] = [];
   const homes = new Map<ConnectedRuntime, string>();
+  const catalogIn = (home: string) =>
+    fakeCatalog({ agent: fakeAgent, locked: lockedAgent }, join(home, "agent"));
   const connectFrom = async (
     home: string,
     approve: (link: string, code: string) => Promise<void>,
@@ -49,10 +53,7 @@ export async function startTeam(): Promise<Team> {
       mirrorRoot: join(home, "CoNotes"),
       name: computerName,
       toolBridge: sourceToolBridge(),
-      catalog: fakeCatalog(
-        { agent: fakeAgent, locked: lockedAgent },
-        join(home, "agent"),
-      ),
+      catalog: catalogIn(home),
       pollMs: 100,
       showPairing: ({ link, code }) => {
         approve(link, code).catch(failed);
@@ -77,7 +78,24 @@ export async function startTeam(): Promise<Team> {
         throw new Error("A paired computer reconnects without pairing");
       });
     },
+    openOnComputer: async (computer) => {
+      const home = homes.get(computer);
+      if (home === undefined) throw new Error("Not a computer of this team");
+      await computer.close();
+      const app = await serveHome({
+        port: 0,
+        home,
+        here: home,
+        toolBridge: sourceToolBridge(),
+        catalog: catalogIn(home),
+        pollMs: 100,
+        openBrowser: () => undefined,
+      });
+      apps.push(app);
+      return app;
+    },
     close: async () => {
+      for (const app of apps) await app.close();
       for (const computer of computers) await computer.close();
       await server.close();
       await rm(root, { recursive: true, force: true });

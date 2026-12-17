@@ -21,7 +21,7 @@ export function ComputerRules({
 }): ReactElement {
   const link = settingsLink(runtime);
   return (
-    <section className="computer-rules" aria-label={`Set on ${runtime.name}`}>
+    <div className="computer-rules">
       <h4 className="runtime-label">Set on {runtime.name}</h4>
       <dl className="computer-rules-list">
         <div>
@@ -64,6 +64,6 @@ export function ComputerRules({
           </p>
         </>
       )}
-    </section>
+    </div>
   );
 }
