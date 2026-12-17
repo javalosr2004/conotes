@@ -32,7 +32,14 @@ export async function answerPairing(
         throw new ApiRefusal("rate-limited", "Too many tries. Wait a minute");
       }
       const body = await readJson(request, pairingStartRequestSchema);
-      return pairings.start(body.name, body.publicKey);
+      const started = pairings.start(body.name, body.publicKey);
+      if (started === null) {
+        throw new ApiRefusal(
+          "rate-limited",
+          "Too many computers are waiting to pair. Try again in a few minutes",
+        );
+      }
+      return started;
     }
     case "POST /api/pairing/state": {
       const body = await readJson(request, tokenRequestSchema);

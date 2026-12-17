@@ -3,6 +3,7 @@ import type { PairingStarted, PairingState } from "@conotes/protocol";
 import { newToken } from "../store/database";
 
 export const pairingLifetime = 10 * 60_000;
+export const maxPendingPairings = 1000;
 
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
@@ -27,8 +28,9 @@ export class Pairings {
 
   constructor(private readonly now: () => number) {}
 
-  start(name: string, publicKey: string): PairingStarted {
+  start(name: string, publicKey: string): PairingStarted | null {
     this.forgetExpired();
+    if (this.byId.size >= maxPendingPairings) return null;
     let code = newCode();
     while (this.waiting(code) !== null) code = newCode();
     const pending: Pending = {
