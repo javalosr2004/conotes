@@ -162,6 +162,15 @@
   gap: 6px;
 }
 
+.job-run-head .icon {
+  flex: none;
+}
+
+.job-run-head span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .job-run-name {
   color: var(--soft);
   font-weight: 500;

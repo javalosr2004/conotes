@@ -50,11 +50,15 @@
   box-shadow: inset 0 -1px var(--line);
 }
 
-.side-title {
+.side-tabs {
+  display: flex;
   flex: 1;
-  padding: 0 6px;
-  color: var(--soft);
-  font: 500 13px var(--sans);
+  gap: 2px;
+}
+
+.button.side-tab {
+  color: var(--muted);
+  font-weight: 500;
 }
 
 .side-body {
@@ -69,7 +73,7 @@
     height: 52px;
   }
 
-  .side-title {
+  .button.side-tab {
     font-size: 14px;
   }
 }

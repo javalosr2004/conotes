@@ -71,6 +71,9 @@ function enhance(doc: Document, root: ParentNode): (() => void)[] {
     show(holder.textContent);
     holder.replaceWith(box);
   }
+  for (const wide of root.querySelectorAll("pre, table")) {
+    wide.setAttribute("tabindex", "0");
+  }
   for (const link of root.querySelectorAll("a[href]")) {
     if (external.test(link.getAttribute("href") ?? "")) {
       link.setAttribute("target", "_blank");

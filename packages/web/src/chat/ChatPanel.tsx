@@ -7,6 +7,7 @@ import { defaultChoice } from "../agents/agentChoice";
 import { useAgents } from "../agents/useAgents";
 import { JobBar } from "../jobs/JobBar";
 import { JobForm } from "../jobs/JobForm";
+import { JobList } from "../jobs/JobList";
 import { jobOfChat } from "../jobs/jobs";
 import { useJobs } from "../jobs/useJobs";
 import { MenuButton } from "../menus/MenuButton";
@@ -191,6 +192,8 @@ function ChatView(): ReactElement {
 export function ChatPanel(): ReactElement {
   const listing = useSide((panel) => panel.listing);
   const jobForm = useSide((panel) => panel.jobForm);
+  const tab = useSide((panel) => panel.tab);
   if (jobForm !== null) return <JobForm jobId={jobForm.jobId} />;
+  if (tab === "jobs") return <JobList />;
   return listing ? <ChatList /> : <ChatView />;
 }

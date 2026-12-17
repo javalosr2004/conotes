@@ -245,6 +245,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   max-width: 100%;
   min-height: 26px;
   padding: 0 8px;
@@ -264,12 +265,19 @@
   color: var(--ink);
 }
 
-.context-page {
+.context-chip .icon {
   flex: none;
+}
+
+.context-page {
+  overflow: hidden;
   color: var(--soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .context-quote {
+  flex-shrink: 100;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

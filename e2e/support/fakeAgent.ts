@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { fakeScenarios, nativeCall } from "@conotes/runtime";
 import type { FakeAgent, Scenario } from "@conotes/runtime";
+import { longScenarios } from "./longContent";
 
 const roadmap = "Roadmap.md";
 const oldLine = "Ship the editor.";
@@ -106,6 +107,7 @@ export const fakeAgent: FakeAgent = {
   askingMode: "default",
   scenario: fakeScenarios.reply,
   byPrompt: {
+    ...longScenarios,
     "for a while": fakeScenarios.slow,
     "Q2 section": longEdit,
     "Only think about Q2": fakeScenarios.longEditOnlyThinking,

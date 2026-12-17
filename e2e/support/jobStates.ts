@@ -48,6 +48,15 @@ export const jobStates: Record<string, (page: Page) => Promise<void>> = {
       .getByText(/^Payload · /)
       .click();
   },
+  jobs: async (page) => {
+    await createJob(page, digest);
+    await sidePanel(page).getByRole("button", { name: "Run now" }).click();
+    await sidePanel(page).getByText(digestReply).waitFor();
+    await sidePanel(page)
+      .getByRole("button", { name: "Jobs", exact: true })
+      .click();
+    await sidePanel(page).getByRole("list", { name: "Jobs" }).waitFor();
+  },
   "job-list": async (page) => {
     await createJob(page, digest);
     await sidePanel(page).getByRole("button", { name: "All chats" }).click();

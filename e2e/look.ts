@@ -4,6 +4,11 @@ import { chromium } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { agentStates } from "./support/agentStates";
 import { jobStates } from "./support/jobStates";
+import {
+  askLongQuestion,
+  runLongJob,
+  showLongReply,
+} from "./support/longLooks";
 import { fileSlug, newRunFolder } from "./support/evidence";
 import { screenFor, screens } from "./support/screens";
 import { signInStates } from "./support/signInStates";
@@ -82,6 +87,9 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   },
   ...agentStates,
   ...jobStates,
+  "long-chat": showLongReply,
+  "long-ask": askLongQuestion,
+  "long-job": runLongJob,
   ...signInStates,
   trash: async (page) => {
     await showSidebar(page);

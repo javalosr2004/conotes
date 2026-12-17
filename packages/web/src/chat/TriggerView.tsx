@@ -18,6 +18,7 @@ function PageChip({
     <button
       type="button"
       className="context-chip"
+      title={entry?.title}
       onClick={() => {
         openPageById(workspace, pageId);
       }}
