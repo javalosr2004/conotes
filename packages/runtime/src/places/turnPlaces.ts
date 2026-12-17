@@ -1,4 +1,5 @@
 import { stat } from "node:fs/promises";
+import { basename } from "node:path";
 import type { Place } from "@conotes/protocol";
 import type { PlacesStore } from "./placesStore";
 import { resolvePlaces, withList, workspacePlaces } from "./resolvePlaces";
@@ -87,7 +88,7 @@ export async function whereOf(
     !(await stat(cwd).catch(() => null))?.isDirectory()
   ) {
     throw new Error(
-      `The folder ${cwd} is gone. Choose another for this chat in its folder chip.`,
+      `The folder “${basename(cwd)}” is gone. Choose another for this chat in its folder chip.`,
     );
   }
   return {

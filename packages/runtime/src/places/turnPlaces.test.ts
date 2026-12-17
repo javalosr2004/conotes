@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { test } from "node:test";
 import type { Place } from "@conotes/protocol";
 import { sessionRecordSchema } from "../agents/fake/scenario";
@@ -187,7 +187,7 @@ test("a chat whose folder is gone fails and says which folder", async () => {
   const ended = await harness.wait("turn.ended", (m) => m.turnId === turnId);
   assert.deepEqual(ended.result, {
     kind: "failed",
-    error: `The folder ${app} is gone. Choose another for this chat in its folder chip.`,
+    error: `The folder “${basename(app)}” is gone. Choose another for this chat in its folder chip.`,
   });
 });
 
