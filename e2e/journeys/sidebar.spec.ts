@@ -159,7 +159,10 @@ test("new pages, favorites, Move to, trash and restore", async ({
       await page.evaluate(() => {
         document.body.dataset.loadedOnce = "yes";
       });
-      await page.getByRole("button", { name: "New page", exact: true }).click();
+      await page
+        .getByRole("button", { name: "New page", exact: true })
+        .first()
+        .click();
       await expect(pageTitle(page)).toBeFocused();
       await expect(pageTitle(page)).toHaveText("Untitled");
       await page.keyboard.type("Seed swap");
