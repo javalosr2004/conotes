@@ -18,6 +18,7 @@ Object.assign(globalThis, {
   Element: browser.Element,
   Node: browser.Node,
   KeyboardEvent: browser.KeyboardEvent,
+  ClipboardEvent: browser.ClipboardEvent,
   MutationObserver: browser.MutationObserver,
   getComputedStyle: browser.getComputedStyle.bind(browser),
   requestAnimationFrame: (callback: () => void) => setTimeout(callback, 0),

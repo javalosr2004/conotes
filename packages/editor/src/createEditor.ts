@@ -68,6 +68,7 @@ import { revealPlugin } from "./plugins/reveal";
 import { selectionAnchor } from "./plugins/selectionAnchor";
 import { highlightRect, selectionRect } from "./view/rects";
 import type { Rect } from "./view/rects";
+import { pastedMentionsPlugin } from "./plugins/pastedMentions";
 import {
   closeMention,
   closeSlash,
@@ -148,6 +149,7 @@ export function editorPlugins(
   return [
     slashPlugin,
     mentionPlugin,
+    pastedMentionsPlugin,
     markdownInputRules(),
     ...editorKeymaps(),
     history(),
