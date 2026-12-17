@@ -3,8 +3,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const allowedMarkdown = ["ARCHITECTURE.md", "HANDOFF.md", "README.md"];
-const markdownContentFolders = ["e2e/fixtures/", "bench/fixtures/"];
+const allowedMarkdown = ["AGENTS.md", "CLAUDE.md", "README.md"];
+const markdownContentFolders = ["e2e/fixtures/", "bench/fixtures/", "docs/"];
+const agentsFile = "AGENTS.md";
 const markdownExtensions = [".md", ".markdown", ".mdx"];
 const implementationExtensions = [".ts", ".tsx", ".js", ".mjs"];
 
@@ -42,6 +43,7 @@ export function markdownAllowed(path) {
 
 export function lineLimit(path) {
   const extension = lowerExtension(path);
+  if (path === agentsFile) return 100;
   if (path.includes("/fixtures/") || path.endsWith(".d.ts")) return null;
   if (extension === ".css") return 800;
   if (!implementationExtensions.includes(extension)) return null;
@@ -71,6 +73,25 @@ export function fileProblems(path, text) {
   return problems;
 }
 
+export function docsProblems(paths, agentsText) {
+  const linked = new Set(
+    [...agentsText.matchAll(/\]\(\.?\/?(docs\/[^)#\s]+)/g)].map(
+      (match) => match[1],
+    ),
+  );
+  const docs = paths.filter(
+    (path) => path.startsWith("docs/") && lowerExtension(path) === ".md",
+  );
+  return [
+    ...docs
+      .filter((path) => !linked.has(path))
+      .map((path) => `${path}: not linked from ${agentsFile}`),
+    ...[...linked]
+      .filter((path) => !paths.includes(path))
+      .map((path) => `${agentsFile}: links to ${path}, which does not exist`),
+  ];
+}
+
 export function repositoryProblems(root) {
   const listed = execFileSync(
     "git",
@@ -78,14 +99,20 @@ export function repositoryProblems(root) {
     { cwd: root, encoding: "utf8" },
   );
   const readable = [...implementationExtensions, ".css"];
-  return listed
+  const paths = listed
     .split("\0")
-    .filter((path) => path !== "" && existsSync(join(root, path)))
-    .flatMap((path) => {
-      const read = readable.includes(lowerExtension(path));
-      const text = read ? readFileSync(join(root, path), "utf8") : "";
-      return fileProblems(path, text);
-    });
+    .filter((path) => path !== "" && existsSync(join(root, path)));
+  const textOf = (path) =>
+    readable.includes(lowerExtension(path)) || path === agentsFile
+      ? readFileSync(join(root, path), "utf8")
+      : "";
+  return [
+    ...paths.flatMap((path) => fileProblems(path, textOf(path))),
+    ...docsProblems(
+      paths,
+      paths.includes(agentsFile) ? textOf(agentsFile) : "",
+    ),
+  ];
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
