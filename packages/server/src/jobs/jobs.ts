@@ -18,7 +18,7 @@ import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
 import type { Clock } from "./clock";
 import { hookToken, newHookNonce, sameToken } from "./hookToken";
-import { jobFileText, jobPath, readJobFiles } from "./jobFiles";
+import { foldedName, jobFileText, jobPath, readJobFiles } from "./jobFiles";
 import {
   checkSchedule,
   coveredUntil,
@@ -241,6 +241,10 @@ export class Jobs {
     const rescheduled =
       JSON.stringify(message.schedule) !== JSON.stringify(job.file.schedule);
     const before = job.file.name;
+    const sameFile = foldedName(before) === foldedName(message.name);
+    if (before !== message.name && sameFile) {
+      await this.context.state.remove(jobPath(before));
+    }
     await this.save(job, {
       ...job.file,
       name: message.name,
@@ -249,7 +253,7 @@ export class Jobs {
       since: rescheduled ? this.now() : job.file.since,
     });
     if (before === message.name) return;
-    await this.context.state.remove(jobPath(before));
+    if (!sameFile) await this.context.state.remove(jobPath(before));
     await this.context.chats.append(job.file.chatId, {
       type: "chat.renamed",
       at: now(),
@@ -336,8 +340,7 @@ export class Jobs {
   private checkName(name: string, jobId: string | null): void {
     const taken = [...this.jobs.values()].some(
       (job) =>
-        job.file.id !== jobId &&
-        job.file.name.toLowerCase() === name.toLowerCase(),
+        job.file.id !== jobId && foldedName(job.file.name) === foldedName(name),
     );
     if (taken) {
       throw new RequestError(

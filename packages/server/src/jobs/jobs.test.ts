@@ -453,3 +453,38 @@ test("a run on a computer that was removed or unshared fails at once instead of 
   assert.deepEqual(jobStarts(box), []);
   await host.close();
 });
+
+test("renaming a job only by letter case or accents keeps it, and such names count as taken", async () => {
+  const { folder, open } = await setup();
+  let host = await open();
+  const runtime = await FakeRuntime.attach(host, ana, "mac");
+  const client = await person(host);
+  const nfd = "Cafe\u0301 digest";
+  const { jobId } = await createJob(client, runtime.id, { name: nfd });
+  const edit = (name: string) =>
+    client.request({
+      v: 1,
+      type: "job.edit",
+      jobId,
+      name,
+      prompt: "Summarize.",
+      schedule,
+    });
+  await edit("café digest");
+  await edit("CAFÉ DIGEST");
+  assert.deepEqual(await readdir(join(folder, ".conotes", "jobs")), [
+    "CAFÉ DIGEST.md",
+  ]);
+  await assert.rejects(
+    createJob(client, runtime.id, { name: "Cafe\u0301 Digest" }),
+    /already exists/,
+  );
+  await host.close();
+  host = await open();
+  const again = await person(host);
+  assert.deepEqual(
+    again.last("jobs.listed")?.jobs.map((job) => job.name),
+    ["CAFÉ DIGEST"],
+  );
+  await host.close();
+});

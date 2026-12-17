@@ -10,6 +10,10 @@ import { readdir } from "node:fs/promises";
 
 const folder = "jobs";
 
+export function foldedName(name: string): string {
+  return name.normalize("NFC").toLowerCase();
+}
+
 export function jobPath(name: string): string {
   return `${folder}/${name}.md`;
 }
