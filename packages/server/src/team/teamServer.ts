@@ -18,6 +18,8 @@ import { WorkspaceHost } from "../workspace/workspaceHost";
 import type { HostOptions } from "../workspace/workspaceHost";
 import { answerAccessRequest } from "./accessRequests";
 import { answerAccountRequest } from "./accountRoutes";
+import { backUpTeam } from "./backup";
+import { answerBackups } from "./backupSocket";
 import { Pairings } from "./pairings";
 import { bearerOf, pairedRuntimeOf, runtimeLinks } from "./runtimeSockets";
 import { forgetRuntime } from "./runtimeRequests";
@@ -194,6 +196,12 @@ export async function startTeamServer(
     server.once("error", fail);
     server.listen(options.port, options.host, done);
   });
+  const stopBackups = await answerBackups(dataFolder, (target) =>
+    backUpTeam(dataFolder, target, store, async (workspaceId, copy) => {
+      const host = await open(workspaceId);
+      await host.state.pause.hold(() => copy(host.folder));
+    }),
+  );
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
   const url = `http://${options.host}:${String(port)}`;
@@ -205,6 +213,7 @@ export async function startTeamServer(
     store,
     workspace: team.open,
     close: async () => {
+      await stopBackups();
       for (const socket of sockets.sockets.clients) socket.terminate();
       sockets.sockets.close();
       team.runtimeLinks.close();

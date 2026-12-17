@@ -11,3 +11,4 @@ export type { Store } from "./store/store";
 export { startTeamServer } from "./team/teamServer";
 export type { RunningTeamServer, TeamServerOptions } from "./team/teamServer";
 export { hashPassword } from "./accounts/passwords";
+export { requestBackup } from "./team/backupSocket";
