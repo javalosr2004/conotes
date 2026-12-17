@@ -8,6 +8,7 @@ CoNotes is a writing app where people and their coding agents edit the same Mark
 | ------------------- | ----------------------------------------------------------------------- |
 | `packages/protocol` | zod schemas for every message and file format                           |
 | `packages/core`     | pure logic: document schema, Markdown round trip, diff and merge, roles |
+| `packages/disk`     | Node-only reads and writes pinned to an already-checked real path       |
 | `packages/editor`   | ProseMirror plugins and node views, browser only                        |
 | `packages/web`      | the React app, theme tokens in `web/src/tokens.css`                     |
 | `packages/server`   | HTTP, WebSockets, workspaces, sync, history, accounts                   |
