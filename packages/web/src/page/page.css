@@ -95,10 +95,8 @@
 }
 
 .page-files-icon {
-  display: grid;
+  display: flex;
   flex: none;
-  place-items: center;
-  width: 18px;
   color: var(--muted);
   font-size: 14px;
 }
