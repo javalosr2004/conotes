@@ -4,6 +4,7 @@ import type { TreeEntry } from "@conotes/protocol";
 import {
   chipText,
   labelOfView,
+  onlyFirstNote,
   pagesAt,
   pickerHint,
   pickerUrl,
@@ -130,4 +131,23 @@ test("the pick page reads which chat it picks for, and nothing else", () => {
   );
   assert.equal(pickRequest("#server=https%3A%2F%2Fteam.example"), null);
   assert.equal(pickRequest("#server=javascript%3Ax&workspace=" + ids.q1), null);
+});
+
+test("the chip warns when the agent can use only the first of several folders", () => {
+  const folder = (name: string) =>
+    ({ kind: "folder", name, branch: null, missing: false }) as const;
+  const file = {
+    kind: "file",
+    name: "brief.md",
+    branch: null,
+    missing: false,
+  } as const;
+  const both = [folder("app"), folder("site")];
+  assert.equal(
+    onlyFirstNote(both, "Fake narrow"),
+    "Fake narrow can only work in the first folder",
+  );
+  assert.equal(onlyFirstNote(both, null), null);
+  assert.equal(onlyFirstNote([folder("app"), file], "Fake narrow"), null);
+  assert.equal(onlyFirstNote([], "Fake narrow"), null);
 });

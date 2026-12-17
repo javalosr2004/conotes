@@ -30,6 +30,16 @@ export function chipText(places: readonly PlaceLabel[]): string {
   return more === 0 ? where : `${where} +${String(more)}`;
 }
 
+export function onlyFirstNote(
+  places: readonly PlaceLabel[],
+  agent: string | null,
+): string | null {
+  const folders = places.filter((place) => place.kind === "folder").length;
+  return agent === null || folders < 2
+    ? null
+    : `${agent} can only work in the first folder`;
+}
+
 export function labelOfView(view: PlaceView): PlaceLabel {
   const name = view.path.split(/[\\/]/).findLast((part) => part !== "");
   return {

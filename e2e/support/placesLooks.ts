@@ -199,6 +199,7 @@ export const placesLooks: Record<string, HomeLook> = {
     await chatPanel(page)
       .getByText(/^Working in /)
       .waitFor();
+    await chatPanel(page).locator('.places-chip[data-note="true"]').waitFor();
     await placesChip(page).click();
     await placesDialog(page)
       .getByText(/can only work in the first folder/)

@@ -34,7 +34,8 @@
   min-height: 28px;
 }
 
-.places-chip[data-missing="true"] {
+.places-chip[data-missing="true"],
+.places-chip[data-note="true"] {
   color: var(--agent);
 }
 

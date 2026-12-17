@@ -8,14 +8,27 @@ import { useTree, useWorkspace } from "../workspace/WorkspaceContext";
 import { signedInUser } from "../workspace/workspaceUser";
 import { PlacesEditor } from "./PlacesEditor";
 import { pickerFor } from "./pickers";
-import { chipText, labelOfView, pagesAt, pickerUrl } from "./placesWhere";
+import {
+  chipText,
+  labelOfView,
+  onlyFirstNote,
+  pagesAt,
+  pickerUrl,
+} from "./placesWhere";
 import { usePlaces, useShownPlaces } from "./usePlaces";
 
-function ChipFace({ text }: { text: string }): ReactElement {
+function ChipFace({
+  text,
+  note = null,
+}: {
+  text: string;
+  note?: string | null;
+}): ReactElement {
   return (
     <>
-      <Icon name="folder" />
+      <Icon name={note === null ? "folder" : "warning"} />
       <span className="places-chip-text">{text}</span>
+      {note !== null && <span className="visually-hidden">. {note}</span>}
     </>
   );
 }
@@ -36,20 +49,21 @@ function LocalChip({
   );
   const places = usePlaces(scope);
   const [open, setOpen] = useState(false);
-  const text =
-    places.view === null ? "…" : chipText(places.view.places.map(labelOfView));
+  const labels = places.view?.places.map(labelOfView) ?? null;
+  const note = labels === null ? null : onlyFirstNote(labels, onlyFirst);
   return (
     <>
       <button
         type="button"
         className="button places-chip"
         data-missing={places.view?.places.some((place) => place.missing)}
-        title="Where the agent works"
+        data-note={note !== null}
+        title={note ?? "Where the agent works"}
         onClick={() => {
           setOpen(true);
         }}
       >
-        <ChipFace text={text} />
+        <ChipFace text={labels === null ? "…" : chipText(labels)} note={note} />
       </button>
       {open && (
         <Modal
@@ -89,10 +103,12 @@ function TeamChip({
   runtimeId,
   chatId,
   pages,
+  onlyFirst,
 }: {
   runtimeId: string;
   chatId: string;
   pages: readonly string[];
+  onlyFirst: string | null;
 }): ReactElement {
   const workspace = useWorkspace();
   const shown = useShownPlaces(workspace.client, runtimeId, chatId, pages);
@@ -104,12 +120,16 @@ function TeamChip({
       : shown.kind === "shown"
         ? chipText(shown.places)
         : shown.message;
+  const note =
+    shown?.kind === "shown" ? onlyFirstNote(shown.places, onlyFirst) : null;
+  const face = <ChipFace text={text} note={note} />;
   if (picker !== null) {
     return (
       <button
         type="button"
         className="button places-chip"
-        title="Choose folders on this computer"
+        data-note={note !== null}
+        title={note ?? "Choose folders on this computer"}
         onClick={() => {
           window.open(
             pickerUrl(picker, {
@@ -123,7 +143,7 @@ function TeamChip({
           );
         }}
       >
-        <ChipFace text={text} />
+        {face}
       </button>
     );
   }
@@ -132,12 +152,14 @@ function TeamChip({
       <button
         type="button"
         className="button places-chip"
+        data-note={note !== null}
         aria-expanded={explained}
+        {...(note === null ? {} : { title: note })}
         onClick={() => {
           setExplained(!explained);
         }}
       >
-        <ChipFace text={text} />
+        {face}
       </button>
       {explained && (
         <p className="places-elsewhere">
@@ -183,5 +205,12 @@ export function PlacesChip({
       </span>
     );
   }
-  return <TeamChip runtimeId={runtime.id} chatId={chatId} pages={pages} />;
+  return (
+    <TeamChip
+      runtimeId={runtime.id}
+      chatId={chatId}
+      pages={pages}
+      onlyFirst={onlyFirst}
+    />
+  );
 }

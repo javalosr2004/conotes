@@ -84,11 +84,17 @@ export function useShownPlaces(
     if (runtimeId === null) return;
     const requestId = crypto.randomUUID();
     const stop = client.onMessage((message) => {
-      if (message.type !== "places.shown" || message.requestId !== requestId) {
-        return;
-      }
+      const answer =
+        message.type === "places.shown" && message.requestId === requestId
+          ? message.answer
+          : message.type === "error" &&
+              message.request === "places.show" &&
+              message.id === requestId
+            ? ({ kind: "failed", message: message.message } as const)
+            : null;
+      if (answer === null) return;
       stop();
-      setShown({ key, answer: message.answer });
+      setShown({ key, answer });
     });
     client.send({
       type: "places.show",
@@ -96,6 +102,7 @@ export function useShownPlaces(
       runtimeId,
       request: { chatId, pages: [...pages] },
     });
+    return stop;
   }, [key, client, runtimeId, chatId, pages]);
 
   useEffect(ask, [ask]);
