@@ -80,6 +80,16 @@ export function Start(): ReactElement {
     load(null);
   }, [load]);
 
+  useEffect(() => {
+    const opened = (): void => {
+      if (window.location.hash.startsWith("#open=")) window.location.reload();
+    };
+    window.addEventListener("hashchange", opened);
+    return () => {
+      window.removeEventListener("hashchange", opened);
+    };
+  }, []);
+
   const localSession = boot.kind === "ready" && boot.session.kind === "local";
   useEffect(() => {
     if (!localSession) return;

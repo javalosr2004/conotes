@@ -48,6 +48,10 @@ homeTest(
       await expect(
         stranger.getByRole("heading", { name: "Open CoNotes from its link" }),
       ).toBeVisible();
+      await stranger.goto(homeApp.link);
+      await expect(
+        stranger.getByRole("heading", { name: "Welcome to CoNotes" }),
+      ).toBeVisible();
       await stranger.close();
       await expect(page.getByLabel("Name")).toHaveValue("My notes");
       await expect(page.getByText("~/CoNotes/My notes")).toBeVisible();
