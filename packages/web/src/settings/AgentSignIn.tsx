@@ -108,8 +108,8 @@ function SecretForm({
       {secure ? (
         <p className="sign-in-note">
           <Icon name="lock" />
-          Encrypted in this browser for {placeOf(runtime)}. CoNotes passes it
-          along without reading or keeping it.
+          Encrypted in this browser for {placeOf(runtime)}. The CoNotes server
+          never stores it.
         </p>
       ) : (
         <p className="form-error">
