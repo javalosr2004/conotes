@@ -1,4 +1,4 @@
-import { ownerAccess, withoutMarkdownExtension } from "@conotes/core";
+import { ownerAccess } from "@conotes/core";
 import type { ClientMessage, ServerMessage } from "@conotes/protocol";
 import { WorkspaceAccess } from "../access/workspaceAccess";
 import { AgentWork, isAgentRequest } from "../agents/agentWork";
@@ -9,6 +9,7 @@ import type { Person, RuntimeLink } from "../agents/runtimes";
 import { StateFiles } from "../disk/stateFiles";
 import { answerHistory } from "../history/historyRequests";
 import { PageHistory } from "../history/pageHistory";
+import { Backlinks } from "../pages/backlinks";
 import { folderPagesLinkedFrom } from "../pages/links";
 import { persistPageById } from "../pages/pageOperations";
 import type { OperationsContext } from "../pages/pageOperations";
@@ -31,7 +32,7 @@ import { Tabs } from "./tabs";
 import type { HostOptions, Listener } from "./tabs";
 import { RequestError } from "./requestError";
 import { MissingPages } from "./missingPages";
-import { emptyTree, pageFilePath, scanTree } from "./scanTree";
+import { emptyTree, pageAtPath, pageFilePath, scanTree } from "./scanTree";
 import type { FileCache, Tree } from "./scanTree";
 import { treeChanges } from "./treeChanges";
 import { catchUpOnOpen } from "./catchUpOnOpen";
@@ -53,6 +54,7 @@ export class WorkspaceHost {
   private readonly pages: LivePages;
   private readonly history: PageHistory;
   private readonly operations: OperationsContext;
+  readonly links: Backlinks;
   private readonly texts: PageTexts;
   private readonly feed: MirrorFeed;
   readonly computers: Computers;
@@ -145,7 +147,7 @@ export class WorkspaceHost {
         pages: this.pages,
         history: this.history,
         presence: this.presence,
-        pageAt: (path) => this.pageAt(path),
+        pageAt: (path) => pageAtPath(this.tree, path),
         pathOf: filePathOf,
         workspaceRole: (userId) => this.access.workspaceRole(userId),
         roleAt: (userId, path) => this.access.roleAt(userId, path),
@@ -171,6 +173,7 @@ export class WorkspaceHost {
       presence: this.presence,
       access: this.access,
       tree: () => this.tree,
+      links: () => this.links,
       opened: (listener, pageId) => this.agents.subscribed(listener, pageId),
       broadcast: (message) => {
         this.broadcast(message);
@@ -185,6 +188,7 @@ export class WorkspaceHost {
       rescan: () => this.rescanNow(),
       wrote: wroteFile,
     };
+    this.links = new Backlinks(this.operations, this.tabs, this.access);
   }
 
   static async open(
@@ -364,18 +368,9 @@ export class WorkspaceHost {
     }
   }
 
-  private pageAt(path: string): { pageId: string; path: string } | null {
-    const item =
-      this.tree.byPath.get(path) ??
-      this.tree.byPath.get(withoutMarkdownExtension(path));
-    const pageId = item?.entry.id ?? null;
-    return item === undefined || pageId === null
-      ? null
-      : { pageId, path: pageFilePath(item.entry.path) };
-  }
-
   async accessChanged(userId: string): Promise<void> {
     this.tabs.accessChanged(userId);
+    this.links.resend(this.tabs.ofUser(userId));
     this.open.dropUnreadable(this.tabs.ofUser(userId), this.tree);
     await this.agents.accessChanged(userId);
   }
@@ -439,6 +434,7 @@ export class WorkspaceHost {
       this.open.dropUnreadable(this.tabs.all(), before);
     }
     this.pages.syncPaths();
+    this.links.sync();
     this.feed.refreshSoon();
   }
 
@@ -464,6 +460,7 @@ export class WorkspaceHost {
   }
 
   private afterSave(page: LivePage, created: boolean): void {
+    this.links.saved(page);
     const folders = folderPagesLinkedFrom(page.doc, page.path, this.tree);
     if (!created && folders.length === 0) return;
     this.operate(async () => {

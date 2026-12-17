@@ -189,6 +189,18 @@ function assignIds(
   }
 }
 
+export function pageAtPath(
+  tree: Tree,
+  path: string,
+): { pageId: string; path: string } | null {
+  const item =
+    tree.byPath.get(path) ?? tree.byPath.get(withoutMarkdownExtension(path));
+  const pageId = item?.entry.id ?? null;
+  return item === undefined || pageId === null
+    ? null
+    : { pageId, path: pageFilePath(item.entry.path) };
+}
+
 export function keepItems(tree: Tree, kept: readonly TreeItem[]): Tree {
   const added = kept.filter(
     (item) =>

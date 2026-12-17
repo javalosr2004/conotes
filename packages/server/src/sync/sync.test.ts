@@ -198,7 +198,7 @@ test("a client that resubscribes from its version gets only the missed steps", a
   await ben.request({ v: 1, type: "page.subscribe", pageId: id, version: 0 });
   assert.deepEqual(
     ben.messages.slice(seen).map((message) => message.type),
-    ["page.steps", "threads.listed"],
+    ["page.steps", "page.links", "threads.listed"],
   );
   assert.equal(ben.text(), "Hi!");
   await host.close();

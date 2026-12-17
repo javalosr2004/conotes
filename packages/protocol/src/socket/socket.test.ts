@@ -248,6 +248,12 @@ const serverMessages = [
     reason: "deleted",
     keptInTrash: true,
   },
+  {
+    v: 1,
+    type: "page.links",
+    pageId: ids.page,
+    links: [{ pageId: ids.page, snippet: "See the roadmap for dates." }],
+  },
   ...agentServerMessages,
   ...teamServerMessages,
   ...jobServerMessages,

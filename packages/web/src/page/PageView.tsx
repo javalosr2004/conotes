@@ -40,6 +40,7 @@ export function PageView({
   const [dock, setDock] = useState<HTMLElement | null>(null);
   const [page, setPage] = useState<HTMLElement | null>(null);
   const card = useStore(session.state, (state) => state.comments.card);
+  const linkedFrom = useStore(session.state, (state) => state.linkedFrom);
 
   useEffect(() => {
     if (!focusTitle || !active || editor === null) return;
@@ -77,7 +78,7 @@ export function PageView({
                 }
               }}
             />
-            {entry && <PageFiles entry={entry} />}
+            {entry && <PageFiles entry={entry} linkedFrom={linkedFrom} />}
           </article>
         </div>
         {active && context !== null && (

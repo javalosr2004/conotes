@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { chromium } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { agentStates } from "./support/agentStates";
+import { linkFromReadingList } from "./support/app";
 import { jobStates } from "./support/jobStates";
 import {
   askLongQuestion,
@@ -107,6 +108,23 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await page.getByRole("button", { name: "🌱" }).click();
     await page.getByRole("button", { name: /^Change icon/ }).waitFor();
     await showSidebar(page);
+  },
+  linked: async (page) => {
+    await page.goto(new URL("Reading%20list", page.url()).href);
+    await linkFromReadingList(page);
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("combobox", { name: "Search pages" }).fill("garden");
+    await page
+      .getByRole("option")
+      .filter({ has: page.locator("strong", { hasText: /^Garden$/ }) })
+      .click();
+    const linked = page
+      .locator(".page-view:not([hidden])")
+      .getByRole("region", { name: "Linked from" });
+    await linked.getByRole("button").waitFor();
+    await linked.evaluate((element) => {
+      element.scrollIntoView({ block: "center" });
+    });
   },
   trash: async (page) => {
     await showSidebar(page);
