@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -76,6 +77,34 @@ test(
         policy.includes(`connect-src 'self' ws://${host} wss://${host}`),
         policy,
       );
+    } finally {
+      await server.close();
+      await rm(folder, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "remote images load only in a walled-off frame, never in the app",
+  { timeout: 5000 },
+  async () => {
+    const { folder, server } = await webApp();
+    try {
+      const app = await fetch(`${server.url}/Roadmap`);
+      assert.match(
+        app.headers.get("content-security-policy") ?? "",
+        /img-src 'self' data: blob:;/,
+      );
+      const frame = await fetch(`${server.url}/remote-image`);
+      const policy = frame.headers.get("content-security-policy") ?? "";
+      const body = await frame.text();
+      assert.match(policy, /^sandbox allow-scripts; default-src 'none'/);
+      assert.match(policy, /img-src https: http:;/);
+      assert.equal(frame.headers.get("referrer-policy"), "no-referrer");
+      const script = /<script>([\s\S]*)<\/script>/.exec(body)?.[1] ?? "";
+      const hash = createHash("sha256").update(script).digest("base64");
+      assert.ok(policy.includes(`script-src 'sha256-${hash}'`));
+      assert.doesNotMatch(policy, /connect-src|unsafe/);
     } finally {
       await server.close();
       await rm(folder, { recursive: true, force: true });

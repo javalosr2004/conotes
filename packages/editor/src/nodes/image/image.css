@@ -12,8 +12,52 @@
   border-radius: 6px;
 }
 
-.conotes-prose .image:is([data-state="loading"], [data-state="failed"]) img {
+.conotes-prose .image:is([data-state="loading"], [data-state="failed"]) img,
+.conotes-prose .image[data-state="failed"] iframe {
   display: none;
+}
+
+.conotes-prose .image[data-state="loading"] iframe {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.conotes-prose .remote-image-frame {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  border: 0;
+  border-radius: 6px;
+}
+
+.conotes-prose .remote-image-ask {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  font: 13px/1.4 var(--sans);
+}
+
+.conotes-prose .remote-image-ask button {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.conotes-prose .remote-image-ask button:hover {
+  text-decoration-color: currentcolor;
 }
 
 .conotes-prose

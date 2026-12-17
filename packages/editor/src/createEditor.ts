@@ -33,6 +33,8 @@ import { setLink } from "./commands/marks";
 import { markdownInputRules } from "./input/inputRules";
 import { editorKeymaps } from "./input/keymap";
 import { createMarkViews, createNodeViews } from "./nodes/nodeViews";
+import { noRemoteImages } from "./nodes/image/remoteImage";
+import type { RemoteImages } from "./nodes/image/remoteImage";
 import { svgEditing } from "./nodes/svg/svgView";
 import { authorTableEditing } from "./nodes/table/tableEditing";
 import { tableCaretPlugin } from "./nodes/table/tableView";
@@ -166,6 +168,7 @@ export function createEditor(
   const links = {
     fileUrl: options.fileUrl ?? ((href: string) => href),
     openLink: (href: string) => options.onOpenLink?.(href),
+    remoteImages: options.remoteImages ?? noRemoteImages,
   };
   const editable = options.readOnly !== true;
   const title = createTitleField(

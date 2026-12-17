@@ -1,6 +1,10 @@
 import { stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
+import {
+  remoteImagePath,
+  respondWithRemoteImageFrame,
+} from "./remoteImageFrame";
 import { notFound, refuseWrites, sendFile } from "./staticFile";
 
 const contentTypes: Record<string, string> = {
@@ -61,6 +65,10 @@ export async function respondWithWebApp(
 ): Promise<void> {
   if (refuseWrites(request, response)) return;
   const { pathname } = new URL(request.url ?? "/", "http://localhost");
+  if (pathname === remoteImagePath) {
+    respondWithRemoteImageFrame(response);
+    return;
+  }
   const file = await fileForRequest(webAppFolder, pathname);
   if (file === null) {
     notFound(response);

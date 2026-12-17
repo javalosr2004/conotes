@@ -5,6 +5,7 @@ import { canEditAs } from "@conotes/core";
 import type { Session } from "@conotes/protocol";
 import type { SocketClient } from "../connection/socketClient";
 import { linkedFileUrl, linkedPath } from "../files/fileUrl";
+import { remoteImagesFor } from "../files/remoteImages";
 import { mountEditor } from "../page/editorBoundary";
 import type { MountEditor } from "../page/editorBoundary";
 import { createPageSessions } from "../page/pageSessions";
@@ -108,6 +109,7 @@ export function createWorkspace(
         },
         fileUrl: (pageId, href) =>
           linkedFileUrl(where.place.filesRoot, folderOfPage(pageId), href),
+        remoteImages: remoteImagesFor(id),
         readOnly: (pageId) => !canEditAs(roleOn(state.get(), pageId)),
         openLink: (pageId, href) => {
           const path = linkedPath(folderOfPage(pageId), href);

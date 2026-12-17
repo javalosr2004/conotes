@@ -129,6 +129,11 @@ function harness(open = true) {
       titleOf: () => "Plan",
       rename: () => undefined,
       fileUrl: (_pageId, href) => href,
+      remoteImages: {
+        allowed: () => false,
+        allow: () => undefined,
+        frameUrl: () => "about:blank",
+      },
       openLink: () => undefined,
       describeTurn: (turnId) =>
         turnId === turnOne ? { agent: "Claude Code", chat: "Roadmap" } : null,

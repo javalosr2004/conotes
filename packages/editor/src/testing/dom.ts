@@ -4,6 +4,7 @@ import type { Node } from "prosemirror-model";
 import { EditorState, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { editorPlugins } from "../createEditor";
+import { noRemoteImages } from "../nodes/image/remoteImage";
 import { createMarkViews, createNodeViews } from "../nodes/nodeViews";
 
 const browser = new Window({ url: "http://localhost/" });
@@ -39,6 +40,7 @@ export function mountView(doc: Node, cursor?: number): EditorView {
     nodeViews: createNodeViews({
       fileUrl: (href) => href,
       openLink: () => undefined,
+      remoteImages: noRemoteImages,
     }),
     markViews: createMarkViews(),
   });

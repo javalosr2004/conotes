@@ -2,6 +2,7 @@ import type {
   EditorHandle,
   EditorSnapshot,
   Peer,
+  RemoteImages,
   StepOrigin,
 } from "@conotes/editor";
 import type { ServerMessage, ThreadView } from "@conotes/protocol";
@@ -22,6 +23,7 @@ export interface PageLinks {
   titleOf: (pageId: string) => string;
   rename: (pageId: string, title: string) => void;
   fileUrl: (pageId: string, href: string) => string;
+  remoteImages: RemoteImages;
   openLink: (pageId: string, href: string) => void;
   describeTurn: (turnId: string) => TurnLabel | null;
   showThread: (pageId: string, threadId: string) => void;
@@ -140,6 +142,7 @@ export function createPageSession(
         links.showThread(pageId, threadId);
       },
       fileUrl: (href) => links.fileUrl(pageId, href),
+      remoteImages: links.remoteImages,
     });
     created.setPeers(peers);
     editor = created;

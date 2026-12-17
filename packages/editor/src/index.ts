@@ -32,6 +32,7 @@ export type { BlockKind } from "./commands/blocks";
 export { markKinds } from "./commands/marks";
 export type { MarkKind } from "./commands/marks";
 export type { Peer } from "./plugins/presence";
+export type { RemoteImages } from "./nodes/image/remoteImage";
 export type { HighlightRange } from "./plugins/commentHighlights";
 export type { PreviewStart, StepOrigin } from "./agentEdits";
 export { createMarkdownView } from "./markdownView/markdownView";

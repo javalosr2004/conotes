@@ -1,0 +1,134 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { Page } from "@playwright/test";
+import { editor, openApp } from "../support/app";
+import { fixtureFolder } from "../support/startApp";
+import { screenFor } from "../support/screens";
+import { expect, expectAccessible, test } from "../support/test";
+
+const station = "https://example.com/station.png";
+
+async function fakeExampleCom(page: Page): Promise<string[]> {
+  const asked: string[] = [];
+  const png = await readFile(
+    join(fixtureFolder("embeds"), "Sketches", "north.png"),
+  );
+  await page.route("https://example.com/**", async (route) => {
+    asked.push(route.request().url());
+    await route.fulfill({ contentType: "image/png", body: png });
+  });
+  return asked;
+}
+
+test.use({ fixture: "embeds" });
+
+for (const width of [390, 1440]) {
+  test(`pictures and artifacts show in the page at ${String(width)}`, async ({
+    page,
+    step,
+  }) => {
+    await page.setViewportSize(screenFor(width));
+    await fakeExampleCom(page);
+    await openApp(page, "/Sketches");
+
+    await step(
+      "workspace pictures show inline, an SVG among them",
+      async () => {
+        const svg = editor(page).getByRole("img", { name: "Bed layout" });
+        await expect(svg).toBeVisible();
+        await expect
+          .poll(() =>
+            svg.evaluate((image: HTMLImageElement) => image.naturalWidth),
+          )
+          .toBeGreaterThan(0);
+        const png = editor(page).getByRole("img", { name: "North bed" });
+        await expect
+          .poll(() =>
+            png.evaluate((image: HTMLImageElement) => image.naturalWidth),
+          )
+          .toBeGreaterThan(0);
+      },
+    );
+
+    await step("an inline artifact runs walled off in the page", async () => {
+      const frame = page.frameLocator('iframe[title="Rainfall"]');
+      await expect(frame.locator("#out")).toHaveText("yes");
+    });
+
+    await step("a linked artifact is a compact card", async () => {
+      const card = editor(page).locator(".artifact.is-card");
+      await expect(card).toContainText("Watering schedule");
+      await expect(card.locator("iframe")).toHaveCount(0);
+    });
+
+    await expectAccessible(page);
+  });
+}
+
+test("a picture from another site waits until it is asked for", async ({
+  page,
+  step,
+}) => {
+  await page.setViewportSize(screenFor(1440));
+  const asked = await fakeExampleCom(page);
+  await openApp(page, "/Sketches");
+  const remote = editor(page).locator(".image.is-remote");
+
+  await step("nothing is fetched before Load", async () => {
+    await expect(remote).toContainText("Image from example.com");
+    expect(asked).toEqual([]);
+  });
+
+  await step("Load shows it in a walled-off frame", async () => {
+    await remote.getByRole("button", { name: "Load", exact: true }).click();
+    await expect(remote).toHaveAttribute("data-state", "ready");
+    expect(asked).toEqual([station]);
+    const frame = page
+      .frames()
+      .find((each) => each.url().includes("/remote-image"));
+    expect(await frame?.evaluate(() => window.origin)).toBe("null");
+  });
+
+  await step("always loading from the site lasts across a reload", async () => {
+    await openApp(page, "/Sketches");
+    await remote
+      .getByRole("button", { name: "Always load from example.com" })
+      .click();
+    await expect(remote).toHaveAttribute("data-state", "ready");
+    await openApp(page, "/Sketches");
+    await expect(remote).toHaveAttribute("data-state", "ready");
+  });
+});
+
+test("an artifact turns between inline and a link card, and the file follows", async ({
+  page,
+  app,
+  step,
+}) => {
+  await page.setViewportSize(screenFor(1440));
+  await fakeExampleCom(page);
+  await openApp(page, "/Sketches");
+  const file = () => readFile(join(app.folder, "Sketches.md"), "utf8");
+
+  await step("Show inline embeds the linked artifact", async () => {
+    const card = editor(page).locator(".artifact.is-card");
+    await card.getByRole("button", { name: "Show inline" }).click();
+    await expect(
+      page.frameLocator('iframe[title="Watering schedule"]').locator("body"),
+    ).toBeVisible();
+    await expect
+      .poll(file)
+      .toContain("![Watering schedule](Sketches/schedule.html)");
+  });
+
+  await step("Show as link turns it back into a card", async () => {
+    const figure = editor(page).locator(".artifact", {
+      hasText: "Watering schedule",
+    });
+    await figure.getByRole("button", { name: "Show as link" }).click();
+    await expect(editor(page).locator(".artifact.is-card")).toHaveCount(1);
+    await expect
+      .poll(file)
+      .toContain("\n[Watering schedule](Sketches/schedule.html)");
+  });
+});
