@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "conotes";
 import { fakeCatalog, sourceToolBridge } from "@conotes/runtime";
-import { claudeLikeAgent, fakeAgent } from "./fakeAgent";
+import { claudeLikeAgent, fakeAgent, lockedAgent } from "./fakeAgent";
 
 type HostOptions = NonNullable<Parameters<typeof serve>[0]["hostOptions"]>;
 
@@ -31,7 +31,7 @@ export async function startApp(
     home: join(temporary, "home"),
     toolBridge: sourceToolBridge(),
     catalog: fakeCatalog(
-      { agent: fakeAgent, claude: claudeLikeAgent },
+      { agent: fakeAgent, claude: claudeLikeAgent, locked: lockedAgent },
       join(temporary, "agent"),
     ),
   });

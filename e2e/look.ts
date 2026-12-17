@@ -5,6 +5,7 @@ import type { Browser, Page } from "@playwright/test";
 import { agentStates } from "./support/agentStates";
 import { fileSlug, newRunFolder } from "./support/evidence";
 import { screenFor, screens } from "./support/screens";
+import { signInStates } from "./support/signInStates";
 import AxeBuilder from "@axe-core/playwright";
 import { startApp } from "./support/startApp";
 import { startTeam } from "./support/startTeam";
@@ -78,6 +79,7 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await page.getByRole("listbox", { name: "Insert block" }).waitFor();
   },
   ...agentStates,
+  ...signInStates,
   trash: async (page) => {
     await showSidebar(page);
     await page.getByRole("button", { name: "Trash", exact: true }).click();
@@ -130,6 +132,13 @@ async function capture(
   if (applyState) await applyState(page);
 }
 
+async function reportAxe(page: Page, width: number): Promise<void> {
+  const axe = await new AxeBuilder({ page }).analyze();
+  for (const violation of axe.violations) {
+    console.error(`axe ${violation.impact ?? ""} ${violation.id} at ${width}`);
+  }
+}
+
 async function lookAtTeam(
   browser: Browser,
   stateName: string,
@@ -147,12 +156,7 @@ async function lookAtTeam(
     });
     const file = join(folder, `${stateName}-${width}.png`);
     await shown.screenshot({ path: file, animations: "disabled" });
-    const axe = await new AxeBuilder({ page: shown }).analyze();
-    for (const violation of axe.violations) {
-      console.error(
-        `axe ${violation.impact ?? ""} ${violation.id} at ${width}`,
-      );
-    }
+    await reportAxe(shown, width);
     console.log(file);
     if (shown !== owner) await shown.context().close();
   } finally {
@@ -172,13 +176,14 @@ async function look(args: string[]): Promise<void> {
         continue;
       }
       const app = await startApp(fixture);
-      const page = await browser.newPage({
+      const context = await browser.newContext({
         viewport: screenFor(width),
         colorScheme: "dark",
         deviceScaleFactor: 2,
         locale: "en-US",
         timezoneId: "UTC",
       });
+      const page = await context.newPage();
       await page.goto(app.link);
       page.on("console", (message) => {
         if (message.type() === "error") {
@@ -189,7 +194,8 @@ async function look(args: string[]): Promise<void> {
       const name = [fileSlug(path), width, stateName].filter(Boolean);
       const file = join(folder, `${name.join("-")}.png`);
       await page.screenshot({ path: file, animations: "disabled" });
-      await page.close();
+      await reportAxe(page, width);
+      await context.close();
       await app.close();
       console.log(file);
     }

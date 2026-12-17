@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { editor, pageTitle } from "../support/app";
-import { liveLine } from "../support/fakeAgent";
+import { liveLine, lockedKey } from "../support/fakeAgent";
 import { computerName } from "../support/startTeam";
 import { expectAccessible } from "../support/test";
 import { expect, teamTest } from "../support/teamTest";
@@ -154,5 +154,68 @@ teamTest(
         dialog.getByRole("region", { name: computerName }),
       ).toHaveCount(0);
     });
+  },
+);
+
+teamTest(
+  "@team the owner signs a paired computer's agent in from the web with an API key, then a turn runs",
+  async ({ team, people }) => {
+    const ana = await people.open(1440, 900);
+    await teamTest.step("the owner pairs a computer", async () => {
+      await setUpOwner(ana, team.setupLink);
+      await newTeamspace(ana, "Studio");
+      await newPage(ana, "Roadmap", "Ship the editor.");
+      await pairComputer(ana, team, "Studio");
+    });
+
+    await teamTest.step("a turn on the signed-out agent waits", async () => {
+      await ana.getByRole("treeitem", { name: "Roadmap" }).click();
+      await ana.getByRole("button", { name: "Chat", exact: true }).click();
+      await chatPanel(ana)
+        .getByRole("button", { name: "Fake agent", exact: true })
+        .click();
+      await ana.getByRole("menuitemcheckbox", { name: /^Fake locked/ }).click();
+      await ask(ana, "Say hello");
+      await expect(
+        chatPanel(ana).getByText(
+          `Waiting for you to sign in to Fake locked on ${computerName}`,
+        ),
+      ).toBeVisible();
+    });
+
+    const panel = ana.getByRole("region", { name: "Sign in to Fake locked" });
+    await teamTest.step(
+      "Sign in says whose computer keeps the sign-in",
+      async () => {
+        await chatPanel(ana).getByRole("button", { name: "Sign in" }).click();
+        const card = ana
+          .getByRole("dialog", { name: "Computers" })
+          .getByRole("region", { name: computerName });
+        await card.getByRole("button", { name: "Sign in" }).click();
+        await expect(panel).toContainText(
+          `On ${computerName}, your computer. The sign-in is kept there, not on the CoNotes server.`,
+        );
+        await panel.getByRole("button", { name: /Use an API key/ }).click();
+        await expect(panel).toContainText(
+          `Encrypted in this browser for ${computerName}`,
+        );
+        await expectAccessible(ana);
+      },
+    );
+
+    await teamTest.step(
+      "the key signs the agent in and the turn runs",
+      async () => {
+        await panel.getByLabel("API key").fill(lockedKey);
+        await panel.getByRole("button", { name: "Sign in" }).click();
+        await expect(panel).toContainText(
+          `Signed in. Fake locked is ready on ${computerName}.`,
+        );
+        await ana.keyboard.press("Escape");
+        await expect(
+          chatPanel(ana).getByText("Here is a streamed reply."),
+        ).toBeVisible();
+      },
+    );
   },
 );

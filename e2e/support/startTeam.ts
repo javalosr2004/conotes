@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { connect, hideSqliteWarning, serveTeam } from "conotes";
 import type { ConnectedRuntime } from "conotes";
 import { fakeCatalog, sourceToolBridge } from "@conotes/runtime";
-import { fakeAgent } from "./fakeAgent";
+import { fakeAgent, lockedAgent } from "./fakeAgent";
 
 export interface Team {
   url: string;
@@ -42,7 +42,10 @@ export async function startTeam(): Promise<Team> {
         mirrorRoot: join(home, "CoNotes"),
         name: computerName,
         toolBridge: sourceToolBridge(),
-        catalog: fakeCatalog({ agent: fakeAgent }, join(home, "agent")),
+        catalog: fakeCatalog(
+          { agent: fakeAgent, locked: lockedAgent },
+          join(home, "agent"),
+        ),
         pollMs: 100,
         showPairing: ({ link, code }) => {
           approve(link, code).catch(failed);

@@ -118,3 +118,12 @@ export const fakeAgent: FakeAgent = {
     },
   },
 };
+
+export const lockedKey = "sk-fake-e2e-6f1d";
+export const lockedCode = "WDJB-MJHT";
+
+export const lockedAgent: FakeAgent = {
+  directWrites: true,
+  scenario: fakeScenarios.reply,
+  signIn: { key: lockedKey, code: lockedCode },
+};
