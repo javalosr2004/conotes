@@ -6,9 +6,9 @@ import { showJobForm } from "../side/panelState";
 import { CopyField } from "../team/CopyField";
 import { Icon } from "../ui/icons";
 import { useWorkspace } from "../workspace/WorkspaceContext";
-import { nextRunWords, scheduleWords } from "./scheduleChoice";
+import { browserZone, nextRunWords, scheduleWords } from "./scheduleChoice";
 
-const viewerZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const viewerZone = browserZone();
 
 function WebhookDetails({ job }: { job: JobView }): ReactElement | null {
   const { jobs } = useWorkspace();

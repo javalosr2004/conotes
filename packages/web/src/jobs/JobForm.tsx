@@ -8,11 +8,11 @@ import { AgentPicker } from "../chat/AgentPicker";
 import { showChat } from "../side/panelState";
 import { Icon } from "../ui/icons";
 import { useWorkspace } from "../workspace/WorkspaceContext";
-import { draftOf, scheduleOf } from "./scheduleChoice";
+import { browserZone, draftOf, scheduleOf } from "./scheduleChoice";
 import { ScheduleFields, scheduleProblem } from "./ScheduleFields";
 import { useJobs } from "./useJobs";
 
-const viewerZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const viewerZone = browserZone();
 
 export function JobForm({ jobId }: { jobId: string | null }): ReactElement {
   const workspace = useWorkspace();

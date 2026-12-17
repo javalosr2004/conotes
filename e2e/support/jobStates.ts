@@ -26,7 +26,6 @@ export const jobStates: Record<string, (page: Page) => Promise<void>> = {
     await createJob(page, digest);
     await sidePanel(page).getByRole("button", { name: "Run now" }).click();
     await sidePanel(page).getByText(digestReply).waitFor();
-    await webhookAddress(page);
   },
   "job-webhook-run": async (page) => {
     await createJob(page, {

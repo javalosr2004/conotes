@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  browserZone,
   draftOf,
   nextRunWords,
   scheduleOf,
@@ -63,4 +64,11 @@ test("the next run reads relative to today", () => {
   assert.equal(words("2026-12-16T11:30:00Z"), "today at 11:30 AM");
   assert.equal(words("2026-12-17T08:00:00Z"), "tomorrow at 8:00 AM");
   assert.equal(words("2026-12-21T08:00:00Z"), "Mon, Dec 21 at 8:00 AM");
+});
+
+test("a new job starts in the browser's time zone, or UTC when the server would refuse it", () => {
+  assert.equal(browserZone("America/Los_Angeles"), "America/Los_Angeles");
+  assert.equal(browserZone("Not/A_Zone"), "UTC");
+  assert.equal(browserZone(""), "UTC");
+  assert.equal(browserZone(), Intl.DateTimeFormat().resolvedOptions().timeZone);
 });

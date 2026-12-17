@@ -13,7 +13,7 @@ import {
 } from "../support/jobSteps";
 import { expect, expectAccessible, test } from "../support/test";
 
-test.use({ fixture: "agents" });
+test.use({ fixture: "agents", timezoneId: "Europe/Berlin" });
 
 function runs(page: Page): Locator {
   return sidePanel(page).locator(".job-run");
@@ -36,6 +36,7 @@ test("a webhook starts its job, the payload reaches the agent as data, and a new
         prompt: "File what comes in.",
         repeat: "Custom (cron)",
       });
+      await expect(form.getByLabel("Time zone")).toHaveValue("Europe/Berlin");
       await form.getByLabel("Cron schedule").fill("0 25 * * *");
       await expect(form.getByRole("alert")).toHaveText(
         "The hour must be 0 to 23",

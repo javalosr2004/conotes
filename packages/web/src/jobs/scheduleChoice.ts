@@ -1,3 +1,4 @@
+import { isTimeZone } from "@conotes/core";
 import type { JobView, Schedule } from "@conotes/protocol";
 
 export type Repeat =
@@ -150,8 +151,14 @@ export function nextRunWords(
   return `${date} at ${clock}`;
 }
 
+export function browserZone(
+  zone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+): string {
+  return isTimeZone(zone) ? zone : "UTC";
+}
+
 export function jobWords(job: JobView): string {
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zone = browserZone();
   if (job.paused) return "Paused";
   if (job.nextRunAt === null) {
     return job.webhookPath === null ? "Runs when started" : "Runs by webhook";
