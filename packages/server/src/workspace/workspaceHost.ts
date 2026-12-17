@@ -10,7 +10,7 @@ import { StateFiles } from "../disk/stateFiles";
 import { answerHistory } from "../history/historyRequests";
 import { PageHistory } from "../history/pageHistory";
 import { folderPagesLinkedFrom } from "../pages/links";
-import { persistPageById } from "../pages/pageOperations";
+import { persistPageById, persistRenumbered } from "../pages/pageOperations";
 import type { OperationsContext } from "../pages/pageOperations";
 import { trashContent } from "../pages/trash";
 import { answerTreeRequest } from "../pages/treeRequests";
@@ -439,6 +439,7 @@ export class WorkspaceHost {
       this.open.dropUnreadable(this.tabs.all(), before);
     }
     this.pages.syncPaths();
+    await persistRenumbered(this.operations, scanned.renumbered);
     this.feed.refreshSoon();
   }
 

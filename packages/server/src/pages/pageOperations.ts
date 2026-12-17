@@ -163,6 +163,17 @@ export async function persistPageById(
   return item;
 }
 
+export async function persistRenumbered(
+  context: OperationsContext,
+  pageIds: readonly string[],
+): Promise<void> {
+  for (const pageId of pageIds) {
+    await persistPageById(context, pageId).catch((error: unknown) => {
+      console.error("Could not write a copied page's own id", error);
+    });
+  }
+}
+
 function pathMove(from: string, to: string): PathMove {
   const fromFolder = childrenFolder(from);
   const toFolder = childrenFolder(to);
