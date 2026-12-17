@@ -29,6 +29,10 @@ import {
   folderClientMessages,
   folderServerMessages,
 } from "../testing/homeExamples";
+import {
+  placeClientMessages,
+  placeServerMessages,
+} from "../testing/placeExamples";
 
 const step = { stepType: "replace", from: 3, to: 3, slice: { content: [] } };
 
@@ -87,6 +91,7 @@ const clientMessages = [
   ...teamClientMessages,
   ...jobClientMessages,
   ...folderClientMessages,
+  ...placeClientMessages,
 ];
 
 const entry = {
@@ -243,6 +248,7 @@ const serverMessages = [
   ...teamServerMessages,
   ...jobServerMessages,
   ...folderServerMessages,
+  ...placeServerMessages,
 ];
 
 const malformedEnvelopes = [

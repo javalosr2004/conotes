@@ -5,10 +5,10 @@ import { workspaceNameSchema } from "../accounts/accountRequests";
 import { pairingCodeSchema } from "../runtimes/pairing";
 import { absolutePathSchema } from "./folders";
 
-const serverOriginSchema = z
+export const serverOriginSchema = z
   .url({ protocol: /^https?$/ })
   .refine(
-    (url) => new URL(url).origin === url,
+    (url) => URL.canParse(url) && new URL(url).origin === url,
     "a server is an origin such as https://notes.example.com",
   );
 

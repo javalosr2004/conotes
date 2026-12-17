@@ -37,6 +37,10 @@ import {
   folderRuntimeToServerSchemas,
   folderServerToRuntimeSchemas,
 } from "./folderMessages";
+import {
+  placeRuntimeToServerSchemas,
+  placeServerToRuntimeSchemas,
+} from "./placeMessages";
 
 export const mirrorFileLimit = 20 * 1024 * 1024;
 
@@ -228,6 +232,7 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
     action: commentActionSchema,
   }),
   ...folderRuntimeToServerSchemas,
+  ...placeRuntimeToServerSchemas,
 ]);
 
 export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
@@ -242,6 +247,7 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
     role: roleSchema,
     input: turnInputSchema,
     resume: z.strictObject({ sessionId: sessionIdSchema }).nullable(),
+    pages: z.array(pageIdSchema).max(256).optional(),
     ...mirrorField,
   }),
   z.strictObject({ ...turnAddress, type: z.literal("turn.cancel") }),
@@ -335,6 +341,7 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
     agent: agentIdSchema,
   }),
   ...folderServerToRuntimeSchemas,
+  ...placeServerToRuntimeSchemas,
 ]);
 
 export type RuntimeToServerMessage = z.infer<

@@ -39,6 +39,7 @@ export const agentStatusSchema = z.strictObject({
   efforts: z.array(configChoiceSchema),
   signInMethods: z.array(configChoiceSchema).optional(),
   signIn: signInSchema.optional(),
+  extraFolders: z.boolean().optional(),
 });
 
 export const runtimeStatusSchema = z.strictObject({

@@ -4,6 +4,10 @@ import {
   folderRuntimeToServerMessages,
   folderServerToRuntimeMessages,
 } from "./homeExamples";
+import {
+  placeRuntimeToServerMessages,
+  placeServerToRuntimeMessages,
+} from "./placeExamples";
 
 const turn = { v: 1, chatId: ids.chat, turnId: ids.turn };
 const edit = { ...turn, editId: "e2" };
@@ -129,6 +133,7 @@ export const runtimeToServerMessages = [
     action: { kind: "resolve", threadId: ids.thread },
   },
   ...folderRuntimeToServerMessages,
+  ...placeRuntimeToServerMessages,
 ];
 
 export const serverToRuntimeMessages = [
@@ -145,6 +150,7 @@ export const serverToRuntimeMessages = [
       selection: anchor,
     },
     resume: { sessionId: "sess-1" },
+    pages: [ids.page],
   },
   {
     ...turn,
@@ -277,4 +283,5 @@ export const serverToRuntimeMessages = [
   },
   { v: 1, type: "agent.signInCancel", agent: "claude-code" },
   ...folderServerToRuntimeMessages,
+  ...placeServerToRuntimeMessages,
 ];

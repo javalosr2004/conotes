@@ -112,6 +112,22 @@ testExamples("server to runtime message", serverToRuntimeMessageSchema, {
       resume: null,
     },
     {
+      ...turn,
+      type: "turn.start",
+      agent: agentChoice,
+      startedBy: { userId: "ana", name: "Ana" },
+      role: "editor",
+      input: { kind: "message", text: "Go", page: null, selection: null },
+      resume: null,
+      pages: ["Roadmap.md"],
+    },
+    {
+      v: 1,
+      type: "places.ask",
+      requestId: "r1",
+      request: { chatId: null, pages: [], change: null },
+    },
+    {
       v: 1,
       type: "file.result",
       path: "Roadmap.md",
