@@ -5,6 +5,4 @@ pnpm-lock.yaml
 e2e/fixtures/
 bench/fixtures/
 e2e/baselines/
-HANDOFF.md
-ARCHITECTURE.md
 .conotes/
