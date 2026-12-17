@@ -96,10 +96,30 @@ const nativeWrite: Scenario = {
 export const digestReply = "Digest written: Roadmap changed yesterday.";
 export const issueReply = "Filed issue 42 on the Roadmap page.";
 
+export const passAlong = "pass it along";
+
+export const threadReply = "Hello from the thread.";
+
+const replyInThread = (body: string): Scenario => ({
+  steps: [
+    {
+      type: "callTool",
+      toolCallId: "reply-1",
+      server: "conotes",
+      tool: "comment",
+      input: { action: "reply", threadId: "{thread}", body },
+    },
+  ],
+});
+
+const handTo = (name: string, id: string): Scenario =>
+  replyInThread(`[@${name}](mention:agent/${id}) ${passAlong}`);
+
 export const claudeLikeAgent: FakeAgent = {
   directWrites: true,
   claudeCode: true,
   scenario: nativeWrite,
+  byPrompt: { [passAlong]: handTo("Fake agent", "agent") },
 };
 
 export const fakeAgent: FakeAgent = {
@@ -119,6 +139,8 @@ export const fakeAgent: FakeAgent = {
     "Issue 42": { steps: [{ type: "text", text: issueReply }] },
     "Where are you": { steps: [{ type: "sayWhere" }] },
     "Ask before": fakeScenarios.permission,
+    [passAlong]: handTo("Fake claude", "claude"),
+    "answer in the thread": replyInThread(threadReply),
     "Look something up": fakeScenarios.toolCalls,
     "Show a picture": {
       steps: [

@@ -4,6 +4,7 @@ import { chromium } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { agentStates } from "./support/agentStates";
 import { jobStates } from "./support/jobStates";
+import { mentionLooks } from "./support/mentionLooks";
 import {
   askLongQuestion,
   runLongJob,
@@ -87,6 +88,7 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   },
   ...agentStates,
   ...jobStates,
+  ...mentionLooks,
   "long-chat": showLongReply,
   "long-ask": askLongQuestion,
   "long-job": runLongJob,
