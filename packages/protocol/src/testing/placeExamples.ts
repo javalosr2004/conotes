@@ -15,58 +15,82 @@ export const placesView = {
   home: "/Users/ana",
 };
 
+const local = { server: "local", workspaceId: ids.workspace };
+
 export const placesRequests = [
-  { chatId: ids.chat, pages: [ids.page], change: null },
-  { chatId: null, pages: [], change: null },
+  { ...local, chatId: ids.chat, pages: [ids.page], change: null },
   {
+    server: "https://team.example",
+    workspaceId: ids.workspace,
+    chatId: null,
+    pages: [],
+    change: null,
+  },
+  {
+    ...local,
     chatId: ids.chat,
     pages: [],
     change: { kind: "chat", places: [appFolder, specFile] },
   },
-  { chatId: ids.chat, pages: [], change: { kind: "chat", places: [] } },
   {
+    ...local,
+    chatId: ids.chat,
+    pages: [],
+    change: { kind: "chat", places: [] },
+  },
+  {
+    ...local,
     chatId: null,
     pages: [ids.page],
     change: { kind: "default", level: "folder", places: [appFolder] },
   },
   {
+    ...local,
     chatId: null,
     pages: [],
     change: { kind: "default", level: "workspace", places: null },
   },
 ];
 
-const answered = {
-  v: 1,
-  type: "places.answered",
-  requestId: ids.signInRequest,
+export const placesShown = {
+  kind: "shown",
+  places: [
+    { kind: "folder", name: "app", branch: "main", missing: false },
+    { kind: "file", name: "spec.pdf", branch: null, missing: true },
+  ],
+  from: "chat",
+  fromPage: null,
 };
 
-export const placeClientMessages = placesRequests.map((request) => ({
-  v: 1,
-  type: "places.ask",
-  requestId: ids.signInRequest,
-  runtimeId: "mac",
-  request,
-}));
+const shown = { v: 1, type: "places.shown", requestId: ids.signInRequest };
+const show = { chatId: ids.chat, pages: [ids.page] };
+
+export const placeClientMessages = [
+  {
+    v: 1,
+    type: "places.show",
+    requestId: ids.signInRequest,
+    runtimeId: "mac",
+    request: show,
+  },
+];
 
 export const placeServerMessages = [
+  { ...shown, answer: placesShown },
   {
-    ...answered,
-    answer: { kind: "shown", view: placesView, madeDefault: true },
-  },
-  {
-    ...answered,
+    ...shown,
     answer: { kind: "failed", message: "That computer is offline" },
   },
 ];
 
-export const placeServerToRuntimeMessages = placesRequests.map((request) => ({
-  v: 1,
-  type: "places.ask",
-  requestId: ids.signInRequest,
-  request,
-}));
+export const placeServerToRuntimeMessages = [
+  {
+    v: 1,
+    type: "places.show",
+    requestId: ids.signInRequest,
+    request: { chatId: null, pages: [] },
+  },
+];
 
 export const placeRuntimeToServerMessages = placeServerMessages;
 

@@ -123,7 +123,7 @@ testExamples("server to runtime message", serverToRuntimeMessageSchema, {
     },
     {
       v: 1,
-      type: "places.ask",
+      type: "places.show",
       requestId: "r1",
       request: { chatId: null, pages: [], change: null },
     },

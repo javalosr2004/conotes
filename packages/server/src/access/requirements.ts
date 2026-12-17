@@ -87,7 +87,7 @@ export function requirementsOf(message: ClientMessage): Requirement[] {
     case "job.runNow":
     case "job.delete":
     case "folders.list":
-    case "places.ask":
+    case "places.show":
       return [member];
   }
 }

@@ -76,6 +76,7 @@ export const homeView = {
     {
       state: "joined",
       server: "http://localhost:4747",
+      runtimeId: "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
       workspaceId: ids.workspace,
       workspaceName: "Team notes",
       owner: "Ana",

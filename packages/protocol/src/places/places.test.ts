@@ -2,6 +2,7 @@ import {
   placeListSchema,
   placesAnswerSchema,
   placesRequestSchema,
+  placesShownSchema,
   placesViewSchema,
 } from "./places";
 import { placesFileSchema } from "../files/placesFile";
@@ -10,9 +11,12 @@ import {
   appFolder,
   placesFile,
   placesRequests,
+  placesShown,
   placesView,
   specFile,
 } from "../testing/placeExamples";
+
+const local = { server: "local", workspaceId: ids.workspace };
 
 testExamples("place list", placeListSchema, {
   accepts: [[], [appFolder, specFile], [{ kind: "folder", path: "C:\\code" }]],
@@ -31,15 +35,30 @@ testExamples("place list", placeListSchema, {
 testExamples("places request", placesRequestSchema, {
   accepts: placesRequests,
   rejects: [
-    { chatId: null, pages: [], change: { kind: "chat", places: [] } },
     {
+      ...local,
+      chatId: null,
+      pages: [],
+      change: { kind: "chat", places: [] },
+    },
+    {
+      ...local,
       chatId: ids.chat,
       pages: [],
       change: { kind: "default", level: "page", places: [appFolder] },
     },
-    { chatId: ids.chat, pages: ["Roadmap.md"], change: null },
-    { chatId: ids.chat, change: null },
+    { ...local, chatId: ids.chat, pages: ["Roadmap.md"], change: null },
+    { ...local, chatId: ids.chat, change: null },
+    { chatId: ids.chat, pages: [], change: null },
     {
+      ...local,
+      server: "team.example",
+      chatId: ids.chat,
+      pages: [],
+      change: null,
+    },
+    {
+      ...local,
       chatId: ids.chat,
       pages: [],
       change: { kind: "default", level: "everywhere", places: null },
@@ -50,13 +69,7 @@ testExamples("places request", placesRequestSchema, {
 testExamples("places view", placesViewSchema, {
   accepts: [
     placesView,
-    {
-      ...placesView,
-      places: [],
-      from: "none",
-      fromPage: null,
-      recent: [],
-    },
+    { ...placesView, places: [], from: "none", fromPage: null, recent: [] },
   ],
   rejects: [
     { ...placesView, from: "server" },
@@ -77,6 +90,46 @@ testExamples("places answer", placesAnswerSchema, {
   ],
 });
 
+testExamples("places shown to the team", placesShownSchema, {
+  accepts: [placesShown, { ...placesShown, places: [], from: "none" }],
+  rejects: [
+    {
+      ...placesShown,
+      places: [
+        {
+          kind: "folder",
+          name: "/Users/ana/code/app",
+          branch: null,
+          missing: false,
+        },
+      ],
+    },
+    {
+      ...placesShown,
+      places: [
+        {
+          kind: "folder",
+          path: "/Users/ana/code/app",
+          branch: null,
+          missing: false,
+        },
+      ],
+    },
+    {
+      ...placesShown,
+      places: [
+        {
+          kind: "folder",
+          name: "app",
+          branch: null,
+          missing: false,
+          path: "/a",
+        },
+      ],
+    },
+  ],
+});
+
 testExamples("places file", placesFileSchema, {
   accepts: [placesFile, { servers: {}, recent: [] }],
   rejects: [
@@ -84,12 +137,8 @@ testExamples("places file", placesFileSchema, {
     { servers: { "https://team.example/path": {} }, recent: [] },
     { servers: { local: { garden: { folders: {}, pages: {}, chats: {} } } } },
     {
-      servers: {
-        local: { [ids.workspace]: { folders: {}, pages: {}, chats: {} } },
-      },
-      recent: [appFolder, appFolder].concat(
-        Array.from({ length: 9 }, () => specFile),
-      ),
+      servers: {},
+      recent: Array.from({ length: 11 }, () => specFile),
     },
     {
       servers: {

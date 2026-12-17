@@ -74,6 +74,7 @@ export class JoinedServers {
             {
               state: "joined",
               server,
+              runtimeId: connection.runtimeId,
               workspaceId: connection.workspaceId,
               workspaceName: connection.workspaceName,
               owner: connection.owner,
