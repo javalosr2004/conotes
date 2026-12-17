@@ -49,9 +49,42 @@ interface Piece {
   node: Node;
   text: string;
   index: number | null;
+  fromFile: boolean;
 }
 
 type Block = Pick<Piece, "node" | "text">;
+
+const embedLine =
+  /^((?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*)!?(\[[^\n]*\]\([^\n]*\)[ \t]*\r?)$/gm;
+
+function embedMarks(node: Node, marks: boolean[] = []): boolean[] {
+  const only = node.type.name === "paragraph" ? node.firstChild : null;
+  if (node.type.name === "artifact") marks.push(node.attrs.inline === true);
+  else if (node.type.name === "page_chip") marks.push(false);
+  else if (node.childCount === 1 && only?.type.name === "image") {
+    marks.push(true);
+  } else if (
+    node.childCount === 1 &&
+    only?.marks.some((mark) => mark.type.name === "link") === true
+  ) {
+    marks.push(false);
+  } else if (!node.isTextblock) {
+    node.forEach((child) => embedMarks(child, marks));
+  }
+  return marks;
+}
+
+function withEmbedMarks(text: string, node: Node): string | null {
+  const marks = embedMarks(node);
+  if (marks.length !== [...text.matchAll(embedLine)].length) return null;
+  let at = 0;
+  const marked = text.replace(
+    embedLine,
+    (_line, prefix: string, link: string) =>
+      `${prefix}${marks[at++] === true ? "!" : ""}${link}`,
+  );
+  return marked !== text && roundTrips(marked, node) ? marked : null;
+}
 
 function equalBlockFrom(
   blocks: readonly SourceBlock[],
@@ -142,14 +175,24 @@ export function writeMarkdown(
     const index = originals[position];
     const original = index === undefined ? undefined : blocks[index];
     if (index !== undefined && original !== undefined) {
-      pieces.push({ node: child, text: original.text, index });
+      pieces.push({ node: child, text: original.text, index, fromFile: true });
       return;
     }
     const node = normalizeBlock(child);
-    if (node !== null) pieces.push({ node, text: "", index: null });
+    if (node === null) return;
+    const previous = pieces.at(-1);
+    const aligned = previous === undefined ? 0 : (previous.index ?? -2) + 1;
+    const marked =
+      aligned < 0 || originals.includes(aligned)
+        ? null
+        : withEmbedMarks(blocks[aligned]?.text ?? "", node);
+    pieces.push(
+      marked === null
+        ? { node, text: "", index: null, fromFile: false }
+        : { node, text: marked, index: aligned, fromFile: true },
+    );
   });
-  const kept = (piece: Piece | undefined): boolean =>
-    piece?.index != null && piece.text === blocks[piece.index]?.text;
+  const kept = (piece: Piece | undefined): boolean => piece?.fromFile === true;
   const fromSource = (previous: Piece | undefined, piece: Piece): boolean =>
     kept(previous) &&
     kept(piece) &&
@@ -177,20 +220,27 @@ export function writeMarkdown(
       if (fitsBefore && fitsAfter) return;
     }
     piece.text = fittingText(previous, piece.node, settled(next));
+    piece.fromFile = false;
   });
   const last = pieces.at(-1);
   if (last === undefined) return "";
+  const lineEnding = source?.lineEnding ?? "\n";
+  const written = (text: string): string =>
+    lineEnding === "\n" ? text : text.replace(/\r?\n/g, lineEnding);
   const body = pieces.map((piece, position) => {
+    const text = kept(piece) ? piece.text : written(piece.text);
     const previous = pieces[position - 1];
     if (previous === undefined)
-      return (piece.index === 0 ? (source?.leading ?? "") : "") + piece.text;
+      return (piece.index === 0 ? (source?.leading ?? "") : "") + text;
     const gap = fromSource(previous, piece)
       ? (source?.gaps[previous.index ?? 0] ?? "\n\n")
-      : gapAfter(previous.text);
-    return gap + piece.text;
+      : written(gapAfter(previous.text));
+    return gap + text;
   });
   const keepsTrailing = last.index !== null && last.index === blocks.length - 1;
-  return body.join("") + (keepsTrailing ? (source?.trailing ?? "") : "\n");
+  return (
+    body.join("") + (keepsTrailing ? (source?.trailing ?? "") : lineEnding)
+  );
 }
 
 export function writePage(source: PageSource, doc: Node): string {

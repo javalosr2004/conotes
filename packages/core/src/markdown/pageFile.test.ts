@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { Fragment, Node } from "prosemirror-model";
 import { Transform } from "prosemirror-transform";
 import { schema } from "../schema/schema";
+import { artifactsShownInline } from "./inlineArtifacts";
 import { pageBody, readPage, writePage } from "./pageFile";
 
 const nbsp = "\u00a0";
@@ -98,4 +99,49 @@ test("a page body being written shows nothing of its frontmatter", () => {
   assert.equal(pageBody("---\n\nA rule first", false), "");
   assert.equal(pageBody("---\n\nA rule first", true), "---\n\nA rule first");
   assert.equal(pageBody("-- not a rule", false), "-- not a rule");
+});
+
+test("a file with Windows line endings keeps them in blocks written new", () => {
+  const file = "# Plan\r\n\r\nFirst.\r\n";
+  const page = readPage(file);
+  const doc = page.markdown.doc;
+  const added = schema.nodes.bullet_list.create(null, [
+    schema.nodes.list_item.create(
+      null,
+      schema.nodes.paragraph.create(null, schema.text("new")),
+    ),
+    schema.nodes.list_item.create(
+      null,
+      schema.nodes.paragraph.create(null, schema.text("two")),
+    ),
+  ]);
+  const written = writePage(page, doc.copy(doc.content.addToEnd(added)));
+  assert.equal(
+    JSON.stringify(written),
+    JSON.stringify("# Plan\r\n\r\nFirst.\r\n\r\n- new\r\n- two\r\n"),
+  );
+});
+
+test("showing artifacts inline or as links changes only their marks, even in lists", () => {
+  const file =
+    "Intro\n\n+ one\n+ [Chart](c.html)\n   + [Deep](d.html)\n\n> [Map](m.svg)\n";
+  const page = readPage(file);
+  const inline = artifactsShownInline(page.markdown.doc);
+  assert.ok(inline !== null);
+  const shown = writePage(page, inline);
+  assert.equal(
+    shown,
+    "Intro\n\n+ one\n+ ![Chart](c.html)\n   + ![Deep](d.html)\n\n> ![Map](m.svg)\n",
+  );
+  const again = readPage(shown);
+  const asLinks = new Transform(again.markdown.doc);
+  again.markdown.doc.descendants((node, position) => {
+    if (node.type.name === "artifact") {
+      asLinks.setNodeMarkup(position, null, { ...node.attrs, inline: false });
+    }
+  });
+  assert.equal(
+    writePage(again, asLinks.doc),
+    "Intro\n\n+ one\n+ [Chart](c.html)\n   + [Deep](d.html)\n\n> ![Map](m.svg)\n",
+  );
 });

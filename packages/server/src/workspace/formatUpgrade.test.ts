@@ -65,3 +65,39 @@ test("opening a workspace from before inline embeds shows its artifact links inl
     "[Chart](Notes/chart.html)\n",
   );
 });
+
+const untouched: Record<string, { before: string; after: string }> = {
+  "Windows.md": {
+    before: "Intro\r\nline two\r\n\r\n[Chart](c.html)\r\n\r\n* a\r\n* b\r\n",
+    after: "Intro\r\nline two\r\n\r\n![Chart](c.html)\r\n\r\n* a\r\n* b\r\n",
+  },
+  "Listed.md": {
+    before: "+ one\n+ [Chart](c.html)\n\n> [Map](m.svg)\n",
+    after: "+ one\n+ ![Chart](c.html)\n\n> ![Map](m.svg)\n",
+  },
+};
+
+for (const [name, { before, after }] of Object.entries(untouched)) {
+  test(`the upgrade of ${name} changes only its artifact links and keeps its line endings`, async () => {
+    const folder = await makeWorkspace({ [name]: before });
+    await mkdir(statePath(folder), { recursive: true });
+    await writeFile(
+      statePath(folder, "workspace.json"),
+      JSON.stringify({
+        id: "3b0c7c8e-3c55-4c3e-9d0c-6b2b1c8a9f10",
+        name: "Old",
+        formatVersion: 1,
+      }),
+    );
+    const host = await WorkspaceHost.open(folder, quick);
+    const pageId = pageIdAt(host, name);
+    await host.close();
+    const newline = before.includes("\r\n") ? "\r\n" : "\n";
+    assert.equal(
+      JSON.stringify(await readFile(join(folder, name), "utf8")),
+      JSON.stringify(
+        `---${newline}id: ${pageId}${newline}---${newline}${after}`,
+      ),
+    );
+  });
+}

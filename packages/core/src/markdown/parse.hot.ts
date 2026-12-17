@@ -24,6 +24,11 @@ export interface MarkdownSource {
   blocks: SourceBlock[];
   gaps: string[];
   trailing: string;
+  lineEnding: "\n" | "\r\n";
+}
+
+function lineEndingOf(body: string): "\n" | "\r\n" {
+  return /\r?\n/.exec(body)?.[0] === "\r\n" ? "\r\n" : "\n";
 }
 
 function cellAlign(token: Token): string | null {
@@ -241,6 +246,7 @@ function emptyBody(body: string): MarkdownSource {
     blocks: [{ node: paragraph, text: body }],
     gaps: [],
     trailing: "",
+    lineEnding: lineEndingOf(body),
   };
 }
 
@@ -269,5 +275,12 @@ export function parseMarkdown(body: string): MarkdownSource {
     null,
     blocks.map((block) => block.node),
   );
-  return { doc, leading, blocks, gaps, trailing: body.slice(previousEnd) };
+  return {
+    doc,
+    leading,
+    blocks,
+    gaps,
+    trailing: body.slice(previousEnd),
+    lineEnding: lineEndingOf(body),
+  };
 }

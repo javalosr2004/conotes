@@ -189,7 +189,12 @@ export async function savePage(
 function frontmatterWithId(page: LivePage): string {
   return frontmatterPageId(page.source.frontmatter) === page.id
     ? page.source.frontmatter
-    : withFrontmatterField(page.source.frontmatter, "id", page.id);
+    : withFrontmatterField(
+        page.source.frontmatter,
+        "id",
+        page.id,
+        page.source.markdown.lineEnding,
+      );
 }
 
 async function recordWrite(

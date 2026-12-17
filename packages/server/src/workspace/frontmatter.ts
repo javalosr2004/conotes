@@ -33,6 +33,7 @@ export function withFrontmatterField(
   frontmatter: string,
   key: string,
   value: string | null,
+  newlineWhenNew = "\n",
 ): string {
   const newline = frontmatter.includes("\r\n") ? "\r\n" : "\n";
   const line = value === null ? null : `${key}: ${quoteIfNeeded(value)}`;
@@ -46,7 +47,9 @@ export function withFrontmatterField(
     return /^---[ \t]*\r?\n---[ \t]*(?:\r?\n)?$/.test(removed) ? "" : removed;
   }
   if (line === null) return frontmatter;
-  if (frontmatter === "") return `---\n${line}\n---\n`;
+  if (frontmatter === "") {
+    return `---${newlineWhenNew}${line}${newlineWhenNew}---${newlineWhenNew}`;
+  }
   const closing = /^---[ \t]*(?:\r?\n|$)/m;
   const body = frontmatter.slice(frontmatter.indexOf("\n") + 1);
   const at =
