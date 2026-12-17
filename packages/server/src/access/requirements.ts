@@ -1,3 +1,4 @@
+import { templatesFolder } from "@conotes/core";
 import type { ClientMessage, Role } from "@conotes/protocol";
 
 export type Requirement =
@@ -31,6 +32,16 @@ export function requirementsOf(message: ClientMessage): Requirement[] {
       return [{ on: "page", pageId: message.pageId, role: "editor" }];
     case "page.create":
       return [onParent(message.parent)];
+    case "page.fromTemplate":
+      return [
+        onParent(message.parent),
+        { on: "path", path: message.template, role: "viewer" },
+      ];
+    case "page.saveAsTemplate":
+      return [
+        { on: "path", path: message.path, role: "viewer" },
+        { on: "path", path: templatesFolder, role: "editor" },
+      ];
     case "page.rename":
     case "page.setIcon":
       return [{ on: "path", path: message.path, role: "editor" }];

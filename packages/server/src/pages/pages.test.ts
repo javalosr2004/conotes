@@ -170,6 +170,10 @@ test("a copied page with a duplicate id gets its own id", async () => {
   assert.equal(pageIdAt(host, "Plan.md"), uuid);
   const copyId = pageIdAt(host, "Plan copy.md");
   assert.notEqual(copyId, uuid);
+  assert.equal(
+    await readText(folder, "Plan copy.md"),
+    `---\nid: ${copyId}\n---\nPlan\n`,
+  );
   const ana = new TestClient(host, "ana");
   await ana.open(copyId);
   ana.type(" B");
@@ -183,6 +187,29 @@ test("a copied page with a duplicate id gets its own id", async () => {
     await readText(folder, "Plan.md"),
     `---\nid: ${uuid}\n---\nPlan\n`,
   );
+});
+
+test("a copy keeps its own id when the page it was copied from goes", async () => {
+  const folder = await makeWorkspace({
+    "Plan.md": `---\nid: ${uuid}\n---\nPlan\n`,
+  });
+  const host = await WorkspaceHost.open(folder, quick);
+  await cp(join(folder, "Plan.md"), join(folder, "Plan copy.md"));
+  await reportFile(host, {
+    v: 1,
+    type: "file.changed",
+    path: "Plan copy.md",
+    baseVersion: null,
+    content: `---\nid: ${uuid}\n---\nPlan\n`,
+  });
+  const copyId = pageIdAt(host, "Plan copy.md");
+  const ana = new TestClient(host, "ana");
+  await ana.request({ v: 1, type: "page.trash", path: "Plan.md" });
+  assert.equal(pageIdAt(host, "Plan copy.md"), copyId);
+  await host.close();
+  const again = await WorkspaceHost.open(folder, quick);
+  assert.equal(pageIdAt(again, "Plan copy.md"), copyId);
+  await again.close();
 });
 
 test("a directory page gets its file when written in or linked to", async () => {

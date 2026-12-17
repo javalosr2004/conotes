@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { canEditAs } from "@conotes/core";
 import { useStore } from "../state/store";
 import { Icon } from "../ui/icons";
-import { createPage } from "../workspace/actions";
+import { NewPageButton } from "../sidebar/NewPageButton";
 import { useTabs, useWorkspace } from "../workspace/WorkspaceContext";
 import { PageView } from "./PageView";
 
@@ -20,16 +20,10 @@ export function OpenPages(): ReactElement {
     return (
       <div className="no-page">
         {joined && canCreate && (
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              createPage(workspace, null);
-            }}
-          >
+          <NewPageButton className="button" showLabel>
             <Icon name="plus" />
             New page
-          </button>
+          </NewPageButton>
         )}
       </div>
     );

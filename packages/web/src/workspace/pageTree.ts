@@ -1,4 +1,8 @@
-import { isMarkdownName, withoutMarkdownExtension } from "@conotes/core";
+import {
+  isMarkdownName,
+  templatesFolder,
+  withoutMarkdownExtension,
+} from "@conotes/core";
 import type { TreeEntry } from "@conotes/protocol";
 
 export type FolderOrder = Readonly<Record<string, readonly string[]>>;
@@ -60,6 +64,12 @@ export function pageChildren(
   folder: string,
 ): readonly TreeEntry[] {
   return sortedChildren(tree, folder).filter((entry) => entry.kind === "page");
+}
+
+export function templatesOf(tree: TreeSource): readonly TreeEntry[] {
+  return pageChildren(tree, templatesFolder).filter(
+    (entry) => entry.id !== null,
+  );
 }
 
 export function fileChildren(

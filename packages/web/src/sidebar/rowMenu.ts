@@ -1,9 +1,10 @@
-import { canEditAs } from "@conotes/core";
+import { canEditAs, isTemplatePath } from "@conotes/core";
 import type { TreeEntry } from "@conotes/protocol";
 import type { MenuItem } from "../menus/Menu";
 import {
   createPage,
   openDialog,
+  saveAsTemplate,
   setFavorite,
   setRenaming,
   trashPage,
@@ -14,6 +15,9 @@ import { roleAtEntry } from "../workspace/workspaceState";
 export function useRowMenuItems(entry: TreeEntry | null): readonly MenuItem[] {
   const workspace = useWorkspace();
   const favorites = useWorkspaceState((state) => state.favorites);
+  const mayAddTemplates = useWorkspaceState((state) =>
+    canEditAs(state.access.role),
+  );
   const editable = useWorkspaceState(
     (state) => entry !== null && canEditAs(roleAtEntry(state, entry)),
   );
@@ -47,6 +51,19 @@ export function useRowMenuItems(entry: TreeEntry | null): readonly MenuItem[] {
       disabled: !isPage,
       onSelect: () => {
         setFavorite(workspace, entry, !favorite);
+      },
+    },
+    {
+      id: "template",
+      label: "Save as template",
+      icon: "page",
+      disabled:
+        !isPage ||
+        entry.id === null ||
+        !mayAddTemplates ||
+        isTemplatePath(entry.path),
+      onSelect: () => {
+        saveAsTemplate(workspace, entry);
       },
     },
     {
