@@ -488,3 +488,18 @@ test("renaming a job only by letter case or accents keeps it, and such names cou
   );
   await host.close();
 });
+
+test("a member may keep at most 50 jobs in a workspace", async () => {
+  const { open } = await setup();
+  const host = await open();
+  const runtime = await FakeRuntime.attach(host, ana, "mac");
+  const client = await person(host);
+  for (let made = 0; made < 50; made += 1) {
+    await createJob(client, runtime.id, { name: `Job ${String(made)}` });
+  }
+  await assert.rejects(
+    createJob(client, runtime.id, { name: "One more" }),
+    /You already have 50 jobs in this workspace/,
+  );
+  await host.close();
+});

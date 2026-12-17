@@ -61,6 +61,7 @@ interface Job {
 }
 
 const waitingRunsPerJob = 10;
+const jobsPerMember = 50;
 
 export function isJobRequest(message: ClientMessage): message is JobRequest {
   return message.type.startsWith("job.");
@@ -204,6 +205,15 @@ export class Jobs {
     }
     this.mayManage(userId);
     this.context.mayUse(userId, message.agent.runtimeId);
+    const owned = [...this.jobs.values()].filter(
+      (job) => job.file.owner === userId,
+    ).length;
+    if (owned >= jobsPerMember) {
+      throw new RequestError(
+        "forbidden",
+        `You already have ${String(jobsPerMember)} jobs in this workspace, the most allowed. Delete one to add another`,
+      );
+    }
     checkSchedule(message.schedule);
     this.checkName(message.name, null);
     if (this.context.chats.has(message.chatId)) {

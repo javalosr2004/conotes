@@ -17,6 +17,7 @@ import type { TurnChanges } from "./turnChanges";
 import { saveTurnRecord } from "./turnHistory";
 
 const cancelTimeoutMs = 10_000;
+const waitingOnOthersLimit = 20;
 
 export type InputOf = (
   trigger: TurnTrigger,
@@ -99,6 +100,10 @@ export class Turns {
         trigger,
       },
     ];
+    const tooMany = this.tooManyWaiting(state.agent.runtimeId, startedBy);
+    if (tooMany !== null) {
+      events.push({ type: "turn.failed", turnId, at: now(), error: tooMany });
+    }
     const text = trigger.kind === "message" ? trigger.text : null;
     if (
       text !== null &&
@@ -255,6 +260,23 @@ export class Turns {
       );
     }
     if (failed) void this.kick();
+  }
+
+  private tooManyWaiting(runtimeId: string, startedBy: string): string | null {
+    const record = this.context.runtimes.get(runtimeId);
+    if (record === null || record.owner.userId === startedBy) return null;
+    const waiting = this.context.chats
+      .busyStates()
+      .flatMap((state) => state.turns)
+      .filter(
+        (turn) =>
+          turn.status === "queued" &&
+          turn.startedBy === startedBy &&
+          turn.agent.runtimeId === runtimeId,
+      ).length;
+    return waiting < waitingOnOthersLimit
+      ? null
+      : `You already have ${String(waitingOnOthersLimit)} runs waiting for ${record.status.name}, the most allowed on someone else's computer`;
   }
 
   private refusal(turn: TurnState): string | null {

@@ -469,3 +469,48 @@ test("a member's mirror goes when they delete or move their last chat on the sha
   assert.equal(drops(), 2);
   await host.close();
 });
+
+test("a member may keep at most 20 runs waiting for someone else's computer", async () => {
+  const folder = await makeWorkspace({ "Roadmap.md": "Ship it.\n" });
+  const host = await WorkspaceHost.open(folder, options);
+  const box = await FakeRuntime.attach(host, alice, "box");
+  await host.computers.share("alice", "box", true);
+  await box.detach();
+  const ben = await person(host, "bob");
+  const ana = await person(host, "alice");
+  const fill = async (client: TestClient, count: number): Promise<string> => {
+    const chatId = await send(client, "box");
+    for (let sent = 1; sent < count; sent += 1) {
+      await client.request({
+        v: 1,
+        type: "chat.send",
+        chatId,
+        turnId: randomUUID(),
+        text: "Again",
+        context: null,
+      });
+    }
+    await client.request({ v: 1, type: "chat.open", chatId });
+    return chatId;
+  };
+  await fill(ben, 21);
+  const events = ben.last("chat.opened")?.events ?? [];
+  assert.equal(
+    events.filter((event) => event.type === "turn.queued").length,
+    21,
+  );
+  const failed = events.filter((event) => event.type === "turn.failed");
+  assert.equal(failed.length, 1);
+  assert.match(
+    JSON.stringify(failed[0]),
+    /You already have 20 runs waiting for .*, the most allowed on someone else's computer/,
+  );
+  await fill(ana, 21);
+  assert.equal(
+    ana
+      .last("chat.opened")
+      ?.events.filter((event) => event.type === "turn.failed").length,
+    0,
+  );
+  await host.close();
+});
