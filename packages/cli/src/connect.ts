@@ -114,6 +114,21 @@ async function fileRequest(
   return Buffer.from(await response.arrayBuffer());
 }
 
+async function pairAndSave(
+  options: ConnectOptions,
+  name: string,
+): Promise<Connection> {
+  const paired = await pair(
+    options.server,
+    name,
+    options.showPairing,
+    options.pollMs,
+    options.signal,
+  );
+  await saveConnection(options.home, paired);
+  return paired;
+}
+
 export async function connect(
   options: ConnectOptions,
 ): Promise<ConnectedRuntime> {
@@ -123,14 +138,7 @@ export async function connect(
   if (settings !== loaded) await saveSettings(options.home, settings);
   const connection =
     (await loadConnection(options.home, options.server)) ??
-    (await pair(
-      options.server,
-      settings.name,
-      options.showPairing,
-      options.pollMs,
-      options.signal,
-    ));
-  await saveConnection(options.home, connection);
+    (await pairAndSave(options, settings.name));
   let link: ServerLink | null = null;
   const send = (message: RuntimeToServerMessage): void => {
     link?.send(message);

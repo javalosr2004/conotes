@@ -5,7 +5,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { Connection } from "@conotes/protocol";
 import { temporaryFolder } from "../testing/runtimeHarness";
-import { loadConnection, newKeyPair, saveConnection } from "./connections";
+import {
+  forgetConnection,
+  loadConnection,
+  loadConnections,
+  newKeyPair,
+  saveConnection,
+} from "./connections";
 
 function connection(server: string): Connection {
   return {
@@ -50,4 +56,31 @@ test("a corrupt connections file names the file, and a loose one is tightened", 
     loadConnection(home, "https://one.example"),
     /connections\.json/,
   );
+});
+
+test("leaving one server while another's connection is saved keeps it left", async () => {
+  const home = await temporaryFolder("conotes-connections-home-");
+  const a = connection("https://a.example");
+  const b = connection("https://b.example");
+  await saveConnection(home, a);
+  await saveConnection(home, b);
+  await Promise.all([
+    saveConnection(home, b),
+    forgetConnection(home, a.server),
+  ]);
+  assert.deepEqual(Object.keys(await loadConnections(home)), [
+    "https://b.example",
+  ]);
+});
+
+test("two joins approved together keep both connections", async () => {
+  const home = await temporaryFolder("conotes-connections-home-");
+  await Promise.all([
+    saveConnection(home, connection("https://a.example")),
+    saveConnection(home, connection("https://b.example")),
+  ]);
+  assert.deepEqual(Object.keys(await loadConnections(home)).toSorted(), [
+    "https://a.example",
+    "https://b.example",
+  ]);
 });

@@ -31,12 +31,6 @@ export function newKeyPair(): KeyPair {
   };
 }
 
-async function readConnections(home: string): Promise<ConnectionsFile> {
-  return (
-    (await readOwnerOnly(connectionsPath(home), connectionsFileSchema)) ?? {}
-  );
-}
-
 export async function writeOwnerOnly(
   home: string,
   path: string,
@@ -51,41 +45,55 @@ export async function writeOwnerOnly(
   await rename(temporary, path);
 }
 
-async function writeConnections(
+const writes = new Map<string, Promise<unknown>>();
+
+function changeConnections(
   home: string,
-  connections: ConnectionsFile,
+  change: (connections: ConnectionsFile) => ConnectionsFile | null,
 ): Promise<void> {
-  await writeOwnerOnly(home, connectionsPath(home), connections);
+  const path = connectionsPath(home);
+  const write = (writes.get(path) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(async () => {
+      const read = await readOwnerOnly(path, connectionsFileSchema);
+      const changed = change(read ?? {});
+      if (changed !== null) await writeOwnerOnly(home, path, changed);
+    });
+  writes.set(path, write);
+  return write;
+}
+
+export async function loadConnections(home: string): Promise<ConnectionsFile> {
+  const path = connectionsPath(home);
+  await writes.get(path)?.catch(() => undefined);
+  return (await readOwnerOnly(path, connectionsFileSchema)) ?? {};
 }
 
 export async function loadConnection(
   home: string,
   server: string,
 ): Promise<Connection | null> {
-  return (await readConnections(home))[serverOrigin(server)] ?? null;
+  return (await loadConnections(home))[serverOrigin(server)] ?? null;
 }
 
-export async function saveConnection(
+export function saveConnection(
   home: string,
   connection: Connection,
 ): Promise<void> {
-  const connections = await readConnections(home);
-  await writeConnections(home, {
+  return changeConnections(home, (connections) => ({
     ...connections,
     [serverOrigin(connection.server)]: connection,
-  });
+  }));
 }
 
-export async function forgetConnection(
-  home: string,
-  server: string,
-): Promise<void> {
-  const connections = await readConnections(home);
+export function forgetConnection(home: string, server: string): Promise<void> {
   const origin = serverOrigin(server);
-  await writeConnections(
-    home,
-    Object.fromEntries(
-      Object.entries(connections).filter(([known]) => known !== origin),
-    ),
+  return changeConnections(home, (connections) =>
+    origin in connections
+      ? Object.fromEntries(
+          Object.entries(connections).filter(([known]) => known !== origin),
+        )
+      : null,
   );
 }
+

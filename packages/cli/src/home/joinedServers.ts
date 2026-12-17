@@ -1,9 +1,7 @@
-import { connectionsFileSchema } from "@conotes/protocol";
-import type { ConnectionsFile, JoinedServer } from "@conotes/protocol";
-import { conotesHome, forgetConnection, readOwnerOnly } from "@conotes/runtime";
+import type { JoinedServer } from "@conotes/protocol";
+import { forgetConnection, loadConnections } from "@conotes/runtime";
 import type { CatalogAgent, ToolBridge } from "@conotes/runtime";
 import { ApiRefusal } from "@conotes/server";
-import { join } from "node:path";
 import { connect } from "../connect";
 import type { ConnectedRuntime } from "../connect";
 
@@ -38,25 +36,18 @@ export class JoinedServers {
   constructor(private readonly options: JoinOptions) {}
 
   async start(): Promise<void> {
-    for (const server of Object.keys(await this.connections())) {
+    for (const server of Object.keys(
+      await loadConnections(this.options.home),
+    )) {
       void this.connect(server, false);
     }
   }
 
   async mirroring(workspaceId: string): Promise<string | null> {
-    const found = Object.entries(await this.connections()).find(
+    const found = Object.entries(await loadConnections(this.options.home)).find(
       ([, connection]) => connection.workspaceId === workspaceId,
     );
     return found?.[0] ?? null;
-  }
-
-  private async connections(): Promise<ConnectionsFile> {
-    return (
-      (await readOwnerOnly(
-        join(conotesHome(this.options.home), "connections.json"),
-        connectionsFileSchema,
-      )) ?? {}
-    );
   }
 
   view(): JoinedServer[] {

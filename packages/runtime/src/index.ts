@@ -32,6 +32,7 @@ export { PersonMirrors, withMirror } from "./mirror/personMirrors";
 export {
   forgetConnection,
   loadConnection,
+  loadConnections,
   saveConnection,
 } from "./connect/connections";
 export { pair, type PairingPrompt } from "./connect/pairing";
