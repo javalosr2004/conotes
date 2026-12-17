@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -75,6 +76,35 @@ function nonEmpty(value: string | undefined): string | undefined {
   return value === "" ? undefined : value;
 }
 
+function opensBrowser(wanted: boolean): boolean {
+  return wanted && process.env.CI === undefined && process.stdout.isTTY;
+}
+
+function version(): string {
+  const manifest: unknown = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  return typeof manifest === "object" &&
+    manifest !== null &&
+    "version" in manifest &&
+    typeof manifest.version === "string"
+    ? manifest.version
+    : "unknown";
+}
+
+async function showRunning(
+  home: string,
+  open: boolean,
+  heading?: string,
+): Promise<boolean> {
+  const link = await newOpenLink(home);
+  if (link === null) return false;
+  if (heading !== undefined) console.log(heading);
+  console.log(`Open ${link}`);
+  if (opensBrowser(open)) openBrowser((await newOpenLink(home)) ?? link);
+  return true;
+}
+
 const toolBridge = {
   command: process.execPath,
   args: [...process.execArgv, fileURLToPath(import.meta.url), "mcp"],
@@ -115,17 +145,17 @@ async function serveLocal(
   folder: string | null,
   port: number,
   home: string,
-): Promise<LocalApp> {
+): Promise<{ app: LocalApp; served: string | null }> {
   const options = { port, home, toolBridge, openBrowser };
-  if (folder === null) return serveHome(options);
+  if (folder === null) return { app: await serveHome(options), served: null };
   try {
-    return await serveHome({ ...options, folder });
+    return { app: await serveHome({ ...options, folder }), served: folder };
   } catch (error) {
     if (!(error instanceof ApiRefusal) || error.code === "conflict") {
       throw error;
     }
     console.error(error.message);
-    return serveHome(options);
+    return { app: await serveHome(options), served: null };
   }
 }
 
@@ -186,6 +216,7 @@ async function main(args: string[]): Promise<void> {
       name: { type: "string" },
       yes: { type: "boolean", short: "y" },
       open: { type: "boolean", default: true },
+      version: { type: "boolean" },
     },
     allowNegative: true,
   });
@@ -194,19 +225,17 @@ async function main(args: string[]): Promise<void> {
     console.log(usage);
     return;
   }
+  if (values.version === true) {
+    console.log(version());
+    return;
+  }
   const home = process.env.CONOTES_HOME ?? homedir();
   if (command === "open") {
-    const link = await newOpenLink(home);
-    if (link === null) {
+    if (!(await showRunning(home, values.open))) {
       console.error(
         "CoNotes is not running on this computer. Start it with: npx conotes",
       );
       process.exitCode = 1;
-      return;
-    }
-    console.log(`Open ${link}`);
-    if (values.open && process.env.CI === undefined) {
-      openBrowser((await newOpenLink(home)) ?? link);
     }
     return;
   }
@@ -250,20 +279,32 @@ async function main(args: string[]): Promise<void> {
     await startTeam(resolve(values.team), port, values.host);
     return;
   }
+  const alreadyRunning = "CoNotes is already running on this computer";
+  if (await showRunning(home, values.open, alreadyRunning)) return;
   const start =
     folder === undefined ? await workspaceAt(process.cwd()) : resolve(folder);
-  const app = await serveLocal(start, port, home);
+  const { app, served } = await serveLocal(start, port, home);
   console.log(
-    start === null ? "CoNotes is running" : `CoNotes is serving ${start}`,
+    served === null ? "CoNotes is running" : `CoNotes is serving ${served}`,
   );
   console.log(`Open ${app.openLink()}`);
-  if (values.open && process.env.CI === undefined && process.stdout.isTTY) {
-    openBrowser(app.openLink());
-  }
+  if (opensBrowser(values.open)) openBrowser(app.openLink());
   stopOnSignals(app.close);
 }
 
+function explained(error: unknown): unknown {
+  if (!(error instanceof Error)) return error;
+  const code = "code" in error ? error.code : undefined;
+  if (code === "EADDRINUSE" && "port" in error) {
+    return `Another program is using port ${String(error.port)}. Start CoNotes on another port with --port <number>`;
+  }
+  if (typeof code === "string" && code.startsWith("ERR_PARSE_ARGS_")) {
+    return `${error.message.split(". ")[0] ?? error.message}. Run conotes --help for the commands.`;
+  }
+  return error.message;
+}
+
 main(process.argv.slice(2)).catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
+  console.error(explained(error));
   process.exitCode = 1;
 });

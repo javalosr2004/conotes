@@ -3,11 +3,13 @@ import { spawn } from "node:child_process";
 import {
   mkdir,
   mkdtemp,
+  readFile,
   realpath,
   rm,
   stat,
   writeFile,
 } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -117,7 +119,7 @@ test("a second process on the same folder is refused", async () => {
     ],
     {
       stdio: ["ignore", "ignore", "pipe"],
-      env: { ...process.env, CONOTES_HOME: home },
+      env: { ...process.env, CONOTES_HOME: join(home, "elsewhere") },
     },
   );
   let errors = "";
@@ -250,4 +252,98 @@ test("conotes open prints a new single-use link to the running app, or says it i
   await app.close();
   const after = await runUntil(["open", "--no-open"], { env }, /never/);
   assert.match(after.errors, /CoNotes is not running on this computer/);
+});
+
+test("starting conotes while it runs points to the running app instead of failing on the port", async () => {
+  const { web, home } = await workspace();
+  const app = await serveHome({
+    port: 0,
+    webAppFolder: web,
+    home,
+    toolBridge: sourceToolBridge(),
+  });
+  const again = await runUntil(
+    ["--port", "0", "--no-open"],
+    { env: { ...process.env, CONOTES_HOME: home } },
+    /never/,
+  );
+  assert.match(
+    again.output,
+    /^CoNotes is already running on this computer\nOpen http:\/\/127\.0\.0\.1:\d+\/#open=[\w-]{32}\n$/,
+  );
+  assert.equal(again.errors, "");
+  await app.close();
+});
+
+test("a port taken by another program is named, with how to pick another", async () => {
+  const { home } = await workspace();
+  const other = createServer();
+  await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
+  const address = other.address();
+  const port =
+    typeof address === "object" && address !== null ? address.port : 0;
+  const taken = await runUntil(
+    ["--port", String(port), "--no-open"],
+    { env: { ...process.env, CONOTES_HOME: home } },
+    /never/,
+  );
+  assert.equal(
+    taken.errors,
+    `Another program is using port ${String(port)}. Start CoNotes on another port with --port <number>\n`,
+  );
+  other.close();
+});
+
+test("a folder that cannot be served falls back to the home without claiming to serve it", async () => {
+  const { home } = await workspace();
+  const missing = await runUntil(
+    ["serve", join(home, "missing"), "--port", "0", "--no-open"],
+    { env: { ...process.env, CONOTES_HOME: home } },
+    /#open=[\w-]{32}\n/,
+  );
+  assert.equal(missing.errors, "That folder does not exist\n");
+  assert.match(missing.output, /^CoNotes is running\nOpen /);
+});
+
+test("conotes open leaves the browser alone when its output is not a terminal", async () => {
+  const { web, home } = await workspace();
+  const stubs = join(home, "stubs");
+  await mkdir(stubs);
+  const opened = join(home, "opened");
+  for (const name of ["open", "xdg-open"]) {
+    await writeFile(
+      join(stubs, name),
+      `#!/bin/sh\necho "$@" >> "${opened}"\n`,
+      {
+        mode: 0o755,
+      },
+    );
+  }
+  const app = await serveHome({
+    port: 0,
+    webAppFolder: web,
+    home,
+    toolBridge: sourceToolBridge(),
+  });
+  const env = {
+    ...process.env,
+    CONOTES_HOME: home,
+    PATH: `${stubs}:${process.env.PATH ?? ""}`,
+    CI: undefined,
+  };
+  const piped = await runUntil(["open"], { env }, /never/);
+  assert.match(piped.output, /^Open http:/);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(await readFile(opened, "utf8").catch(() => null), null);
+  await app.close();
+});
+
+test("--version prints the version, and an unknown option points to --help", async () => {
+  const version = await runUntil(["--version"], { env: process.env }, /never/);
+  assert.match(version.output, /^\d+\.\d+\.\d+\n$/);
+  const unknown = await runUntil(["--verbose"], { env: process.env }, /never/);
+  assert.equal(
+    unknown.errors,
+    "Unknown option '--verbose'. Run conotes --help for the commands.\n",
+  );
 });
