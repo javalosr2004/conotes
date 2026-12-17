@@ -66,6 +66,35 @@ test("behind a trusted proxy each client's failures count apart", async () => {
   assert.deepEqual(spoofed.slice(-2), [401, 429]);
 });
 
+test("behind a platform's client address header each real client counts apart", async () => {
+  const team = await startTestTeam({ clientIpHeader: "Fly-Client-IP" });
+  await signUpOwner(team);
+  const as = (client: string, forged: string) => () =>
+    fetch(`${team.url}/api/sign-in`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Fly-Client-IP": client,
+        "X-Forwarded-For": `${forged}, ${client}`,
+      },
+      body: JSON.stringify(wrong),
+    }).then((response) => response.status);
+  const statuses: number[] = [];
+  for (let attempt = 0; attempt < 11; attempt += 1) {
+    statuses.push(await as("203.0.113.1", `198.51.100.${String(attempt)}`)());
+  }
+  assert.deepEqual(statuses.slice(-2), [401, 429]);
+  assert.equal(await as("203.0.113.2", "198.51.100.1")(), 401);
+  assert.equal(await signIn(team, right), 200);
+});
+
+test("a server refuses to trust both a proxy address and a client header", async () => {
+  await assert.rejects(
+    startTestTeam({ trustedProxy: "127.0.0.1", clientIpHeader: "X-Real-IP" }),
+    /CONOTES_TRUSTED_PROXY or CONOTES_CLIENT_IP_HEADER/,
+  );
+});
+
 test("accepting invitations is rate-limited and checks the token first", async () => {
   const team = await startTestTeam();
   await signUpOwner(team);

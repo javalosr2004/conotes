@@ -48,7 +48,7 @@ export async function limited<T>(
 }
 
 export function addressOf(team: Team, request: IncomingMessage): string {
-  return clientAddress(request, team.trustedProxy);
+  return clientAddress(request, team.clientAddresses);
 }
 
 export function signedInUser(team: Team, request: IncomingMessage): string {

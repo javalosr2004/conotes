@@ -9,5 +9,7 @@ services:
       mountPath: /data
       sizeGB: 1
     envVars:
+      - key: PORT
+        value: "10000"
       - key: CONOTES_SETUP_CODE
         generateValue: true

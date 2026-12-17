@@ -32,8 +32,17 @@ Environment:
   CONOTES_HOST           The address a team server listens on, when --host is
                          not given. Default 127.0.0.1.
   CONOTES_SETUP_CODE     The one-time setup code of a new team server.
+  CONOTES_PUBLIC_URL     The address people open, such as
+                         https://notes.example.com, for the setup link.
   CONOTES_TRUSTED_PROXY  The address of the reverse proxy whose
                          X-Forwarded-For names the client.
+  CONOTES_CLIENT_IP_HEADER
+                         The header in which the host's proxy names the
+                         client, such as Fly-Client-IP on Fly.io or
+                         X-Real-IP on Railway. Use one of these two only
+                         when the server cannot be reached except through
+                         that proxy: anyone who reaches it directly can
+                         write the header and dodge sign-in limits.
 
 Hosting a team server:
   Docker   docker run -d -p 4747:4747 -v conotes-data:/data
@@ -159,12 +168,22 @@ async function main(args: string[]): Promise<void> {
           host: values.host,
           setupCode: nonEmpty(process.env.CONOTES_SETUP_CODE),
           trustedProxy: nonEmpty(process.env.CONOTES_TRUSTED_PROXY),
+          clientIpHeader: nonEmpty(process.env.CONOTES_CLIENT_IP_HEADER),
+          publicUrl: nonEmpty(process.env.CONOTES_PUBLIC_URL),
         });
   console.log(
     `CoNotes is serving ${values.team === undefined ? resolve(folder) : `the team data in ${resolve(values.team)}`}`,
   );
   if ("setupLink" in server && server.setupLink !== null) {
     console.log(`Set up the owner account at ${server.setupLink}`);
+    if (
+      ["0.0.0.0", "::"].includes(values.host) &&
+      nonEmpty(process.env.CONOTES_PUBLIC_URL) === undefined
+    ) {
+      console.log(
+        "From another computer, replace localhost with this server's address, or set CONOTES_PUBLIC_URL",
+      );
+    }
   } else {
     console.log(`Open ${server.link}`);
   }

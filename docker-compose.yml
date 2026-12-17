@@ -6,6 +6,7 @@ services:
     environment:
       CONOTES_SETUP_CODE: ${CONOTES_SETUP_CODE:-}
       CONOTES_TRUSTED_PROXY: 172.29.47.2
+      CONOTES_PUBLIC_URL: https://${CONOTES_DOMAIN:?Set CONOTES_DOMAIN to the server's domain name}
     volumes:
       - conotes-data:/data
     networks:

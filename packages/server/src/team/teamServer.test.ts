@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { sessionLifetime } from "../store/accounts";
+import { startTeamServer } from "./teamServer";
 import { openTab } from "../testing/socketTab";
 import {
   joinedTab,
@@ -188,4 +190,29 @@ test("workspace folders and files are readable only by the server's user", async
   assert.equal(await modeOf(join(folder, ".conotes")), 0o700);
   assert.equal(await modeOf(join(folder, "Plans.md")), 0o600);
   assert.equal(await modeOf(join(folder, ".conotes", "workspace.json")), 0o600);
+});
+
+test("the setup link names the public address, or localhost for a wildcard", async () => {
+  const data = await mkdtemp(join(tmpdir(), "conotes-public-"));
+  after(() => rm(data, { recursive: true, force: true }));
+  const start = (host: string, publicUrl?: string) =>
+    startTeamServer({
+      dataFolder: join(data, host === "0.0.0.0" ? "wild" : "public"),
+      webAppFolder: data,
+      host,
+      port: 0,
+      setupCode: "public-code",
+      publicUrl,
+    });
+  const published = await start("127.0.0.1", "https://notes.example.com/");
+  assert.equal(
+    published.setupLink,
+    "https://notes.example.com/setup#public-code",
+  );
+  await published.close();
+  const wild = await start("0.0.0.0");
+  const port = new URL(wild.url).port;
+  assert.equal(wild.setupLink, `http://localhost:${port}/setup#public-code`);
+  await wild.close();
+  await assert.rejects(start("127.0.0.1", "notes.example.com"), /origin/);
 });
