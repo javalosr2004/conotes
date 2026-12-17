@@ -1,11 +1,8 @@
 import { join } from "node:path";
 import { runtimeKeyFileSchema } from "@conotes/protocol";
 import type { RuntimeKeyFile } from "@conotes/protocol";
-import {
-  newKeyPair,
-  readOwnerOnly,
-  writeOwnerOnly,
-} from "../connect/connections";
+import { newKeyPair, writeOwnerOnly } from "../connect/connections";
+import { readOwnerOnly } from "./jsonFile";
 import { conotesHome } from "./runtimeSettings";
 
 export async function localKeyPair(home: string): Promise<RuntimeKeyFile> {

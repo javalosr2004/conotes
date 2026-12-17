@@ -1,9 +1,9 @@
 import { generateKeyPairSync, randomUUID } from "node:crypto";
-import { chmod, mkdir, open, rename, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { connectionsFileSchema } from "@conotes/protocol";
 import type { Connection, ConnectionsFile } from "@conotes/protocol";
-import type { z } from "zod";
+import { readOwnerOnly } from "../settings/jsonFile";
 import { conotesHome } from "../settings/runtimeSettings";
 
 export interface KeyPair {
@@ -29,31 +29,6 @@ export function newKeyPair(): KeyPair {
       .export({ type: "pkcs8", format: "der" })
       .toString("base64"),
   };
-}
-
-export async function readOwnerOnly<T>(
-  path: string,
-  schema: z.ZodType<T>,
-): Promise<T | null> {
-  try {
-    const file = await open(path, "r").catch((error: unknown) => {
-      const missing =
-        error instanceof Error && "code" in error && error.code === "ENOENT";
-      if (missing) return null;
-      throw error;
-    });
-    if (file === null) return null;
-    try {
-      if (((await file.stat()).mode & 0o077) !== 0) await file.chmod(0o600);
-      return schema.parse(JSON.parse(await file.readFile("utf8")));
-    } finally {
-      await file.close();
-    }
-  } catch (error) {
-    throw new Error(`Could not read ${path}: ${String(error)}`, {
-      cause: error,
-    });
-  }
 }
 
 async function readConnections(home: string): Promise<ConnectionsFile> {
