@@ -8,7 +8,14 @@ import { sourceToolBridge } from "../tools/sourceToolBridge";
 import { temporaryFolder } from "../testing/runtimeHarness";
 import { installCatalogAgent } from "./agentStates";
 
+async function npmInTemporaryFolders(): Promise<void> {
+  const npm = await temporaryFolder("conotes-npm-");
+  process.env.npm_config_cache = join(npm, "cache");
+  process.env.npm_config_logs_dir = join(npm, "logs");
+}
+
 test("agents that are missing show how to get them, and an adapter installs into the home folder", async () => {
+  await npmInTemporaryFolders();
   const home = await temporaryFolder("conotes-install-home-");
   const folder = await temporaryFolder("conotes-install-folder-");
   const adapter = join(await temporaryFolder("conotes-adapter-"), "adapter");
@@ -109,6 +116,7 @@ test("agents that are missing show how to get them, and an adapter installs into
 });
 
 test("a failed install tells the terminal what npm said, without a stack trace", async () => {
+  await npmInTemporaryFolders();
   const home = await temporaryFolder("conotes-install-home-");
   const missing = join(await temporaryFolder("conotes-adapter-"), "gone");
   const logged: string[] = [];

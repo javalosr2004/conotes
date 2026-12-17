@@ -33,11 +33,19 @@ test("the npm package builds before packing and holds only the bundle, the web a
       await mkdir(join(folder, path, ".."), { recursive: true });
       await writeFile(join(folder, path), "x");
     }
+    const npm = await mkdtemp(join(tmpdir(), "conotes-npm-"));
     const { stdout } = await promisify(execFile)(
       "npm",
       ["pack", "--dry-run", "--json", "--ignore-scripts"],
-      { cwd: folder },
-    );
+      {
+        cwd: folder,
+        env: {
+          ...process.env,
+          npm_config_cache: join(npm, "cache"),
+          npm_config_logs_dir: join(npm, "logs"),
+        },
+      },
+    ).finally(() => rm(npm, { recursive: true, force: true }));
     const files = pathsIn(JSON.parse(stdout)).sort();
     assert.deepEqual(files, [
       "LICENSE",
