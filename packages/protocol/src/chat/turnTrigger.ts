@@ -1,6 +1,17 @@
 import { z } from "zod";
-import { commentIdSchema, pageIdSchema, threadIdSchema } from "../ids";
+import {
+  commentIdSchema,
+  pageIdSchema,
+  threadIdSchema,
+  timestampSchema,
+} from "../ids";
 import { commentAnchorSchema } from "../files/threadsFile";
+import {
+  jobIdSchema,
+  jobNameSchema,
+  jobPromptSchema,
+  webhookPayloadLimit,
+} from "../jobs/job";
 
 export const messageTextSchema = z.string().trim().min(1).max(100_000);
 
@@ -9,7 +20,11 @@ export const chatContextSchema = z.strictObject({
   selection: commentAnchorSchema.nullable(),
 });
 
-const jobSchema = z.string().min(1).max(200);
+const jobRun = {
+  jobId: jobIdSchema,
+  job: jobNameSchema,
+  prompt: jobPromptSchema,
+};
 
 export const turnTriggerSchema = z.discriminatedUnion("kind", [
   z.strictObject({
@@ -24,11 +39,15 @@ export const turnTriggerSchema = z.discriminatedUnion("kind", [
     commentId: commentIdSchema,
     text: z.string().min(1).max(20_000),
   }),
-  z.strictObject({ kind: z.literal("job"), job: jobSchema }),
+  z.strictObject({
+    kind: z.literal("job"),
+    ...jobRun,
+    scheduledFor: timestampSchema.nullable(),
+  }),
   z.strictObject({
     kind: z.literal("webhook"),
-    job: jobSchema,
-    payload: z.unknown(),
+    ...jobRun,
+    payload: z.string().max(webhookPayloadLimit),
   }),
 ]);
 

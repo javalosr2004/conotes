@@ -1,5 +1,10 @@
 import { chatTitleFrom } from "@conotes/core";
-import type { AgentTarget, ClientMessage } from "@conotes/protocol";
+import type {
+  AgentTarget,
+  ClientMessage,
+  TurnInput,
+  TurnTrigger,
+} from "@conotes/protocol";
 import type { Step } from "prosemirror-transform";
 import { ChatBook, now, untitledChat } from "../chats/chatBook";
 import { Comments } from "../comments/comments";
@@ -108,16 +113,7 @@ export class AgentWork {
             trigger.threadId,
             trigger.commentId,
           )
-        : Promise.resolve(
-            trigger.kind === "message"
-              ? {
-                  kind: "message",
-                  text: trigger.text,
-                  page: this.pageRef(trigger.context?.pageId ?? null),
-                  selection: trigger.context?.selection ?? null,
-                }
-              : trigger,
-          ),
+        : Promise.resolve(this.plainInput(trigger)),
     );
     this.undo = new TurnUndo(context);
     this.inbox = new RuntimeInbox(
@@ -385,6 +381,34 @@ export class AgentWork {
       commentId: comment.commentId,
       text: comment.body,
     });
+  }
+
+  private plainInput(
+    trigger: Exclude<TurnTrigger, { kind: "comment" }>,
+  ): TurnInput {
+    switch (trigger.kind) {
+      case "message":
+        return {
+          kind: "message",
+          text: trigger.text,
+          page: this.pageRef(trigger.context?.pageId ?? null),
+          selection: trigger.context?.selection ?? null,
+        };
+      case "job":
+        return {
+          kind: "job",
+          job: trigger.job,
+          prompt: trigger.prompt,
+          scheduled: trigger.scheduledFor !== null,
+        };
+      case "webhook":
+        return {
+          kind: "webhook",
+          job: trigger.job,
+          prompt: trigger.prompt,
+          payload: trigger.payload,
+        };
+    }
   }
 
   private mayStartTurns(userId: string): void {

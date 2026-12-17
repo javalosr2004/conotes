@@ -1,4 +1,5 @@
 import { agentChoice, anchor, ids } from "./examples";
+import { jobTriggers } from "./jobExamples";
 
 const base = { turnId: ids.turn, at: ids.at };
 
@@ -87,13 +88,13 @@ export const savedEvents = [
       text: "Can you check this?",
     },
   },
-  {
+  ...jobTriggers.map((trigger) => ({
     type: "turn.queued",
     ...base,
     startedBy: "ana",
     agent: agentChoice,
-    trigger: { kind: "webhook", job: "digest", payload: { items: 3 } },
-  },
+    trigger,
+  })),
   { type: "turn.started", ...base },
   {
     type: "session.started",

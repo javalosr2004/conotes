@@ -5,6 +5,7 @@ import { chatClientMessageSchemas } from "./chatMessages";
 import { commentClientMessageSchemas } from "./commentMessages";
 import { accessClientMessageSchemas } from "./accessMessages";
 import { runtimeSettingsClientMessageSchemas } from "./runtimeSettingsMessages";
+import { jobClientMessageSchemas } from "./jobMessages";
 import { versionField } from "./envelope";
 
 const parentSchema = workspacePathSchema.nullable();
@@ -111,6 +112,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   ...commentClientMessageSchemas,
   ...runtimeSettingsClientMessageSchemas,
   ...accessClientMessageSchemas,
+  ...jobClientMessageSchemas,
 ]);
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;

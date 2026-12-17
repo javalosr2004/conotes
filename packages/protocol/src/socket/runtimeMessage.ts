@@ -23,6 +23,11 @@ import { publicKeySchema } from "../runtimes/pairing";
 import { sealedSchema, signInMethodIdSchema } from "../runtimes/signIn";
 import { roleSchema } from "../accounts/credentials";
 import {
+  jobNameSchema,
+  jobPromptSchema,
+  webhookPayloadLimit,
+} from "../jobs/job";
+import {
   permissionAnswerMessageSchema,
   questionAnswerMessageSchema,
   turnAddress,
@@ -43,6 +48,8 @@ export const writerSchema = z.strictObject({
   turnId: turnIdSchema,
   editId: itemIdSchema.nullable(),
 });
+
+const jobInput = { job: jobNameSchema, prompt: jobPromptSchema };
 
 const pageRefSchema = z.strictObject({
   pageId: pageIdSchema,
@@ -72,11 +79,15 @@ export const turnInputSchema = z.discriminatedUnion("kind", [
       )
       .min(1),
   }),
-  z.strictObject({ kind: z.literal("job"), job: z.string().min(1).max(200) }),
+  z.strictObject({
+    kind: z.literal("job"),
+    ...jobInput,
+    scheduled: z.boolean(),
+  }),
   z.strictObject({
     kind: z.literal("webhook"),
-    job: z.string().min(1).max(200),
-    payload: z.unknown(),
+    ...jobInput,
+    payload: z.string().max(webhookPayloadLimit),
   }),
 ]);
 

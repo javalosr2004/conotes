@@ -20,6 +20,7 @@ import {
   teamClientMessages,
   teamServerMessages,
 } from "../testing/teamExamples";
+import { jobClientMessages, jobServerMessages } from "../testing/jobExamples";
 import {
   runtimeToServerMessages,
   serverToRuntimeMessages,
@@ -80,6 +81,7 @@ const clientMessages = [
   },
   ...agentClientMessages,
   ...teamClientMessages,
+  ...jobClientMessages,
 ];
 
 const entry = {
@@ -234,6 +236,7 @@ const serverMessages = [
   },
   ...agentServerMessages,
   ...teamServerMessages,
+  ...jobServerMessages,
 ];
 
 const malformedEnvelopes = [

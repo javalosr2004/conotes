@@ -80,6 +80,12 @@ export function requirementsOf(message: ClientMessage): Requirement[] {
     case "agent.signIn":
     case "agent.signInSecret":
     case "agent.signInCancel":
+    case "job.create":
+    case "job.edit":
+    case "job.pause":
+    case "job.webhook":
+    case "job.runNow":
+    case "job.delete":
       return [member];
   }
 }
