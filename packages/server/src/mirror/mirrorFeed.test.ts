@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import type { ServerToRuntimeMessage } from "@conotes/protocol";
 import { MirrorFeed } from "./mirrorFeed";
@@ -11,6 +11,7 @@ async function folderWith(files: Record<string, string>): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), "conotes-feed-"));
   after(() => rm(folder, { recursive: true, force: true }));
   for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(folder, path)), { recursive: true });
     await writeFile(join(folder, path), content);
   }
   return folder;
@@ -151,4 +152,36 @@ test("a mirror up to date with this server is sent nothing, and one claiming to 
   assert.deepEqual(updated(messages), []);
   await feed.since("laptop", mirror.seq + 1000, mirror.epoch);
   assert.deepEqual(updated(messages), ["notes.txt"]);
+});
+
+test("a mirror gets the chats run on its computer but never anyone's job files", async () => {
+  const ran = "6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+  const other = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+  const folder = await folderWith({
+    "notes.txt": "first\n",
+    ".conotes/order.json": "{}\n",
+    [`.conotes/chats/${ran}.jsonl`]: "{}\n",
+    [`.conotes/chats/${other}.jsonl`]: "{}\n",
+    ".conotes/jobs/Morning digest.md":
+      "---\nowner: ben\nwebhook: k3Jd8sLq0Zp2Xw9a\n---\nSummarize.\n",
+  });
+  const feed = new MirrorFeed({
+    folder,
+    index: new MirrorIndex(folder),
+    treeFiles: () => ["notes.txt"],
+    mayRead: () => true,
+    mayReadPage: () => true,
+    chatsRunOn: () => new Set([ran]),
+    versionOf: () => null,
+  });
+  after(() => {
+    feed.close();
+  });
+  const messages = feedInto(feed);
+  await feed.since("laptop", 0, null);
+  assert.deepEqual([...mirrorOf(messages).keys()].toSorted(), [
+    `.conotes/chats/${ran}.jsonl`,
+    ".conotes/order.json",
+    "notes.txt",
+  ]);
 });

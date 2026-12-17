@@ -395,3 +395,24 @@ test("an agent cannot rewrite a job file while a turn runs", async () => {
   assert.equal(await readText(folder, path), before);
   await host.close();
 });
+
+test("another member never sees someone's job, its chat or its webhook", async () => {
+  const { open, roles } = await setup();
+  roles.set("ben", "editor");
+  const host = await open();
+  const runtime = await FakeRuntime.attach(host, ana, "mac");
+  const client = await person(host);
+  const { jobId, chatId } = await createJob(client, runtime.id);
+  await client.request({ v: 1, type: "job.webhook", jobId, enabled: true });
+  const ben = await person(host, "ben");
+  const seen = JSON.stringify(ben.messages);
+  assert.ok(!seen.includes(jobId));
+  assert.ok(!seen.includes(chatId));
+  assert.deepEqual(ben.last("jobs.listed")?.jobs, []);
+  await assert.rejects(
+    ben.request({ v: 1, type: "chat.open", chatId }),
+    /Only the chat's owner/,
+  );
+  assert.ok(!JSON.stringify(ben.messages).includes("/hooks/"));
+  await host.close();
+});

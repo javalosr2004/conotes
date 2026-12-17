@@ -213,7 +213,7 @@ export class MirrorFeed {
   private isSharedState(path: string): boolean {
     const [, top = "", ...rest] = path.split("/");
     if (rest.length === 0) return sharedState.includes(top);
-    return ["threads", "jobs", "chats"].includes(top);
+    return ["threads", "chats"].includes(top);
   }
 
   private visible(mirror: AttachedMirror, path: string): boolean {
