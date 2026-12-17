@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readdir, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { HomeView } from "@conotes/protocol";
@@ -101,6 +102,9 @@ export async function startLocalApp(
     workspaces: () =>
       list
         .all()
+        .filter((item) =>
+          existsSync(join(item.folder, ".conotes", "workspace.json")),
+        )
         .map((item) => ({ id: item.id, name: item.name, private: true })),
     open: async (workspaceId) => (await openListed(workspaceId))?.host ?? null,
     view: async (): Promise<HomeView> => ({

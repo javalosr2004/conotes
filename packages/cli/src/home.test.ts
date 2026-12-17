@@ -206,15 +206,30 @@ test("an existing folder of notes opens as a workspace, but never the whole home
 
 test("a workspace whose folder is gone shows as missing until it is removed from the list", async () => {
   const where = await place();
-  const { created, post, view } = await open(where);
+  const { app, cookie, created, post, view } = await open(where);
   const workspaceId = await created({ name: "Gone", location: where.here });
+  await created({ name: "Kept", location: where.here });
   await rm(join(where.here, "Gone"), { recursive: true });
   assert.deepEqual(
     (await view()).workspaces.map((item) => [item.name, item.missing]),
-    [["Gone", true]],
+    [
+      ["Kept", false],
+      ["Gone", true],
+    ],
   );
+  const sockets = new Set<WebSocket>();
+  const tab = Tab.connect(app.url, cookie, sockets);
+  const listed = await tab.wait("workspaces.listed");
+  assert.deepEqual(
+    listed.workspaces.map((item) => item.name),
+    ["Kept"],
+  );
+  for (const socket of sockets) socket.terminate();
   await post("/api/home/forget", { workspaceId });
-  assert.deepEqual((await view()).workspaces, []);
+  assert.deepEqual(
+    (await view()).workspaces.map((item) => item.name),
+    ["Kept"],
+  );
 });
 
 test("the home lists folders on this computer, starting in the home folder", async () => {
