@@ -24,6 +24,7 @@
     ".": "./src/index.ts"
   },
   "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
     "exports": {
       "./package.json": "./package.json"
     }
