@@ -11,6 +11,7 @@ const keptFiles = new Set([
   "written.json",
   "order.json",
   "favorites.json",
+  "mentions.json",
 ]);
 const keptFolders = ["threads", "jobs"];
 const privateFiles = new Set(["key"]);

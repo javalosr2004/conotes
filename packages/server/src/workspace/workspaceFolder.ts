@@ -15,6 +15,7 @@ const serverOwned = [
   "tmp/",
   "written.json",
   "favorites.json",
+  "mentions.json",
   "lock",
   "key",
 ];
