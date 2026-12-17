@@ -407,7 +407,6 @@ export class Runtime {
   }
 
   private async runTurn(message: TurnStart): Promise<void> {
-    await this.watcher?.ready();
     const chat = this.chat(message.chatId);
     const turn = new TurnRun(message.chatId, message.turnId, {
       folder: this.options.folder,
@@ -421,6 +420,7 @@ export class Runtime {
     });
     this.turns.set(message.turnId, turn);
     try {
+      await this.watcher?.ready();
       const host = await this.host(message.agent.agent);
       const session = await this.openSession(host, message, turn);
       chat.agent = message.agent.agent;

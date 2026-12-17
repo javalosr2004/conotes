@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import type { RuntimeToServerMessage } from "@conotes/protocol";
+import { Mirror } from "./mirror";
+
+const epoch = "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+
+async function tempRoot(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), "conotes-mirror-"));
+  after(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+async function openMirror(
+  root: string,
+  sent: RuntimeToServerMessage[] = [],
+  folder = join(root, "mirror"),
+): Promise<Mirror> {
+  const mirror = await Mirror.open({
+    folder,
+    stateFolder: join(root, "state"),
+    send: (message) => sent.push(message),
+    fetchFile: () => Promise.reject(new Error("no fetching here")),
+    uploadFile: () => Promise.resolve(),
+    settleMs: 20,
+  });
+  after(() => {
+    mirror.close();
+  });
+  mirror.connected();
+  return mirror;
+}
+
+function settledWithin(work: Promise<unknown>, ms: number): Promise<string> {
+  return Promise.race([
+    work.then(
+      () => "caught up",
+      () => "failed",
+    ),
+    new Promise<string>((resolve) =>
+      setTimeout(() => {
+        resolve("still waiting");
+      }, ms),
+    ),
+  ]);
+}
+
+test("a catch-up delete that hits a folder keeps the folder, starts watching and reports what is in it", async () => {
+  const root = await tempRoot();
+  const first = await openMirror(root);
+  first.serverWrote({
+    v: 1,
+    type: "file.update",
+    seq: 1,
+    path: "data",
+    content: "rows\n",
+    version: null,
+  });
+  first.serverWrote({
+    v: 1,
+    type: "mirror.caughtUp",
+    seq: 1,
+    epoch,
+    paths: ["data"],
+  });
+  await first.ready();
+  await first.saved();
+  first.close();
+
+  await rm(join(root, "mirror", "data"));
+  await mkdir(join(root, "mirror", "data"));
+  await writeFile(join(root, "mirror", "data", "rows.csv"), "a,b\n");
+
+  const sent: RuntimeToServerMessage[] = [];
+  const second = await openMirror(root, sent);
+  second.serverWrote({
+    v: 1,
+    type: "mirror.caughtUp",
+    seq: 2,
+    epoch,
+    paths: [],
+  });
+  assert.equal(await settledWithin(second.ready(), 2000), "caught up");
+  await second.settled();
+  assert.ok(
+    sent.some(
+      (message) =>
+        message.type === "file.changed" && message.path === "data/rows.csv",
+    ),
+  );
+});
+
+test("a catch-up that cannot finish fails ready() instead of hanging, and the next connection tries again", async () => {
+  const root = await tempRoot();
+  const mirror = await openMirror(root);
+  await rm(join(root, "mirror"), { recursive: true });
+  await writeFile(join(root, "mirror"), "not a folder\n");
+  mirror.serverWrote({
+    v: 1,
+    type: "mirror.caughtUp",
+    seq: 1,
+    epoch,
+    paths: [],
+  });
+  assert.equal(await settledWithin(mirror.ready(), 2000), "failed");
+  await rm(join(root, "mirror"));
+  await mkdir(join(root, "mirror"));
+  mirror.connected();
+  mirror.serverWrote({
+    v: 1,
+    type: "mirror.caughtUp",
+    seq: 1,
+    epoch,
+    paths: [],
+  });
+  assert.equal(await settledWithin(mirror.ready(), 2000), "caught up");
+});

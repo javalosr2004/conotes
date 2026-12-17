@@ -35,11 +35,40 @@ export interface MirrorOptions {
   settleMs?: number;
 }
 
+interface CatchUp {
+  done: Promise<void>;
+  finish: () => void;
+  fail: (error: Error) => void;
+  over: boolean;
+}
+
+function nextCatchUp(): CatchUp {
+  let finish = (): void => undefined;
+  let fail: (error: Error) => void = () => undefined;
+  const done = new Promise<void>((resolve, reject) => {
+    finish = resolve;
+    fail = reject;
+  });
+  done.catch(() => undefined);
+  const catchUp: CatchUp = {
+    done,
+    over: false,
+    finish: () => {
+      catchUp.over = true;
+      finish();
+    },
+    fail: (error) => {
+      catchUp.over = true;
+      fail(error);
+    },
+  };
+  return catchUp;
+}
+
 export class Mirror implements FolderWatcher {
   private watcher: FolderWatcher | null = null;
   private work: Promise<void> = Promise.resolve();
-  private caughtUp: Promise<void>;
-  private markCaughtUp: () => void = () => undefined;
+  private catchUp = nextCatchUp();
   private closed = false;
   private report: (file: FileReport) => void;
 
@@ -47,7 +76,6 @@ export class Mirror implements FolderWatcher {
     private readonly options: MirrorOptions,
     private readonly state: MirrorState,
   ) {
-    this.caughtUp = this.nextCatchUp();
     this.report = options.send;
   }
 
@@ -66,12 +94,12 @@ export class Mirror implements FolderWatcher {
   }
 
   connected(): void {
+    if (this.catchUp.over) this.catchUp = nextCatchUp();
     void this.enqueue(async () => {
       if (this.watcher !== null) {
         await this.watcher.settled();
         this.watcher.close();
         this.watcher = null;
-        this.caughtUp = this.nextCatchUp();
       }
       this.options.send({
         v: 1,
@@ -83,7 +111,7 @@ export class Mirror implements FolderWatcher {
   }
 
   ready(): Promise<void> {
-    return this.caughtUp;
+    return this.catchUp.done;
   }
 
   knownHash(path: string): string | null {
@@ -141,12 +169,6 @@ export class Mirror implements FolderWatcher {
     });
   }
 
-  private nextCatchUp(): Promise<void> {
-    return new Promise((resolve) => {
-      this.markCaughtUp = resolve;
-    });
-  }
-
   private enqueue(work: () => Promise<void>): Promise<void> {
     const result = this.work.then(work);
     this.work = result.catch((error: unknown) => {
@@ -177,8 +199,8 @@ export class Mirror implements FolderWatcher {
 
   private async changedHere(path: string): Promise<boolean> {
     const disk = await readForSync(this.options.folder, path);
-    if (disk === null || disk === "folder") return false;
-    return disk.hash !== this.knownHash(path);
+    if (disk === null) return false;
+    return disk === "folder" || disk.hash !== this.knownHash(path);
   }
 
   private async keepCopy(path: string): Promise<void> {
@@ -245,31 +267,47 @@ export class Mirror implements FolderWatcher {
   }
 
   private async finish(message: Of<"mirror.caughtUp">): Promise<void> {
-    const present = new Set(message.paths);
+    const catchUp = this.catchUp;
+    try {
+      await this.settle(new Set(message.paths));
+      this.state.caughtUp(message.epoch, message.seq);
+      await this.state.flush();
+      if (this.closed) return;
+      this.watcher = await watchFolder(
+        this.options.folder,
+        (file) => {
+          this.report(file);
+        },
+        this.options.settleMs,
+        {
+          seed: await this.seed(),
+          opaque: (path) => {
+            void this.upload(path);
+          },
+        },
+      );
+      catchUp.finish();
+    } catch (error) {
+      catchUp.fail(
+        new Error(
+          `The mirror in ${this.options.folder} could not catch up with the server: ${String(error)}`,
+        ),
+      );
+    }
+  }
+
+  private async settle(present: ReadonlySet<string>): Promise<void> {
     for (const path of this.state.paths()) {
       if (present.has(path)) continue;
-      if (!(await this.changedHere(path))) {
-        await rm(join(this.options.folder, path), { force: true });
-      }
+      const changed = await this.changedHere(path);
       this.state.forget(path);
-    }
-    this.state.caughtUp(message.epoch, message.seq);
-    await this.state.flush();
-    if (this.closed) return;
-    this.watcher = await watchFolder(
-      this.options.folder,
-      (file) => {
-        this.report(file);
-      },
-      this.options.settleMs,
-      {
-        seed: await this.seed(),
-        opaque: (path) => {
-          void this.upload(path);
+      if (changed) continue;
+      await rm(join(this.options.folder, path), { force: true }).catch(
+        (error: unknown) => {
+          console.error(`Kept ${path}, which could not be deleted`, error);
         },
-      },
-    );
-    this.markCaughtUp();
+      );
+    }
   }
 
   private async seed(): Promise<Map<string, KnownFile>> {
