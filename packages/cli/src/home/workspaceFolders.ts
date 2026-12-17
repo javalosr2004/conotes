@@ -7,7 +7,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { workspaceFileSchema } from "@conotes/protocol";
 import { ApiRefusal } from "@conotes/server";
 
@@ -46,16 +46,68 @@ export async function suggestedName(location: string): Promise<string> {
   }
 }
 
+export interface MirrorPlace {
+  server: string;
+  folder: string;
+}
+
+function within(child: string, parent: string): boolean {
+  const path = relative(parent, child);
+  return path === "" || (!path.startsWith("..") && !isAbsolute(path));
+}
+
+async function realOrResolved(path: string): Promise<string> {
+  return realpath(path).catch(() => resolve(path));
+}
+
+export async function refuseUnsafeFolder(
+  real: string,
+  homeFolder: string,
+  mirrors: readonly MirrorPlace[],
+): Promise<void> {
+  if (real === (await realOrResolved(homeFolder))) {
+    throw new ApiRefusal(
+      "bad-request",
+      "Choose a folder of notes inside your home folder, not the whole home folder",
+    );
+  }
+  if (dirname(real) === real) {
+    throw new ApiRefusal(
+      "bad-request",
+      "Choose a folder of notes, not the whole disk",
+    );
+  }
+  for (const mirror of mirrors) {
+    const folder = await realOrResolved(mirror.folder);
+    const host = new URL(mirror.server).host;
+    if (within(real, folder)) {
+      throw new ApiRefusal(
+        "conflict",
+        `This folder is part of this computer's copy of a workspace on ${host}. Open it there instead.`,
+      );
+    }
+    if (within(folder, real)) {
+      throw new ApiRefusal(
+        "conflict",
+        `This folder holds this computer's copy of a workspace on ${host}. Choose a folder that does not.`,
+      );
+    }
+  }
+}
+
 export async function makeWorkspaceFolder(
   location: string,
   name: string,
   defaultLocation: string,
+  refuse: (folder: string) => Promise<void>,
 ): Promise<string> {
   if (location === defaultLocation) await mkdir(location, { recursive: true });
-  if (!(await statOrNull(location))?.isDirectory()) {
+  const real = await realpath(location).catch(() => null);
+  if (real === null || !(await statOrNull(real))?.isDirectory()) {
     throw new ApiRefusal("not-found", "That folder does not exist");
   }
-  const folder = join(location, name);
+  const folder = join(real, name);
+  await refuse(folder);
   const existing = await statOrNull(folder);
   const empty =
     existing?.isDirectory() === true && (await readdir(folder)).length === 0;
@@ -72,23 +124,12 @@ export async function makeWorkspaceFolder(
 
 export async function folderToOpen(
   folder: string,
-  homeFolder: string,
+  refuse: (folder: string) => Promise<void>,
 ): Promise<string> {
   const real = await realpath(folder).catch(() => null);
   if (real === null || !(await statOrNull(real))?.isDirectory()) {
     throw new ApiRefusal("not-found", "That folder does not exist");
   }
-  if (real === (await realpath(homeFolder).catch(() => homeFolder))) {
-    throw new ApiRefusal(
-      "bad-request",
-      "Choose a folder of notes inside your home folder, not the whole home folder",
-    );
-  }
-  if (dirname(real) === real) {
-    throw new ApiRefusal(
-      "bad-request",
-      "Choose a folder of notes, not the whole disk",
-    );
-  }
+  await refuse(real);
   return real;
 }

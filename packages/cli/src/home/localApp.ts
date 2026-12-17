@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
-import { readdir, realpath } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { HomeView } from "@conotes/protocol";
-import { listFolder } from "@conotes/runtime";
+import { listFolder, loadConnections } from "@conotes/runtime";
 import type { CatalogAgent, Runtime, ToolBridge } from "@conotes/runtime";
-import { ApiRefusal, startServer } from "@conotes/server";
+import { startServer } from "@conotes/server";
 import type { HostOptions, LocalHome, RunningServer } from "@conotes/server";
 import { readOrCreateBrowserKey } from "./browserKey";
 import { JoinedServers } from "./joinedServers";
@@ -13,6 +13,7 @@ import type { LocalWorkspace } from "./localWorkspace";
 import {
   folderToOpen,
   makeWorkspaceFolder,
+  refuseUnsafeFolder,
   statOrNull,
   suggestedName,
   workspaceIdIn,
@@ -86,18 +87,17 @@ export async function startLocalApp(
     if ((await workspaceIdIn(listed.folder)) !== workspaceId) return null;
     return openFolder(listed.folder);
   };
-  const openExisting = async (folder: string): Promise<string> => {
-    const real = await folderToOpen(folder, options.home);
-    const id = await workspaceIdIn(real);
-    const mirrored = id === null ? null : await servers.mirroring(id);
-    if (mirrored !== null) {
-      throw new ApiRefusal(
-        "conflict",
-        `This folder is the copy of a workspace on ${mirrored}. Open it there instead.`,
-      );
-    }
-    return (await openFolder(real)).host.id;
+  const refuse = async (folder: string): Promise<void> => {
+    const mirrors = Object.values(await loadConnections(options.home)).flatMap(
+      (connection) =>
+        connection.folder === undefined
+          ? []
+          : [{ server: connection.server, folder: connection.folder }],
+    );
+    await refuseUnsafeFolder(folder, options.home, mirrors);
   };
+  const openExisting = async (folder: string): Promise<string> =>
+    (await openFolder(await folderToOpen(folder, refuse))).host.id;
   const home: LocalHome = {
     workspaces: () =>
       list
@@ -127,8 +127,9 @@ export async function startLocalApp(
         request.location,
         request.name,
         defaultLocation,
+        refuse,
       );
-      return (await openFolder(await realpath(folder))).host.id;
+      return (await openFolder(folder)).host.id;
     },
     openFolder: (request) => openExisting(request.folder),
     forgetWorkspace: (workspaceId) => list.forget(workspaceId),

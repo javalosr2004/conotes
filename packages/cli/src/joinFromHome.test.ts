@@ -171,3 +171,29 @@ test("a server's copy never lands in a local workspace of the same name, and is 
     return response.status === 409;
   }, "the copy to be refused as a workspace");
 });
+
+test("no local workspace is made in, opened as, or wrapped around a server's copy", async () => {
+  const team = await startRemoteTeam({ "Plan.md": "# Plan\n" });
+  const home = await startHome(team);
+  await home.post("/api/home/servers", { server: team.url });
+  const approving = await serverIn(home, "approving");
+  if (approving.state !== "approving") throw new Error("not approving");
+  await approve(team, team.ownerCookie, approving);
+  await serverIn(home, "joined");
+  const mirror = (await loadConnection(home.home, team.url))?.folder ?? "";
+  assert.notEqual(mirror, "");
+  const refusals = await Promise.all([
+    home.post("/api/home/workspaces", { name: "Diary", location: mirror }),
+    home.post("/api/home/open", { folder: mirror }),
+    home.post("/api/home/open", { folder: join(home.home, "CoNotes") }),
+  ]);
+  assert.deepEqual(
+    refusals.map((response) => response.status),
+    [409, 409, 409],
+  );
+  const created = await home.post("/api/home/workspaces", {
+    name: "Diary",
+    location: join(home.home, "CoNotes"),
+  });
+  assert.equal(created.status, 200);
+});

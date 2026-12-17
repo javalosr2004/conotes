@@ -43,13 +43,6 @@ export class JoinedServers {
     }
   }
 
-  async mirroring(workspaceId: string): Promise<string | null> {
-    const found = Object.entries(await loadConnections(this.options.home)).find(
-      ([, connection]) => connection.workspaceId === workspaceId,
-    );
-    return found?.[0] ?? null;
-  }
-
   view(): JoinedServer[] {
     return [...this.servers].flatMap(([server, joining]): JoinedServer[] => {
       switch (joining.state) {
