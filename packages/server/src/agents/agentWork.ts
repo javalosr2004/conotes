@@ -8,7 +8,8 @@ import type { CommentToAgent } from "../comments/comments";
 import type { Author, LivePage } from "../sync/livePage";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
-import type { AgentContext } from "./agentContext";
+import { mirrorWriteRole } from "./agentContext";
+import type { AgentContext, Role } from "./agentContext";
 import { AgentWrites } from "./agentWrites";
 import { LongEdits } from "./longEdits";
 import { PersonMirrors } from "./personMirrors";
@@ -231,6 +232,13 @@ export class AgentWork {
   mirrorOf(runtimeId: string, person: string | undefined): MirrorOwner | null {
     const record = this.runtimes.get(runtimeId);
     return record === null ? null : this.people.of(record, person);
+  }
+
+  mirrorWriteRoleAt(mirror: MirrorOwner, path: string): Role | null {
+    const running = this.turns
+      .onRuntime(mirror.runtimeId)
+      .some((turn) => turn.startedBy.userId === mirror.ownerId);
+    return mirrorWriteRole(this.context, mirror, running, path);
   }
 
   accessChanged(userId: string): Promise<void> {

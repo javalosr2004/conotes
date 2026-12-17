@@ -54,7 +54,6 @@ export function hostMirrors(host: HostParts): {
     feed,
     wrote: host.wrote,
     rescan: host.rescan,
-    roleAt: (userId, path) => host.access.roleAt(userId, path),
   });
   return { feed, writes };
 }

@@ -15,6 +15,7 @@ import { statePath } from "../workspace/workspaceFolder";
 import {
   caretPeer,
   mayHaveWritten,
+  mirrorWriteRole,
   turnAuthor,
   turnRoleAt,
   writeRefusal,
@@ -191,7 +192,9 @@ export class AgentWrites {
     path: string,
   ): string | undefined {
     const roles = turns.map((turn) => turnRoleAt(this.context, turn, path));
-    if (mirror !== null) roles.push(this.context.roleAt(mirror.ownerId, path));
+    if (mirror !== null) {
+      roles.push(mirrorWriteRole(this.context, mirror, turns.length > 0, path));
+    }
     return (
       roles
         .map((role) => writeRefusal(role, path))
@@ -275,10 +278,17 @@ export class AgentWrites {
 
   private async refusal(
     turn: RunningTurn,
+    mirror: MirrorOwner | null,
     path: string,
   ): Promise<string | null> {
     return (
       writeRefusal(turnRoleAt(this.context, turn, path), path) ??
+      (mirror === null
+        ? null
+        : writeRefusal(
+            mirrorWriteRole(this.context, mirror, true, path),
+            path,
+          )) ??
       targetRefusal(path, await realTarget(this.context.folder, path))
     );
   }
@@ -293,7 +303,7 @@ export class AgentWrites {
     if (turn.writingSteps.get(editId)?.kind === "edit") {
       turn.writingSteps.delete(editId);
     }
-    const refusal = await this.refusal(turn, message.path);
+    const refusal = await this.refusal(turn, mirror, message.path);
     if (refusal !== null) {
       const reason = (await this.undoWrite(
         mirror,

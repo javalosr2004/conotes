@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { IncomingMessage } from "node:http";
+import { Socket } from "node:net";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { Role } from "./agentContext";
 import type { ServerToRuntimeMessage } from "@conotes/protocol";
@@ -15,6 +19,7 @@ import { WorkspaceHost } from "../workspace/workspaceHost";
 const roles = new Map<string, Role>([
   ["alice", "owner"],
   ["bob", "editor"],
+  ["vic", "viewer"],
 ]);
 const options = {
   saveDelayMs: 600_000,
@@ -241,5 +246,102 @@ test("each member's turns on a shared computer run in a mirror of their own, whi
   await host.accessChanged("bob");
   roles.set("bob", "editor");
   assert.equal(dropped("bob"), 3);
+  await host.close();
+});
+
+test("a computer's owner never writes with a member's role through that member's mirror", async () => {
+  const folder = await makeWorkspace({
+    "Roadmap.md": "Ship it.\n",
+    "notes.txt": "Notes.\n",
+  });
+  const host = await WorkspaceHost.open(folder, options);
+  const vic = { userId: "vic", name: "Vic" };
+  host.computers.paired(
+    { id: "box", name: "Box", publicKey: fakeRuntimeKey, shared: false },
+    vic,
+  );
+  const box = await FakeRuntime.attach(
+    host,
+    vic,
+    "box",
+    fakeRuntimeStatus,
+    true,
+  );
+  await host.computers.share("vic", "box", true);
+  const ben = await person(host, "bob");
+  const chatId = await send(ben, "box");
+  const start = await box.waitFor("turn.start");
+  await box.receive({
+    v: 1,
+    type: "mirror.since",
+    seq: 0,
+    epoch: null,
+    mirror: "bob",
+  });
+  const onDisk = (path: string): Promise<string> =>
+    readFile(join(folder, path), "utf8");
+  const upload = (): Promise<void> => {
+    const mirror = host.computers.mirrorOf("box", "bob");
+    assert.notEqual(mirror, null);
+    const request = new IncomingMessage(new Socket());
+    request.push("Uploaded.\n");
+    request.push(null);
+    return host.computers.upload(
+      mirror ?? { runtimeId: "box", ownerId: "bob" },
+      request,
+      ["notes.txt"],
+    );
+  };
+
+  await box.receive({
+    v: 1,
+    type: "file.changed",
+    path: "Roadmap.md",
+    baseVersion: null,
+    content: "Bob's agent, on a viewer's computer.\n",
+    before: "Ship it.\n",
+    mirror: "bob",
+    by: { chatId, turnId: start.turnId, editId: "e1" },
+  });
+  await box.receive({
+    v: 1,
+    type: "file.changed",
+    path: "Roadmap.md",
+    baseVersion: null,
+    content: "Vic, during Bob's turn.\n",
+    before: "Ship it.\n",
+    mirror: "bob",
+  });
+  await assert.rejects(upload(), /viewer's agent cannot edit/);
+  await box.receive({
+    v: 1,
+    type: "turn.ended",
+    chatId,
+    turnId: start.turnId,
+    result: { kind: "finished", stopReason: "end_turn" },
+  });
+  await box.receive({
+    v: 1,
+    type: "file.changed",
+    path: "Roadmap.md",
+    baseVersion: null,
+    content: "Vic, as Bob, later.\n",
+    before: "Ship it.\n",
+    mirror: "bob",
+  });
+  await box.receive({
+    v: 1,
+    type: "file.removed",
+    path: "notes.txt",
+    mirror: "bob",
+  });
+  await assert.rejects(upload(), /cannot open that page/);
+  await host.idle();
+  assert.equal(await onDisk("Roadmap.md"), "Ship it.\n");
+  assert.equal(await onDisk("notes.txt"), "Notes.\n");
+  const results = box.sent.flatMap((message) =>
+    message.type === "file.result" ? [message.result.kind] : [],
+  );
+  assert.deepEqual(results, ["rejected"]);
   await host.close();
 });

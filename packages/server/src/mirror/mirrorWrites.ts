@@ -21,7 +21,6 @@ export interface MirrorDisk {
   feed: MirrorFeed;
   wrote: (path: string, content: string | null) => void;
   rescan: () => Promise<void>;
-  roleAt: (userId: string, path: string) => Role | null;
 }
 
 async function fileTarget(folder: string, path: string): Promise<string> {
@@ -138,10 +137,11 @@ export class MirrorWrites {
     mirror: MirrorOwner,
     parts: readonly string[],
     request: IncomingMessage,
+    roleAt: (path: string) => Role | null,
   ): Promise<void> {
     const path = uploadedPath(parts);
     const base = baseOf(request);
-    const refusal = writeRefusal(this.disk.roleAt(mirror.ownerId, path), path);
+    const refusal = writeRefusal(roleAt(path), path);
     if (refusal !== null) throw new ApiRefusal("forbidden", refusal);
     await this.takeIn(mirror, path, await bodyOf(request), base);
     await this.disk.rescan();

@@ -12,6 +12,7 @@ import type { StateFiles } from "../disk/stateFiles";
 import type { PageHistory } from "../history/pageHistory";
 import type { Author } from "../sync/livePage";
 import type { LivePages, Subscriber } from "../sync/livePages";
+import type { MirrorOwner } from "../mirror/mirrorFeed";
 import type { MirrorWrites } from "../mirror/mirrorWrites";
 import type { Presence } from "../workspace/presence";
 import type { Person, Runtimes } from "./runtimes";
@@ -108,6 +109,19 @@ export function turnRoleAt(
   path: string,
 ): Role | null {
   return lowerRole(turn.role, context.roleAt(turn.startedBy.userId, path));
+}
+
+export function mirrorWriteRole(
+  context: Pick<AgentContext, "roleAt" | "runtimes">,
+  mirror: MirrorOwner,
+  running: boolean,
+  path: string,
+): Role | null {
+  const own = context.roleAt(mirror.ownerId, path);
+  const computerOwner = context.runtimes.get(mirror.runtimeId)?.owner.userId;
+  if (mirror.ownerId === computerOwner) return own;
+  if (!running || computerOwner === undefined || own === null) return null;
+  return lowerRole(own, context.roleAt(computerOwner, path));
 }
 
 export function writeRefusal(role: Role | null, path: string): string | null {
