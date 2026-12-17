@@ -102,6 +102,37 @@ export const teamLooks: Record<string, TeamLook> = {
     await owner.getByRole("dialog", { name: "Computers" }).waitFor();
     return owner;
   },
+  "team-computer-rules": async (owner, team, browser) => {
+    await ownerWithPage(owner, team);
+    const computer = await pairComputer(owner, team, "Studio");
+    const local = await openContextPage(
+      browser,
+      owner.viewportSize() ?? { width: 1440, height: 900 },
+    );
+    const share = (await onThisComputer(local, team, computer)).getByRole(
+      "switch",
+      { name: /^Share / },
+    );
+    await share.click();
+    await share.and(local.locator(":checked")).waitFor();
+    await local.context().close();
+    await showSidebar(owner);
+    await owner.getByRole("button", { name: "Computers" }).click();
+    const dialog = owner.getByRole("dialog", { name: "Computers" });
+    await dialog
+      .getByRole("link", { name: "Change on this computer" })
+      .waitFor();
+    await dialog
+      .getByRole("link", { name: "Change on this computer" })
+      .scrollIntoViewIfNeeded();
+    return owner;
+  },
+  "team-local-settings": async (owner, team) => {
+    await ownerWithPage(owner, team);
+    const computer = await pairComputer(owner, team, "Studio");
+    await (await onThisComputer(owner, team, computer)).waitFor();
+    return owner;
+  },
   "team-unlimited-ask": async (owner, team) => {
     await askUnlimited(owner, team);
     return owner;
