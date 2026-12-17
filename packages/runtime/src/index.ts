@@ -23,9 +23,9 @@ export type { ToolResult } from "./tools/conotesTools";
 export { sourceToolBridge } from "./tools/sourceToolBridge";
 export { bridgeTools, toolsUrlEnv, type ToolBridge } from "./tools/toolBridge";
 export {
-  loadSettings,
-  saveSettings,
+  ComputerSettings,
   conotesHome,
+  joinedServerDefaults,
 } from "./settings/runtimeSettings";
 export { Mirror, type MirrorOptions } from "./mirror/mirror";
 export { PersonMirrors, withMirror } from "./mirror/personMirrors";
@@ -36,6 +36,7 @@ export {
   newKeyPair,
   recordMirrorFolder,
   saveConnection,
+  serverOrigin,
 } from "./connect/connections";
 export { pair, type PairingPrompt } from "./connect/pairing";
 export { linkToServer, type ServerLink } from "./connect/serverLink";

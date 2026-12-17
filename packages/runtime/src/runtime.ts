@@ -1,5 +1,6 @@
 import type { StopReason } from "@agentclientprotocol/sdk";
 import type {
+  JoinedServerSettings,
   RuntimeChange,
   RuntimeKeyFile,
   RuntimeSettingsFile,
@@ -10,7 +11,7 @@ import type {
 import { errorText } from "./agents/agentHost";
 import { AgentHosts } from "./agents/agentHosts";
 import { SignIns } from "./agents/signIns";
-import { installAdapter, resolveAgents } from "./agents/agentStates";
+import { installCatalogAgent, resolveAgents } from "./agents/agentStates";
 import type {
   AgentOptions,
   AgentProblem,
@@ -18,11 +19,7 @@ import type {
 } from "./agents/agentStates";
 import { catalog as defaultCatalog } from "./agents/catalog";
 import type { CatalogAgent } from "./agents/catalog";
-import {
-  changedSettings,
-  loadSettings,
-  saveSettings,
-} from "./settings/runtimeSettings";
+import { ComputerSettings, changedSettings } from "./settings/runtimeSettings";
 import { localKeyPair } from "./settings/runtimeKey";
 import { ConotesMcp } from "./tools/conotesMcp";
 import type { ToolBridge } from "./tools/toolBridge";
@@ -49,6 +46,8 @@ export interface RuntimeOptions {
   toolBridge: ToolBridge;
   catalog?: readonly CatalogAgent[];
   id?: string;
+  server?: string;
+  localApp?: string;
   mirror?: Mirror;
   people?: PersonMirrors;
   keys?: RuntimeKeyFile;
@@ -80,9 +79,10 @@ export class Runtime {
   private watcher: FolderWatcher | null = null;
   private tools: ConotesMcp | null = null;
   private closed = false;
+  private stopWatching: () => void = () => undefined;
 
   private constructor(
-    private settings: RuntimeSettingsFile,
+    private readonly computer: ComputerSettings,
     private readonly options: RuntimeOptions,
     private readonly catalog: readonly CatalogAgent[],
     private readonly keys: RuntimeKeyFile,
@@ -115,7 +115,7 @@ export class Runtime {
 
   static async start(options: RuntimeOptions): Promise<Runtime> {
     const runtime = new Runtime(
-      await loadSettings(options.home),
+      await ComputerSettings.of(options.home),
       options,
       options.catalog ?? defaultCatalog,
       options.keys ?? (await localKeyPair(options.home)),
@@ -139,8 +139,26 @@ export class Runtime {
       runtime.callTool(chatId, name, input),
     );
     await runtime.refresh();
+    runtime.stopWatching = runtime.computer.onChange(() => {
+      void runtime.settingsChanged();
+    });
     runtime.hello();
     return runtime;
+  }
+
+  private get settings(): RuntimeSettingsFile {
+    return this.computer.current;
+  }
+
+  private allowed(): JoinedServerSettings {
+    return this.computer.allowedFor(this.options.server);
+  }
+
+  private async settingsChanged(): Promise<void> {
+    if (!this.allowed().membersUnlimited) {
+      this.cancelWhere((turn) => turn.mirror !== undefined && !turn.confined);
+    }
+    await this.announce();
   }
 
   get id(): string {
@@ -158,12 +176,13 @@ export class Runtime {
   }
 
   status(): RuntimeStatus {
+    const { localApp } = this.options;
     return {
       name: this.settings.name,
       local: this.options.mirror === undefined,
       folder: this.options.folder,
-      permissionDefault: this.settings.permissionDefault,
-      membersUnlimited: this.settings.membersUnlimited,
+      ...this.allowed(),
+      ...(localApp === undefined ? {} : { localApp }),
       maxTurns: this.settings.maxTurns,
       agents: this.agents.map((agent) => this.signIns.describe(agent.status)),
     };
@@ -226,17 +245,9 @@ export class Runtime {
         void this.options.people?.drop(message.mirror);
         return;
       case "agent.signIn":
-        void this.signIns.start(message.agent, message.methodId);
-        return;
       case "agent.signInSecret":
-        void this.signIns.secret(
-          message.agent,
-          message.requestId,
-          message.sealed,
-        );
-        return;
       case "agent.signInCancel":
-        this.signIns.cancel(message.agent);
+        this.signIns.receive(message);
         return;
     }
   }
@@ -262,6 +273,7 @@ export class Runtime {
 
   async close(): Promise<void> {
     this.closed = true;
+    this.stopWatching();
     for (const turn of this.turns.values()) turn.cancel();
     this.signIns.close();
     this.watcher?.close();
@@ -322,32 +334,24 @@ export class Runtime {
   }
 
   private async configure(change: RuntimeChange): Promise<void> {
-    if (change.kind === "agent.install") {
-      await this.install(change.agent);
+    const fromServer = this.options.server !== undefined;
+    if (
+      fromServer &&
+      !["agent.install", "agent.enable"].includes(change.kind)
+    ) {
+      this.report();
       return;
     }
-    if (change.kind === "agent.remove") await this.hosts.stop(change.agent);
-    this.settings = changedSettings(this.settings, change);
-    await saveSettings(this.options.home, this.settings);
-    if (change.kind === "members" && !change.unlimited) {
-      this.cancelWhere((turn) => turn.mirror !== undefined && !turn.confined);
-    }
-    await this.announce();
-  }
-
-  private async install(agent: string): Promise<void> {
-    const entry = this.catalog.find((item) => item.id === agent);
-    if (entry?.adapter === undefined) return;
-    this.setProblem(agent, { state: "installing" });
-    try {
-      await installAdapter(this.options.home, entry.adapter.package);
-      this.setProblem(agent, null);
-    } catch (error) {
-      this.setProblem(agent, {
-        state: "failed",
-        message: `The install failed: ${errorText(error)}`.slice(0, 2000),
+    if (change.kind === "agent.install") {
+      const entry = this.catalog.find((item) => item.id === change.agent);
+      await installCatalogAgent(this.options.home, entry, (problem) => {
+        this.setProblem(change.agent, problem);
       });
+      return;
     }
+    if (change.kind === "members") return;
+    if (change.kind === "agent.remove") await this.hosts.stop(change.agent);
+    await this.computer.change((settings) => changedSettings(settings, change));
   }
 
   private async placeOf(mirror: string | undefined): Promise<Place> {
@@ -379,11 +383,11 @@ export class Runtime {
     const turn = new TurnRun(chatId, turnId, {
       folder: place.folder,
       mirror: place.mirror,
-      confined: place.mirror !== undefined && !this.settings.membersUnlimited,
+      confined: place.mirror !== undefined && !this.allowed().membersUnlimited,
       send: (sent) => {
         this.options.send(withMirror(sent, place.mirror));
       },
-      permissionDefault: () => this.settings.permissionDefault,
+      permissionDefault: () => this.allowed().permissionDefault,
       runtimeWrote: (path, content) =>
         watcher?.runtimeWrote(path, content) ?? { version: null },
       writing: (write) => (watcher === null ? write() : watcher.writing(write)),

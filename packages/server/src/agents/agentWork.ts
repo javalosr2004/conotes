@@ -252,19 +252,6 @@ export class AgentWork {
     await this.turns.kick();
   }
 
-  async shareRuntime(
-    userId: string,
-    runtimeId: string,
-    shared: boolean,
-  ): Promise<void> {
-    this.runtimes.share(userId, runtimeId, shared);
-    this.feed.refreshSoon();
-    if (!shared) {
-      this.people.reconcileWhere((mirror) => mirror.runtimeId === runtimeId);
-    }
-    await this.turns.kick();
-  }
-
   async handle(listener: Subscriber, message: AgentRequest): Promise<void> {
     if (isJobRequest(message)) {
       await this.jobs.handle(listener, message);

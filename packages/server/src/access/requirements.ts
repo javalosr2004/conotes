@@ -75,7 +75,6 @@ export function requirementsOf(message: ClientMessage): Requirement[] {
     case "permission.answer":
     case "question.answer":
     case "runtime.configure":
-    case "runtime.share":
     case "runtime.forget":
     case "agent.signIn":
     case "agent.signInSecret":

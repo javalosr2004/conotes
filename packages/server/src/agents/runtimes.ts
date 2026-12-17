@@ -21,7 +21,6 @@ export interface Person {
 export interface RuntimeRecord {
   id: string;
   owner: Person;
-  shared: boolean;
   link: RuntimeLink | null;
   status: RuntimeStatus;
   mirrored: boolean;
@@ -63,10 +62,10 @@ export class Runtimes {
     if (known === undefined ? mirrored : known.owner.userId !== owner.userId) {
       return null;
     }
+    const wasShared = known?.status.shared ?? false;
     const record = known ?? {
       id: runtimeId,
       owner,
-      shared: false,
       link,
       status,
       mirrored,
@@ -74,7 +73,7 @@ export class Runtimes {
     };
     Object.assign(record, { owner, link, status, mirrored, publicKey });
     this.records.set(runtimeId, record);
-    this.changed(record);
+    this.changedFrom(record, wasShared);
     return record;
   }
 
@@ -86,13 +85,13 @@ export class Runtimes {
       folder: `~/CoNotes/${workspace}`,
       permissionDefault: "ask",
       membersUnlimited: false,
+      shared: runtime.shared,
       maxTurns: 4,
       agents: [],
     };
     const record = {
       id: runtime.id,
       owner,
-      shared: runtime.shared,
       link: null,
       status,
       mirrored: true,
@@ -124,21 +123,6 @@ export class Runtimes {
     return record;
   }
 
-  share(userId: string, runtimeId: string, shared: boolean): void {
-    const record = this.records.get(runtimeId);
-    if (record === undefined) {
-      throw new RequestError("not-found", "No such computer");
-    }
-    if (record.owner.userId !== userId) {
-      throw new RequestError(
-        "forbidden",
-        "Only the computer's owner can share it",
-      );
-    }
-    record.shared = shared;
-    this.listAgain();
-  }
-
   unusableReason(runtimeId: string, userId: string): string | null {
     const record = this.records.get(runtimeId);
     if (record === undefined) {
@@ -153,13 +137,20 @@ export class Runtimes {
 
   usableBy(record: RuntimeRecord, userId: string): boolean {
     return (
-      record.owner.userId === userId || (record.shared && this.isMember(userId))
+      record.owner.userId === userId ||
+      (record.status.shared && this.isMember(userId))
     );
   }
 
   update(record: RuntimeRecord, status: RuntimeStatus): void {
+    const wasShared = record.status.shared;
     record.status = status;
-    this.changed(record);
+    this.changedFrom(record, wasShared);
+  }
+
+  private changedFrom(record: RuntimeRecord, wasShared: boolean): void {
+    if (record.status.shared === wasShared) this.changed(record);
+    else this.listAgain();
   }
 
   disconnect(record: RuntimeRecord, link: RuntimeLink): boolean {
@@ -221,6 +212,16 @@ export class Runtimes {
       throw new RequestError(
         "forbidden",
         "Only the computer's owner can change it",
+      );
+    }
+    if (
+      record.mirrored &&
+      change.kind !== "agent.install" &&
+      change.kind !== "agent.enable"
+    ) {
+      throw new RequestError(
+        "forbidden",
+        "Change this in CoNotes on that computer",
       );
     }
     if (record.link === null) {
@@ -305,7 +306,6 @@ export class Runtimes {
       id: record.id,
       owner: record.owner.userId,
       online: record.link !== null,
-      shared: record.shared,
       working: this.working(record.id),
       publicKey: record.publicKey,
     };

@@ -10,6 +10,7 @@ import type {
   RuntimeSettingsFile,
 } from "@conotes/protocol";
 import { conotesHome } from "../settings/runtimeSettings";
+import { errorText } from "./agentHost";
 import type { AgentCommand, CatalogAgent } from "./catalog";
 
 type Choice = AgentStatus["models"][number];
@@ -194,4 +195,22 @@ export async function installAdapter(
     ["install", "--prefix", folder, "--no-audit", "--no-fund", packageName],
     { timeout: 10 * 60_000 },
   );
+}
+
+export async function installCatalogAgent(
+  home: string,
+  entry: CatalogAgent | undefined,
+  setProblem: (problem: AgentProblem | null) => void,
+): Promise<void> {
+  if (entry?.adapter === undefined) return;
+  setProblem({ state: "installing" });
+  try {
+    await installAdapter(home, entry.adapter.package);
+    setProblem(null);
+  } catch (error) {
+    setProblem({
+      state: "failed",
+      message: `The install failed: ${errorText(error)}`.slice(0, 2000),
+    });
+  }
 }

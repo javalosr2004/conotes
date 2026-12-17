@@ -1,35 +1,10 @@
-import type {
-  PermissionDefault,
-  RuntimeChange,
-  RuntimeSummary,
-} from "@conotes/protocol";
+import type { RuntimeChange, RuntimeSummary } from "@conotes/protocol";
 import { useId, useState } from "react";
 import type { ReactElement } from "react";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { AgentRow } from "./AgentRow";
-import { SharingSwitches } from "./SharingSwitches";
-
-const permissionChoices: {
-  value: PermissionDefault;
-  label: string;
-  detail: string;
-}[] = [
-  {
-    value: "ask",
-    label: "Ask every time",
-    detail: "Agents ask before running commands or changing files.",
-  },
-  {
-    value: "allow-workspace-changes",
-    label: "Allow changes in the workspace",
-    detail: "Reading and editing files in this folder needs no answer.",
-  },
-  {
-    value: "allow-all",
-    label: "Allow everything",
-    detail: "Agents never ask. Use only on a computer set aside for them.",
-  },
-];
+import { ComputerRules } from "./ComputerRules";
+import { permissionChoices } from "./permissionChoices";
 
 function agentIdOf(name: string): string {
   return (
@@ -147,15 +122,12 @@ function RemoveComputer({
 
 export function RuntimeCard({
   runtime,
-  shareable,
   signingIn,
 }: {
   runtime: RuntimeSummary;
-  shareable: boolean;
   signingIn: string | null;
 }): ReactElement {
   const { agents } = useWorkspace();
-  const groupId = useId();
   const configure = (change: RuntimeChange): void => {
     agents.configure(runtime.id, change);
   };
@@ -196,7 +168,6 @@ export function RuntimeCard({
           />
         )}
       </header>
-      {shareable && <SharingSwitches runtime={runtime} />}
       <h4 className="runtime-label">Agents</h4>
       <ul className="agent-list">
         {runtime.agents.map((agent) => (
@@ -209,30 +180,48 @@ export function RuntimeCard({
           />
         ))}
       </ul>
-      <AddAgent online={runtime.online} configure={configure} />
-      <fieldset className="permission-default" disabled={!runtime.online}>
-        <legend className="runtime-label">Permissions</legend>
-        {permissionChoices.map((choice) => (
-          <label key={choice.value} className="permission-choice">
-            <input
-              type="radio"
-              name={groupId}
-              value={choice.value}
-              checked={runtime.permissionDefault === choice.value}
-              onChange={() => {
-                configure({
-                  kind: "permissions",
-                  permissionDefault: choice.value,
-                });
-              }}
-            />
-            <span>
-              <span className="permission-label">{choice.label}</span>
-              <span className="permission-detail">{choice.detail}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      {!runtime.local && <ComputerRules runtime={runtime} />}
+      {runtime.local && (
+        <AddAgent online={runtime.online} configure={configure} />
+      )}
+      {runtime.local && (
+        <PermissionDefault runtime={runtime} configure={configure} />
+      )}
     </section>
+  );
+}
+
+function PermissionDefault({
+  runtime,
+  configure,
+}: {
+  runtime: RuntimeSummary;
+  configure: (change: RuntimeChange) => void;
+}): ReactElement {
+  const groupId = useId();
+  return (
+    <fieldset className="permission-default" disabled={!runtime.online}>
+      <legend className="runtime-label">Permissions</legend>
+      {permissionChoices.map((choice) => (
+        <label key={choice.value} className="permission-choice">
+          <input
+            type="radio"
+            name={groupId}
+            value={choice.value}
+            checked={runtime.permissionDefault === choice.value}
+            onChange={() => {
+              configure({
+                kind: "permissions",
+                permissionDefault: choice.value,
+              });
+            }}
+          />
+          <span>
+            <span className="permission-label">{choice.label}</span>
+            <span className="permission-detail">{choice.detail}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
   );
 }

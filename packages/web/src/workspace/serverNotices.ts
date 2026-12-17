@@ -34,7 +34,6 @@ const attempts: Record<string, string> = {
   "thread.resolve": "change the thread",
   "runtime.configure": "change that computer's settings",
   "runtime.forget": "remove that computer",
-  "runtime.share": "change who can use that computer",
   "job.pause": "change the job",
   "job.webhook": "change the job's webhook",
   "job.runNow": "start the job",

@@ -67,7 +67,7 @@ test("a shared computer runs members' turns as them, and unsharing stops it", as
   const ben = await person(host, "bob");
   assert.deepEqual(ben.last("runtimes.listed")?.runtimes, []);
 
-  await host.computers.share("alice", "box", true);
+  await box.share(true);
   const listed = ben.last("runtimes.listed")?.runtimes ?? [];
   assert.deepEqual(
     listed.map((runtime) => [runtime.id, runtime.owner, runtime.shared]),
@@ -86,15 +86,10 @@ test("a shared computer runs members' turns as them, and unsharing stops it", as
     }),
     /Only the computer's owner can change it/,
   );
-  await assert.rejects(
-    host.computers.share("bob", "box", false),
-    /Only the computer's owner can share it/,
-  );
-
   await box.detach();
   const waiting = await send(ben, "box");
   const own = await send(ana, "box");
-  await host.computers.share("alice", "box", false);
+  await FakeRuntime.attach(host, alice, "box");
   assert.deepEqual(ben.last("runtimes.listed")?.runtimes, []);
   await ben.request({ v: 1, type: "chat.open", chatId: waiting });
   assert.match(
@@ -180,7 +175,7 @@ test("each member's turns on a shared computer run in a mirror of their own, whi
     fakeRuntimeStatus,
     true,
   );
-  await host.computers.share("alice", "box", true);
+  await box.share(true);
   const ana = await person(host, "alice");
   const ben = await person(host, "bob");
   const anaChat = await send(ana, "box");
@@ -234,12 +229,12 @@ test("each member's turns on a shared computer run in a mirror of their own, whi
   assert.equal(dropped("carol"), 1);
   assert.equal(caughtUp("carol"), undefined);
 
-  await host.computers.share("alice", "box", false);
+  await box.share(false);
   assert.equal(dropped("bob"), 1);
   await since("bob");
   assert.equal(dropped("bob"), 2);
 
-  await host.computers.share("alice", "box", true);
+  await box.share(true);
   await since("bob");
   assert.equal(dropped("bob"), 2);
   roles.delete("bob");
@@ -267,7 +262,7 @@ test("a computer's owner never writes with a member's role through that member's
     fakeRuntimeStatus,
     true,
   );
-  await host.computers.share("vic", "box", true);
+  await box.share(true);
   const ben = await person(host, "bob");
   const chatId = await send(ben, "box");
   const start = await box.waitFor("turn.start");
@@ -383,7 +378,7 @@ test("a message to a computer that is unshared or gone after a restart fails at 
     chatId,
     agent: { runtimeId: "box", agent: "fake" },
   });
-  await host.computers.share("alice", "box", false);
+  await FakeRuntime.attach(host, alice, "box", fakeRuntimeStatus, true);
   assert.equal(
     await failure(ben, chatId),
     "Its owner stopped sharing that computer",
@@ -427,7 +422,7 @@ test("a member's mirror goes when they delete or move their last chat on the sha
     host,
     alice,
     "box",
-    fakeRuntimeStatus,
+    { ...fakeRuntimeStatus, shared: true },
     true,
   );
   await FakeRuntime.attach(host, bob, "own", fakeRuntimeStatus, true);
@@ -474,7 +469,7 @@ test("a member may keep at most 20 runs waiting for someone else's computer", as
   const folder = await makeWorkspace({ "Roadmap.md": "Ship it.\n" });
   const host = await WorkspaceHost.open(folder, options);
   const box = await FakeRuntime.attach(host, alice, "box");
-  await host.computers.share("alice", "box", true);
+  await box.share(true);
   await box.detach();
   const ben = await person(host, "bob");
   const ana = await person(host, "alice");

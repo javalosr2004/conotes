@@ -37,7 +37,11 @@ export async function workspaceFrom(
 }
 
 export function askHome(
-  path: "/api/home/forget" | "/api/home/servers" | "/api/home/servers/leave",
+  path:
+    | "/api/home/forget"
+    | "/api/home/servers"
+    | "/api/home/servers/leave"
+    | "/api/home/servers/settings",
   body: unknown,
 ): Promise<Answer<object>> {
   return askServer(path, body, anything);

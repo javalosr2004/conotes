@@ -124,6 +124,13 @@ export function runtimeLinks(
           socket.close(1008, "That is not this computer");
           return;
         }
+        if (
+          (message.type === "runtime.hello" ||
+            message.type === "runtime.status") &&
+          store.runtimes.get(paired.id)?.shared !== message.status.shared
+        ) {
+          store.runtimes.setShared(paired.id, message.status.shared);
+        }
         await (await connection).receive(message);
       });
     });

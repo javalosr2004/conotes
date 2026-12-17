@@ -24,10 +24,6 @@ export class Computers {
     this.agents.runtimes.paired(runtime, owner, this.workspaceName);
   }
 
-  share(userId: string, runtimeId: string, shared: boolean): Promise<void> {
-    return this.agents.shareRuntime(userId, runtimeId, shared);
-  }
-
   forget(runtimeId: string): Promise<void> {
     return this.agents.forgetRuntime(runtimeId);
   }

@@ -21,6 +21,12 @@ export const permissionDefaultSchema = z.enum([
   "allow-all",
 ]);
 
+export const joinedServerSettingsSchema = z.strictObject({
+  permissionDefault: permissionDefaultSchema,
+  membersUnlimited: z.boolean(),
+  shared: z.boolean(),
+});
+
 export const configChoiceSchema = z.strictObject({
   id: configValueSchema,
   name: nameSchema,
@@ -47,6 +53,11 @@ export const runtimeStatusSchema = z.strictObject({
   folder: z.string().min(1).max(4096),
   permissionDefault: permissionDefaultSchema,
   membersUnlimited: z.boolean(),
+  shared: z.boolean(),
+  localApp: z
+    .url({ protocol: /^http$/ })
+    .max(200)
+    .optional(),
   maxTurns: z.int().positive().max(64),
   agents: z
     .array(agentStatusSchema)
@@ -61,7 +72,6 @@ export const runtimeSummarySchema = runtimeStatusSchema.extend({
   id: runtimeIdSchema,
   owner: userIdSchema,
   online: z.boolean(),
-  shared: z.boolean(),
   working: z.int().nonnegative(),
   publicKey: publicKeySchema,
 });
@@ -103,3 +113,4 @@ export type RuntimeStatus = z.infer<typeof runtimeStatusSchema>;
 export type RuntimeSummary = z.infer<typeof runtimeSummarySchema>;
 export type AgentChoice = z.infer<typeof agentChoiceSchema>;
 export type RuntimeChange = z.infer<typeof runtimeChangeSchema>;
+export type JoinedServerSettings = z.infer<typeof joinedServerSettingsSchema>;

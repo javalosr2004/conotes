@@ -57,7 +57,7 @@ export class PersonMirrors {
   private mayMirror(record: RuntimeRecord, userId: string): boolean {
     if (userId === record.owner.userId) return true;
     return (
-      record.shared &&
+      record.status.shared &&
       this.context.isMember(userId) &&
       this.context.chats.onRuntime(record.id, userId).size > 0
     );

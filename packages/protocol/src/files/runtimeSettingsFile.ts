@@ -2,14 +2,23 @@ import { z } from "zod";
 import { agentIdSchema, runtimeIdSchema } from "../ids";
 import {
   agentCommandSchema,
+  joinedServerSettingsSchema,
   permissionDefaultSchema,
 } from "../runtimes/runtimeStatus";
 
-export const runtimeSettingsFileSchema = z.strictObject({
+function withoutMembersUnlimited(value: unknown): unknown {
+  return typeof value === "object" && value !== null
+    ? Object.fromEntries(
+        Object.entries(value).filter(([key]) => key !== "membersUnlimited"),
+      )
+    : value;
+}
+
+const settingsSchema = z.strictObject({
   id: runtimeIdSchema,
   name: z.string().trim().min(1).max(200),
   permissionDefault: permissionDefaultSchema,
-  membersUnlimited: z.boolean().default(false),
+  servers: z.record(z.string(), joinedServerSettingsSchema).default({}),
   maxTurns: z.int().positive().max(64),
   disabled: z.array(agentIdSchema),
   custom: z.array(
@@ -20,6 +29,11 @@ export const runtimeSettingsFileSchema = z.strictObject({
     }),
   ),
 });
+
+export const runtimeSettingsFileSchema = z.preprocess(
+  withoutMembersUnlimited,
+  settingsSchema,
+);
 
 export const runtimeKeyFileSchema = z.strictObject({
   publicKey: z.base64().min(16).max(1000),

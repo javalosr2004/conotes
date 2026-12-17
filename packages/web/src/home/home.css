@@ -208,6 +208,16 @@
   text-underline-offset: 3px;
 }
 
+.home-join-terms {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 .home-create .form-error:empty {
   display: none;
 }

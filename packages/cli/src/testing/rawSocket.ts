@@ -109,6 +109,7 @@ const status: RuntimeStatus = {
   folder: "/tmp/laptop",
   permissionDefault: "ask",
   membersUnlimited: false,
+  shared: false,
   maxTurns: 4,
   agents: [],
 };

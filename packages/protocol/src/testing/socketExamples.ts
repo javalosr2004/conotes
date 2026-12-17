@@ -10,6 +10,7 @@ export const runtimeStatus = {
   folder: "/Users/ana/Team notes",
   permissionDefault: "ask",
   membersUnlimited: false,
+  shared: false,
   maxTurns: 4,
   agents: [
     {
@@ -57,7 +58,6 @@ export const runtimeSummary = {
   id: "mac",
   owner: "ana",
   online: true,
-  shared: false,
   working: 2,
   publicKey: secrets.publicKey,
 };

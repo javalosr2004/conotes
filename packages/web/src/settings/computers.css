@@ -333,6 +333,42 @@
   cursor: pointer;
 }
 
+.computer-rules {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.computer-rules-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.computer-rules-list > div {
+  display: grid;
+  gap: 2px;
+}
+
+.computer-rules-list dt {
+  font-size: 14px;
+}
+
+.computer-rules-list dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.computer-rules-change {
+  justify-self: start;
+}
+
+.server-settings .form-error:empty {
+  display: none;
+}
+
 .runtime-unlimited {
   border-top: 0;
 }

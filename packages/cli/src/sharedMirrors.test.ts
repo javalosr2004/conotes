@@ -4,10 +4,12 @@ import { mkdtemp, readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { TurnState } from "@conotes/core";
-import { sessionRecordSchema } from "@conotes/runtime";
+import { runtimeSettingsFileSchema } from "@conotes/protocol";
+import { serverOrigin, sessionRecordSchema } from "@conotes/runtime";
 import type { Tab } from "./testing/agentTabs";
 import { passGate, sendMessage, turnEnded } from "./testing/agentTabs";
 import {
+  allowOnComputer,
   eventually,
   member,
   pairComputer,
@@ -197,11 +199,7 @@ async function sharedComputer(): Promise<Shared> {
   await chatOn(ana, box, anaChat);
   await turnEnded(ana, anaChat, sendMessage(ana, anaChat, "Private plans"));
   const { cookie, userId: beaId } = await member(team, "editor", "Bea");
-  ana.send({
-    type: "runtime.share",
-    runtimeId: box.connection.runtimeId,
-    shared: true,
-  });
+  await allowOnComputer(box, { shared: true });
   await ana.wait("runtimes.listed", (message) =>
     message.runtimes.some((runtime) => runtime.shared),
   );
@@ -279,21 +277,13 @@ test("a member's mirror goes when the computer is unshared or they leave", async
   await turnEnded(bea, beaChat, sendMessage(bea, beaChat));
   assert.equal(await exists(join(beaFolder, "Plan.md")), true);
 
-  ana.send({
-    type: "runtime.share",
-    runtimeId: box.connection.runtimeId,
-    shared: false,
-  });
+  await allowOnComputer(box, { shared: false });
   await eventually(
     async () => !(await exists(beaFolder)),
     "Bea's mirror removed",
   );
 
-  ana.send({
-    type: "runtime.share",
-    runtimeId: box.connection.runtimeId,
-    shared: true,
-  });
+  await allowOnComputer(box, { shared: true });
   await ana.wait("runtimes.listed", (message) =>
     message.runtimes.some((runtime) => runtime.shared),
   );
@@ -470,11 +460,7 @@ async function setUnlimited(
   unlimited: boolean,
 ): Promise<void> {
   const seen = ana.messages.length;
-  ana.send({
-    type: "runtime.configure",
-    runtimeId: box.connection.runtimeId,
-    change: { kind: "members", unlimited },
-  });
+  await allowOnComputer(box, { membersUnlimited: unlimited });
   await ana.until(
     () =>
       ana.messages
@@ -488,29 +474,32 @@ async function setUnlimited(
   );
 }
 
-async function savedSetting(box: Computer): Promise<unknown> {
-  const text = await readFile(
-    join(box.home, ".conotes", "runtime.json"),
-    "utf8",
+async function savedSetting(box: Computer): Promise<boolean> {
+  const saved = runtimeSettingsFileSchema.parse(
+    JSON.parse(
+      await readFile(join(box.home, ".conotes", "runtime.json"), "utf8"),
+    ),
   );
-  const parsed: unknown = JSON.parse(text);
-  return typeof parsed === "object" && parsed !== null
-    ? Object.fromEntries(Object.entries(parsed)).membersUnlimited
-    : undefined;
+  return (
+    saved.servers[serverOrigin(box.connection.server)]?.membersUnlimited ??
+    false
+  );
 }
 
-test("only the computer's owner can let members' agents run without limits", async () => {
-  const { box, bea } = await sharedComputer();
-  bea.send({
-    type: "runtime.configure",
-    runtimeId: box.connection.runtimeId,
-    change: { kind: "members", unlimited: true },
-  });
-  const refused = await bea.wait(
-    "error",
-    (message) => message.request === "runtime.configure",
-  );
-  assert.equal(refused.code, "forbidden");
+test("nobody can let members' agents run without limits from the team server", async () => {
+  const { box, ana, bea } = await sharedComputer();
+  for (const tab of [ana, bea]) {
+    tab.send({
+      type: "runtime.configure",
+      runtimeId: box.connection.runtimeId,
+      change: { kind: "members", unlimited: true },
+    });
+    const refused = await tab.wait(
+      "error",
+      (message) => message.request === "runtime.configure",
+    );
+    assert.equal(refused.code, "forbidden");
+  }
   assert.equal(await savedSetting(box), false);
 });
 

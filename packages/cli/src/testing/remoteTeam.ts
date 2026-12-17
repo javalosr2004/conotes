@@ -3,8 +3,17 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after } from "node:test";
 import { sessionSchema } from "@conotes/protocol";
-import type { Role, RuntimeSummary } from "@conotes/protocol";
-import { fakeCatalog, sourceToolBridge } from "@conotes/runtime";
+import type {
+  JoinedServerSettings,
+  Role,
+  RuntimeSummary,
+} from "@conotes/protocol";
+import {
+  ComputerSettings,
+  fakeCatalog,
+  serverOrigin,
+  sourceToolBridge,
+} from "@conotes/runtime";
 import type { FakeAgent } from "@conotes/runtime";
 import type { RunningTeamServer } from "@conotes/server";
 import type { WebSocket } from "ws";
@@ -235,4 +244,19 @@ export async function pairComputer(
   team.cleanups.push(close);
   await connected.mirror.ready();
   return { ...connected, close, home, mirrorRoot };
+}
+
+export async function allowOnComputer(
+  computer: Computer,
+  allowed: Partial<JoinedServerSettings>,
+): Promise<void> {
+  const settings = await ComputerSettings.of(computer.home);
+  const server = serverOrigin(computer.connection.server);
+  await settings.change((current) => ({
+    ...current,
+    servers: {
+      ...current.servers,
+      [server]: { ...settings.allowedFor(server), ...allowed },
+    },
+  }));
 }

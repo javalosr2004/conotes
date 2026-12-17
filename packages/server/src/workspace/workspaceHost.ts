@@ -354,7 +354,6 @@ export class WorkspaceHost {
           return;
         }
         throw new RequestError("forbidden", "This needs a team server");
-      case "runtime.share":
       case "runtime.forget":
         if (this.options.runtimeRequests !== undefined) {
           await this.options.runtimeRequests(listener, message);

@@ -1,9 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { runtimeSettingsFileSchema } from "@conotes/protocol";
-import type { RuntimeChange, RuntimeSettingsFile } from "@conotes/protocol";
+import type {
+  JoinedServerSettings,
+  RuntimeChange,
+  RuntimeSettingsFile,
+} from "@conotes/protocol";
 import { readJsonFile } from "./jsonFile";
 
 export function conotesHome(home: string): string {
@@ -41,7 +45,7 @@ export async function loadSettings(home: string): Promise<RuntimeSettingsFile> {
     id: randomUUID(),
     name: computerName(),
     permissionDefault: "ask",
-    membersUnlimited: false,
+    servers: {},
     maxTurns: 4,
     disabled: [],
     custom: [],
@@ -52,7 +56,7 @@ export async function loadSettings(home: string): Promise<RuntimeSettingsFile> {
 
 export function changedSettings(
   settings: RuntimeSettingsFile,
-  change: Exclude<RuntimeChange, { kind: "agent.install" }>,
+  change: Exclude<RuntimeChange, { kind: "agent.install" | "members" }>,
 ): RuntimeSettingsFile {
   switch (change.kind) {
     case "agent.enable":
@@ -77,7 +81,66 @@ export function changedSettings(
       };
     case "permissions":
       return { ...settings, permissionDefault: change.permissionDefault };
-    case "members":
-      return { ...settings, membersUnlimited: change.unlimited };
+  }
+}
+
+export const joinedServerDefaults: JoinedServerSettings = {
+  permissionDefault: "ask",
+  membersUnlimited: false,
+  shared: false,
+};
+
+const loaded = new Map<string, Promise<ComputerSettings>>();
+
+export class ComputerSettings {
+  private writing: Promise<void> = Promise.resolve();
+  private readonly listeners = new Set<() => void>();
+
+  private constructor(
+    private readonly home: string,
+    private settings: RuntimeSettingsFile,
+  ) {}
+
+  static of(home: string): Promise<ComputerSettings> {
+    const key = resolve(home);
+    const known = loaded.get(key);
+    if (known !== undefined) return known;
+    const loading = loadSettings(home).then(
+      (settings) => new ComputerSettings(home, settings),
+    );
+    loaded.set(key, loading);
+    loading.catch(() => loaded.delete(key));
+    return loading;
+  }
+
+  get current(): RuntimeSettingsFile {
+    return this.settings;
+  }
+
+  allowedFor(server: string | undefined): JoinedServerSettings {
+    if (server !== undefined) {
+      return this.settings.servers[server] ?? joinedServerDefaults;
+    }
+    const { permissionDefault } = this.settings;
+    return { permissionDefault, membersUnlimited: false, shared: false };
+  }
+
+  change(
+    update: (settings: RuntimeSettingsFile) => RuntimeSettingsFile,
+  ): Promise<void> {
+    this.settings = update(this.settings);
+    const saved = this.settings;
+    this.writing = this.writing
+      .catch(() => undefined)
+      .then(() => saveSettings(this.home, saved));
+    for (const listener of [...this.listeners]) listener();
+    return this.writing;
+  }
+
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 }

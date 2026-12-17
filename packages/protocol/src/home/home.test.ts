@@ -4,6 +4,7 @@ import {
   newWorkspaceRequestSchema,
   openFolderRequestSchema,
   serverRequestSchema,
+  serverSettingsRequestSchema,
 } from "./homeRequests";
 import { workspacesFileSchema } from "../files/workspacesFile";
 import { ids, testExamples } from "../testing/examples";
@@ -75,6 +76,21 @@ testExamples("server request", serverRequestSchema, {
     { server: "http://localhost:4747" },
   ],
   rejects: [{ server: "team.example" }, { server: "ftp://team.example" }],
+});
+
+const settings = {
+  permissionDefault: "ask",
+  membersUnlimited: true,
+  shared: true,
+};
+
+testExamples("server settings request", serverSettingsRequestSchema, {
+  accepts: [{ server: "https://team.example", settings }],
+  rejects: [
+    { server: "https://team.example/path", settings },
+    { server: "https://team.example", settings: { shared: true } },
+    { server: "https://team.example", settings: { ...settings, extra: 1 } },
+  ],
 });
 
 testExamples("workspaces file", workspacesFileSchema, {

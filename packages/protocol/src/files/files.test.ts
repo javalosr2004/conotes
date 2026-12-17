@@ -252,10 +252,23 @@ testExamples("runtime.json", runtimeSettingsFileSchema, {
     settings,
     { ...settings, disabled: [], custom: [] },
     { ...settings, membersUnlimited: true },
+    {
+      ...settings,
+      servers: {
+        "https://team.example": {
+          permissionDefault: "allow-all",
+          membersUnlimited: true,
+          shared: true,
+        },
+      },
+    },
   ],
   rejects: [
     { ...settings, permissionDefault: "never" },
-    { ...settings, membersUnlimited: "yes" },
+    {
+      ...settings,
+      servers: { "https://team.example": { shared: true } },
+    },
     { ...settings, maxTurns: 0 },
     { ...settings, custom: [{ id: "My Agent", name: "x", command: ["x"] }] },
     { ...settings, custom: [{ id: "x", name: "x", command: [] }] },

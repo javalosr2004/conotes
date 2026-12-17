@@ -57,6 +57,9 @@ export class RuntimeInbox {
             if (record?.link === link) await this.fromRuntime(record, message);
             return;
           }
+          const wasShared =
+            this.context.runtimes.get(message.runtimeId)?.status.shared ??
+            false;
           record = this.context.runtimes.hello(
             message.runtimeId,
             owner,
@@ -72,7 +75,7 @@ export class RuntimeInbox {
             return;
           }
           if (mirrored) this.people.attach(record, link, owner.userId);
-          await this.parts.turns.kick();
+          await this.statusChanged(record, wasShared);
         }),
       detach: () =>
         inOrder(async () => {
@@ -82,6 +85,19 @@ export class RuntimeInbox {
           await this.parts.turns.disconnected(record.id);
         }),
     };
+  }
+
+  private async statusChanged(
+    record: RuntimeRecord,
+    wasShared: boolean,
+  ): Promise<void> {
+    if (record.status.shared !== wasShared) {
+      this.feed.refreshSoon();
+      if (!record.status.shared) {
+        this.people.reconcileWhere((mirror) => mirror.runtimeId === record.id);
+      }
+    }
+    await this.parts.turns.kick();
   }
 
   private async fromRuntime(
@@ -108,10 +124,12 @@ export class RuntimeInbox {
           await this.feed.since(mirror, message.seq, message.epoch);
         }
         return;
-      case "runtime.status":
+      case "runtime.status": {
+        const wasShared = record.status.shared;
         this.context.runtimes.update(record, message.status);
-        await this.parts.turns.kick();
+        await this.statusChanged(record, wasShared);
         return;
+      }
       case "file.changed": {
         const by = message.by;
         const writer =

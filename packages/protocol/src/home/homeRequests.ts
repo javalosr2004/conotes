@@ -3,6 +3,7 @@ import { timestampSchema, workspaceIdSchema } from "../ids";
 import { personNameSchema } from "../accounts/credentials";
 import { workspaceNameSchema } from "../accounts/accountRequests";
 import { pairingCodeSchema } from "../runtimes/pairing";
+import { joinedServerSettingsSchema } from "../runtimes/runtimeStatus";
 import { absolutePathSchema } from "./folders";
 
 const serverOriginSchema = z
@@ -34,6 +35,7 @@ export const joinedServerSchema = z.discriminatedUnion("state", [
     workspaceName: z.string().min(1).max(200),
     owner: personNameSchema,
     online: z.boolean(),
+    settings: joinedServerSettingsSchema,
   }),
   z.strictObject({
     state: z.literal("failed"),
@@ -64,9 +66,15 @@ export const serverRequestSchema = z.strictObject({
   server: z.url({ protocol: /^https?$/ }).max(2000),
 });
 
+export const serverSettingsRequestSchema = z.strictObject({
+  server: serverOriginSchema,
+  settings: joinedServerSettingsSchema,
+});
+
 export type HomeWorkspace = z.infer<typeof homeWorkspaceSchema>;
 export type JoinedServer = z.infer<typeof joinedServerSchema>;
 export type HomeView = z.infer<typeof homeViewSchema>;
 export type NewWorkspaceRequest = z.infer<typeof newWorkspaceRequestSchema>;
 export type OpenFolderRequest = z.infer<typeof openFolderRequestSchema>;
 export type ServerRequest = z.infer<typeof serverRequestSchema>;
+export type ServerSettingsRequest = z.infer<typeof serverSettingsRequestSchema>;

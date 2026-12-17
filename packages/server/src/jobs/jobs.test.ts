@@ -423,13 +423,13 @@ test("a run on a computer that was removed or unshared fails at once instead of 
   const host = await open();
   const mac = await FakeRuntime.attach(host, ana, "mac");
   const box = await FakeRuntime.attach(host, ana, "box");
-  await host.computers.share("ana", "box", true);
+  await box.share(true);
   const anaTab = await person(host);
   const benTab = await person(host, "ben");
   const onMac = await createJob(anaTab, mac.id);
   const onBox = await createJob(benTab, box.id, { name: "Ben's digest" });
   await host.computers.forget("mac");
-  await host.computers.share("ana", "box", false);
+  await box.share(false);
   const failure = async (
     client: TestClient,
     job: { jobId: string; chatId: string },

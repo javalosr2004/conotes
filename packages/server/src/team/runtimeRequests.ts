@@ -28,16 +28,8 @@ export async function answerRuntimeRequest(
   if (paired.ownerId !== listener.userId) {
     throw new RequestError(
       "forbidden",
-      message.type === "runtime.share"
-        ? "Only the computer's owner can share it"
-        : "Only the computer's owner can remove it",
+      "Only the computer's owner can remove it",
     );
   }
-  if (message.type === "runtime.forget") {
-    await forgetRuntimes(team, workspaceId, [paired.id]);
-    return;
-  }
-  team.store.runtimes.setShared(paired.id, message.shared);
-  const host = await team.open(workspaceId);
-  await host.computers.share(listener.userId, paired.id, message.shared);
+  await forgetRuntimes(team, workspaceId, [paired.id]);
 }

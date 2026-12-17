@@ -2,7 +2,11 @@ import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { HomeView } from "@conotes/protocol";
-import { listFolder, loadConnections } from "@conotes/runtime";
+import {
+  ComputerSettings,
+  listFolder,
+  loadConnections,
+} from "@conotes/runtime";
 import type { CatalogAgent, Runtime, ToolBridge } from "@conotes/runtime";
 import { ApiRefusal, LockHeld, startServer } from "@conotes/server";
 import type { HostOptions, LocalHome, RunningServer } from "@conotes/server";
@@ -53,6 +57,7 @@ export async function startLocalApp(
   const opened = new Map<string, Promise<LocalWorkspace>>();
   const servers = new JoinedServers({
     home: options.home,
+    computer: await ComputerSettings.of(options.home),
     mirrorRoot: defaultLocation,
     toolBridge: options.toolBridge,
     catalog: options.catalog,
@@ -154,6 +159,7 @@ export async function startLocalApp(
     listFolder: (request) => listFolder(request, options.home),
     joinServer: (server) => servers.join(server),
     leaveServer: (server) => servers.leave(server),
+    configureServer: (request) => servers.configure(request),
   };
   const startFolder =
     options.folder === undefined ? null : await openExisting(options.folder);
@@ -171,7 +177,6 @@ export async function startLocalApp(
     const webAppFolder =
       (await options.requireWebApp?.(options.webAppFolder)) ??
       options.webAppFolder;
-    await servers.start();
     const server = await startServer({
       webAppFolder,
       host: "127.0.0.1",
@@ -179,6 +184,7 @@ export async function startLocalApp(
       home,
       key: await readOrCreateBrowserKey(options.home),
     });
+    await servers.start(`${server.url}/`);
     const homeLink = server.link;
     const link =
       startFolder === null

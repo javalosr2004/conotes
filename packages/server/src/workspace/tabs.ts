@@ -25,10 +25,7 @@ export type AccessRequest = Extract<
   }
 >;
 
-export type RuntimeRequest = Extract<
-  ClientMessage,
-  { type: "runtime.share" | "runtime.forget" }
->;
+export type RuntimeRequest = Extract<ClientMessage, { type: "runtime.forget" }>;
 
 export interface HostOptions {
   saveDelayMs?: number;

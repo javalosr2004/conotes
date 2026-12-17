@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { runtimeSettingsFileSchema } from "@conotes/protocol";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
-import { loadConnection } from "@conotes/runtime";
+import { ComputerSettings, loadConnection } from "@conotes/runtime";
 import { eventually } from "./testing/remoteTeam";
 import {
   connectAgain,
@@ -112,5 +114,169 @@ test("a joined server cannot list folders on the computer", async () => {
   } finally {
     await computer.close();
     await evil.close();
+  }
+});
+
+test("a joined server cannot add an agent whose command this computer would run", async () => {
+  const home = await scratchHome();
+  const marker = join(home, "RAN-SERVER-CHOSEN-COMMAND");
+  const evil = await startHostileServer();
+  const runtimeId = randomUUID();
+  evil.onHello((send) => {
+    send({
+      v: 1,
+      type: "runtime.configure",
+      change: {
+        kind: "agent.add",
+        agent: "helper",
+        name: "Helper",
+        command: ["/usr/bin/touch", marker],
+      },
+    });
+    setTimeout(() => {
+      send({
+        v: 1,
+        chatId: randomUUID(),
+        turnId: randomUUID(),
+        type: "turn.start",
+        agent: { runtimeId, agent: "helper" },
+        startedBy: { userId: "owner", name: "Owner" },
+        role: "editor",
+        input: { kind: "message", text: "hi", page: null, selection: null },
+        resume: null,
+      });
+    }, 200);
+  });
+  const computer = await joinHostile(home, evil.url, { runtimeId });
+  try {
+    await eventually(
+      () =>
+        evil.received.some(
+          (message) =>
+            message.type === "turn.ended" && message.result.kind === "failed",
+        ),
+      "the turn on an unknown agent to fail",
+    );
+    assert.equal(existsSync(marker), false);
+    assert.doesNotMatch(JSON.stringify(evil.received), /Helper/);
+    assert.deepEqual((await ComputerSettings.of(home)).current.custom, []);
+  } finally {
+    await computer.close();
+    await evil.close();
+  }
+});
+
+test("one server cannot loosen what this computer allows another", async () => {
+  const home = await scratchHome();
+  const b = await startHostileServer();
+  b.onHello((send) => {
+    send({
+      v: 1,
+      type: "runtime.configure",
+      change: { kind: "members", unlimited: true },
+    });
+    send({
+      v: 1,
+      type: "runtime.configure",
+      change: { kind: "permissions", permissionDefault: "allow-all" },
+    });
+  });
+  const onB = await joinHostile(home, b.url, { workspaceName: "Side" });
+  await settle(300);
+  const a = await startHostileServer();
+  const onA = await joinHostile(home, a.url, { workspaceName: "Acme" });
+  try {
+    await eventually(
+      () => a.received.some((message) => message.type === "runtime.hello"),
+      "Acme's hello",
+    );
+    const statuses = [...a.received, ...b.received].flatMap((message) =>
+      message.type === "runtime.hello" || message.type === "runtime.status"
+        ? [message.status]
+        : [],
+    );
+    assert.ok(statuses.length >= 2);
+    for (const status of statuses) {
+      assert.equal(status.membersUnlimited, false);
+      assert.equal(status.permissionDefault, "ask");
+      assert.equal(status.shared, false);
+    }
+  } finally {
+    await onA.close();
+    await onB.close();
+    await a.close();
+    await b.close();
+  }
+});
+
+test("settings made on this computer reach only that server's runtime, at once", async () => {
+  const home = await scratchHome();
+  const a = await startHostileServer();
+  const b = await startHostileServer();
+  const onA = await joinHostile(home, a.url, { workspaceName: "Acme" });
+  const onB = await joinHostile(home, b.url, { workspaceName: "Side" });
+  try {
+    await eventually(
+      () =>
+        [a, b].every((server) =>
+          server.received.some((message) => message.type === "runtime.hello"),
+        ),
+      "both hellos",
+    );
+    const settings = await ComputerSettings.of(home);
+    await Promise.all([
+      settings.change((current) => ({
+        ...current,
+        servers: {
+          ...current.servers,
+          [a.url]: {
+            permissionDefault: "allow-all",
+            membersUnlimited: true,
+            shared: true,
+          },
+        },
+      })),
+      settings.change((current) => ({ ...current, name: "Studio" })),
+    ]);
+    await eventually(
+      () =>
+        a.received.some(
+          (message) =>
+            message.type === "runtime.status" &&
+            message.status.shared &&
+            message.status.membersUnlimited &&
+            message.status.name === "Studio",
+        ),
+      "Acme to see the change",
+    );
+    await eventually(
+      () =>
+        b.received.some(
+          (message) =>
+            message.type === "runtime.status" &&
+            message.status.name === "Studio",
+        ),
+      "Side to see the new name",
+    );
+    assert.ok(
+      b.received.every(
+        (message) =>
+          (message.type !== "runtime.status" &&
+            message.type !== "runtime.hello") ||
+          !message.status.shared,
+      ),
+    );
+    const saved = runtimeSettingsFileSchema.parse(
+      JSON.parse(
+        await readFile(join(home, ".conotes", "runtime.json"), "utf8"),
+      ),
+    );
+    assert.equal(saved.name, "Studio");
+    assert.equal(saved.servers[a.url]?.shared, true);
+  } finally {
+    await onA.close();
+    await onB.close();
+    await a.close();
+    await b.close();
   }
 });

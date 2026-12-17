@@ -56,7 +56,6 @@ export function ComputersDialog({
             <RuntimeCard
               key={runtime.id}
               runtime={runtime}
-              shareable={me !== null && !runtime.local}
               signingIn={signIn?.runtimeId === runtime.id ? signIn.agent : null}
             />
           ))

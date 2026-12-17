@@ -16,11 +16,6 @@ export const runtimeSettingsClientMessageSchemas = [
     type: z.literal("runtime.configure"),
     change: runtimeChangeSchema,
   }),
-  z.strictObject({
-    ...runtimeAddress,
-    type: z.literal("runtime.share"),
-    shared: z.boolean(),
-  }),
   z.strictObject({ ...runtimeAddress, type: z.literal("runtime.forget") }),
   z.strictObject({
     ...agentAddress,

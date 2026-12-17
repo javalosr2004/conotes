@@ -84,7 +84,7 @@ export function AgentRow({
             Install
           </button>
         )}
-        {agent.custom && (
+        {agent.custom && runtime.local && (
           <button
             type="button"
             className="button"

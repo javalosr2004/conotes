@@ -19,6 +19,7 @@ export const fakeRuntimeStatus: RuntimeStatus = {
   folder: "/tmp/notes",
   permissionDefault: "ask",
   membersUnlimited: false,
+  shared: false,
   maxTurns: 4,
   agents: [
     {
@@ -45,6 +46,7 @@ export class FakeRuntime {
     owner: Person,
     readonly id: string,
     mirrored: boolean,
+    private status: RuntimeStatus,
   ) {
     this.connection = host.computers.attach(
       owner,
@@ -63,7 +65,7 @@ export class FakeRuntime {
     status: RuntimeStatus = fakeRuntimeStatus,
     mirrored = false,
   ): Promise<FakeRuntime> {
-    const runtime = new FakeRuntime(host, owner, id, mirrored);
+    const runtime = new FakeRuntime(host, owner, id, mirrored, status);
     await runtime.receive({
       v: 1,
       type: "runtime.hello",
@@ -72,6 +74,11 @@ export class FakeRuntime {
       status,
     });
     return runtime;
+  }
+
+  share(shared: boolean): Promise<void> {
+    this.status = { ...this.status, shared };
+    return this.receive({ v: 1, type: "runtime.status", status: this.status });
   }
 
   receive(message: RuntimeToServerMessage): Promise<void> {

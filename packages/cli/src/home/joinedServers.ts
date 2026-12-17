@@ -1,12 +1,17 @@
-import type { JoinedServer } from "@conotes/protocol";
+import type { JoinedServer, ServerSettingsRequest } from "@conotes/protocol";
 import { forgetConnection, loadConnections } from "@conotes/runtime";
-import type { CatalogAgent, ToolBridge } from "@conotes/runtime";
+import type {
+  CatalogAgent,
+  ComputerSettings,
+  ToolBridge,
+} from "@conotes/runtime";
 import { ApiRefusal } from "@conotes/server";
 import { connect } from "../connect";
 import type { ConnectedRuntime } from "../connect";
 
 export interface JoinOptions {
   home: string;
+  computer: ComputerSettings;
   mirrorRoot: string;
   toolBridge: ToolBridge;
   catalog?: readonly CatalogAgent[] | undefined;
@@ -32,10 +37,12 @@ function messageOf(error: unknown): string {
 
 export class JoinedServers {
   private readonly servers = new Map<string, Joining>();
+  private localApp: string | undefined;
 
   constructor(private readonly options: JoinOptions) {}
 
-  async start(): Promise<void> {
+  async start(localApp: string): Promise<void> {
+    this.localApp = localApp;
     for (const server of Object.keys(
       await loadConnections(this.options.home),
     )) {
@@ -62,6 +69,7 @@ export class JoinedServers {
               workspaceName: connection.workspaceName,
               owner: connection.owner,
               online: joining.computer.online(),
+              settings: this.options.computer.allowedFor(server),
             },
           ];
         }
@@ -78,6 +86,19 @@ export class JoinedServers {
     await this.connect(server, true);
   }
 
+  async configure(request: ServerSettingsRequest): Promise<void> {
+    if (this.servers.get(request.server)?.state !== "joined") {
+      throw new ApiRefusal(
+        "not-found",
+        "This computer has not joined that server",
+      );
+    }
+    await this.options.computer.change((settings) => ({
+      ...settings,
+      servers: { ...settings.servers, [request.server]: request.settings },
+    }));
+  }
+
   async leave(address: string): Promise<void> {
     const server = new URL(address).origin;
     const joining = this.servers.get(server);
@@ -87,6 +108,16 @@ export class JoinedServers {
       joining.stop.abort();
     }
     await forgetConnection(this.options.home, server);
+    if (server in this.options.computer.current.servers) {
+      await this.options.computer.change((settings) => ({
+        ...settings,
+        servers: Object.fromEntries(
+          Object.entries(settings.servers).filter(
+            ([known]) => known !== server,
+          ),
+        ),
+      }));
+    }
   }
 
   async close(): Promise<void> {
@@ -111,6 +142,7 @@ export class JoinedServers {
       mirrorRoot: this.options.mirrorRoot,
       toolBridge: this.options.toolBridge,
       signal: stop.signal,
+      ...(this.localApp === undefined ? {} : { localApp: this.localApp }),
       ...(this.options.catalog === undefined
         ? {}
         : { catalog: this.options.catalog }),

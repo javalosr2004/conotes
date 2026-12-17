@@ -2,6 +2,7 @@ import { readdir } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { Connection, RuntimeToServerMessage } from "@conotes/protocol";
 import {
+  ComputerSettings,
   Mirror,
   PersonMirrors,
   Runtime,
@@ -9,11 +10,10 @@ import {
   forgetConnection,
   linkToServer,
   loadConnection,
-  loadSettings,
   pair,
   recordMirrorFolder,
   saveConnection,
-  saveSettings,
+  serverOrigin,
   withMirror,
 } from "@conotes/runtime";
 import type {
@@ -29,6 +29,7 @@ export interface ConnectOptions {
   mirrorRoot: string;
   folder?: string;
   name?: string;
+  localApp?: string;
   toolBridge: ToolBridge;
   catalog?: readonly CatalogAgent[];
   pollMs?: number;
@@ -160,13 +161,14 @@ async function pairAndSave(
 export async function connect(
   options: ConnectOptions,
 ): Promise<ConnectedRuntime> {
-  const loaded = await loadSettings(options.home);
-  const settings =
-    options.name === undefined ? loaded : { ...loaded, name: options.name };
-  if (settings !== loaded) await saveSettings(options.home, settings);
+  const computer = await ComputerSettings.of(options.home);
+  const { name } = options;
+  if (name !== undefined) {
+    await computer.change((settings) => ({ ...settings, name }));
+  }
   const connection =
     (await loadConnection(options.home, options.server)) ??
-    (await pairAndSave(options, settings.name));
+    (await pairAndSave(options, computer.current.name));
   let link: ServerLink | null = null;
   const send = (message: RuntimeToServerMessage): void => {
     link?.send(message);
@@ -205,6 +207,8 @@ export async function connect(
     send,
     toolBridge: options.toolBridge,
     id: connection.runtimeId,
+    server: serverOrigin(connection.server),
+    ...(options.localApp === undefined ? {} : { localApp: options.localApp }),
     mirror,
     people,
     keys: {

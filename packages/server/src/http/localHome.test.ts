@@ -73,6 +73,10 @@ async function setUp() {
       calls.push(`leave ${server}`);
       return Promise.resolve();
     },
+    configureServer: (request) => {
+      calls.push(`configure ${request.server}`);
+      return Promise.resolve();
+    },
   };
   const server = await startServer({
     webAppFolder: web,

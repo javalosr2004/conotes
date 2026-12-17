@@ -24,7 +24,6 @@ export const teamClientMessages = [
     role: "editor",
   },
   { v: 1, type: "grant.set", pageId: ids.page, userId: "ben", role: null },
-  { v: 1, type: "runtime.share", runtimeId: "mac", shared: true },
   { v: 1, type: "runtime.forget", runtimeId: "mac" },
   { ...agent, type: "agent.signIn", methodId: "claude-login" },
   {

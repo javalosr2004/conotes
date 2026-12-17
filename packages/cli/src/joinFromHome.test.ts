@@ -105,6 +105,11 @@ test("joining a team server from the home pairs this computer, and a turn runs o
     workspaceName: "Team notes",
     owner: "Ana",
     online: true,
+    settings: {
+      permissionDefault: "ask",
+      membersUnlimited: false,
+      shared: false,
+    },
   });
   const connection = await loadConnection(home.home, team.url);
   if (connection === null) throw new Error("The pairing was not saved");
@@ -196,4 +201,53 @@ test("no local workspace is made in, opened as, or wrapped around a server's cop
     location: join(home.home, "CoNotes"),
   });
   assert.equal(created.status, 200);
+});
+
+test("sharing this computer with a joined server is set in the local app and reaches the server", async () => {
+  const team = await startRemoteTeam({ "Plan.md": "# Plan\n" });
+  const home = await startHome(team);
+  await home.post("/api/home/servers", { server: team.url });
+  const approving = await serverIn(home, "approving");
+  if (approving.state !== "approving") throw new Error("not approving");
+  await approve(team, team.ownerCookie, approving);
+  const joined = await serverIn(home, "joined");
+  if (joined.state !== "joined") throw new Error("not joined");
+  assert.deepEqual(joined.settings, {
+    permissionDefault: "ask",
+    membersUnlimited: false,
+    shared: false,
+  });
+  const settings = {
+    permissionDefault: "allow-workspace-changes",
+    membersUnlimited: false,
+    shared: true,
+  };
+  const changed = await home.post("/api/home/servers/settings", {
+    server: team.url,
+    settings,
+  });
+  assert.equal(changed.status, 200);
+  const tab = await teamTab(team, team.ownerCookie);
+  await eventually(
+    () =>
+      tab.messages.some(
+        (message) =>
+          (message.type === "runtimes.listed" &&
+            message.runtimes.some((runtime) => runtime.shared)) ||
+          (message.type === "runtime.changed" && message.runtime.shared),
+      ),
+    "the server to see the computer shared",
+  );
+  const connection = await loadConnection(home.home, team.url);
+  assert.equal(
+    team.server.store.runtimes.get(connection?.runtimeId ?? "")?.shared,
+    true,
+  );
+  const view = await home.view();
+  assert.deepEqual(
+    view.servers.map((server) =>
+      server.state === "joined" ? server.settings : null,
+    ),
+    [settings],
+  );
 });

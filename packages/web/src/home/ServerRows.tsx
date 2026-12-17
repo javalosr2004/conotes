@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ReactElement } from "react";
 import type { JoinedServer } from "@conotes/protocol";
 import { FormError, textOf } from "../accounts/AccountCard";
@@ -5,6 +6,7 @@ import { useFormSubmit } from "../accounts/useFormSubmit";
 import { MenuButton } from "../menus/MenuButton";
 import { Icon } from "../ui/icons";
 import { askHome } from "./homeApi";
+import { ServerSettings } from "./ServerSettings";
 
 function hostOf(server: string): string {
   return new URL(server).host;
@@ -12,11 +14,14 @@ function hostOf(server: string): string {
 
 export function ServerRow({
   server,
+  settingsFirst,
   onChanged,
 }: {
   server: JoinedServer;
+  settingsFirst: boolean;
   onChanged: () => Promise<void>;
 }): ReactElement {
+  const [settingsOpen, setSettingsOpen] = useState(settingsFirst);
   const host = hostOf(server.server);
   const leave = (): void => {
     void askHome("/api/home/servers/leave", { server: server.server }).then(
@@ -94,6 +99,14 @@ export function ServerRow({
         className="button icon home-row-more"
         items={[
           {
+            id: "settings",
+            label: "What it may do on this computer",
+            icon: "computer",
+            onSelect: () => {
+              setSettingsOpen(true);
+            },
+          },
+          {
             id: "leave",
             label: "Leave this server",
             icon: "signOut",
@@ -104,6 +117,16 @@ export function ServerRow({
       >
         <Icon name="more" />
       </MenuButton>
+      {settingsOpen && (
+        <ServerSettings
+          server={server}
+          onChanged={onChanged}
+          onClose={() => {
+            setSettingsOpen(false);
+            window.history.replaceState(null, "", window.location.pathname);
+          }}
+        />
+      )}
     </li>
   );
 }
@@ -140,11 +163,22 @@ export function JoinServer({
           inputMode="url"
           placeholder="https://notes.example.com"
         />
-        <span className="field-hint">
-          This computer then works for you there: it keeps a copy of the
-          workspace and runs your agents.
-        </span>
       </label>
+      <ul className="home-join-terms" aria-label="What joining means">
+        <li>
+          This computer keeps a copy of that server&apos;s workspace in a new
+          folder in ~/CoNotes, and your changes there go back to the server.
+        </li>
+        <li>
+          Your agents run here, with your sign-ins, when you use them on that
+          server.
+        </li>
+        <li>
+          The server sees nothing else on this computer. Whether others may use
+          it, and what agents may do, you set here, never the server.
+        </li>
+        <li>Leave any time from this list.</li>
+      </ul>
       <FormError message={error} />
       <div className="home-create-actions">
         <button type="button" className="button" onClick={onCancel}>

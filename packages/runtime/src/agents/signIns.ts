@@ -12,10 +12,16 @@ import type {
   SignInField,
   SignInStep,
   SignInValues,
+  ServerToRuntimeMessage,
 } from "@conotes/protocol";
 import { z } from "zod";
 import { errorText, isAuthRequired } from "./agentHost";
 import type { AgentHost, SignInMethod } from "./agentHost";
+
+type SignInMessage = Extract<
+  ServerToRuntimeMessage,
+  { type: "agent.signIn" | "agent.signInSecret" | "agent.signInCancel" }
+>;
 
 interface Waiting {
   requestId: string;
@@ -199,6 +205,20 @@ export class SignIns {
       return;
     }
     waiting.answer(values);
+  }
+
+  receive(message: SignInMessage): void {
+    switch (message.type) {
+      case "agent.signIn":
+        void this.start(message.agent, message.methodId);
+        return;
+      case "agent.signInSecret":
+        void this.secret(message.agent, message.requestId, message.sealed);
+        return;
+      case "agent.signInCancel":
+        this.cancel(message.agent);
+        return;
+    }
   }
 
   cancel(agent: string): void {

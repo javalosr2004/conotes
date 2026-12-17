@@ -27,6 +27,9 @@ export function Home({
 }): ReactElement {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [open, setOpen] = useState<Open>("none");
+  const [settingsFor] = useState(() =>
+    new URLSearchParams(window.location.search).get("server"),
+  );
 
   const refresh = useCallback(
     () =>
@@ -109,6 +112,7 @@ export function Home({
               <ServerRow
                 key={server.server}
                 server={server}
+                settingsFirst={server.server === settingsFor}
                 onChanged={refresh}
               />
             ))}

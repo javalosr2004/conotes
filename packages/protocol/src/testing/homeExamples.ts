@@ -40,6 +40,11 @@ export const homeView = {
       workspaceName: "Team notes",
       owner: "Ana",
       online: true,
+      settings: {
+        permissionDefault: "ask",
+        membersUnlimited: false,
+        shared: true,
+      },
     },
     {
       state: "failed",
