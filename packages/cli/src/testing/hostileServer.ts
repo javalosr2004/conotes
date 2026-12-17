@@ -20,6 +20,7 @@ import type { ConnectedRuntime } from "../connect";
 export interface HostileServer {
   url: string;
   received: RuntimeToServerMessage[];
+  strange: unknown[];
   uploads: string[];
   sendAll: (message: unknown) => void;
   onHello: (answer: (send: (message: unknown) => void) => void) => void;
@@ -28,6 +29,7 @@ export interface HostileServer {
 
 export async function startHostileServer(): Promise<HostileServer> {
   const received: RuntimeToServerMessage[] = [];
+  const strange: unknown[] = [];
   const uploads: string[] = [];
   const sockets = new Set<WebSocket>();
   let hello: (send: (message: unknown) => void) => void = () => undefined;
@@ -45,9 +47,13 @@ export async function startHostileServer(): Promise<HostileServer> {
       socket.send(JSON.stringify(message));
     };
     socket.on("message", (data: Buffer) => {
-      const message = runtimeToServerMessageSchema.parse(
-        JSON.parse(data.toString()),
-      );
+      const raw: unknown = JSON.parse(data.toString());
+      const parsed = runtimeToServerMessageSchema.safeParse(raw);
+      if (!parsed.success) {
+        strange.push(raw);
+        return;
+      }
+      const message = parsed.data;
       received.push(message);
       if (message.type === "runtime.hello") hello(send);
       if (message.type === "mirror.since" && message.mirror === undefined) {
@@ -68,6 +74,7 @@ export async function startHostileServer(): Promise<HostileServer> {
   return {
     url: `http://127.0.0.1:${String(port)}`,
     received,
+    strange,
     uploads,
     sendAll: (message) => {
       for (const socket of sockets) socket.send(JSON.stringify(message));

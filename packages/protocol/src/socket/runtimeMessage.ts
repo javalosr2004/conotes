@@ -33,10 +33,6 @@ import {
   turnAddress,
 } from "./answerMessages";
 import { versionField } from "./envelope";
-import {
-  folderRuntimeToServerSchemas,
-  folderServerToRuntimeSchemas,
-} from "./folderMessages";
 
 export const mirrorFileLimit = 20 * 1024 * 1024;
 
@@ -227,7 +223,6 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
     requestId: itemIdSchema,
     action: commentActionSchema,
   }),
-  ...folderRuntimeToServerSchemas,
 ]);
 
 export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
@@ -334,7 +329,6 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("agent.signInCancel"),
     agent: agentIdSchema,
   }),
-  ...folderServerToRuntimeSchemas,
 ]);
 
 export type RuntimeToServerMessage = z.infer<

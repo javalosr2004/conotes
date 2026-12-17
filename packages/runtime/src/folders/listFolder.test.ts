@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { chmod, mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { FolderAnswer, FolderListing } from "@conotes/protocol";
-import { RuntimeHarness, temporaryFolder } from "../testing/runtimeHarness";
+import { temporaryFolder } from "../testing/runtimeHarness";
 import { listFolder } from "./listFolder";
 
 async function computer(): Promise<{ home: string; outside: string }> {
@@ -106,23 +105,4 @@ test("a missing folder, a file and an unreadable folder each fail with a reason"
   } finally {
     await chmod(locked, 0o700);
   }
-});
-
-test("the runtime answers a folder request from the server on this computer", async () => {
-  const harness = await RuntimeHarness.start({});
-  await mkdir(join(harness.home, "Notes"));
-  const requestId = randomUUID();
-  harness.send({
-    v: 1,
-    type: "folders.list",
-    requestId,
-    request: { path: null, hidden: false, files: false },
-  });
-  const answer = await harness.wait(
-    "folders.listed",
-    (message) => message.requestId === requestId,
-  );
-  const listing = listed(answer.answer);
-  assert.equal(listing.path, await realpath(harness.home));
-  assert.ok(listing.entries.some((entry) => entry.name === "Notes"));
 });

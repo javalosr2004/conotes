@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
 import { loadConnection } from "@conotes/runtime";
+import { eventually } from "./testing/remoteTeam";
 import {
   connectAgain,
   joinHostile,
@@ -83,5 +84,33 @@ test("a reconnecting computer keeps the mirror folder recorded for its connectio
   } finally {
     await again.close();
     await server.close();
+  }
+});
+
+test("a joined server cannot list folders on the computer", async () => {
+  const home = await scratchHome();
+  await mkdir(join(home, ".ssh"));
+  await writeFile(join(home, ".ssh", "id_ed25519"), "PRIVATE");
+  const evil = await startHostileServer();
+  evil.onHello((send) => {
+    send({
+      v: 1,
+      type: "folders.list",
+      requestId: randomUUID(),
+      request: { path: join(home, ".ssh"), hidden: true, files: true },
+    });
+  });
+  const computer = await joinHostile(home, evil.url);
+  try {
+    await eventually(
+      () => evil.received.some((message) => message.type === "runtime.hello"),
+      "the hello",
+    );
+    await settle(300);
+    assert.deepEqual(evil.strange, []);
+    assert.doesNotMatch(JSON.stringify(evil.received), /id_ed25519/);
+  } finally {
+    await computer.close();
+    await evil.close();
   }
 });

@@ -12,46 +12,6 @@ export const listing = {
   truncated: false,
 };
 
-const request = { path: "/Users/ana", hidden: false, files: false };
-
-export const folderClientMessages = [
-  {
-    v: 1,
-    type: "folders.list",
-    requestId: ids.signInRequest,
-    runtimeId: "mac",
-    request,
-  },
-  {
-    v: 1,
-    type: "folders.list",
-    requestId: ids.signInRequest,
-    runtimeId: "mac",
-    request: { path: null, hidden: true, files: true },
-  },
-];
-
-export const folderServerMessages = [
-  {
-    v: 1,
-    type: "folders.listed",
-    requestId: ids.signInRequest,
-    answer: { kind: "listed", listing },
-  },
-  {
-    v: 1,
-    type: "folders.listed",
-    requestId: ids.signInRequest,
-    answer: { kind: "failed", message: "You cannot read that folder" },
-  },
-];
-
-export const folderServerToRuntimeMessages = [
-  { v: 1, type: "folders.list", requestId: ids.signInRequest, request },
-];
-
-export const folderRuntimeToServerMessages = folderServerMessages;
-
 export const homeView = {
   homeFolder: "/Users/ana",
   here: "/Users/ana/Projects",
