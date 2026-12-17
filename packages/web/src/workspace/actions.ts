@@ -84,6 +84,15 @@ export function renamePage(
   });
 }
 
+export function setPageIcon(
+  workspace: Workspace,
+  entry: TreeEntry,
+  icon: string | null,
+): void {
+  if ((entry.icon ?? null) === icon) return;
+  workspace.client.send({ type: "page.setIcon", path: entry.path, icon });
+}
+
 export function setRenaming(workspace: Workspace, path: string | null): void {
   workspace.ui.update((ui) => ({ ...ui, renaming: path }));
 }

@@ -68,17 +68,18 @@ export function PickList<T extends PickItem>({
         listRef?.(element);
       }}
       className={className}
-      role={items.length === 0 ? "status" : "listbox"}
+      role="listbox"
       aria-label={label}
       style={style}
       onMouseDown={(event) => {
         event.preventDefault();
       }}
     >
-      {items.length === 0 ? (
-        <p className="menu-empty">{empty}</p>
-      ) : (
-        <div className="menu-highlight" style={highlight} aria-hidden="true" />
+      <div className="menu-highlight" style={highlight} aria-hidden="true" />
+      {items.length === 0 && (
+        <p className="menu-empty" role="option" aria-disabled="true">
+          {empty}
+        </p>
       )}
       {items.map((item, index) => (
         <div

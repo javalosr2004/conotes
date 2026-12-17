@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ReactElement } from "react";
 import type { TreeEntry } from "@conotes/protocol";
+import { EntryIcon } from "../ui/EntryIcon";
 import { Icon } from "../ui/icons";
 import { Modal } from "../ui/Modal";
 import { movePage, openDialog } from "../workspace/actions";
@@ -92,7 +93,11 @@ export function MoveDialog({ path }: { path: string }): ReactElement | null {
                   moveTo(entry);
                 }}
               >
-                <Icon name={entry === null ? "sidebar" : "page"} />
+                {entry === null ? (
+                  <Icon name="sidebar" />
+                ) : (
+                  <EntryIcon entry={entry} />
+                )}
                 <span>{entry?.title ?? "Top level"}</span>
                 {here && <small>Current</small>}
               </button>

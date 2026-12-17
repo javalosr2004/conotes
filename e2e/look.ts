@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { chromium } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { agentStates } from "./support/agentStates";
+import { linkFromReadingList } from "./support/app";
 import { jobStates } from "./support/jobStates";
 import { mentionLooks } from "./support/mentionLooks";
 import {
@@ -86,6 +87,11 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await page.keyboard.type("/");
     await page.getByRole("listbox", { name: "Insert block" }).waitFor();
   },
+  "slash-none": async (page) => {
+    await states.slash?.(page);
+    await page.keyboard.type("zzz");
+    await page.getByText("No matching command").waitFor();
+  },
   ...agentStates,
   ...jobStates,
   ...mentionLooks,
@@ -93,6 +99,35 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   "long-ask": askLongQuestion,
   "long-job": runLongJob,
   ...signInStates,
+  "icon-picker": async (page) => {
+    await page.locator(".page-view:not([hidden]) .conotes-title").hover();
+    await page.getByRole("button", { name: "Add icon" }).click();
+    await page.getByRole("dialog", { name: "Page icon" }).waitFor();
+  },
+  "page-icon": async (page) => {
+    await page.locator(".page-view:not([hidden]) .conotes-title").hover();
+    await page.getByRole("button", { name: "Add icon" }).click();
+    await page.getByRole("button", { name: "🌱" }).click();
+    await page.getByRole("button", { name: /^Change icon/ }).waitFor();
+    await showSidebar(page);
+  },
+  linked: async (page) => {
+    await page.goto(new URL("Reading%20list", page.url()).href);
+    await linkFromReadingList(page);
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("combobox", { name: "Search pages" }).fill("garden");
+    await page
+      .getByRole("option")
+      .filter({ has: page.locator("strong", { hasText: /^Garden$/ }) })
+      .click();
+    const linked = page
+      .locator(".page-view:not([hidden])")
+      .getByRole("region", { name: "Linked from" });
+    await linked.getByRole("button").waitFor();
+    await linked.evaluate((element) => {
+      element.scrollIntoView({ block: "center" });
+    });
+  },
   trash: async (page) => {
     await showSidebar(page);
     await page.getByRole("button", { name: "Trash", exact: true }).click();

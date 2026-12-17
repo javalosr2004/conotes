@@ -103,6 +103,37 @@ test("the toolbar, selection bubble and slash menu edit through the editor", asy
     await expect(slash).toBeHidden();
     await expect(editor(page)).toBeFocused();
   });
+
+  await step(
+    "a slash that matches no command says so, and Enter inserts none",
+    async () => {
+      const headings = await editor(page).locator("h1").count();
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("/he");
+      const slash = page.getByRole("listbox", { name: "Insert block" });
+      const highlight = slash.locator(".menu-highlight");
+      await expect(slash.getByRole("option").first()).toHaveText("Heading 1");
+      await expect(highlight).toHaveCSS("opacity", "1");
+      await page.keyboard.type("x");
+      await expect(slash.getByRole("option")).toHaveText([
+        "No matching command",
+      ]);
+      await expect(highlight).toHaveCSS("opacity", "0");
+      await expectAccessible(page);
+      await page.keyboard.press("Backspace");
+      await expect(slash.getByRole("option").first()).toHaveText("Heading 1");
+      await expect(highlight).toHaveCSS("opacity", "1");
+      await page.keyboard.type("x");
+      await page.keyboard.press("Enter");
+      await expect(slash).toBeHidden();
+      await expect(
+        editor(page)
+          .locator("p")
+          .filter({ hasText: /^\/hex$/ }),
+      ).toHaveCount(1);
+      await expect(editor(page).locator("h1")).toHaveCount(headings);
+    },
+  );
 });
 
 test("version history previews and restores an earlier version", async ({

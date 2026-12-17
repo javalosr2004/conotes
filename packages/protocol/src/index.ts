@@ -195,7 +195,19 @@ export {
   type JobView,
   type Schedule,
 } from "./jobs/job";
-export { treeEntrySchema, type TreeEntry } from "./socket/treeEntry";
+export {
+  handleTool,
+  isServerTool,
+  serverTools,
+  ToolInputError,
+  type ServerToolHandler,
+  type ServerToolName,
+} from "./tools/serverTools";
+export {
+  pageIconSchema,
+  treeEntrySchema,
+  type TreeEntry,
+} from "./socket/treeEntry";
 export {
   clientMessageSchema,
   type ClientMessage,
@@ -216,7 +228,6 @@ export {
   serverToRuntimeMessageSchema,
   turnInputSchema,
   writerSchema,
-  type CommentAction,
   type RuntimeToServerMessage,
   type ServerToRuntimeMessage,
   type TurnInput,

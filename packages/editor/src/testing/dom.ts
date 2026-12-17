@@ -40,6 +40,7 @@ export function mountView(doc: Node, cursor?: number): EditorView {
     nodeViews: createNodeViews({
       fileUrl: (href) => href,
       openLink: () => undefined,
+      watchPageIcon: () => () => undefined,
       remoteImages: noRemoteImages,
     }),
     markViews: createMarkViews(),

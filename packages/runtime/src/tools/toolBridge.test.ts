@@ -26,7 +26,7 @@ async function bridged(url: string) {
   return { client, bridging, stop: () => toBridge.end() };
 }
 
-test("the bridge lists the five tools and its calls reach only its session's chat", async () => {
+test("the bridge lists the CoNotes tools and its calls reach only its session's chat", async () => {
   const { mcp, received } = await tools();
   mcp.serverFor({ chatId: "chat-b", agent: "fake" });
   const { client } = await bridged(
@@ -36,9 +36,14 @@ test("the bridge lists the five tools and its calls reach only its session's cha
   assert.deepEqual(listed.map((tool) => tool.name).sort(), [
     "ask",
     "comment",
+    "create_job",
+    "delete_job",
     "edit_end",
     "edit_start",
+    "list_jobs",
+    "run_job",
     "show",
+    "update_job",
   ]);
   const result = await client.callTool({ name: "edit_end", arguments: {} });
   assert.deepEqual(result.content, [

@@ -107,27 +107,19 @@ export const runtimeToServerMessages = [
   { ...edit, type: "edit.dropped" },
   {
     ...turn,
-    type: "comment.act",
+    type: "tool.call",
     requestId: "c1",
-    action: { kind: "reply", threadId: ids.thread, body: "Fixed." },
+    name: "comment",
+    input: { action: "reply", threadId: ids.thread, body: "Fixed." },
   },
   {
     ...turn,
-    type: "comment.act",
+    type: "tool.call",
     requestId: "c2",
-    action: {
-      kind: "open",
-      path: "Roadmap.md",
-      find: "ship in March",
-      body: "This date moved.",
-    },
+    name: "create_job",
+    input: { name: "Digest", instructions: "Summarize.", cron: "0 9 * * *" },
   },
-  {
-    ...turn,
-    type: "comment.act",
-    requestId: "c3",
-    action: { kind: "resolve", threadId: ids.thread },
-  },
+  { ...turn, type: "tool.call", requestId: "c3", name: "list_jobs", input: {} },
   ...placeRuntimeToServerMessages,
 ];
 
@@ -213,15 +205,17 @@ export const serverToRuntimeMessages = [
   },
   {
     ...turn,
-    type: "comment.acted",
+    type: "tool.result",
     requestId: "c1",
-    result: { kind: "done", threadId: ids.thread },
+    text: "Done. The thread is 7e8f9a0b-1c2d-4e3f-a4b5-c6d7e8f9a0b1.",
+    isError: false,
   },
   {
     ...turn,
-    type: "comment.acted",
+    type: "tool.result",
     requestId: "c2",
-    result: { kind: "refused", error: "find matches nothing" },
+    text: "find matches nothing",
+    isError: true,
   },
   {
     v: 1,

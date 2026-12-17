@@ -65,6 +65,46 @@ export function hrefTargets(doc: Node, file: string): string[] {
   return targets;
 }
 
+export interface LinkSpot {
+  target: string;
+  snippet: string;
+}
+
+const snippetWidth = 120;
+
+function snippetAround(text: string, at: number): string {
+  const start = Math.max(0, Math.min(at - 40, text.length - snippetWidth));
+  const end = Math.min(text.length, start + snippetWidth);
+  const line = text.slice(start, end).replace(/\s+/g, " ").trim();
+  return (start > 0 ? "…" : "") + line + (end < text.length ? "…" : "");
+}
+
+export function pageLinkSpots(doc: Node, file: string): LinkSpot[] {
+  const spots: LinkSpot[] = [];
+  const add = (href: unknown, snippet: () => string): void => {
+    if (typeof href !== "string") return;
+    const target = resolveHref(file, href);
+    if (target !== null && isMarkdownName(target)) {
+      spots.push({ target, snippet: snippet() });
+    }
+  };
+  doc.descendants((node) => {
+    if (!node.isTextblock) {
+      add(node.attrs.href, () => "");
+      return true;
+    }
+    let at = 0;
+    node.forEach((child) => {
+      const snippet = (): string => snippetAround(node.textContent, at);
+      add(child.attrs.href, snippet);
+      for (const mark of child.marks) add(mark.attrs.href, snippet);
+      at += child.textContent.length;
+    });
+    return false;
+  });
+  return spots;
+}
+
 export function relinkSteps(
   doc: Node,
   oldFile: string,

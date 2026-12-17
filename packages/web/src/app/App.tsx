@@ -4,6 +4,7 @@ import type { Session } from "@conotes/protocol";
 import { AccountCard } from "../accounts/AccountCard";
 import { workspaceInPath, workspaceRoot } from "../accounts/routes";
 import type { SocketClient } from "../connection/socketClient";
+import type { HomeOpen } from "../home/Home";
 import { Shell } from "../shell/Shell";
 import { useStore } from "../state/store";
 import type { Where } from "../workspace/workspace";
@@ -38,7 +39,7 @@ export function App({
   client: SocketClient;
   session: Exclude<Session, { kind: "signed-out" }>;
   onSignOut: () => void;
-  onHome: () => void;
+  onHome: (open: HomeOpen) => void;
 }): ReactElement {
   const workspaces = useStore(client.workspaces, (list) => list);
   const [wanted, setWanted] = useState(() =>
@@ -57,7 +58,13 @@ export function App({
         title="This workspace is not on your list"
         lead="It was removed from this computer's list, or its address changed."
       >
-        <button type="button" className="button primary" onClick={onHome}>
+        <button
+          type="button"
+          className="button primary"
+          onClick={() => {
+            onHome("none");
+          }}
+        >
           Show my workspaces
         </button>
       </AccountCard>
@@ -83,7 +90,7 @@ export function App({
       session.kind === "local"
         ? null
         : { session, switchTo, signOut: onSignOut },
-    home: local ? { switchTo, showAll: onHome } : null,
+    home: local ? { switchTo, show: onHome } : null,
   };
   return (
     <WorkspaceProvider

@@ -1,6 +1,6 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { workspacePathSchema } from "@conotes/protocol";
+import { pageIconSchema, workspacePathSchema } from "@conotes/protocol";
 import type { TreeEntry } from "@conotes/protocol";
 import { frontmatterField, frontmatterOf } from "./frontmatter";
 import { isMarkdownName, withoutMarkdownExtension } from "@conotes/core";
@@ -139,8 +139,10 @@ async function scanFolder(context: ScanContext, folder: string): Promise<void> {
         birthtimeMs = file.birthtimeMs;
         const title = frontmatterField(frontmatter, "title");
         if (title) item.entry.title = title;
-        const icon = frontmatterField(frontmatter, "icon");
-        if (icon && icon.length <= 16) item.entry.icon = icon;
+        const icon = pageIconSchema.safeParse(
+          frontmatterField(frontmatter, "icon"),
+        );
+        if (icon.success) item.entry.icon = icon.data;
       }
     }
     context.candidates.push({ item, claimedId, birthtimeMs });
@@ -185,6 +187,18 @@ function assignIds(
         ? heldId
         : derivedPageId(workspaceId, item.entry.path);
   }
+}
+
+export function pageAtPath(
+  tree: Tree,
+  path: string,
+): { pageId: string; path: string } | null {
+  const item =
+    tree.byPath.get(path) ?? tree.byPath.get(withoutMarkdownExtension(path));
+  const pageId = item?.entry.id ?? null;
+  return item === undefined || pageId === null
+    ? null
+    : { pageId, path: pageFilePath(item.entry.path) };
 }
 
 export function keepItems(tree: Tree, kept: readonly TreeItem[]): Tree {

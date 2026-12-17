@@ -19,9 +19,9 @@ import {
 } from "../workspace/WorkspaceContext";
 import { roleOn } from "../workspace/workspaceState";
 import { BlockBox } from "./BlockBox";
-import { Breadcrumbs } from "./Breadcrumbs";
 import { PageEditorContext } from "./PageEditorContext";
 import { PageFiles } from "./PageFiles";
+import { PageHead } from "./PageHead";
 import type { PageSession } from "./pageSession";
 
 export function PageView({
@@ -41,6 +41,7 @@ export function PageView({
   const [dock, setDock] = useState<HTMLElement | null>(null);
   const [page, setPage] = useState<HTMLElement | null>(null);
   const card = useStore(session.state, (state) => state.comments.card);
+  const linkedFrom = useStore(session.state, (state) => state.linkedFrom);
 
   useEffect(() => {
     if (!focusTitle || !active || editor === null) return;
@@ -61,7 +62,7 @@ export function PageView({
             className="page"
             aria-label={entry?.title ?? "Untitled"}
           >
-            {entry && <Breadcrumbs entry={entry} />}
+            {entry && <PageHead entry={entry} editable={canEditAs(role)} />}
             {context !== null && <CommentCount />}
             {context !== null && <CommentMarkers page={page} />}
             {conflicts > 0 && (
@@ -78,7 +79,7 @@ export function PageView({
                 }
               }}
             />
-            {entry && <PageFiles entry={entry} />}
+            {entry && <PageFiles entry={entry} linkedFrom={linkedFrom} />}
           </article>
         </div>
         {active && context !== null && (

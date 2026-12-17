@@ -52,7 +52,7 @@ async function textOf(
     .join("\n");
 }
 
-test("each session gets its own loopback address that lists the five tools", async () => {
+test("each session gets its own loopback address that lists the CoNotes tools", async () => {
   const { mcp } = await started();
   const first = mcp.serverFor({ chatId: "chat-a", agent: "fake" });
   const second = mcp.serverFor({ chatId: "chat-b", agent: "fake" });
@@ -64,9 +64,14 @@ test("each session gets its own loopback address that lists the five tools", asy
   assert.deepEqual(tools.map((tool) => tool.name).sort(), [
     "ask",
     "comment",
+    "create_job",
+    "delete_job",
     "edit_end",
     "edit_start",
+    "list_jobs",
+    "run_job",
     "show",
+    "update_job",
   ]);
   for (const tool of tools) {
     assert.equal(tool.inputSchema.type, "object");
@@ -80,6 +85,35 @@ test("each session gets its own loopback address that lists the five tools", asy
     "path",
     "threadId",
   ]);
+  const schemaOf = (name: string) =>
+    tools.find((tool) => tool.name === name)?.inputSchema;
+  assert.deepEqual(schemaOf("create_job")?.required?.sort(), [
+    "instructions",
+    "name",
+  ]);
+  assert.deepEqual(Object.keys(schemaOf("create_job")?.properties ?? {}), [
+    "name",
+    "instructions",
+    "cron",
+    "timeZone",
+    "webhook",
+  ]);
+  assert.deepEqual(Object.keys(schemaOf("update_job")?.properties ?? {}), [
+    "job",
+    "name",
+    "instructions",
+    "cron",
+    "timeZone",
+    "paused",
+    "webhook",
+  ]);
+  for (const name of ["run_job", "delete_job"]) {
+    assert.deepEqual(schemaOf(name)?.required, ["job"], name);
+  }
+  assert.match(
+    tools.find((tool) => tool.name === "create_job")?.description ?? "",
+    /acts as the person whose turn created the job.*same agent on this same computer/,
+  );
 });
 
 test("a call reaches only the chat its address belongs to", async () => {

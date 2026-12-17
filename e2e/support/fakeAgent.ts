@@ -142,6 +142,7 @@ export const fakeAgent: FakeAgent = {
     [passAlong]: handTo("Fake claude", "claude"),
     "answer in the thread": replyInThread(threadReply),
     "Look something up": fakeScenarios.toolCalls,
+    "Set up an hourly digest job": fakeScenarios.createJob,
     "Show a picture": {
       steps: [
         {

@@ -16,7 +16,7 @@ export function SlashMenu(): ReactElement | null {
       query={query}
       items={items}
       label="Insert block"
-      empty="No matches"
+      empty="No matching command"
       onPick={(item) => {
         editor.chooseSlash(item.id);
       }}

@@ -23,6 +23,11 @@ export interface PageLinks {
   titleOf: (pageId: string) => string;
   rename: (pageId: string, title: string) => void;
   fileUrl: (pageId: string, href: string) => string;
+  watchPageIcon: (
+    pageId: string,
+    href: string,
+    show: (icon: string | null) => void,
+  ) => () => void;
   remoteImages: RemoteImages;
   openLink: (pageId: string, href: string) => void;
   describeTurn: (turnId: string) => TurnLabel | null;
@@ -142,6 +147,7 @@ export function createPageSession(
         links.showThread(pageId, threadId);
       },
       fileUrl: (href) => links.fileUrl(pageId, href),
+      watchPageIcon: (href, show) => links.watchPageIcon(pageId, href, show),
       remoteImages: links.remoteImages,
     });
     created.setPeers(peers);

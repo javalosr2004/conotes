@@ -32,6 +32,7 @@ export function requirementsOf(message: ClientMessage): Requirement[] {
     case "page.create":
       return [onParent(message.parent)];
     case "page.rename":
+    case "page.setIcon":
       return [{ on: "path", path: message.path, role: "editor" }];
     case "page.trash":
       return [{ on: "subtree", path: message.path, role: "editor" }];

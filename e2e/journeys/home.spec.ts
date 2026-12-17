@@ -15,6 +15,7 @@ import { teamTest } from "../support/teamTest";
 import {
   newPage,
   newTeamspace,
+  openSwitcher,
   setUpOwner,
   showSidebar,
 } from "../support/teamSteps";
@@ -275,6 +276,26 @@ teamTest(
             /\/w\/[0-9a-f-]+#computer=.+&picker=http%3A%2F%2F(127\.0\.0\.1|localhost)%3A\d+$/,
           );
           await expectAccessible(local);
+        },
+      );
+
+      await teamTest.step(
+        "a local workspace's header lists the server's workspace too",
+        async () => {
+          await local.getByRole("button", { name: "New workspace" }).click();
+          await local.getByLabel("Name").fill("Notes");
+          await local.getByRole("button", { name: "Create workspace" }).click();
+          await openSwitcher(local);
+          const studio = local.getByRole("menuitem", { name: "Studio" });
+          await expect(studio).toBeVisible();
+          await expectAccessible(local);
+          const opened = local.waitForEvent("popup");
+          await studio.click();
+          const tab = await opened;
+          await tab.waitForURL(/\/w\/[0-9a-f-]+/);
+          expect(tab.url().startsWith(team.url)).toBe(true);
+          await tab.close();
+          await showAllWorkspaces(local);
         },
       );
 

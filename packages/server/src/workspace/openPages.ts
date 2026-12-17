@@ -1,5 +1,6 @@
 import type { ServerMessage } from "@conotes/protocol";
 import type { WorkspaceAccess } from "../access/workspaceAccess";
+import type { Backlinks } from "../pages/backlinks";
 import type { LivePages } from "../sync/livePages";
 import type { Presence } from "./presence";
 import { RequestError } from "./requestError";
@@ -14,6 +15,7 @@ export interface OpenPagesContext {
   presence: Presence;
   access: WorkspaceAccess;
   tree: () => Tree;
+  links: () => Backlinks;
   opened: (listener: Listener, pageId: string) => Promise<void>;
   broadcast: (message: ServerMessage) => void;
 }
@@ -41,6 +43,7 @@ export class OpenPages {
       await pages.unsubscribe(listener, pageId);
       return;
     }
+    this.context.links().sendTo(listener, pageId);
     await this.context.opened(listener, pageId);
   }
 

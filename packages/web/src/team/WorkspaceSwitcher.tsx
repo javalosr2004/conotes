@@ -1,4 +1,8 @@
+import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
+import type { JoinedServer } from "@conotes/protocol";
+import { readHome } from "../home/homeApi";
+import { teamLink } from "../home/ServerRows";
 import { MenuButton } from "../menus/MenuButton";
 import type { MenuItem } from "../menus/Menu";
 import { useStore } from "../state/store";
@@ -32,18 +36,73 @@ function accountItems(workspace: Workspace): MenuItem[] {
   ];
 }
 
-function homeItems(workspace: Workspace): MenuItem[] {
+type Joined = Extract<JoinedServer, { state: "joined" }>;
+
+function homeItems(
+  workspace: Workspace,
+  servers: readonly Joined[],
+): MenuItem[] {
   const { home } = workspace;
   if (home === null) return [];
+  const onThisComputer = "On this computer";
   return [
     {
       id: "all-workspaces",
       label: "All workspaces…",
       icon: "list",
-      section: "On this computer",
-      onSelect: home.showAll,
+      section: onThisComputer,
+      onSelect: () => {
+        home.show("none");
+      },
     },
+    {
+      id: "new-workspace",
+      label: "New workspace…",
+      icon: "plus",
+      section: onThisComputer,
+      onSelect: () => {
+        home.show("create");
+      },
+    },
+    {
+      id: "open-folder",
+      label: "Open folder…",
+      icon: "folder",
+      section: onThisComputer,
+      onSelect: () => {
+        home.show("browse");
+      },
+    },
+    ...servers.map((server): MenuItem => ({
+      id: `server-${server.server}`,
+      label: server.workspaceName,
+      icon: "external",
+      section: new URL(server.server).host,
+      onSelect: () => {
+        window.open(
+          teamLink(server.server, server.workspaceId, server.runtimeId),
+          "_blank",
+          "noreferrer",
+        );
+      },
+    })),
   ];
+}
+
+function useJoinedServers(local: boolean): readonly Joined[] {
+  const [servers, setServers] = useState<readonly Joined[]>([]);
+  useEffect(() => {
+    if (!local) return;
+    void readHome().then((answer) => {
+      if (!answer.ok) return;
+      setServers(
+        answer.value.servers.filter(
+          (server): server is Joined => server.state === "joined",
+        ),
+      );
+    });
+  }, [local]);
+  return servers;
 }
 
 export function WorkspaceSwitcher({ name }: { name: string }): ReactElement {
@@ -55,6 +114,7 @@ export function WorkspaceSwitcher({ name }: { name: string }): ReactElement {
   const switchTo =
     workspace.account?.switchTo ?? workspace.home?.switchTo ?? null;
   const local = workspace.home !== null;
+  const servers = useJoinedServers(local);
   const items: MenuItem[] = [
     ...[...workspaces]
       .sort((a, b) => Number(b.private) - Number(a.private))
@@ -73,7 +133,7 @@ export function WorkspaceSwitcher({ name }: { name: string }): ReactElement {
         },
       })),
     ...accountItems(workspace),
-    ...homeItems(workspace),
+    ...homeItems(workspace, servers),
   ];
   return (
     <MenuButton

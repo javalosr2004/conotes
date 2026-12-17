@@ -148,7 +148,10 @@ test("switching tabs and making pages never reloads the app", async ({
   });
 
   await step("new pages open in place and keep the window", async () => {
-    await page.getByRole("button", { name: "New page", exact: true }).click();
+    await page
+      .getByRole("button", { name: "New page", exact: true })
+      .first()
+      .click();
     await expect(pageTitle(page)).toBeFocused();
     await page.keyboard.type("Compost");
     await page.keyboard.press("Enter");

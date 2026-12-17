@@ -4,7 +4,12 @@ export {
   type FakeAgent,
 } from "./agents/fake/fakeAgentCommand";
 export type { AgentCommand, CatalogAgent } from "./agents/catalog";
-export { fakeScenarios, fakeWorkspaceFiles } from "./agents/fake/scenarios";
+export {
+  askedConotesCall,
+  fakeJob,
+  fakeScenarios,
+  fakeWorkspaceFiles,
+} from "./agents/fake/scenarios";
 export {
   nativeCall,
   nativeScenarios,

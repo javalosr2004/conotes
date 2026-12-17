@@ -175,9 +175,9 @@ test("the composer offers the agent's commands and says when none match", async 
     async () => {
       await composer(page).fill("");
       await composer(page).pressSequentially("/unknown");
-      await expect(page.getByRole("status", { name: "Commands" })).toHaveText(
-        "No matching command",
-      );
+      await expect(
+        page.getByRole("listbox", { name: "Commands" }).getByRole("option"),
+      ).toHaveText(["No matching command"]);
       await expectAccessible(page);
       await composer(page).press("Enter");
       await expect(

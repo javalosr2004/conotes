@@ -61,11 +61,12 @@ async function agentReplies(
   if (input.kind !== "comment") throw new Error("Not a comment turn");
   await runtime.receive({
     v: 1,
-    type: "comment.act",
+    type: "tool.call",
     chatId: start.chatId,
     turnId: start.turnId,
     requestId: randomUUID(),
-    action: { kind: "reply", threadId: input.threadId, body },
+    name: "comment",
+    input: { action: "reply", threadId: input.threadId, body },
   });
 }
 

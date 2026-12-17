@@ -1,7 +1,6 @@
 import type {
   AgentTarget,
   ClientMessage,
-  CommentAction,
   Thread,
   ThreadView,
   TurnInput,
@@ -17,6 +16,7 @@ import { anchorAt, canCommentAs, findAnchor, findText } from "@conotes/core";
 import { turnRoleAt } from "../agents/agentContext";
 import type { AgentContext, RunningTurn } from "../agents/agentContext";
 import type { Range } from "@conotes/core";
+import type { CommentAction } from "./commentTool";
 import { readThreads, threadPageIds, writeThreads } from "./threadFiles";
 
 type Of<T extends ClientMessage["type"]> = Extract<ClientMessage, { type: T }>;

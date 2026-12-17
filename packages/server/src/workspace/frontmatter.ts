@@ -1,5 +1,5 @@
 const fieldLine = (key: string): RegExp =>
-  new RegExp(`^${key}:[ \\t]*(.*?)[ \\t]*\\r?$`, "m");
+  new RegExp(`^${key}:[ \\t]*(.*?)[ \\t]*(?=\\r?$)`, "m");
 
 function unquote(value: string): string {
   if (/^".*"$/.test(value)) {
@@ -14,9 +14,11 @@ function unquote(value: string): string {
   return value;
 }
 
+const plainValue =
+  /^[\p{L}\p{N}_\p{Extended_Pictographic}\p{Regional_Indicator}](?:[\p{L}\p{N}_\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier} .,()&+'-]|\u200d|\ufe0f|\u20e3|[\u{e0020}-\u{e007f}])*$/u;
+
 function quoteIfNeeded(value: string): string {
-  return /^[\p{L}\p{N}_][\p{L}\p{N}_ .,()&+'-]*$/u.test(value) &&
-    !value.endsWith(" ")
+  return plainValue.test(value) && !value.endsWith(" ")
     ? value
     : JSON.stringify(value);
 }

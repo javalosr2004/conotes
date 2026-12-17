@@ -1,0 +1,55 @@
+.menu.icon-picker {
+  width: 292px;
+  max-width: calc(100vw - 16px);
+  padding: 8px;
+}
+
+.icon-picker-field {
+  display: flex;
+  gap: 6px;
+}
+
+.icon-picker-field .field-input {
+  flex: 1;
+  height: 34px;
+  font-size: 13px;
+}
+
+.button.icon-picker-remove {
+  min-height: 34px;
+}
+
+.icon-picker-refused {
+  margin-top: 6px;
+  font-size: 12.5px;
+}
+
+.icon-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.icon-picker-choice {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--hover-time);
+}
+
+.icon-picker-choice:hover,
+.icon-picker-choice[aria-pressed="true"] {
+  background: var(--hover);
+}
+
+.icon-picker-choice:focus-visible {
+  outline-offset: -2px;
+}

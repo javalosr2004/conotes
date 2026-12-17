@@ -181,6 +181,14 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
     reason: z.enum(["trashed", "deleted", "unshared"]),
     keptInTrash: z.boolean(),
   }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("page.links"),
+    pageId: pageIdSchema,
+    links: z.array(
+      z.strictObject({ pageId: pageIdSchema, snippet: z.string().max(400) }),
+    ),
+  }),
   ...chatServerMessageSchemas,
   ...commentServerMessageSchemas,
   ...previewServerMessageSchemas,

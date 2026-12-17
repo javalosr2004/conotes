@@ -74,7 +74,7 @@
   background: var(--hover);
 }
 
-.sidebar-link span {
+.sidebar-link span:not(.page-emoji) {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -91,6 +91,23 @@
 
 .sidebar-section + .sidebar-section {
   margin-top: 14px;
+}
+
+.sidebar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 4px;
+}
+
+.button.icon.sidebar-heading-action {
+  width: 24px;
+  min-height: 24px;
+  color: var(--muted);
+}
+
+.button.icon.sidebar-heading-action:hover {
+  color: var(--ink);
 }
 
 .sidebar-label {
@@ -326,7 +343,8 @@
     min-height: 40px;
   }
 
-  .button.tree-action {
+  .button.tree-action,
+  .button.icon.sidebar-heading-action {
     width: 34px;
     min-height: 34px;
   }

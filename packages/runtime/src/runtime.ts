@@ -223,7 +223,7 @@ export class Runtime {
       case "question.answer":
       case "edit.opened":
       case "edit.refused":
-      case "comment.acted":
+      case "tool.result":
       case "file.result":
         deliverToTurn(this.turns, message, (chatId, text) => {
           this.chats.of(chatId).notes.push(text);
