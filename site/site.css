@@ -342,7 +342,8 @@ code {
   font: 400 clamp(28px, 4vw, 40px) / 1.2 var(--serif);
 }
 
-.way {
+.way,
+.panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   align-items: center;
@@ -351,18 +352,21 @@ code {
   border-top: 1px solid var(--line);
 }
 
-.way h3 {
+.way h3,
+.host h3 {
   margin: 0 0 4px;
   font-size: 18px;
   font-weight: 500;
 }
 
-.way p {
+.way p,
+.host p {
   margin: 0;
   color: var(--soft);
 }
 
-.way p code {
+.way p code,
+.host p code {
   color: var(--ink);
   white-space: nowrap;
 }
@@ -388,9 +392,88 @@ footer .logo .line {
   animation: none;
 }
 
+.host {
+  padding: 28px 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 20px;
+}
+
+.tabs label {
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--soft);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tabs label:hover {
+  color: var(--ink);
+}
+
+.tabs label:has(:checked) {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.tabs label:has(:focus-visible) {
+  outline: 2px solid var(--agent);
+  outline-offset: 2px;
+}
+
+.tabs input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.host .panel {
+  display: none;
+  border-top: 0;
+  padding-bottom: 20px;
+}
+
+.host:has([value="docker"]:checked) .docker,
+.host:has([value="tailscale"]:checked) .tailscale,
+.host:has([value="render"]:checked) .render,
+.host:has([value="fly"]:checked) .fly,
+.host:has([value="railway"]:checked) .railway {
+  display: grid;
+}
+
+.command.deploy {
+  justify-content: space-between;
+  padding: 14px 18px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.command.deploy:hover {
+  border-color: var(--muted);
+}
+
+.host .aside {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.host .aside a {
+  margin-left: 6px;
+}
+
 @media (max-width: 760px) {
   .what,
-  .way {
+  .way,
+  .panel {
     grid-template-columns: 1fr;
   }
 
@@ -399,7 +482,8 @@ footer .logo .line {
     padding-bottom: 64px;
   }
 
-  .way {
+  .way,
+  .panel {
     gap: 16px;
   }
 
@@ -407,20 +491,23 @@ footer .logo .line {
     font-size: 17px;
   }
 
-  .way .command {
+  .way .command,
+  .panel .command {
     flex-wrap: wrap;
     row-gap: 2px;
     padding-top: 8px;
     padding-right: 8px;
   }
 
-  .way .command pre {
+  .way .command pre,
+  .panel .command pre {
     flex-basis: 100%;
     order: 1;
     font-size: 12.5px;
   }
 
-  .way .command button {
+  .way .command button,
+  .panel .command button {
     margin-left: auto;
   }
 }
@@ -432,18 +519,6 @@ footer .logo .line {
 .seen .tagline,
 .seen .start {
   animation: none;
-}
-
-.way .more {
-  display: inline-block;
-  margin-top: 8px;
-  color: var(--ink);
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.way .more:hover {
-  text-decoration: underline;
 }
 
 @media (prefers-reduced-motion: reduce) {

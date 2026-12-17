@@ -156,29 +156,127 @@
           </div>
         </article>
 
-        <article class="way">
+        <article class="host">
           <div class="about">
             <h3>Host a team server</h3>
             <p>
-              On your own server, Docker Compose runs it with HTTPS set up for
-              you. Render, Fly.io, Railway and Tailscale work too.
+              One server holds the team's pages. Each person's agents still run
+              on their own computer.
+            </p>
+          </div>
+          <div class="tabs" role="radiogroup" aria-label="Where to host">
+            <label
+              ><input
+                type="radio"
+                name="host"
+                value="docker"
+                checked
+              />Docker</label
+            >
+            <label
+              ><input
+                type="radio"
+                name="host"
+                value="tailscale"
+              />Tailscale</label
+            >
+            <label
+              ><input type="radio" name="host" value="render" />Render</label
+            >
+            <label><input type="radio" name="host" value="fly" />Fly.io</label>
+            <label
+              ><input type="radio" name="host" value="railway" />Railway</label
+            >
+          </div>
+          <div class="panel docker">
+            <p>
+              On your own server, in a clone of the repository. HTTPS is set up
+              for you, and the logs print a one-time setup link for the owner
+              account.
+            </p>
+            <div class="command">
+              <pre><span class="prompt">$</span> CONOTES_DOMAIN=notes.example.com \
+    docker compose up -d</pre>
+              <button
+                type="button"
+                data-copy="CONOTES_DOMAIN=notes.example.com docker compose up -d"
+              >
+                Copy
+              </button>
+            </div>
+          </div>
+          <div class="panel tailscale">
+            <p>
+              On a computer of yours, reachable over HTTPS from your own devices
+              only. Nothing is open to the internet.
+            </p>
+            <div class="command">
+              <pre><span class="prompt">$</span> tailscale serve --bg 4747
+<span class="prompt">$</span> CONOTES_TRUSTED_PROXY=127.0.0.1 \
+    npx conotes serve --team ~/team-data</pre>
+              <button
+                type="button"
+                data-copy="tailscale serve --bg 4747&#10;CONOTES_TRUSTED_PROXY=127.0.0.1 npx conotes serve --team ~/team-data"
+              >
+                Copy
+              </button>
+            </div>
+          </div>
+          <div class="panel render">
+            <p>
+              One click. Render keeps the data on a disk and makes the setup
+              code: it is <code>CONOTES_SETUP_CODE</code> under Environment, and
+              you open <code>/setup#&lt;code&gt;</code> with it.
             </p>
             <a
-              class="more"
-              href="https://github.com/javalosr2004/conotes#host-a-team-server"
-              >Every way to host it <span aria-hidden="true">→</span></a
+              class="command deploy"
+              href="https://render.com/deploy?repo=https://github.com/javalosr2004/conotes"
+              >Deploy to Render <span aria-hidden="true">→</span></a
             >
           </div>
-          <div class="command">
-            <pre><span class="prompt">$</span> CONOTES_DOMAIN=notes.example.com \
-    docker compose up -d</pre>
-            <button
-              type="button"
-              data-copy="CONOTES_DOMAIN=notes.example.com docker compose up -d"
-            >
-              Copy
-            </button>
+          <div class="panel fly">
+            <p>
+              From a clone of the repository. Fly keeps the data on a volume.
+              Choose the setup code yourself, then open
+              <code>/setup#&lt;code&gt;</code> with it.
+            </p>
+            <div class="command">
+              <pre><span class="prompt">$</span> fly launch --copy-config --no-deploy
+<span class="prompt">$</span> fly secrets set CONOTES_SETUP_CODE=&lt;code&gt;
+<span class="prompt">$</span> fly deploy</pre>
+              <button
+                type="button"
+                data-copy="fly launch --copy-config --no-deploy&#10;fly secrets set CONOTES_SETUP_CODE=&lt;code&gt;&#10;fly deploy"
+              >
+                Copy
+              </button>
+            </div>
           </div>
+          <div class="panel railway">
+            <p>
+              Deploy the repository, add a volume at <code>/data</code>, and set
+              these variables.
+            </p>
+            <div class="command">
+              <pre>
+CONOTES_SETUP_CODE=&lt;a long random code&gt;
+CONOTES_CLIENT_IP_HEADER=X-Real-IP
+CONOTES_PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}</pre>
+              <button
+                type="button"
+                data-copy="CONOTES_SETUP_CODE=&#10;CONOTES_CLIENT_IP_HEADER=X-Real-IP&#10;CONOTES_PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}"
+              >
+                Copy
+              </button>
+            </div>
+          </div>
+          <p class="aside">
+            <code>conotes backup --team</code> copies a server's data while it
+            runs.
+            <a href="https://github.com/javalosr2004/conotes#host-a-team-server"
+              >More on hosting</a
+            >
+          </p>
         </article>
       </section>
     </main>

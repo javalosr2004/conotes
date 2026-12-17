@@ -42,8 +42,10 @@ CONOTES_DOMAIN=notes.example.com docker compose up -d
 
 A new server prints a one-time setup link in its logs. Open it to make the owner account.
 
-- **Tailscale:** run `npx conotes serve --team ~/team-data` with `CONOTES_TRUSTED_PROXY=127.0.0.1`, then `tailscale serve --bg 4747` to serve it over HTTPS to your tailnet only.
-- **Render, Fly.io and Railway:** this repository has `render.yaml`, `fly.toml` and `railway.json`.
+- **Tailscale:** run `tailscale serve --bg 4747`, then `CONOTES_TRUSTED_PROXY=127.0.0.1 npx conotes serve --team ~/team-data`. Only your own devices can reach it, over HTTPS.
+- **Render:** [deploy it in one click](https://render.com/deploy?repo=https://github.com/javalosr2004/conotes). Render makes the setup code; it is `CONOTES_SETUP_CODE` under Environment, and you open `/setup#<code>` with it.
+- **Fly.io:** from a clone, run `fly launch --copy-config --no-deploy`, `fly secrets set CONOTES_SETUP_CODE=<code>` and `fly deploy`, then open `/setup#<code>`.
+- **Railway:** deploy the repository, add a volume at `/data`, and set `CONOTES_SETUP_CODE`, `CONOTES_CLIENT_IP_HEADER=X-Real-IP` and `CONOTES_PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}`.
 - **Backups:** `conotes backup --team <data folder> <backup folder>` copies a server's data while it runs. To restore, start a server on the copy.
 
 ## License
