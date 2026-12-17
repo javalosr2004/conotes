@@ -2,7 +2,8 @@ import {
   runtimeToServerMessageSchema,
   serverToRuntimeMessageSchema,
 } from "./runtimeMessage";
-import { agentChoice, ids, testExamples } from "../testing/examples";
+import { agentChoice, ids, sealed, testExamples } from "../testing/examples";
+import { runtimeStatus } from "../testing/socketExamples";
 import {
   runtimeToServerMessages,
   serverToRuntimeMessages,
@@ -48,6 +49,7 @@ testExamples("runtime to server message", runtimeToServerMessageSchema, {
     { v: 1, type: "mirror.since", seq: 3 },
     { v: 1, type: "mirror.since", seq: 3, epoch: "../seq" },
     { v: 1, type: "runtime.hello", runtimeId: "mac", name: "MacBook" },
+    { v: 1, type: "runtime.hello", runtimeId: "mac", status: runtimeStatus },
     { ...turn, type: "turn.event", event: { type: "text", text: "Hi" } },
     {
       ...turn,
@@ -74,9 +76,8 @@ testExamples("runtime to server message", runtimeToServerMessageSchema, {
       v: 1,
       type: "agent.signInStep",
       agent: "claude-code",
-      step: { kind: "open", url: "file:///etc/passwd", prompt: "Open" },
+      step: { kind: "done" },
     },
-    { v: 1, type: "agent.signInStep", agent: "claude-code", step: {} },
   ],
 });
 
@@ -149,6 +150,7 @@ testExamples("server to runtime message", serverToRuntimeMessageSchema, {
       sha256: "nope",
     },
     { v: 1, type: "agent.signInSecret", agent: "codex", secret: "sk-plain" },
+    { v: 1, type: "agent.signInSecret", agent: "codex", sealed },
     { v: 1, type: "agent.signIn", agent: "Claude Code", methodId: "login" },
   ],
 });

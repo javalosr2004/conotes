@@ -19,7 +19,8 @@ import {
   runtimeChangeSchema,
   runtimeStatusSchema,
 } from "../runtimes/runtimeStatus";
-import { sealedSchema, signInStepSchema } from "../runtimes/pairing";
+import { publicKeySchema } from "../runtimes/pairing";
+import { sealedSchema, signInMethodIdSchema } from "../runtimes/signIn";
 import { roleSchema } from "../accounts/credentials";
 import {
   permissionAnswerMessageSchema,
@@ -105,6 +106,7 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
     ...versionField,
     type: z.literal("runtime.hello"),
     runtimeId: runtimeIdSchema,
+    publicKey: publicKeySchema,
     status: runtimeStatusSchema,
   }),
   z.strictObject({
@@ -205,12 +207,6 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
     requestId: itemIdSchema,
     action: commentActionSchema,
   }),
-  z.strictObject({
-    ...versionField,
-    type: z.literal("agent.signInStep"),
-    agent: agentIdSchema,
-    step: signInStepSchema,
-  }),
 ]);
 
 export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
@@ -294,13 +290,19 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
     ...versionField,
     type: z.literal("agent.signIn"),
     agent: agentIdSchema,
-    methodId: itemIdSchema,
+    methodId: signInMethodIdSchema,
   }),
   z.strictObject({
     ...versionField,
     type: z.literal("agent.signInSecret"),
     agent: agentIdSchema,
+    requestId: z.uuid(),
     sealed: sealedSchema,
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("agent.signInCancel"),
+    agent: agentIdSchema,
   }),
 ]);
 

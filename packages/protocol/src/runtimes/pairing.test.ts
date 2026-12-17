@@ -5,9 +5,8 @@ import {
   pairingStartRequestSchema,
   pairingStartedSchema,
   pairingStateSchema,
-  sealedSchema,
 } from "./pairing";
-import { ids, sealed, secrets, testExamples } from "../testing/examples";
+import { ids, secrets, testExamples } from "../testing/examples";
 
 testExamples("pairing start request", pairingStartRequestSchema, {
   accepts: [{ name: "MacBook", publicKey: secrets.publicKey }],
@@ -76,14 +75,5 @@ testExamples("pairing state", pairingStateSchema, {
     { state: "approved", runtimeId: "mac", workspaceId: ids.workspace },
     { state: "denied" },
     { state: "waiting", token: secrets.token },
-  ],
-});
-
-testExamples("sealed secret", sealedSchema, {
-  accepts: [sealed],
-  rejects: [
-    { ...sealed, data: "" },
-    { ...sealed, iv: "IUK3UvSGjtr24MK3IUK3" },
-    { key: sealed.key, data: sealed.data },
   ],
 });

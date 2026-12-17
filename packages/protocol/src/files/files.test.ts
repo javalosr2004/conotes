@@ -7,7 +7,10 @@ import { historyIndexSchema } from "./historyIndex";
 import { trashItemSchema } from "./trashItem";
 import { turnChangesFileSchema } from "./turnChangesFile";
 import { favoritesFileSchema } from "./favoritesFile";
-import { runtimeSettingsFileSchema } from "./runtimeSettingsFile";
+import {
+  runtimeKeyFileSchema,
+  runtimeSettingsFileSchema,
+} from "./runtimeSettingsFile";
 import { connectionsFileSchema, mirrorStateFileSchema } from "./mirrorFiles";
 import { ids, secrets, testExamples } from "../testing/examples";
 
@@ -252,6 +255,15 @@ testExamples("runtime.json", runtimeSettingsFileSchema, {
     { ...settings, custom: [{ id: "My Agent", name: "x", command: ["x"] }] },
     { ...settings, custom: [{ id: "x", name: "x", command: [] }] },
     { ...settings, secret: "key" },
+  ],
+});
+
+testExamples("runtime-key.json", runtimeKeyFileSchema, {
+  accepts: [{ publicKey: secrets.publicKey, privateKey: secrets.publicKey }],
+  rejects: [
+    { publicKey: secrets.publicKey },
+    { publicKey: "not base64!", privateKey: secrets.publicKey },
+    { publicKey: secrets.publicKey, privateKey: "", token: secrets.token },
   ],
 });
 

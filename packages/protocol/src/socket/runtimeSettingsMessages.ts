@@ -1,14 +1,10 @@
 import { z } from "zod";
-import { agentIdSchema, itemIdSchema, runtimeIdSchema } from "../ids";
+import { agentIdSchema, runtimeIdSchema } from "../ids";
 import {
   runtimeChangeSchema,
   runtimeSummarySchema,
 } from "../runtimes/runtimeStatus";
-import {
-  publicKeySchema,
-  sealedSchema,
-  signInStepSchema,
-} from "../runtimes/pairing";
+import { sealedSchema, signInMethodIdSchema } from "../runtimes/signIn";
 import { versionField } from "./envelope";
 
 const runtimeAddress = { ...versionField, runtimeId: runtimeIdSchema };
@@ -29,13 +25,15 @@ export const runtimeSettingsClientMessageSchemas = [
   z.strictObject({
     ...agentAddress,
     type: z.literal("agent.signIn"),
-    methodId: itemIdSchema,
+    methodId: signInMethodIdSchema,
   }),
   z.strictObject({
     ...agentAddress,
     type: z.literal("agent.signInSecret"),
+    requestId: z.uuid(),
     sealed: sealedSchema,
   }),
+  z.strictObject({ ...agentAddress, type: z.literal("agent.signInCancel") }),
 ] as const;
 
 export const runtimeSettingsServerMessageSchemas = [
@@ -48,11 +46,5 @@ export const runtimeSettingsServerMessageSchemas = [
     ...versionField,
     type: z.literal("runtime.changed"),
     runtime: runtimeSummarySchema,
-  }),
-  z.strictObject({
-    ...agentAddress,
-    type: z.literal("agent.signInStep"),
-    publicKey: publicKeySchema,
-    step: signInStepSchema,
   }),
 ] as const;

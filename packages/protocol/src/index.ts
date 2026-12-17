@@ -102,7 +102,9 @@ export {
   type RuntimeSummary,
 } from "./runtimes/runtimeStatus";
 export {
+  runtimeKeyFileSchema,
   runtimeSettingsFileSchema,
+  type RuntimeKeyFile,
   type RuntimeSettingsFile,
 } from "./files/runtimeSettingsFile";
 export {
@@ -152,17 +154,26 @@ export {
   pairingStartedSchema,
   pairingStateSchema,
   publicKeySchema,
-  sealedSchema,
-  signInStepSchema,
   type PairingApproveRequest,
   type PairingCodeRequest,
   type PairingPreview,
   type PairingStartRequest,
   type PairingStarted,
   type PairingState,
-  type Sealed,
-  type SignInStep,
 } from "./runtimes/pairing";
+export {
+  sealedSchema,
+  signInFieldSchema,
+  signInMethodIdSchema,
+  signInSchema,
+  signInStepSchema,
+  signInValuesSchema,
+  type Sealed,
+  type SignIn,
+  type SignInField,
+  type SignInStep,
+  type SignInValues,
+} from "./runtimes/signIn";
 export { treeEntrySchema, type TreeEntry } from "./socket/treeEntry";
 export {
   clientMessageSchema,

@@ -1,4 +1,4 @@
-import { agentChoice, anchor, ids } from "./examples";
+import { agentChoice, anchor, ids, secrets } from "./examples";
 import { savedEvents } from "./chatExamples";
 
 const chat = { v: 1, chatId: ids.chat };
@@ -31,11 +31,12 @@ export const runtimeStatus = {
       id: "codex",
       name: "Codex",
       state: "needs-sign-in",
-      message: "Run codex login on this computer",
       installable: true,
       custom: false,
       models: [],
       efforts: [],
+      signInMethods: [{ id: "codex-api-key", name: "Use an API key" }],
+      signIn: { methodId: "codex-api-key", step: { kind: "working" } },
     },
     {
       id: "my-agent",
@@ -57,6 +58,7 @@ export const runtimeSummary = {
   online: true,
   shared: false,
   working: 2,
+  publicKey: secrets.publicKey,
 };
 
 const chatSummary = {

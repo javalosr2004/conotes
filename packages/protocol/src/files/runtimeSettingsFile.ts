@@ -20,4 +20,10 @@ export const runtimeSettingsFileSchema = z.strictObject({
   ),
 });
 
+export const runtimeKeyFileSchema = z.strictObject({
+  publicKey: z.base64().min(16).max(1000),
+  privateKey: z.base64().min(16).max(2000),
+});
+
+export type RuntimeKeyFile = z.infer<typeof runtimeKeyFileSchema>;
 export type RuntimeSettingsFile = z.infer<typeof runtimeSettingsFileSchema>;

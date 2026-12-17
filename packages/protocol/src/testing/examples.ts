@@ -45,6 +45,7 @@ export const ids = {
   at: "2026-12-15T10:30:00.000Z",
   invitation: "4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b",
   link: "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c",
+  signInRequest: "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
 };
 
 export const secrets = {

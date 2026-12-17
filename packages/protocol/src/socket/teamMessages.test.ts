@@ -31,14 +31,24 @@ testExamples("members, links and sign-in client message", clientMessageSchema, {
     {
       ...agent,
       type: "agent.signInSecret",
+      requestId: ids.signInRequest,
       sealed: { ...sealed, data: "not base64!" },
     },
     { ...agent, type: "agent.signInSecret", secret: "sk-ant-plain" },
     {
       ...agent,
       type: "agent.signInSecret",
+      requestId: ids.signInRequest,
       sealed: { ...sealed, iv: "AAAA" },
     },
+    { ...agent, type: "agent.signInSecret", sealed },
+    {
+      ...agent,
+      type: "agent.signInSecret",
+      requestId: "r1",
+      sealed,
+    },
+    { v: 1, runtimeId: "mac", type: "agent.signInCancel" },
   ],
 });
 
@@ -88,18 +98,6 @@ testExamples("members, links and sign-in server message", serverMessageSchema, {
       ...agent,
       type: "agent.signInStep",
       step: { kind: "done" },
-    },
-    {
-      ...agent,
-      type: "agent.signInStep",
-      publicKey: secrets.publicKey,
-      step: { kind: "open", url: "javascript:alert(1)", prompt: "Open" },
-    },
-    {
-      ...agent,
-      type: "agent.signInStep",
-      publicKey: secrets.publicKey,
-      step: { kind: "enter", prompt: "Paste the code" },
     },
   ],
 });

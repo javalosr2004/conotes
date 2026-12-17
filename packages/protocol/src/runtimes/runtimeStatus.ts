@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { agentIdSchema, runtimeIdSchema, userIdSchema } from "../ids";
+import { publicKeySchema } from "./pairing";
+import { signInSchema } from "./signIn";
 
 const nameSchema = z.string().trim().min(1).max(200);
 const configValueSchema = z.string().min(1).max(200);
@@ -36,6 +38,7 @@ export const agentStatusSchema = z.strictObject({
   defaultModel: configValueSchema.optional(),
   efforts: z.array(configChoiceSchema),
   signInMethods: z.array(configChoiceSchema).optional(),
+  signIn: signInSchema.optional(),
 });
 
 export const runtimeStatusSchema = z.strictObject({
@@ -59,6 +62,7 @@ export const runtimeSummarySchema = runtimeStatusSchema.extend({
   online: z.boolean(),
   shared: z.boolean(),
   working: z.int().nonnegative(),
+  publicKey: publicKeySchema,
 });
 
 export const agentChoiceSchema = z.strictObject({

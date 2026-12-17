@@ -67,3 +67,4 @@ export {
 } from "./anchors/anchorText";
 export type { DocText, Range } from "./anchors/anchorText";
 export { artifactsShownInline, shownInline } from "./markdown/inlineArtifacts";
+export { openSealed, sealSecret } from "./secrets/sealedSecret";

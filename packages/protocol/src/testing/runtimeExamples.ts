@@ -1,11 +1,17 @@
-import { agentChoice, anchor, ids, sealed } from "./examples";
+import { agentChoice, anchor, ids, sealed, secrets } from "./examples";
 import { runtimeStatus as status } from "./socketExamples";
 
 const turn = { v: 1, chatId: ids.chat, turnId: ids.turn };
 const edit = { ...turn, editId: "e2" };
 const by = { chatId: ids.chat, turnId: ids.turn, editId: "e1" };
 export const runtimeToServerMessages = [
-  { v: 1, type: "runtime.hello", runtimeId: "mac", status },
+  {
+    v: 1,
+    type: "runtime.hello",
+    runtimeId: "mac",
+    publicKey: secrets.publicKey,
+    status,
+  },
   {
     v: 1,
     type: "runtime.status",
@@ -117,22 +123,6 @@ export const runtimeToServerMessages = [
     requestId: "c3",
     action: { kind: "resolve", threadId: ids.thread },
   },
-  {
-    v: 1,
-    type: "agent.signInStep",
-    agent: "claude-code",
-    step: {
-      kind: "open",
-      url: "https://github.com/login/device",
-      prompt: "Enter WDJB-MJHT on the page that opens",
-    },
-  },
-  {
-    v: 1,
-    type: "agent.signInStep",
-    agent: "codex",
-    step: { kind: "failed", error: "The code expired" },
-  },
 ];
 
 export const serverToRuntimeMessages = [
@@ -235,5 +225,12 @@ export const serverToRuntimeMessages = [
     paths: ["Roadmap.md", "Roadmap/demo.mp4"],
   },
   { v: 1, type: "agent.signIn", agent: "claude-code", methodId: "login" },
-  { v: 1, type: "agent.signInSecret", agent: "claude-code", sealed },
+  {
+    v: 1,
+    type: "agent.signInSecret",
+    agent: "claude-code",
+    requestId: ids.signInRequest,
+    sealed,
+  },
+  { v: 1, type: "agent.signInCancel", agent: "claude-code" },
 ];

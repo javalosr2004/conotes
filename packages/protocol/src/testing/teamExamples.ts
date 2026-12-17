@@ -27,7 +27,13 @@ export const teamClientMessages = [
   { v: 1, type: "runtime.share", runtimeId: "mac", shared: true },
   { v: 1, type: "runtime.forget", runtimeId: "mac" },
   { ...agent, type: "agent.signIn", methodId: "claude-login" },
-  { ...agent, type: "agent.signInSecret", sealed },
+  {
+    ...agent,
+    type: "agent.signInSecret",
+    requestId: ids.signInRequest,
+    sealed,
+  },
+  { ...agent, type: "agent.signInCancel" },
 ];
 
 export const teamServerMessages = [
@@ -72,21 +78,5 @@ export const teamServerMessages = [
     type: "myAccess.changed",
     role: null,
     pages: [{ pageId: ids.page, role: "commenter" }],
-  },
-  {
-    ...agent,
-    type: "agent.signInStep",
-    publicKey: secrets.publicKey,
-    step: {
-      kind: "enter",
-      url: "https://claude.ai/oauth/authorize?code=true",
-      prompt: "Paste the code you get after signing in",
-    },
-  },
-  {
-    ...agent,
-    type: "agent.signInStep",
-    publicKey: secrets.publicKey,
-    step: { kind: "done" },
   },
 ];
