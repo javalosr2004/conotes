@@ -233,6 +233,23 @@ test("a mention typed into a page tells the person mentioned", async () => {
   await ana.pushUntilConfirmed();
   await host.idle();
   assert.equal(inbox(bo).items.length, 1);
+  for (let round = 0; round < 2; round += 1) {
+    const typed = ana.editor();
+    const end = typed.doc.content.size - 1;
+    ana.state = typed.apply(typed.tr.delete(end - 4, end));
+    await ana.pushUntilConfirmed();
+    const removed = ana.editor();
+    ana.state = removed.apply(
+      removed.tr.insert(
+        removed.doc.content.size - 1,
+        schema.text(" @Bo", [link]),
+      ),
+    );
+    await ana.pushUntilConfirmed();
+  }
+  await host.idle();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(inbox(bo).items.length, 1);
   await host.close();
 });
 
@@ -308,6 +325,36 @@ test("the time someone first came is kept across a restart", async () => {
   await again.joined;
   await second.close();
   assert.deepEqual(await inboxOnDisk(folder), before);
+});
+
+test("marking a page seen says the same about a page someone cannot open as about none", async () => {
+  const opened: { host: WorkspaceHost | null } = { host: null };
+  const { host, bo } = await open((userId) => {
+    if (userId !== "bo") return ownerAccess;
+    const pageId =
+      opened.host === null ? null : pageIdAt(opened.host, "Plan.md");
+    return {
+      role: null,
+      pages: pageId === null ? [] : [{ pageId, role: "viewer" }],
+    };
+  }, opened);
+  const refusal = async (pageId: string): Promise<unknown> => {
+    try {
+      await bo.request({
+        v: 1,
+        type: "seen.mark",
+        target: { kind: "page", pageId },
+      });
+    } catch (error) {
+      return error instanceof Error ? error.message : error;
+    }
+    return null;
+  };
+  const hidden = await refusal(pageIdAt(host, "Secret.md"));
+  assert.notEqual(hidden, null);
+  assert.equal(hidden, await refusal(randomUUID()));
+  assert.equal(await refusal(pageIdAt(host, "Plan.md")), null);
+  await host.close();
 });
 
 test("seen marks only pages that exist and forget pages that are gone", async () => {

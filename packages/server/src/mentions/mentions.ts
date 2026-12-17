@@ -72,6 +72,7 @@ interface LastStart {
 
 export class Mentions {
   private readonly lastOnPage = new Map<string, LastStart>();
+  private readonly toldOnPage = new Map<string, number>();
   private readonly perPerson = new RateLimit(
     mentionTurnsPerPerson,
     mentionTurnsWindowMs,
@@ -187,6 +188,8 @@ export class Mentions {
       if (mention.target.kind === "person") {
         if (mention.target.id === origin.userId && origin.turn === null)
           continue;
+        if (!this.newlyTold(`${pageId}:${mention.target.id}:${origin.userId}`))
+          continue;
         await this.notify(
           mention.target.id,
           "mention",
@@ -245,6 +248,16 @@ export class Mentions {
     }
   }
 
+  private newlyTold(key: string): boolean {
+    const now = Date.now();
+    for (const [known, at] of this.toldOnPage) {
+      if (now - at >= pageMentionCooldownMs) this.toldOnPage.delete(known);
+    }
+    if (this.toldOnPage.has(key)) return false;
+    this.toldOnPage.set(key, now);
+    return true;
+  }
+
   private busyOnPage(key: string): boolean {
     const last = this.lastOnPage.get(key);
     if (last === undefined) return false;
@@ -277,7 +290,10 @@ export class Mentions {
       await this.stopChain(origin.turn, name, handoffs, where);
       return;
     }
-    const key = where.threadId === null ? `${where.pageId}:${agent}` : null;
+    const key =
+      where.threadId === null
+        ? `${where.pageId}:${agent}:${origin.userId}`
+        : null;
     if (key !== null && this.busyOnPage(key)) return;
     if (!this.perPerson.allow(origin.userId)) return;
     const chatId = randomUUID();

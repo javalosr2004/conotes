@@ -174,7 +174,7 @@ export class Jobs {
     hops = 0,
   ): Promise<void> {
     if (message.type === "job.create") {
-      await this.create(userId, message, hops);
+      await this.create(userId, message);
       return;
     }
     const job = this.jobs.get(message.jobId);
@@ -205,7 +205,7 @@ export class Jobs {
         this.mayManage(userId);
         await this.run(job, message.turnId, {
           kind: "job",
-          ...this.runOf(job, Math.max(hops, job.file.hops ?? 0)),
+          ...this.runOf(job, hops),
           scheduledFor: null,
         });
         return;
@@ -218,7 +218,6 @@ export class Jobs {
   private async create(
     userId: string,
     message: Extract<JobRequest, { type: "job.create" }>,
-    hops: number,
   ): Promise<void> {
     const known = this.jobs.get(message.jobId);
     if (known !== undefined) {
@@ -256,7 +255,6 @@ export class Jobs {
       paused: false,
       webhook: null,
       since: this.now(),
-      ...(hops > 0 ? { hops } : {}),
     };
     const job: Job = { file, nextAt: null };
     this.jobs.set(file.id, job);
@@ -346,7 +344,7 @@ export class Jobs {
 
   private runOf(
     job: Job,
-    hops = job.file.hops ?? 0,
+    hops = 0,
   ): { jobId: string; job: string; prompt: string; hops?: number } {
     const { id, name, prompt } = job.file;
     return { jobId: id, job: name, prompt, ...(hops > 0 ? { hops } : {}) };

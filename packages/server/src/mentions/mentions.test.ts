@@ -27,7 +27,10 @@ async function open(agentHandoffs = 10): Promise<{
   const folder = await makeWorkspace({ "Plan.md": "Plan for the week\n" });
   const host = await WorkspaceHost.open(folder, {
     ...never,
-    people: () => [{ userId: "ana", name: "Ana" }],
+    people: () => [
+      { userId: "ana", name: "Ana" },
+      { userId: "bo", name: "Bo" },
+    ],
   });
   const ana = new TestClient(host, "ana-tab", "Ana", "ana");
   await ana.joined;
@@ -253,7 +256,11 @@ test("a computer that allows no handoffs starts no agent from another agent", as
   assert.match(note.body, /0 agents in a row/);
   await makeJob(ana);
   await callTool(runtime, start, "run_job", { job: "Digest" });
-  await host.idle();
+  const refused = await runtime.waitFor(
+    "tool.result",
+    (message) => message.isError,
+  );
+  assert.match(refused.text, /0 agents in a row/);
   assert.equal(starts(runtime).length, 1);
   await host.close();
 });
@@ -293,7 +300,9 @@ function mentionAtStart(ana: TestClient, id: string): Promise<void> {
     href: `mention:agent/${id}`,
     title: null,
   });
-  ana.state = state.apply(state.tr.insert(1, schema.text(`@${id} `, [link])));
+  ana.state = state.apply(
+    state.tr.insert(1, [schema.text(`@${id}`, [link]), schema.text(" ")]),
+  );
   return ana.pushUntilConfirmed();
 }
 
@@ -364,5 +373,54 @@ test("a comment sent to an agent that also mentions it starts one turn", async (
   await host.idle();
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(starts(runtime).length, 1);
+  await host.close();
+});
+
+test("a job an agent creates still runs when a person starts it, even when agents may not hand off", async () => {
+  const { host, ana, runtime, pageId } = await open(0);
+  await commentOn(ana, pageId, `${mentionMarkdown("fake", agent("fake"))} go`);
+  const start = await runtime.waitFor("turn.start");
+  await callTool(runtime, start, "create_job", {
+    name: "Later",
+    instructions: "Sum up the plan later.",
+  });
+  const job = await eventually(() =>
+    ana.of("job.changed").find((message) => message.job.name === "Later"),
+  );
+  await ana.request({
+    v: 1,
+    type: "job.runNow",
+    jobId: job.job.id,
+    turnId: randomUUID(),
+  });
+  await runtime.waitFor(
+    "turn.start",
+    (message) => message.input.kind === "job",
+  );
+  await host.close();
+});
+
+test("one person's page mention does not hold back another person's", async () => {
+  const { host, ana, runtime, pageId } = await open();
+  const bo = new TestClient(host, "bo-tab", "Bo", "bo");
+  await bo.joined;
+  const boRuntime = await FakeRuntime.attach(
+    host,
+    { userId: "bo", name: "Bo" },
+    "bo-computer",
+    {
+      ...fakeRuntimeStatus,
+      agents: fakeRuntimeStatus.agents.flatMap((base) =>
+        agents.map((id) => ({ ...base, id, name: id })),
+      ),
+    },
+  );
+  await ana.open(pageId);
+  await mentionAtStart(ana, "other");
+  await runtime.waitFor("turn.start");
+  await bo.open(pageId);
+  await mentionAtStart(bo, "other");
+  const started = await boRuntime.waitFor("turn.start");
+  assert.equal(started.startedBy.userId, "bo");
   await host.close();
 });

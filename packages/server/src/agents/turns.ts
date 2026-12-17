@@ -108,6 +108,7 @@ export class Turns {
       throw new RequestError("not-found", "No such chat");
     }
     if (state.turns.some((turn) => turn.turnId === turnId)) return;
+    this.mayHandOff(state.agent.runtimeId, trigger);
     const events: SavedChatEvent[] = [
       {
         type: "turn.queued",
@@ -118,9 +119,7 @@ export class Turns {
         trigger,
       },
     ];
-    const tooMany =
-      this.tooManyWaiting(state.agent.runtimeId, startedBy) ??
-      this.tooManyHandoffs(state.agent.runtimeId, trigger);
+    const tooMany = this.tooManyWaiting(state.agent.runtimeId, startedBy);
     if (tooMany !== null) {
       events.push({ type: "turn.failed", turnId, at: now(), error: tooMany });
     }
@@ -282,14 +281,14 @@ export class Turns {
     if (failed) void this.kick();
   }
 
-  private tooManyHandoffs(
-    runtimeId: string,
-    trigger: TurnTrigger,
-  ): string | null {
+  private mayHandOff(runtimeId: string, trigger: TurnTrigger): void {
     const handoffs = handoffsAllowed(this.context, runtimeId);
-    return hopsOf(trigger) > handoffs
-      ? `Not started: ${handedTooFar(handoffs)}`
-      : null;
+    if (hopsOf(trigger) > handoffs) {
+      throw new RequestError(
+        "forbidden",
+        `Not started: ${handedTooFar(handoffs)}`,
+      );
+    }
   }
 
   private tooManyWaiting(runtimeId: string, startedBy: string): string | null {

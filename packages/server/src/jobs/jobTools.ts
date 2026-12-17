@@ -93,12 +93,9 @@ export function jobTools(
     turn: RunningTurn,
     decide: (own: readonly JobFile[]) => JobPlan,
     done: (job: JobView) => string,
+    hops = 0,
   ): Promise<string> => {
-    const [job] = await jobs.act(
-      turn.startedBy.userId,
-      decide,
-      hopsAfter(turn),
-    );
+    const [job] = await jobs.act(turn.startedBy.userId, decide, hops);
     if (job === undefined) throw new RequestError("not-found", "No such job");
     return done(job);
   };
@@ -170,6 +167,7 @@ export function jobTools(
         },
         (job) =>
           `Started a run of ${job.name}. It shows in its chat “${job.name}”.`,
+        hopsAfter(turn),
       ),
     ),
     delete_job: handleTool(
