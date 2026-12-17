@@ -1,7 +1,30 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import type { Plugin } from "vite";
+
+function bundledPackages(): Plugin {
+  return {
+    name: "bundled-packages",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      const files = Object.values(bundle).flatMap((output) =>
+        output.type === "chunk"
+          ? output.moduleIds
+          : output.originalFileNames.map((name) => `${process.cwd()}/${name}`),
+      );
+      const packages = [
+        ...new Set(files.filter((file) => file.includes("/node_modules/"))),
+      ];
+      this.emitFile({
+        type: "asset",
+        fileName: ".bundled-packages.json",
+        source: JSON.stringify(packages),
+      });
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), bundledPackages()],
   build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 1024 },
 });

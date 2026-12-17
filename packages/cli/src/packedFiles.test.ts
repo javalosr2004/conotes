@@ -13,7 +13,7 @@ function pathsIn(value: unknown): string[] {
   return Object.values(value).flatMap(pathsIn);
 }
 
-test("the npm package builds before packing and holds only the bundle, the web app, its license and package.json", async () => {
+test("the npm package builds before packing and holds only the bundle, the web app, its licenses and package.json", async () => {
   const manifest = await readFile(join(packageFolder, "package.json"), "utf8");
   assert.match(manifest, /"prepack": "[^"]*\bbuild\b/);
   const folder = await mkdtemp(join(tmpdir(), "conotes-pack-"));
@@ -23,6 +23,8 @@ test("the npm package builds before packing and holds only the bundle, the web a
     }
     for (const path of [
       "dist/conotes.mjs",
+      "dist/app.mjs",
+      "dist/THIRD_PARTY_LICENSES",
       "dist/web/index.html",
       "dist/web/assets/app.js",
       "src/bin.ts",
@@ -39,6 +41,8 @@ test("the npm package builds before packing and holds only the bundle, the web a
     const files = pathsIn(JSON.parse(stdout)).sort();
     assert.deepEqual(files, [
       "LICENSE",
+      "dist/THIRD_PARTY_LICENSES",
+      "dist/app.mjs",
       "dist/conotes.mjs",
       "dist/web/assets/app.js",
       "dist/web/index.html",
