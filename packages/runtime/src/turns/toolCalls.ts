@@ -16,6 +16,7 @@ export interface ToolState {
   title: string;
   kind: StepKind;
   paths: string[];
+  name: string | null;
   rawInput: Record<string, unknown>;
   diffs: TextDiff[];
   conotes: ConotesTool | null;
@@ -23,7 +24,7 @@ export interface ToolState {
 }
 
 const conotesToolPattern =
-  /(?:^|[^a-z])conotes(?:__|: | - |\.|_)(edit_start|edit_end|ask|comment|show)\b/i;
+  /^(?:mcp__)?conotes(?:__|: | - |\.|_)(edit_start|edit_end|ask|comment|show)$/i;
 const pathFields = ["file_path", "path", "notebook_path"];
 
 function record(value: unknown): Record<string, unknown> {
@@ -49,21 +50,23 @@ export function workspacePath(folder: string, path: string): string | null {
   return inside.split(sep).join("/");
 }
 
-function conotesToolOf(call: ToolCall | ToolCallUpdate): ConotesTool | null {
-  for (const label of [call.name, call.title]) {
-    const match = conotesToolPattern.exec(label ?? "");
-    const tool = match?.[1]?.toLowerCase();
-    if (
-      tool === "edit_start" ||
-      tool === "edit_end" ||
-      tool === "ask" ||
-      tool === "comment" ||
-      tool === "show"
-    ) {
-      return tool;
-    }
-  }
-  return null;
+function toolNameOf(call: ToolCall | ToolCallUpdate): string | null {
+  if (call.name) return call.name;
+  const meta = record(record(call._meta).claudeCode);
+  return typeof meta.toolName === "string" && meta.toolName !== ""
+    ? meta.toolName
+    : null;
+}
+
+function conotesToolOf(name: string | null): ConotesTool | null {
+  const tool = conotesToolPattern.exec(name ?? "")?.[1]?.toLowerCase();
+  return tool === "edit_start" ||
+    tool === "edit_end" ||
+    tool === "ask" ||
+    tool === "comment" ||
+    tool === "show"
+    ? tool
+    : null;
 }
 
 function pathsOf(
@@ -114,14 +117,16 @@ function titleOf(title: string | null | undefined, fallback: string): string {
 
 export function startTool(folder: string, call: ToolCall): ToolState {
   const rawInput = record(call.rawInput);
+  const name = toolNameOf(call);
   return {
     id: call.toolCallId,
     title: titleOf(call.title, "Tool"),
     kind: stepKindSchema.catch("other").parse(call.kind ?? "other"),
     ...pathsOf(folder, call, rawInput),
+    name,
     rawInput,
     diffs: diffsOf(call, rawInput),
-    conotes: conotesToolOf(call),
+    conotes: conotesToolOf(name),
   };
 }
 
@@ -135,6 +140,7 @@ export function updateTool(
       ? state.rawInput
       : { ...state.rawInput, ...record(update.rawInput) };
   const { paths, outside } = pathsOf(folder, update, rawInput);
+  const name = state.name ?? toolNameOf(update);
   return {
     ...state,
     title: titleOf(update.title, state.title),
@@ -145,7 +151,8 @@ export function updateTool(
     paths: [...new Set([...state.paths, ...paths])].slice(0, 100),
     rawInput,
     diffs: [...state.diffs, ...diffsOf(update, rawInput)],
-    conotes: state.conotes ?? conotesToolOf(update),
+    name,
+    conotes: state.conotes ?? conotesToolOf(name),
     outside: state.outside || outside,
   };
 }

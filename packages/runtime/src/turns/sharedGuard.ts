@@ -39,8 +39,13 @@ async function allInside(folder: string, tool: ToolState): Promise<boolean> {
   return true;
 }
 
+function isGrep(tool: ToolState): boolean {
+  return tool.name === null ? /^grep\b/.test(tool.title) : tool.name === "Grep";
+}
+
 function patternEscapes(tool: ToolState): boolean {
-  return ["pattern", "glob"].some((name) => {
+  const roots = isGrep(tool) ? ["glob"] : ["pattern", "glob"];
+  return roots.some((name) => {
     const value = tool.rawInput[name];
     return (
       typeof value === "string" &&

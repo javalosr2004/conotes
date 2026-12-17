@@ -40,7 +40,18 @@ test("on a shared computer, reads and edits inside the person's mirror are allow
     { kind: "read", locations: [{ path: join(folder, "Plan.md") }] },
     { kind: "edit", locations: [{ path: join(folder, "Projects/New.md") }] },
     { kind: "search", rawInput: { pattern: "Plan", path: folder } },
-    { kind: "other", title: "mcp__conotes__show" },
+    { kind: "search", name: "Grep", rawInput: { pattern: "/hooks/" } },
+    {
+      kind: "search",
+      title: 'grep "/hooks/"',
+      rawInput: { pattern: "/hooks/" },
+    },
+    { kind: "other", title: "Show", name: "mcp__conotes__show" },
+    {
+      kind: "other",
+      title: "Show",
+      _meta: { claudeCode: { toolName: "mcp__conotes__show" } },
+    },
   ];
   for (const call of allowed) {
     assert.equal(await refusal(folder, call), null, JSON.stringify(call));
@@ -51,7 +62,23 @@ test("on a shared computer, everything else is refused with a reason", async () 
   const { folder, owner } = await mirrorBesideOwner();
   const cases: [Partial<ToolCall>, string][] = [
     [{ kind: "execute", title: "ls ~" }, "running commands"],
-    [{ kind: "execute", title: "mcp__conotes__show" }, "running commands"],
+    [
+      { kind: "execute", title: "Show", name: "mcp__conotes__show" },
+      "running commands",
+    ],
+    [
+      { kind: "other", title: "mcp__conotes__show" },
+      "tools other than CoNotes",
+    ],
+    [
+      {
+        kind: "other",
+        title: "Load skill: conotes__show",
+        name: "Skill",
+        rawInput: { skill: "conotes__show" },
+      },
+      "tools other than CoNotes",
+    ],
     [
       { kind: "fetch", title: "Fetch https://example.com" },
       "using the network",
@@ -82,6 +109,18 @@ test("on a shared computer, everything else is refused with a reason", async () 
     [{ kind: "read" }, "files it does not name"],
     [
       { kind: "search", rawInput: { pattern: "/etc/**" } },
+      "files outside your workspace",
+    ],
+    [
+      { kind: "search", name: "Glob", rawInput: { pattern: "/etc/**" } },
+      "files outside your workspace",
+    ],
+    [
+      {
+        kind: "search",
+        name: "Grep",
+        rawInput: { pattern: "x", glob: "/etc/*" },
+      },
       "files outside your workspace",
     ],
     [{ kind: "think" }, "steps it cannot check"],
