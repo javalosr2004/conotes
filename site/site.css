@@ -111,30 +111,23 @@ code {
 .wordmark .half > span {
   display: block;
   white-space: nowrap;
+  animation: out 0.8s var(--glide) 0.55s backwards;
 }
 
 .wordmark .co > span {
   padding-right: 0.05em;
-  animation: out-left 0.8s var(--glide) 0.55s backwards;
+  --from: 100%;
 }
 
 .wordmark .otes > span {
   padding-left: 0.05em;
   padding-right: 0.06em;
-  animation: out-right 0.8s var(--glide) 0.55s backwards;
+  --from: -100%;
 }
 
-@keyframes out-left {
+@keyframes out {
   from {
-    transform: translateX(100%);
-    opacity: 0;
-    filter: blur(3px);
-  }
-}
-
-@keyframes out-right {
-  from {
-    transform: translateX(-100%);
+    transform: translateX(var(--from));
     opacity: 0;
     filter: blur(3px);
   }
@@ -252,17 +245,11 @@ code {
 .headline .w {
   --at: calc(var(--start) + var(--i, 0) * var(--step));
   position: relative;
-  animation: typed 1ms var(--at) backwards;
+  animation: appear 1ms var(--at) backwards;
 }
 
 .headline .agent .w {
-  animation: typed 0.2s ease-out var(--at) backwards;
-}
-
-@keyframes typed {
-  from {
-    opacity: 0;
-  }
+  animation: appear 0.2s ease-out var(--at) backwards;
 }
 
 .headline .w::before,
@@ -283,6 +270,16 @@ code {
   from,
   to {
     opacity: 1;
+  }
+}
+
+.headline .w:last-child::after {
+  animation: blink 1.06s steps(1) 3s infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
   }
 }
 
@@ -783,6 +780,10 @@ footer .logo .line {
 .seen .start,
 .seen .shot {
   animation: none;
+}
+
+.seen .headline .w:last-child::after {
+  animation: blink 1.06s steps(1) 1s infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

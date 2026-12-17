@@ -467,15 +467,30 @@
         }
         return copy.textContent.trim();
       };
+      const copied = async (text) => {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch {
+          const field = document.createElement("textarea");
+          field.value = text;
+          field.setAttribute("readonly", "");
+          field.style.position = "fixed";
+          field.style.opacity = "0";
+          document.body.append(field);
+          field.select();
+          const done = document.execCommand("copy");
+          field.remove();
+          return done;
+        }
+      };
       const template = document.getElementById("copy-button");
       for (const pre of document.querySelectorAll(".command pre")) {
         const button = template.content.firstElementChild.cloneNode(true);
         pre.after(button);
         let timer;
         button.addEventListener("click", async () => {
-          try {
-            await navigator.clipboard.writeText(commandText(pre));
-          } catch {
+          if (!(await copied(commandText(pre)))) {
             getSelection().selectAllChildren(pre);
             announce("Selected. Copy it with your keyboard.");
             return;
