@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { chromium } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { agentStates } from "./support/agentStates";
+import { jobStates } from "./support/jobStates";
 import { fileSlug, newRunFolder } from "./support/evidence";
 import { screenFor, screens } from "./support/screens";
 import { signInStates } from "./support/signInStates";
@@ -79,6 +80,7 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await page.getByRole("listbox", { name: "Insert block" }).waitFor();
   },
   ...agentStates,
+  ...jobStates,
   ...signInStates,
   trash: async (page) => {
     await showSidebar(page);

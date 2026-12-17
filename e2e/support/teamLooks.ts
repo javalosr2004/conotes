@@ -1,7 +1,9 @@
 import type { Browser, Page } from "@playwright/test";
 import type { Team } from "./startTeam";
+import { openChatPanel, sidePanel } from "./jobSteps";
 import {
   createInvitation,
+  fillAccount,
   createViewLink,
   newPage,
   newTeamspace,
@@ -84,6 +86,54 @@ export const teamLooks: Record<string, TeamLook> = {
     await showSidebar(owner);
     await owner.getByRole("button", { name: "Computers" }).click();
     await owner.getByRole("dialog", { name: "Computers" }).waitFor();
+    return owner;
+  },
+  "team-shared": async (owner, team, browser) => {
+    await ownerWithPage(owner, team);
+    await pairComputer(owner, team, "Studio");
+    await showSidebar(owner);
+    await owner.getByRole("button", { name: "Computers" }).click();
+    await owner.getByRole("switch", { name: /^Share / }).click();
+    await owner.keyboard.press("Escape");
+    const invitation = await createInvitation(await openShare(owner));
+    await owner.keyboard.press("Escape");
+    const member = await openContextPage(
+      browser,
+      owner.viewportSize() ?? { width: 1440, height: 900 },
+    );
+    await member.goto(invitation);
+    await fillAccount(member, {
+      name: "Ben Ito",
+      email: "ben@example.com",
+      password: "another long one",
+    });
+    await member
+      .getByRole("button", { name: "Create account and join" })
+      .click();
+    await showSidebar(member);
+    await member.getByRole("button", { name: "Computers" }).click();
+    await member.getByRole("heading", { name: "Shared with you" }).waitFor();
+    return member;
+  },
+  "team-waiting": async (owner, team) => {
+    await ownerWithPage(owner, team);
+    const computer = await pairComputer(owner, team, "Studio");
+    if ((owner.viewportSize()?.width ?? 1440) < 760) {
+      await owner.keyboard.press("Escape");
+    }
+    await openChatPanel(owner);
+    const composer = sidePanel(owner).getByRole("textbox", {
+      name: /^Message/,
+    });
+    await composer.fill("Say hello");
+    await composer.press("Enter");
+    await sidePanel(owner).getByText("Here is a streamed reply.").waitFor();
+    await computer.close();
+    await composer.fill("Say hello while it is off");
+    await composer.press("Enter");
+    await sidePanel(owner)
+      .getByText(/^Waiting for /)
+      .waitFor();
     return owner;
   },
   "team-guest": async (owner, team, browser) => {

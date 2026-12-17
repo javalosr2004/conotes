@@ -41,9 +41,11 @@ export function ComputersDialog(): ReactElement {
         </p>
         {mine.length === 0 ? (
           <p className="modal-empty">
-            No computer is connected. Run <code>npx conotes</code> on your
-            computer, or <code>conotes connect</code> to pair one with this
-            server.
+            {shared.length === 0
+              ? "No computer is connected. "
+              : "You have not connected a computer of your own. "}
+            Run <code>npx conotes</code> on your computer, or{" "}
+            <code>conotes connect</code> to pair one with this server.
           </p>
         ) : (
           mine.map((runtime) => (
