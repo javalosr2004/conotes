@@ -20,6 +20,7 @@ import {
 } from "./agentContext";
 import type { AgentContext, PageRef, RunningTurn } from "./agentContext";
 import type { MirrorOwner } from "../mirror/mirrorFeed";
+import { sha256Of } from "../mirror/mirrorIndex";
 import { now } from "../chats/chatBook";
 import { findText } from "./docText";
 import type { Range } from "./docText";
@@ -36,6 +37,13 @@ type FileResult = Extract<
 >["result"];
 
 const runtimeUserId = "runtime";
+
+function baseOf(message: Of<"file.changed">): string | null | undefined {
+  if (message.baseSha256 !== undefined) return message.baseSha256;
+  return typeof message.before === "string"
+    ? sha256Of(message.before)
+    : message.before;
+}
 
 export class AgentWrites {
   constructor(
@@ -138,7 +146,12 @@ export class AgentWrites {
           mirror === null ? "folder" : "mirror",
         );
       } else if (mirror !== null) {
-        await this.context.mirrors.materialize(message.path, message.content);
+        await this.context.mirrors.takeIn(
+          mirror.runtimeId,
+          message.path,
+          message.content,
+          baseOf(message),
+        );
       }
       await this.context.rescan();
     }
@@ -312,12 +325,18 @@ export class AgentWrites {
       );
       turn.touched.add(page.pageId);
     } else {
-      if (mirror !== null) {
-        await this.context.mirrors.materialize(message.path, message.content);
-      }
+      const written =
+        mirror === null
+          ? message.path
+          : await this.context.mirrors.takeIn(
+              mirror.runtimeId,
+              message.path,
+              message.content,
+              baseOf(message),
+            );
       this.changes.fileChanged(turn.turnId, editId, {
-        path: message.path,
-        before: message.before,
+        path: written,
+        before: written === message.path ? message.before : null,
         after: message.content,
       });
       await this.context.rescan();

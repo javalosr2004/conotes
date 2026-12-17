@@ -75,12 +75,15 @@ function fileUrl(connection: Connection, path: string): string {
 async function fileRequest(
   connection: Connection,
   path: string,
-  body?: Buffer,
+  upload?: { bytes: Buffer; base: string | null },
 ): Promise<Buffer> {
   const response = await fetch(fileUrl(connection, path), {
-    method: body === undefined ? "GET" : "PUT",
-    headers: { Authorization: `Bearer ${connection.token}` },
-    ...(body === undefined ? {} : { body }),
+    method: upload === undefined ? "GET" : "PUT",
+    headers: {
+      Authorization: `Bearer ${connection.token}`,
+      ...(upload?.base == null ? {} : { "X-CoNotes-Base": upload.base }),
+    },
+    ...(upload === undefined ? {} : { body: upload.bytes }),
   });
   if (!response.ok) {
     throw new Error(`${path}: the server answered ${String(response.status)}`);
@@ -117,8 +120,8 @@ export async function connect(
     ),
     send,
     fetchFile: (path) => fileRequest(connection, path),
-    uploadFile: async (path, bytes) => {
-      await fileRequest(connection, path, bytes);
+    uploadFile: async (path, bytes, base) => {
+      await fileRequest(connection, path, { bytes, base });
     },
     ...(options.settleMs === undefined ? {} : { settleMs: options.settleMs }),
   });

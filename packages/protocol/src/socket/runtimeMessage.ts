@@ -125,6 +125,7 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
     baseVersion: z.int().nonnegative().nullable(),
     content: z.string(),
     before: z.string().nullable().optional(),
+    baseSha256: sha256Schema.nullable().optional(),
     ...fileBy,
   }),
   z.strictObject({

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -8,10 +8,12 @@ import {
   eventually,
   member,
   pairComputer,
+  runtimeSeen,
   startRemoteTeam,
   teamTab,
 } from "./testing/remoteTeam";
 import type { Computer, RemoteTeam } from "./testing/remoteTeam";
+import { rawComputer } from "./testing/rawSocket";
 
 const files = {
   "Plan.md": "# Plan\n\nFirst line.\n\nSecond line.\n",
@@ -147,9 +149,12 @@ test("offline edits never overwrite newer server changes", async () => {
     plan.replace("First line.", "First line, by Bea."),
   );
   await writeFile(join(bea.mirror.folder, "notes.txt"), "Bea's notes\n");
+  await writeFile(join(bea.mirror.folder, "photo.png"), Buffer.from([0, 66]));
   await eventually(
-    async () => (await onServer(team, "notes.txt")) === "Bea's notes\n",
-    "Bea's notes on the server",
+    async () =>
+      (await onServer(team, "notes.txt")) === "Bea's notes\n" &&
+      (await readFile(join(team.folder, "photo.png")))[1] === 66,
+    "Bea's notes and photo on the server",
   );
   await eventually(
     async () => (await onServer(team, "Plan.md"))?.includes("by Bea") === true,
@@ -161,6 +166,7 @@ test("offline edits never overwrite newer server changes", async () => {
     offline.replace("Second line.", "Second line, by Ana."),
   );
   await writeFile(join(ana.mirror.folder, "notes.txt"), "Ana's notes\n");
+  await writeFile(join(ana.mirror.folder, "photo.png"), Buffer.from([0, 65]));
   const again = await pairComputer(team, { home: ana.home });
   const merged = (text: string | null): boolean =>
     text?.includes("by Bea") === true && text.includes("by Ana");
@@ -172,12 +178,108 @@ test("offline edits never overwrite newer server changes", async () => {
     async () => merged(await mirrored(again, "Plan.md")),
     "both page edits on Ana's computer",
   );
-  assert.equal(await mirrored(again, "notes.txt"), "Bea's notes\n");
-  assert.equal(await mirrored(again, "notes (conflict).txt"), "Ana's notes\n");
   await eventually(
     async () =>
-      (await onServer(team, "notes (conflict).txt")) === "Ana's notes\n",
-    "the conflict copy on the server",
+      (await onServer(team, "notes (conflict).txt")) === "Ana's notes\n" &&
+      (await mirrored(again, "notes (conflict).txt")) === "Ana's notes\n" &&
+      (await mirrored(again, "notes.txt")) === "Bea's notes\n",
+    "the conflict copy on the server and on Ana's computer",
+  );
+  assert.equal(await onServer(team, "notes.txt"), "Bea's notes\n");
+  const bytes = (folder: string, path: string): Promise<number[] | null> =>
+    readFile(join(folder, path)).then(
+      (read) => [...read],
+      () => null,
+    );
+  await eventually(
+    async () =>
+      (await bytes(team.folder, "photo (conflict).png"))?.[1] === 65 &&
+      (await bytes(again.mirror.folder, "photo (conflict).png"))?.[1] === 65 &&
+      (await bytes(again.mirror.folder, "photo.png"))?.[1] === 66,
+    "Ana's photo kept as a conflict copy",
+  );
+  assert.equal((await bytes(team.folder, "photo.png"))?.[1], 66);
+});
+
+test("two computers changing the same plain file at once: the server keeps the first and the second becomes a conflict copy", async () => {
+  const team = await startRemoteTeam({ "notes.txt": "base\n" });
+  const ana = await rawComputer(team);
+  const bea = await rawComputer(team);
+  const owner = await teamTab(team, team.ownerCookie);
+  await eventually(
+    () =>
+      runtimeSeen(owner, ana.runtimeId)?.online === true &&
+      runtimeSeen(owner, bea.runtimeId)?.online === true,
+    "both computers online",
+  );
+  const edit = (content: string) => ({
+    v: 1,
+    type: "file.changed",
+    path: "notes.txt",
+    baseVersion: null,
+    content,
+    before: "base\n",
+  });
+  ana.raw.send(edit("base\nAna's line\n"));
+  await eventually(
+    async () => (await onServer(team, "notes.txt")) === "base\nAna's line\n",
+    "Ana's edit on the server",
+  );
+  bea.raw.send(edit("base\nBea's line\n"));
+  await eventually(
+    async () =>
+      (await onServer(team, "notes (conflict).txt")) === "base\nBea's line\n",
+    "Bea's edit kept as a conflict copy",
+  );
+  assert.equal(await onServer(team, "notes.txt"), "base\nAna's line\n");
+  await eventually(
+    () =>
+      bea.raw.texts.some(
+        (text) => text.includes('"file.update"') && text.includes("Ana's line"),
+      ),
+    "the server's version sent back to Bea",
+  );
+});
+
+test("an upload keeps the server's file unless it was based on it", async () => {
+  const team = await startRemoteTeam({ "data.bin": Buffer.from([0, 1]) });
+  const ana = await pairComputer(team);
+  const put = (base: string | null, bytes: number[]) =>
+    fetch(`${team.url}/files/${team.workspaceId}/data.bin`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${ana.connection.token}`,
+        ...(base === null ? {} : { "X-CoNotes-Base": base }),
+      },
+      body: Buffer.from(bytes),
+    });
+  const sha = (bytes: number[]): string =>
+    createHash("sha256").update(Buffer.from(bytes)).digest("hex");
+  assert.equal((await put("not a hash", [9])).status, 400);
+  assert.equal((await put(sha([0, 1]), [0, 1, 2])).status, 204);
+  assert.deepEqual(
+    await readFile(join(team.folder, "data.bin")),
+    Buffer.from([0, 1, 2]),
+  );
+  assert.equal((await put(sha([0, 1]), [7])).status, 204);
+  assert.equal((await put(null, [8])).status, 204);
+  assert.deepEqual(
+    await readFile(join(team.folder, "data.bin")),
+    Buffer.from([0, 1, 2]),
+  );
+  assert.deepEqual(
+    await readFile(join(team.folder, "data (conflict).bin")),
+    Buffer.from([7]),
+  );
+  assert.deepEqual(
+    await readFile(join(team.folder, "data (conflict 2).bin")),
+    Buffer.from([8]),
+  );
+  assert.equal((await put(null, [5])).status, 204);
+  assert.equal((await put(sha([0, 1, 2]), [0, 1, 2, 3])).status, 204);
+  assert.deepEqual(
+    await readFile(join(team.folder, "data.bin")),
+    Buffer.from([0, 1, 2, 3]),
   );
 });
 

@@ -32,7 +32,7 @@ export class Computers {
     request: IncomingMessage,
     parts: readonly string[],
   ): Promise<void> {
-    const owner = this.agents.runtimes.get(runtimeId)?.owner.userId ?? "";
-    await this.mirrors.upload(owner, parts, request);
+    const ownerId = this.agents.runtimes.get(runtimeId)?.owner.userId ?? "";
+    await this.mirrors.upload({ runtimeId, ownerId }, parts, request);
   }
 }

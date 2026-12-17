@@ -31,7 +31,11 @@ export interface MirrorOptions {
   stateFolder: string;
   send: (message: RuntimeToServerMessage) => void;
   fetchFile: (path: string) => Promise<Buffer>;
-  uploadFile: (path: string, bytes: Buffer) => Promise<void>;
+  uploadFile: (
+    path: string,
+    bytes: Buffer,
+    base: string | null,
+  ) => Promise<void>;
   settleMs?: number;
 }
 
@@ -236,7 +240,9 @@ export class Mirror implements FolderWatcher {
     const disk = await readForSync(this.options.folder, path);
     const same = disk !== null && disk !== "folder" && disk.hash === hash;
     if (!same && ours) {
-      if (isMarkdownName(path) && this.state.record(path) !== undefined) return;
+      if (!isMarkdownName(path) || this.state.record(path) !== undefined) {
+        return;
+      }
       await this.keepCopy(path);
     }
     this.watcher?.serverWrote(message);
@@ -254,7 +260,7 @@ export class Mirror implements FolderWatcher {
         await this.state.keep(path, { hash: sha256, version: null }, null);
         return false;
       }
-      if (await this.changedHere(path)) await this.keepCopy(path);
+      if (await this.changedHere(path)) return false;
       if (size <= mirrorFileLimit) return true;
       this.state.list(path, size, sha256);
       return false;
@@ -342,7 +348,8 @@ export class Mirror implements FolderWatcher {
       () => null,
     );
     if (bytes === null || bytes.length > mirrorFileLimit) return;
-    await this.options.uploadFile(path, bytes).catch((error: unknown) => {
+    const base = this.state.record(path)?.hash ?? null;
+    await this.options.uploadFile(path, bytes, base).catch((error: unknown) => {
       console.error(`Could not upload ${path}`, error);
     });
   }
