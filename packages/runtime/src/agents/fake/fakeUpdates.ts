@@ -92,9 +92,11 @@ export const fakeCommands = [
 export function inThreadOf(prompt: string, step: ScenarioStep): ScenarioStep {
   if (step.type !== "callTool") return step;
   const thread = /\(thread ([\w-]+)\)/.exec(prompt)?.[1] ?? "";
-  const input = Object.entries(step.input).map(([key, value]) => [
-    key,
-    value === "{thread}" ? thread : value,
-  ]);
+  const input = Object.entries(step.input).map(
+    ([key, value]): [string, unknown] => [
+      key,
+      value === "{thread}" ? thread : value,
+    ],
+  );
   return { ...step, input: Object.fromEntries(input) };
 }

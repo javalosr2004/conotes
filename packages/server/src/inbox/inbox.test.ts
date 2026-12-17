@@ -252,7 +252,7 @@ test("someone who joins later is offered to those already here", async () => {
       : null,
   );
   assert.deepEqual(
-    listed?.people.map((person) => person.name),
+    listed.people.map((person) => person.name),
     ["Ana", "Cy"],
   );
   await host.close();
