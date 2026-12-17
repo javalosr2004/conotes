@@ -116,7 +116,7 @@ export async function rawComputer(
   team: RemoteTeam,
 ): Promise<{ raw: RawSocket; runtimeId: string; hello: () => void }> {
   const computer = await pairComputer(team);
-  const { token, runtimeId } = computer.connection;
+  const { token, runtimeId, publicKey } = computer.connection;
   await computer.close();
   const raw = await rawSocket(team.url, token);
   team.cleanups.push(() => {
@@ -124,7 +124,7 @@ export async function rawComputer(
     return Promise.resolve();
   });
   const hello = (): void => {
-    raw.send({ v: 1, type: "runtime.hello", runtimeId, status });
+    raw.send({ v: 1, type: "runtime.hello", runtimeId, publicKey, status });
   };
   hello();
   return { raw, runtimeId, hello };

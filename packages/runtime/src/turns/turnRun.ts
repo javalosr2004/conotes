@@ -86,6 +86,8 @@ export class TurnRun {
     },
   });
   private readonly drafts: ToolDrafts;
+  private readonly cancelling = new AbortController();
+  readonly cancelSignal: AbortSignal = this.cancelling.signal;
   cancelled = false;
 
   constructor(
@@ -326,6 +328,7 @@ export class TurnRun {
 
   cancel(): void {
     this.cancelled = true;
+    this.cancelling.abort();
     for (const resolve of this.permissions.values()) {
       resolve({ outcome: { outcome: "cancelled" } });
     }

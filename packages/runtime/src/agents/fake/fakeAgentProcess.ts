@@ -8,8 +8,10 @@ import {
   directWritesEnv,
   noHttpMcpEnv,
   scenarioEnv,
+  signInEnv,
   stateDirEnv,
 } from "./fakeAgentCommand";
+import { fakeSignInSchema } from "./fakeSignIn";
 import { scenarioSchema } from "./scenario";
 import { fakeScenarios } from "./scenarios";
 
@@ -33,6 +35,9 @@ const connection = fakeAgent({
   directWrites: process.env[directWritesEnv] === "1",
   mcpOverHttp: process.env[noHttpMcpEnv] !== "1",
   claudeCode: process.env[claudeCodeEnv] === "1",
+  ...(process.env[signInEnv] === undefined
+    ? {}
+    : { signIn: fakeSignInSchema.parse(JSON.parse(process.env[signInEnv])) }),
 }).connect(
   ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)),
 );

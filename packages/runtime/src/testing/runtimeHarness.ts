@@ -51,9 +51,13 @@ export class RuntimeHarness {
     return harness;
   }
 
-  async restart(agents: Record<string, FakeAgent>): Promise<Runtime> {
+  async restart(
+    agents: Record<string, FakeAgent>,
+    options: { signInTimeoutMs?: number } = {},
+  ): Promise<Runtime> {
     await this.runtime?.close();
     this.runtime = await Runtime.start({
+      ...options,
       folder: this.folder,
       home: this.home,
       send: (message) => {

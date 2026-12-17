@@ -7,7 +7,10 @@ import {
   ndJsonStream,
   PROTOCOL_VERSION,
   RequestError,
+  type AuthMethod,
   type ClientConnection,
+  type CreateElicitationRequest,
+  type CreateElicitationResponse,
   type McpServer,
   type RequestPermissionRequest,
   type RequestPermissionResponse,
@@ -29,12 +32,26 @@ export interface SessionHandler {
   toolInput: (message: unknown) => void;
 }
 
+export interface SignInMethod {
+  id: string;
+  name: string;
+  description?: string;
+}
+
+export interface SignInHandler {
+  elicit: (
+    request: CreateElicitationRequest,
+  ) => Promise<CreateElicitationResponse>;
+  completed: () => void;
+}
+
 export interface OpenedSession {
   sessionId: string;
   configOptions: SessionConfigOption[];
 }
 
 const authRequiredCode = -32000;
+const terminalMethodSchema = z.object({ type: z.literal("terminal") });
 const rawMessageSchema = z.object({
   sessionId: z.string(),
   message: z.unknown(),
@@ -42,6 +59,22 @@ const rawMessageSchema = z.object({
 
 export function isAuthRequired(error: unknown): boolean {
   return error instanceof RequestError && error.code === authRequiredCode;
+}
+
+function signInMethodsOf(methods: readonly AuthMethod[]): SignInMethod[] {
+  return methods.flatMap((method) => {
+    if (terminalMethodSchema.safeParse(method).success) return [];
+    const id = method.id.slice(0, 200);
+    if (id === "") return [];
+    const description = method.description?.trim().slice(0, 1000);
+    return [
+      {
+        id,
+        name: method.name.trim().slice(0, 200) || id,
+        ...(description ? { description } : {}),
+      },
+    ];
+  });
 }
 
 export function errorText(error: unknown): string {
@@ -60,6 +93,8 @@ function processEnv(extra: Record<string, string>): Record<string, string> {
 export class AgentHost {
   private readonly handlers = new Map<string, SessionHandler>();
   private connection: ClientConnection | null = null;
+  private signingIn: SignInHandler | null = null;
+  signInMethods: SignInMethod[] = [];
   canLoad = false;
   speaksMcpOverHttp = false;
   streamsToolInput = false;
@@ -91,11 +126,15 @@ export class AgentHost {
     const initialized = await Promise.race([
       host.agent().request(methods.agent.initialize, {
         protocolVersion: PROTOCOL_VERSION,
-        clientCapabilities: { fs: { readTextFile: true, writeTextFile: true } },
+        clientCapabilities: {
+          fs: { readTextFile: true, writeTextFile: true },
+          elicitation: { form: {}, url: {} },
+        },
       }),
       stopped.then((reason) => Promise.reject(new Error(reason))),
     ]);
     host.canLoad = initialized.agentCapabilities?.loadSession === true;
+    host.signInMethods = signInMethodsOf(initialized.authMethods ?? []);
     host.speaksMcpOverHttp =
       initialized.agentCapabilities?.mcpCapabilities?.http === true;
     host.streamsToolInput =
@@ -168,6 +207,26 @@ export class AgentHost {
     return response.stopReason;
   }
 
+  async authenticate(
+    methodId: string,
+    handler: SignInHandler,
+    signal: AbortSignal,
+  ): Promise<void> {
+    this.signingIn = handler;
+    try {
+      await Promise.race([
+        this.agent().request(
+          methods.agent.authenticate,
+          { methodId },
+          { cancellationSignal: signal, stopWaitingOnCancel: true },
+        ),
+        this.stopped.then((reason) => Promise.reject(new Error(reason))),
+      ]);
+    } finally {
+      if (this.signingIn === handler) this.signingIn = null;
+    }
+  }
+
   async cancel(sessionId: string): Promise<void> {
     await this.agent().notify(methods.agent.session.cancel, { sessionId });
   }
@@ -204,6 +263,14 @@ export class AgentHost {
           this.handlers.get(params.sessionId)?.toolInput(params.message);
         },
       )
+      .onRequest(methods.client.elicitation.create, ({ params }) =>
+        "requestId" in params && this.signingIn !== null
+          ? this.signingIn.elicit(params)
+          : { action: "decline" },
+      )
+      .onNotification(methods.client.elicitation.complete, () => {
+        this.signingIn?.completed();
+      })
       .onRequest(methods.client.session.requestPermission, ({ params }) =>
         this.handler(params.sessionId).permission(params),
       )

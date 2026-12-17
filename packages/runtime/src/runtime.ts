@@ -1,14 +1,17 @@
-import type { McpServer } from "@agentclientprotocol/sdk";
+import type { McpServer, StopReason } from "@agentclientprotocol/sdk";
 import type {
   AgentChoice,
   RuntimeChange,
+  RuntimeKeyFile,
   RuntimeSettingsFile,
   RuntimeStatus,
   RuntimeToServerMessage,
   ServerToRuntimeMessage,
 } from "@conotes/protocol";
-import { AgentHost, errorText, isAuthRequired } from "./agents/agentHost";
-import type { OpenedSession } from "./agents/agentHost";
+import { errorText } from "./agents/agentHost";
+import type { AgentHost, OpenedSession } from "./agents/agentHost";
+import { AgentHosts } from "./agents/agentHosts";
+import { SignIns } from "./agents/signIns";
 import { installAdapter, optionsOf, resolveAgents } from "./agents/agentStates";
 import type {
   AgentOptions,
@@ -17,7 +20,12 @@ import type {
 } from "./agents/agentStates";
 import { catalog as defaultCatalog } from "./agents/catalog";
 import type { CatalogAgent } from "./agents/catalog";
-import { loadSettings, saveSettings } from "./settings/runtimeSettings";
+import {
+  changedSettings,
+  loadSettings,
+  saveSettings,
+} from "./settings/runtimeSettings";
+import { localKeyPair } from "./settings/runtimeKey";
 import { ConotesMcp } from "./tools/conotesMcp";
 import { bridgeServer, type ToolBridge } from "./tools/toolBridge";
 import { callConotesTool } from "./tools/conotesTools";
@@ -39,6 +47,8 @@ export interface RuntimeOptions {
   catalog?: readonly CatalogAgent[];
   id?: string;
   mirror?: Mirror;
+  keys?: RuntimeKeyFile;
+  signInTimeoutMs?: number;
 }
 
 interface ChatSession {
@@ -48,7 +58,8 @@ interface ChatSession {
 }
 
 export class Runtime {
-  private readonly hosts = new Map<string, Promise<AgentHost>>();
+  private readonly hosts: AgentHosts;
+  private readonly signIns: SignIns;
   private readonly chats = new Map<string, ChatSession>();
   private readonly turns = new Map<string, TurnRun>();
   private readonly problems = new Map<string, AgentProblem>();
@@ -62,13 +73,39 @@ export class Runtime {
     private settings: RuntimeSettingsFile,
     private readonly options: RuntimeOptions,
     private readonly catalog: readonly CatalogAgent[],
-  ) {}
+    private readonly keys: RuntimeKeyFile,
+  ) {
+    this.hosts = new AgentHosts({
+      commandOf: (agent) =>
+        this.agents.find((item) => item.status.id === agent)?.command,
+      stopped: (agent) => {
+        this.tools?.forget({ agent });
+      },
+    });
+    this.signIns = new SignIns({
+      runtimeId: () => this.id,
+      privateKey: keys.privateKey,
+      timeoutMs: options.signInTimeoutMs ?? 10 * 60_000,
+      host: (agent) => this.hosts.get(agent),
+      methods: (agent) => this.hosts.signInMethods(agent),
+      changed: () => {
+        this.report();
+      },
+      signedIn: async (agent) => {
+        if (this.problems.get(agent)?.state === "needs-sign-in") {
+          this.problems.delete(agent);
+        }
+        await this.refresh();
+      },
+    });
+  }
 
   static async start(options: RuntimeOptions): Promise<Runtime> {
     const runtime = new Runtime(
       await loadSettings(options.home),
       options,
       options.catalog ?? defaultCatalog,
+      options.keys ?? (await localKeyPair(options.home)),
     );
     const report = (file: FileReport): void => {
       for (const message of runtime.attributed(file)) {
@@ -95,6 +132,7 @@ export class Runtime {
       v: 1,
       type: "runtime.hello",
       runtimeId: this.id,
+      publicKey: this.keys.publicKey,
       status: this.status(),
     });
   }
@@ -106,7 +144,7 @@ export class Runtime {
       folder: this.options.folder,
       permissionDefault: this.settings.permissionDefault,
       maxTurns: this.settings.maxTurns,
-      agents: this.agents.map((agent) => agent.status),
+      agents: this.agents.map((agent) => this.signIns.describe(agent.status)),
     };
   }
 
@@ -162,7 +200,17 @@ export class Runtime {
         this.watcher?.serverWrote(message);
         return;
       case "agent.signIn":
+        void this.signIns.start(message.agent, message.methodId);
+        return;
       case "agent.signInSecret":
+        void this.signIns.secret(
+          message.agent,
+          message.requestId,
+          message.sealed,
+        );
+        return;
+      case "agent.signInCancel":
+        this.signIns.cancel(message.agent);
         return;
     }
   }
@@ -188,13 +236,10 @@ export class Runtime {
   async close(): Promise<void> {
     this.closed = true;
     for (const turn of this.turns.values()) turn.cancel();
+    this.signIns.close();
     this.watcher?.close();
     await this.tools?.close();
-    const hosts = await Promise.allSettled(this.hosts.values());
-    for (const host of hosts) {
-      if (host.status === "fulfilled") host.value.close();
-    }
-    this.hosts.clear();
+    await this.hosts.close();
   }
 
   private chat(chatId: string): ChatSession {
@@ -235,8 +280,28 @@ export class Runtime {
 
   private async announce(): Promise<void> {
     await this.refresh();
+    this.report();
+  }
+
+  private report(): void {
     if (this.closed) return;
     this.options.send({ v: 1, type: "runtime.status", status: this.status() });
+  }
+
+  private needsSignIn(agent: string): void {
+    this.signIns.forgetEnded(agent);
+    const name =
+      this.agents.find((item) => item.status.id === agent)?.status.name ??
+      agent;
+    this.setProblem(
+      agent,
+      this.hosts.signInMethods(agent).length > 0
+        ? { state: "needs-sign-in" }
+        : {
+            state: "needs-sign-in",
+            message: `Sign in to ${name} in a terminal on this computer, then try again`,
+          },
+    );
   }
 
   private setProblem(agent: string, problem: AgentProblem | null): void {
@@ -246,42 +311,12 @@ export class Runtime {
   }
 
   private async configure(change: RuntimeChange): Promise<void> {
-    const settings = this.settings;
-    switch (change.kind) {
-      case "agent.enable":
-        this.settings = {
-          ...settings,
-          disabled: change.enabled
-            ? settings.disabled.filter((id) => id !== change.agent)
-            : [...new Set([...settings.disabled, change.agent])],
-        };
-        break;
-      case "agent.add":
-        this.settings = {
-          ...settings,
-          custom: [
-            ...settings.custom.filter((agent) => agent.id !== change.agent),
-            { id: change.agent, name: change.name, command: change.command },
-          ],
-        };
-        break;
-      case "agent.remove":
-        this.settings = {
-          ...settings,
-          custom: settings.custom.filter((agent) => agent.id !== change.agent),
-        };
-        await this.stopHost(change.agent);
-        break;
-      case "permissions":
-        this.settings = {
-          ...settings,
-          permissionDefault: change.permissionDefault,
-        };
-        break;
-      case "agent.install":
-        await this.install(change.agent);
-        return;
+    if (change.kind === "agent.install") {
+      await this.install(change.agent);
+      return;
     }
+    if (change.kind === "agent.remove") await this.hosts.stop(change.agent);
+    this.settings = changedSettings(this.settings, change);
     await saveSettings(this.options.home, this.settings);
     await this.announce();
   }
@@ -299,41 +334,6 @@ export class Runtime {
         message: `The install failed: ${errorText(error)}`.slice(0, 2000),
       });
     }
-  }
-
-  private async stopHost(agent: string): Promise<void> {
-    const host = this.hosts.get(agent);
-    this.hosts.delete(agent);
-    this.tools?.forget({ agent });
-    (await host?.catch(() => null))?.close();
-  }
-
-  private host(agent: string): Promise<AgentHost> {
-    const existing = this.hosts.get(agent);
-    if (existing !== undefined) return existing;
-    const command = this.agents.find(
-      (item) => item.status.id === agent,
-    )?.command;
-    if (command === undefined || command === null) {
-      return Promise.reject(
-        new Error(`${agent} is not available on this computer`),
-      );
-    }
-    const starting = AgentHost.start(command);
-    this.hosts.set(agent, starting);
-    starting.then(
-      (host) => {
-        void host.stopped.then(() => {
-          if (this.hosts.get(agent) !== starting) return;
-          this.hosts.delete(agent);
-          this.tools?.forget({ agent });
-        });
-      },
-      () => {
-        if (this.hosts.get(agent) === starting) this.hosts.delete(agent);
-      },
-    );
-    return starting;
   }
 
   private toolsFor(
@@ -421,29 +421,7 @@ export class Runtime {
     this.turns.set(message.turnId, turn);
     try {
       await this.watcher?.ready();
-      const host = await this.host(message.agent.agent);
-      const session = await this.openSession(host, message, turn);
-      chat.agent = message.agent.agent;
-      chat.sessionId = session.sessionId;
-      const problem = this.problems.get(message.agent.agent);
-      if (problem !== undefined && problem.state !== "installing") {
-        this.setProblem(message.agent.agent, null);
-      }
-      await this.configureSession(host, session, message.agent);
-      this.options.send({
-        ...turn.address(),
-        type: "session.ready",
-        sessionId: session.sessionId,
-        resumed: session.resumed,
-      });
-      const stopReason = turn.cancelled
-        ? "cancelled"
-        : await host.prompt(
-            session.sessionId,
-            (session.resumed ? "" : systemPrompt(!host.streamsToolInput)) +
-              turn.takeNotes() +
-              promptText(message.input),
-          );
+      const stopReason = await this.promptTurn(message, turn);
       turn.finish();
       await this.settled();
       this.options.send({
@@ -454,12 +432,6 @@ export class Runtime {
     } catch (error) {
       turn.finish();
       await this.settled().catch(() => undefined);
-      if (isAuthRequired(error)) {
-        this.setProblem(message.agent.agent, {
-          state: "needs-sign-in",
-          message: `Sign in to ${message.agent.agent} on this computer, then try again`,
-        });
-      }
       this.options.send({
         ...turn.address(),
         type: "turn.ended",
@@ -470,12 +442,52 @@ export class Runtime {
     }
   }
 
+  private async promptTurn(
+    message: TurnStart,
+    turn: TurnRun,
+  ): Promise<StopReason> {
+    const agent = message.agent.agent;
+    const signedIn = <T>(work: () => Promise<T>): Promise<T | null> =>
+      this.signIns.untilSignedIn(agent, turn.cancelSignal, work, () => {
+        this.needsSignIn(agent);
+      });
+    const opened = await signedIn(async () => {
+      const host = await this.hosts.get(agent);
+      return { host, session: await this.openSession(host, message, turn) };
+    });
+    if (opened === null) return "cancelled";
+    const { host, session } = opened;
+    const chat = this.chat(message.chatId);
+    chat.agent = agent;
+    chat.sessionId = session.sessionId;
+    const problem = this.problems.get(agent);
+    if (problem !== undefined && problem.state !== "installing") {
+      this.setProblem(agent, null);
+    }
+    await this.configureSession(host, session, message.agent);
+    this.options.send({
+      ...turn.address(),
+      type: "session.ready",
+      sessionId: session.sessionId,
+      resumed: session.resumed,
+    });
+    if (turn.cancelled) return "cancelled";
+    const prompt =
+      (session.resumed ? "" : systemPrompt(!host.streamsToolInput)) +
+      turn.takeNotes() +
+      promptText(message.input);
+    return (
+      (await signedIn(() => host.prompt(session.sessionId, prompt))) ??
+      "cancelled"
+    );
+  }
+
   private cancel(chatId: string, turnId: string): void {
     const turn = this.turns.get(turnId);
     if (turn === undefined) return;
     turn.cancel();
     const sessionId = this.chats.get(chatId)?.sessionId ?? null;
-    const host = this.hosts.get(this.chats.get(chatId)?.agent ?? "");
+    const host = this.hosts.running(this.chats.get(chatId)?.agent ?? "");
     if (sessionId === null || host === undefined) return;
     void host.then((ready) => ready.cancel(sessionId)).catch(() => undefined);
   }

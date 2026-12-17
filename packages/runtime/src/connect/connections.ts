@@ -35,17 +35,25 @@ async function readConnections(home: string): Promise<ConnectionsFile> {
   return text === null ? {} : connectionsFileSchema.parse(JSON.parse(text));
 }
 
+export async function writeOwnerOnly(
+  home: string,
+  path: string,
+  value: unknown,
+): Promise<void> {
+  await mkdir(conotesHome(home), { recursive: true, mode: 0o700 });
+  const temporary = `${path}.${randomUUID()}`;
+  await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, {
+    mode: 0o600,
+  });
+  await chmod(temporary, 0o600);
+  await rename(temporary, path);
+}
+
 async function writeConnections(
   home: string,
   connections: ConnectionsFile,
 ): Promise<void> {
-  await mkdir(conotesHome(home), { recursive: true, mode: 0o700 });
-  const temporary = `${connectionsPath(home)}.${randomUUID()}`;
-  await writeFile(temporary, `${JSON.stringify(connections, null, 2)}\n`, {
-    mode: 0o600,
-  });
-  await chmod(temporary, 0o600);
-  await rename(temporary, connectionsPath(home));
+  await writeOwnerOnly(home, connectionsPath(home), connections);
 }
 
 export async function loadConnection(

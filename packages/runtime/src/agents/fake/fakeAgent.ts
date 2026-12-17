@@ -16,6 +16,7 @@ import {
   type StopReason,
   type ToolCallContent,
 } from "@agentclientprotocol/sdk";
+import { fakeAuth, type FakeSignIn } from "./fakeSignIn";
 import { callMcpTool, type ToolResult } from "./mcpCall";
 import {
   sessionRecordSchema,
@@ -38,6 +39,7 @@ interface FakeAgentOptions {
   directWrites?: boolean;
   mcpOverHttp?: boolean;
   claudeCode?: boolean;
+  signIn?: FakeSignIn;
 }
 
 type ToolStep = Extract<UpdateStep, { type: "toolCall" | "toolCallUpdate" }>;
@@ -139,8 +141,10 @@ export function fakeAgent({
   directWrites = false,
   mcpOverHttp = true,
   claudeCode = false,
+  signIn,
 }: FakeAgentOptions): AgentApp {
   const sessions = new Map<string, Session>();
+  const auth = fakeAuth(signIn);
   let clientCapabilities: ClientCapabilities = {};
   let delivered = Promise.resolve();
 
@@ -357,11 +361,19 @@ export function fakeAgent({
             ? { _meta: { claudeCode: { promptQueueing: true } } }
             : {}),
         },
-        authMethods: [],
+        authMethods: auth.authMethods,
         agentInfo: { name: "conotes-fake-agent", version: "0.0.0" },
       };
     })
+    .onRequest(
+      methods.agent.authenticate,
+      async ({ params, client, requestId }) => {
+        await auth.authenticate(client, requestId, params.methodId);
+        return {};
+      },
+    )
     .onRequest(methods.agent.session.new, async ({ params }) => {
+      auth.required();
       const sessionId = randomUUID();
       const session: Session = {
         cwd: params.cwd,
@@ -376,6 +388,7 @@ export function fakeAgent({
       return { sessionId };
     })
     .onRequest(methods.agent.session.load, async ({ params, client }) => {
+      auth.required();
       const session =
         sessions.get(params.sessionId) ?? (await restore(params.sessionId));
       if (session === undefined) {

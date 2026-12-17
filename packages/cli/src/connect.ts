@@ -132,6 +132,10 @@ export async function connect(
     toolBridge: options.toolBridge,
     id: connection.runtimeId,
     mirror,
+    keys: {
+      publicKey: connection.publicKey,
+      privateKey: connection.privateKey,
+    },
     ...(options.catalog === undefined ? {} : { catalog: options.catalog }),
   });
   const ended = new Promise<"revoked" | "closed">((resolve) => {

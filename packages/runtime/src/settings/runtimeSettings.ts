@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { runtimeSettingsFileSchema } from "@conotes/protocol";
-import type { RuntimeSettingsFile } from "@conotes/protocol";
+import type { RuntimeChange, RuntimeSettingsFile } from "@conotes/protocol";
 
 export function conotesHome(home: string): string {
   return join(home, ".conotes");
@@ -45,4 +45,34 @@ export async function loadSettings(home: string): Promise<RuntimeSettingsFile> {
   };
   await saveSettings(home, created);
   return created;
+}
+
+export function changedSettings(
+  settings: RuntimeSettingsFile,
+  change: Exclude<RuntimeChange, { kind: "agent.install" }>,
+): RuntimeSettingsFile {
+  switch (change.kind) {
+    case "agent.enable":
+      return {
+        ...settings,
+        disabled: change.enabled
+          ? settings.disabled.filter((id) => id !== change.agent)
+          : [...new Set([...settings.disabled, change.agent])],
+      };
+    case "agent.add":
+      return {
+        ...settings,
+        custom: [
+          ...settings.custom.filter((agent) => agent.id !== change.agent),
+          { id: change.agent, name: change.name, command: change.command },
+        ],
+      };
+    case "agent.remove":
+      return {
+        ...settings,
+        custom: settings.custom.filter((agent) => agent.id !== change.agent),
+      };
+    case "permissions":
+      return { ...settings, permissionDefault: change.permissionDefault };
+  }
 }
