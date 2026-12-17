@@ -1,0 +1,144 @@
+.folder-browser {
+  height: min(560px, calc(100dvh - 48px));
+}
+
+.folder-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 46px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.folder-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--soft);
+  font: 13px/1.3 var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+
+.folder-shortcut {
+  color: var(--muted);
+}
+
+.folder-body {
+  padding: 6px;
+}
+
+.folder-list {
+  display: grid;
+  gap: 1px;
+  list-style: none;
+}
+
+.folder-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 6px;
+  color: var(--soft);
+  background: none;
+  font: 14px var(--sans);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color var(--hover-time),
+    background-color var(--hover-time);
+}
+
+.folder-row:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.folder-row > .icon:first-child {
+  color: var(--muted);
+}
+
+.folder-row > .icon:last-child {
+  color: var(--bar);
+  transition: color var(--hover-time);
+}
+
+.folder-row:hover > .icon:last-child {
+  color: var(--muted);
+}
+
+.folder-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-link {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.folder-note {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 40px 20px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.folder-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 14px 12px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.folder-foot .form-error {
+  flex-basis: 100%;
+  order: -1;
+}
+
+.folder-foot .form-error:empty {
+  display: none;
+}
+
+.folder-hidden {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.folder-hidden input {
+  accent-color: var(--ink);
+}
+
+@media (max-width: 759px) {
+  .folder-browser {
+    height: calc(100dvh - 16px);
+  }
+
+  .folder-row {
+    min-height: 44px;
+  }
+}

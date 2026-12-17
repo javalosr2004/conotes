@@ -14,6 +14,7 @@ import {
   saveSettings,
   withMirror,
 } from "@conotes/runtime";
+import { workspaceIdIn } from "./home/workspaceFolders";
 import type {
   CatalogAgent,
   PairingPrompt,
@@ -31,6 +32,7 @@ export interface ConnectOptions {
   catalog?: readonly CatalogAgent[];
   pollMs?: number;
   settleMs?: number;
+  signal?: AbortSignal;
   showPairing: (prompt: PairingPrompt) => void;
 }
 
@@ -38,6 +40,7 @@ export interface ConnectedRuntime {
   connection: Connection;
   runtime: Runtime;
   mirror: Mirror;
+  online: () => boolean;
   ended: Promise<"revoked" | "closed">;
   close: () => Promise<void>;
 }
@@ -67,6 +70,22 @@ export function mirrorFolderIn(
     );
   }
   return folder;
+}
+
+async function freeMirrorFolder(
+  mirrorRoot: string,
+  connection: Connection,
+): Promise<string> {
+  const plain = mirrorFolderIn(mirrorRoot, connection);
+  const host = new URL(connection.server).host.replace(/:/g, " ");
+  for (let count = 1; ; count += 1) {
+    const folder =
+      count === 1
+        ? plain
+        : `${plain} (${host}${count === 2 ? "" : ` ${String(count - 1)}`})`;
+    const holder = await workspaceIdIn(folder);
+    if (holder === null || holder === connection.workspaceId) return folder;
+  }
 }
 
 function fileUrl(connection: Connection, path: string): string {
@@ -109,6 +128,7 @@ export async function connect(
       settings.name,
       options.showPairing,
       options.pollMs,
+      options.signal,
     ));
   await saveConnection(options.home, connection);
   let link: ServerLink | null = null;
@@ -131,7 +151,9 @@ export async function connect(
     connection.runtimeId,
   );
   const mirror = await Mirror.open({
-    folder: options.folder ?? mirrorFolderIn(options.mirrorRoot, connection),
+    folder:
+      options.folder ??
+      (await freeMirrorFolder(options.mirrorRoot, connection)),
     stateFolder: stateRoot,
     ...mirrorOptions(undefined),
   });
@@ -155,11 +177,16 @@ export async function connect(
     },
     ...(options.catalog === undefined ? {} : { catalog: options.catalog }),
   });
+  let online = false;
   const ended = new Promise<"revoked" | "closed">((resolve) => {
     link = linkToServer({
       server: connection.server,
       token: connection.token,
+      dropped: () => {
+        online = false;
+      },
       opened: () => {
+        online = true;
         runtime.hello();
         mirror.connected();
         people.connected();
@@ -178,6 +205,7 @@ export async function connect(
     connection,
     runtime,
     mirror,
+    online: () => online,
     ended,
     close: async () => {
       link?.close();

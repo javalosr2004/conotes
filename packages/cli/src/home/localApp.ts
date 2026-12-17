@@ -1,0 +1,189 @@
+import { existsSync } from "node:fs";
+import { readdir, realpath } from "node:fs/promises";
+import { basename, join } from "node:path";
+import type { HomeView } from "@conotes/protocol";
+import { listFolder } from "@conotes/runtime";
+import type { CatalogAgent, Runtime, ToolBridge } from "@conotes/runtime";
+import { ApiRefusal, startServer } from "@conotes/server";
+import type { HostOptions, LocalHome, RunningServer } from "@conotes/server";
+import { readOrCreateBrowserKey } from "./browserKey";
+import { JoinedServers } from "./joinedServers";
+import { openLocalWorkspace } from "./localWorkspace";
+import type { LocalWorkspace } from "./localWorkspace";
+import {
+  folderToOpen,
+  makeWorkspaceFolder,
+  statOrNull,
+  suggestedName,
+  workspaceIdIn,
+} from "./workspaceFolders";
+import { WorkspaceList } from "./workspaceList";
+
+export interface LocalAppOptions {
+  port: number;
+  home: string;
+  here: string;
+  folder?: string;
+  webAppFolder: string;
+  requireWebApp?: (folder: string) => Promise<string>;
+  hostOptions?: HostOptions;
+  toolBridge: ToolBridge;
+  catalog?: readonly CatalogAgent[];
+  pollMs?: number;
+  openBrowser?: (url: string) => void;
+}
+
+export interface LocalApp extends RunningServer {
+  homeLink: string;
+  runtimeOf: (workspaceId: string) => Promise<Runtime | null>;
+}
+
+async function hasJobs(folder: string): Promise<boolean> {
+  const names = await readdir(join(folder, ".conotes", "jobs")).catch(() => []);
+  return names.some((name) => name.endsWith(".md"));
+}
+
+export async function startLocalApp(
+  options: LocalAppOptions,
+): Promise<LocalApp> {
+  const defaultLocation = join(options.home, "CoNotes");
+  const list = await WorkspaceList.load(options.home);
+  const opened = new Map<string, Promise<LocalWorkspace>>();
+  const servers = new JoinedServers({
+    home: options.home,
+    mirrorRoot: defaultLocation,
+    toolBridge: options.toolBridge,
+    catalog: options.catalog,
+    pollMs: options.pollMs,
+    openBrowser: options.openBrowser ?? (() => undefined),
+  });
+  const openFolder = async (folder: string): Promise<LocalWorkspace> => {
+    const known = opened.get(folder);
+    if (known !== undefined) return known;
+    const opening = openLocalWorkspace(folder, {
+      home: options.home,
+      toolBridge: options.toolBridge,
+      catalog: options.catalog,
+      hostOptions: options.hostOptions,
+    });
+    opened.set(folder, opening);
+    opening.catch(() => opened.delete(folder));
+    const workspace = await opening;
+    await list.remember({
+      id: workspace.host.id,
+      name: workspace.host.name,
+      folder,
+    });
+    return workspace;
+  };
+  const openListed = async (
+    workspaceId: string,
+  ): Promise<LocalWorkspace | null> => {
+    const listed = list.byId(workspaceId);
+    if (listed === null) return null;
+    const known = opened.get(listed.folder);
+    if (known !== undefined) return known;
+    if ((await workspaceIdIn(listed.folder)) !== workspaceId) return null;
+    return openFolder(listed.folder);
+  };
+  const openExisting = async (folder: string): Promise<string> => {
+    const real = await folderToOpen(folder, options.home);
+    const id = await workspaceIdIn(real);
+    const mirrored = id === null ? null : await servers.mirroring(id);
+    if (mirrored !== null) {
+      throw new ApiRefusal(
+        "conflict",
+        `This folder is the copy of a workspace on ${mirrored}. Open it there instead.`,
+      );
+    }
+    return (await openFolder(real)).host.id;
+  };
+  const home: LocalHome = {
+    workspaces: () =>
+      list
+        .all()
+        .filter((item) =>
+          existsSync(join(item.folder, ".conotes", "workspace.json")),
+        )
+        .map((item) => ({ id: item.id, name: item.name, private: true })),
+    open: async (workspaceId) => (await openListed(workspaceId))?.host ?? null,
+    view: async (): Promise<HomeView> => ({
+      homeFolder: options.home,
+      here: options.here,
+      defaultLocation,
+      suggestedName: await suggestedName(defaultLocation),
+      workspaces: await Promise.all(
+        list.all().map(async (item) => ({
+          id: item.id,
+          name: item.name,
+          folder: item.folder,
+          missing: !(await statOrNull(item.folder))?.isDirectory(),
+        })),
+      ),
+      servers: servers.view(),
+    }),
+    createWorkspace: async (request) => {
+      const folder = await makeWorkspaceFolder(
+        request.location,
+        request.name,
+        defaultLocation,
+      );
+      return (await openFolder(await realpath(folder))).host.id;
+    },
+    openFolder: (request) => openExisting(request.folder),
+    forgetWorkspace: (workspaceId) => list.forget(workspaceId),
+    listFolder: (request) => listFolder(request, options.home),
+    joinServer: (server) => servers.join(server),
+    leaveServer: (server) => servers.leave(server),
+  };
+  const startFolder =
+    options.folder === undefined ? null : await openExisting(options.folder);
+  for (const item of list.all()) {
+    if (await hasJobs(item.folder)) {
+      await openListed(item.id).catch((error: unknown) => {
+        console.error(
+          `Could not open ${basename(item.folder)} to run its jobs`,
+          error,
+        );
+      });
+    }
+  }
+  try {
+    const webAppFolder =
+      (await options.requireWebApp?.(options.webAppFolder)) ??
+      options.webAppFolder;
+    await servers.start();
+    const server = await startServer({
+      webAppFolder,
+      host: "127.0.0.1",
+      port: options.port,
+      home,
+      key: await readOrCreateBrowserKey(options.home),
+    });
+    const homeLink = server.link;
+    const link =
+      startFolder === null
+        ? homeLink
+        : homeLink.replace("/?key=", `/w/${startFolder}?key=`);
+    return {
+      ...server,
+      link,
+      homeLink,
+      runtimeOf: async (workspaceId) =>
+        (await openListed(workspaceId))?.runtime ?? null,
+      close: async () => {
+        await server.close();
+        await servers.close();
+        for (const workspace of await Promise.allSettled(opened.values())) {
+          if (workspace.status === "fulfilled") await workspace.value.close();
+        }
+      },
+    };
+  } catch (error) {
+    await servers.close();
+    for (const workspace of await Promise.allSettled(opened.values())) {
+      if (workspace.status === "fulfilled") await workspace.value.close();
+    }
+    throw error;
+  }
+}

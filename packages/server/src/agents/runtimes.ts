@@ -3,6 +3,7 @@ import type {
   RuntimeChange,
   RuntimeStatus,
   RuntimeSummary,
+  RuntimeToServerMessage,
   ServerToRuntimeMessage,
 } from "@conotes/protocol";
 import type { Subscriber } from "../sync/livePages";
@@ -35,6 +36,18 @@ export interface PairedComputer {
   shared: boolean;
 }
 
+type FolderRequest = Extract<ClientMessage, { type: "folders.list" }>;
+
+type FolderAnswer = Extract<RuntimeToServerMessage, { type: "folders.listed" }>;
+
+interface PendingFolders {
+  runtimeId: string;
+  tab: Subscriber;
+  timer: NodeJS.Timeout;
+}
+
+const folderAnswerMs = 20_000;
+
 export type SignInRequest = Extract<
   ClientMessage,
   { type: "agent.signIn" | "agent.signInSecret" | "agent.signInCancel" }
@@ -43,6 +56,7 @@ export type SignInRequest = Extract<
 export class Runtimes {
   private readonly records = new Map<string, RuntimeRecord>();
   private readonly removed = new Set<string>();
+  private readonly folderRequests = new Map<string, PendingFolders>();
   private complete = false;
 
   constructor(
@@ -120,6 +134,7 @@ export class Runtimes {
     this.records.delete(runtimeId);
     this.removed.add(runtimeId);
     record.link = null;
+    this.failFolders(runtimeId, "That computer was removed");
     this.listAgain();
     return record;
   }
@@ -165,6 +180,7 @@ export class Runtimes {
   disconnect(record: RuntimeRecord, link: RuntimeLink): boolean {
     if (record.link !== link) return false;
     record.link = null;
+    this.failFolders(record.id, "That computer went offline");
     if (this.records.get(record.id) !== record) return false;
     this.changed(record);
     return true;
@@ -292,6 +308,67 @@ export class Runtimes {
         record.link.send({ v: 1, type: "agent.signInCancel", agent: agent.id });
         return;
     }
+  }
+
+  listFolders(tab: Subscriber, request: FolderRequest): void {
+    const record = this.records.get(request.runtimeId);
+    if (record === undefined) {
+      throw new RequestError("not-found", "No such computer");
+    }
+    if (record.owner.userId !== tab.userId) {
+      throw new RequestError(
+        "forbidden",
+        "Only the computer's owner can browse its folders",
+      );
+    }
+    if (record.link === null) {
+      throw new RequestError("not-found", "That computer is offline");
+    }
+    clearTimeout(this.folderRequests.get(request.requestId)?.timer);
+    const timer = setTimeout(() => {
+      this.answerFolders(request.requestId, {
+        kind: "failed",
+        message: "That computer did not answer",
+      });
+    }, folderAnswerMs);
+    timer.unref();
+    this.folderRequests.set(request.requestId, {
+      runtimeId: record.id,
+      tab,
+      timer,
+    });
+    record.link.send({
+      v: 1,
+      type: "folders.list",
+      requestId: request.requestId,
+      request: request.request,
+    });
+  }
+
+  foldersListed(record: RuntimeRecord, message: FolderAnswer): void {
+    if (this.folderRequests.get(message.requestId)?.runtimeId !== record.id) {
+      return;
+    }
+    this.answerFolders(message.requestId, message.answer);
+  }
+
+  private failFolders(runtimeId: string, message: string): void {
+    for (const [requestId, pending] of this.folderRequests) {
+      if (pending.runtimeId === runtimeId) {
+        this.answerFolders(requestId, { kind: "failed", message });
+      }
+    }
+  }
+
+  private answerFolders(
+    requestId: string,
+    answer: FolderAnswer["answer"],
+  ): void {
+    const pending = this.folderRequests.get(requestId);
+    if (pending === undefined) return;
+    this.folderRequests.delete(requestId);
+    clearTimeout(pending.timer);
+    pending.tab.send({ v: 1, type: "folders.listed", requestId, answer });
   }
 
   workingChanged(runtimeId: string): void {

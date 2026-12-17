@@ -8,7 +8,11 @@ import { useWorkspace } from "../workspace/WorkspaceContext";
 import { signedInUser } from "../workspace/workspaceUser";
 import { RuntimeCard } from "./RuntimeCard";
 
-export function ComputersDialog(): ReactElement {
+export function ComputersDialog({
+  signIn,
+}: {
+  signIn: { runtimeId: string; agent: string } | null;
+}): ReactElement {
   const workspace = useWorkspace();
   const runtimes = useAgents((state) => state.runtimes);
   const close = (): void => {
@@ -53,6 +57,7 @@ export function ComputersDialog(): ReactElement {
               key={runtime.id}
               runtime={runtime}
               shareable={me !== null && !runtime.local}
+              signingIn={signIn?.runtimeId === runtime.id ? signIn.agent : null}
             />
           ))
         )}

@@ -3,24 +3,22 @@ import type { ReactElement, ReactNode } from "react";
 import type { SocketClient } from "../connection/socketClient";
 import { activeUrl, receiveMessage } from "./receive";
 import { createWorkspace } from "./workspace";
-import type { Account, Place } from "./workspace";
+import type { Where } from "./workspace";
 import { WorkspaceContext } from "./WorkspaceContext";
 
 export function WorkspaceProvider({
   workspaceId,
   client,
-  place,
-  account,
+  where,
   children,
 }: {
   workspaceId: string;
   client: SocketClient;
-  place: Place;
-  account: Account | null;
+  where: Where;
   children: ReactNode;
 }): ReactElement {
   const [workspace] = useState(() =>
-    createWorkspace(workspaceId, client, { place, account }),
+    createWorkspace(workspaceId, client, where),
   );
 
   useEffect(() => {

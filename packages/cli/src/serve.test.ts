@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -105,6 +112,7 @@ test("a second process on the same folder is refused", async () => {
       folder,
       "--port",
       "0",
+      "--no-open",
     ],
     {
       stdio: ["ignore", "ignore", "pipe"],
@@ -167,22 +175,38 @@ test("a team server prints its setup link once and keeps quiet about SQLite", as
   assert.doesNotMatch(errors, /ExperimentalWarning/);
 });
 
-test("conotes with no command serves the current folder for you alone", async () => {
+test("conotes with no command opens the home, or the workspace it runs in", async () => {
   const { folder, home } = await workspace();
-  const { output } = await runUntil(
-    ["--port", "0"],
+  const plain = await runUntil(
+    ["--port", "0", "--no-open"],
     { cwd: folder, env: { ...process.env, CONOTES_HOME: home } },
     /Open http/,
   );
   assert.match(
-    output,
+    plain.output,
+    /^CoNotes is running\nOpen http:\/\/127\.0\.0\.1:\d+\/\?key=/,
+  );
+  assert.equal(await stat(join(folder, ".conotes")).catch(() => null), null);
+  await mkdir(join(folder, ".conotes"));
+  await writeFile(
+    join(folder, ".conotes", "workspace.json"),
+    JSON.stringify({
+      id: "9b2f7c0e-3d4a-4f6b-8a1c-2e5d7f9a0b11",
+      name: "Notes",
+      formatVersion: 2,
+    }),
+  );
+  const inside = await runUntil(
+    ["--port", "0", "--no-open"],
+    { cwd: folder, env: { ...process.env, CONOTES_HOME: home } },
+    /Open http/,
+  );
+  assert.match(
+    inside.output,
     new RegExp(
-      `^CoNotes is serving ${(await realpath(folder)).replaceAll("/", "\\/")}\nOpen http://127\\.0\\.0\\.1:\\d+/`,
+      `^CoNotes is serving ${(await realpath(folder)).replaceAll("/", "\\/")}\nOpen http://127\\.0\\.0\\.1:\\d+/w/9b2f7c0e-3d4a-4f6b-8a1c-2e5d7f9a0b11\\?key=`,
     ),
   );
   const help = await runUntil(["--help"], { env: process.env }, /Usage/);
-  assert.match(
-    help.output,
-    /With no command, conotes serves the current folder/,
-  );
+  assert.match(help.output, /anywhere else it shows your\s+workspaces/);
 });

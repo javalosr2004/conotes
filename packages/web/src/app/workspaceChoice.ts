@@ -9,6 +9,9 @@ export function chooseWorkspace(
   if (session.kind === "guest") {
     return workspaces.find((item) => item.id === session.workspaceId) ?? null;
   }
+  if (session.kind === "local") {
+    return workspaces.find((item) => item.id === wanted[0]) ?? null;
+  }
   for (const id of wanted) {
     const found = workspaces.find((item) => item.id === id);
     if (found !== undefined) return found;

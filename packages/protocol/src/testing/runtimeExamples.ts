@@ -1,5 +1,9 @@
 import { agentChoice, anchor, ids, sealed, secrets } from "./examples";
 import { runtimeStatus as status } from "./socketExamples";
+import {
+  folderRuntimeToServerMessages,
+  folderServerToRuntimeMessages,
+} from "./homeExamples";
 
 const turn = { v: 1, chatId: ids.chat, turnId: ids.turn };
 const edit = { ...turn, editId: "e2" };
@@ -124,6 +128,7 @@ export const runtimeToServerMessages = [
     requestId: "c3",
     action: { kind: "resolve", threadId: ids.thread },
   },
+  ...folderRuntimeToServerMessages,
 ];
 
 export const serverToRuntimeMessages = [
@@ -271,4 +276,5 @@ export const serverToRuntimeMessages = [
     sealed,
   },
   { v: 1, type: "agent.signInCancel", agent: "claude-code" },
+  ...folderServerToRuntimeMessages,
 ];

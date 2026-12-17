@@ -306,7 +306,7 @@ test("a reply never loads a picture from elsewhere", async ({ page, step }) => {
       ).toHaveAttribute("href", "http://127.0.0.1:9/pixel.png");
       await expect(
         reply.getByRole("img", { name: "the plan" }),
-      ).toHaveAttribute("src", "/files/assets/plan.svg");
+      ).toHaveAttribute("src", /^\/files\/[0-9a-f-]+\/assets\/plan\.svg$/);
     },
   );
 

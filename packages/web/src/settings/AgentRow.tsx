@@ -23,13 +23,15 @@ export function AgentRow({
   runtime,
   agent,
   configure,
+  signingIn: opened,
 }: {
   runtime: RuntimeSummary;
   agent: AgentStatus;
   configure: (change: RuntimeChange) => void;
+  signingIn: boolean;
 }): ReactElement {
   const { agents } = useWorkspace();
-  const [signingIn, setSigningIn] = useState(false);
+  const [signingIn, setSigningIn] = useState(opened);
   const online = runtime.online;
   const enabled = agent.state !== "off";
   const canToggle =

@@ -130,6 +130,7 @@ export {
   signInRequestSchema,
   tokenRequestSchema,
   userSchema,
+  workspaceNameSchema,
   workspaceRefSchema,
   type AcceptInvitationRequest,
   type ApiError,
@@ -215,3 +216,32 @@ export {
   type TurnInput,
   type Writer,
 } from "./socket/runtimeMessage";
+export {
+  absolutePathSchema,
+  folderAnswerSchema,
+  folderEntrySchema,
+  folderListRequestSchema,
+  folderListingSchema,
+  type FolderAnswer,
+  type FolderEntry,
+  type FolderListRequest,
+  type FolderListing,
+} from "./home/folders";
+export {
+  homeViewSchema,
+  homeWorkspaceSchema,
+  joinedServerSchema,
+  newWorkspaceRequestSchema,
+  openFolderRequestSchema,
+  serverRequestSchema,
+  type HomeView,
+  type HomeWorkspace,
+  type JoinedServer,
+  type NewWorkspaceRequest,
+  type OpenFolderRequest,
+  type ServerRequest,
+} from "./home/homeRequests";
+export {
+  workspacesFileSchema,
+  type WorkspacesFile,
+} from "./files/workspacesFile";

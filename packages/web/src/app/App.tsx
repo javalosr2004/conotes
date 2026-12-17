@@ -1,12 +1,12 @@
 import { useState } from "react";
 import type { ReactElement } from "react";
 import type { Session } from "@conotes/protocol";
+import { AccountCard } from "../accounts/AccountCard";
 import { workspaceInPath, workspaceRoot } from "../accounts/routes";
 import type { SocketClient } from "../connection/socketClient";
 import { Shell } from "../shell/Shell";
 import { useStore } from "../state/store";
-import { localPlace } from "../workspace/workspace";
-import type { Account, Place } from "../workspace/workspace";
+import type { Where } from "../workspace/workspace";
 import { WorkspaceProvider } from "../workspace/WorkspaceProvider";
 import { Starting } from "./Starting";
 import { chooseWorkspace } from "./workspaceChoice";
@@ -33,60 +33,64 @@ export function App({
   client,
   session,
   onSignOut,
+  onHome,
 }: {
   client: SocketClient;
   session: Exclude<Session, { kind: "signed-out" }>;
   onSignOut: () => void;
+  onHome: () => void;
 }): ReactElement {
   const workspaces = useStore(client.workspaces, (list) => list);
   const [wanted, setWanted] = useState(() =>
     workspaceInPath(window.location.pathname),
   );
-  const chosen =
-    workspaces === null
-      ? null
-      : session.kind === "local"
-        ? (workspaces[0] ?? null)
-        : chooseWorkspace(workspaces, session, [wanted, remembered()]);
-  if (chosen === null) return <Starting />;
-  if (session.kind === "local") {
+  const local = session.kind === "local";
+  if (workspaces === null) return <Starting />;
+  const chosen = chooseWorkspace(
+    workspaces,
+    session,
+    local ? [wanted] : [wanted, remembered()],
+  );
+  if (chosen === null && local) {
     return (
-      <WorkspaceProvider
-        key={chosen.id}
-        workspaceId={chosen.id}
-        client={client}
-        place={localPlace}
-        account={null}
+      <AccountCard
+        title="This workspace is not on your list"
+        lead="It was removed from this computer's list, or its address changed."
       >
-        <Shell />
-      </WorkspaceProvider>
+        <button type="button" className="button primary" onClick={onHome}>
+          Show my workspaces
+        </button>
+      </AccountCard>
     );
   }
+  if (chosen === null) return <Starting />;
   if (session.kind === "user") remember(chosen.id);
   const root = workspaceRoot(chosen.id);
   if (!window.location.pathname.startsWith(root)) {
     window.history.replaceState(null, "", root);
   }
-  const place: Place = {
-    pageRoot: root,
-    filesRoot: `/files/${chosen.id}/`,
-    startPage: session.kind === "guest" ? session.pageId : null,
+  const switchTo = (workspaceId: string): void => {
+    window.history.pushState(null, "", workspaceRoot(workspaceId));
+    setWanted(workspaceId);
   };
-  const account: Account = {
-    session,
-    switchTo: (workspaceId) => {
-      window.history.pushState(null, "", workspaceRoot(workspaceId));
-      setWanted(workspaceId);
+  const where: Where = {
+    place: {
+      pageRoot: root,
+      filesRoot: `/files/${chosen.id}/`,
+      startPage: session.kind === "guest" ? session.pageId : null,
     },
-    signOut: onSignOut,
+    account:
+      session.kind === "local"
+        ? null
+        : { session, switchTo, signOut: onSignOut },
+    home: local ? { switchTo, showAll: onHome } : null,
   };
   return (
     <WorkspaceProvider
       key={chosen.id}
       workspaceId={chosen.id}
       client={client}
-      place={place}
-      account={account}
+      where={where}
     >
       <Shell />
     </WorkspaceProvider>

@@ -38,6 +38,7 @@ import type { ModeChoice } from "./agents/askingMode";
 import { configureSession, openSession } from "./turns/openSession";
 import { attributeToTurns } from "./turns/turnWrites";
 import { watchFolder } from "./watch/watchFolder";
+import { answerFolders } from "./folders/listFolder";
 import type { FileReport, FolderWatcher } from "./watch/watchFolder";
 
 type TurnStart = Extract<ServerToRuntimeMessage, { type: "turn.start" }>;
@@ -237,6 +238,9 @@ export class Runtime {
         return;
       case "agent.signInCancel":
         this.signIns.cancel(message.agent);
+        return;
+      case "folders.list":
+        void answerFolders(message, this.options.home).then(this.options.send);
         return;
     }
   }

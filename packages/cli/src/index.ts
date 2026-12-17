@@ -1,5 +1,6 @@
 export { connect, type ConnectedRuntime } from "./connect";
-export { serve, serveTeam } from "./serve";
+export { serve, serveHome, serveTeam } from "./serve";
+export type { LocalApp } from "./home/localApp";
 export { hideSqliteWarning } from "./sqliteWarning";
 export type { Clock, RunningServer, RunningTeamServer } from "@conotes/server";
 export { stopOnSignals } from "./stopOnSignals";

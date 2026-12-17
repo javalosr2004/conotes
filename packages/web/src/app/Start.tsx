@@ -5,12 +5,13 @@ import { AccountCard } from "../accounts/AccountCard";
 import { readSession } from "../accounts/accountApi";
 import { InviteScreen } from "../accounts/InviteScreen";
 import { PairScreen } from "../accounts/PairScreen";
-import { routeOf, workspaceRoot } from "../accounts/routes";
+import { routeOf, workspaceInPath, workspaceRoot } from "../accounts/routes";
 import { SetupScreen } from "../accounts/SetupScreen";
 import { ShareLinkScreen } from "../accounts/ShareLinkScreen";
 import { SignInScreen } from "../accounts/SignInScreen";
 import { openBrowserSocket } from "../connection/browserSocket";
 import type { SocketClient } from "../connection/socketClient";
+import { Home } from "../home/Home";
 import { Connected } from "./Connected";
 import { Starting } from "./Starting";
 
@@ -39,8 +40,11 @@ export function Start(): ReactElement {
 
   const show = useCallback((session: Session | null, notice: string | null) => {
     current.current?.close();
+    const atHome =
+      session?.kind === "local" &&
+      workspaceInPath(window.location.pathname) === null;
     const client =
-      session === null || session.kind === "signed-out"
+      session === null || session.kind === "signed-out" || atHome
         ? null
         : openBrowserSocket();
     current.current = client;
@@ -68,6 +72,18 @@ export function Start(): ReactElement {
   useEffect(() => {
     load(null);
   }, [load]);
+
+  const localSession = boot.kind === "ready" && boot.session.kind === "local";
+  useEffect(() => {
+    if (!localSession) return;
+    const moved = (): void => {
+      show({ kind: "local" }, null);
+    };
+    window.addEventListener("popstate", moved);
+    return () => {
+      window.removeEventListener("popstate", moved);
+    };
+  }, [localSession, show]);
 
   const enter = (session: Session, path: string): void => {
     window.history.replaceState(null, "", path);
@@ -140,6 +156,16 @@ export function Start(): ReactElement {
       />
     );
   }
+  if (session.kind === "local" && client === null) {
+    return (
+      <Home
+        onOpen={(workspaceId) => {
+          window.history.pushState(null, "", workspaceRoot(workspaceId));
+          show(session, null);
+        }}
+      />
+    );
+  }
   if (session.kind === "signed-out" || client === null) {
     return session.kind === "signed-out" && session.setupNeeded ? (
       <SetupScreen
@@ -172,6 +198,10 @@ export function Start(): ReactElement {
           },
           () => undefined,
         );
+      }}
+      onHome={() => {
+        window.history.pushState(null, "", "/");
+        show(session, null);
       }}
       onSignOut={() => {
         client.close();

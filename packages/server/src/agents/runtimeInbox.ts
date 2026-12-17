@@ -102,6 +102,9 @@ export class RuntimeInbox {
     switch (message.type) {
       case "runtime.hello":
         return;
+      case "folders.listed":
+        this.context.runtimes.foldersListed(record, message);
+        return;
       case "mirror.since":
         if (mirror !== null && record.link !== null) {
           this.people.attach(record, record.link, mirror.ownerId);

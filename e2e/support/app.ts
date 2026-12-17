@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect } from "./test";
 
 export async function openApp(page: Page, path = "/"): Promise<void> {
-  await page.goto(path);
+  await page.goto(path.replace(/^\//, ""));
   await page.evaluate(async () => {
     await document.fonts.ready;
   });

@@ -233,3 +233,28 @@ test("a closed mirror takes no more server writes, so they cannot land over offl
     null,
   );
 });
+
+test("a mirror closed while it starts watching leaves no watcher behind", async () => {
+  const root = await tempRoot();
+  const watchers = (): number =>
+    process.getActiveResourcesInfo().filter((name) => name === "FSEventWrap")
+      .length;
+  const before = watchers();
+  for (let ticks = 0; ticks < 40; ticks += 1) {
+    const mirror = await openMirror(root, [], join(root, `mirror-${ticks}`));
+    mirror.serverWrote({
+      v: 1,
+      type: "mirror.caughtUp",
+      seq: 0,
+      epoch,
+      paths: [],
+    });
+    for (let tick = 0; tick < ticks; tick += 1) {
+      await new Promise(setImmediate);
+    }
+    mirror.close();
+    await mirror.saved();
+    await settledWithin(mirror.ready(), 200);
+  }
+  assert.equal(watchers(), before);
+});

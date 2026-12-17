@@ -24,8 +24,9 @@ async function ask(page: Page, text: string): Promise<void> {
 }
 
 async function openRoadmap(page: Page): Promise<void> {
-  if (new URL(page.url()).pathname === "/Roadmap") return;
-  await page.goto(new URL("/Roadmap", page.url()).href);
+  const root = /^\/w\/[^/]+/.exec(new URL(page.url()).pathname)?.[0] ?? "";
+  if (new URL(page.url()).pathname === `${root}/Roadmap`) return;
+  await page.goto(new URL(`${root}/Roadmap`, page.url()).href);
   await page.locator(".conotes-prose").first().waitFor();
 }
 

@@ -22,11 +22,13 @@ async function post<T>(
   path: string,
   body: unknown,
   schema: Schema<T>,
+  signal: AbortSignal | undefined,
 ): Promise<T> {
   const response = await fetch(`${server}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    ...(signal === undefined ? {} : { signal }),
   });
   const json: unknown = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -45,6 +47,7 @@ export async function pair(
   name: string,
   show: (prompt: PairingPrompt) => void,
   pollMs = 1000,
+  signal?: AbortSignal,
 ): Promise<Connection> {
   const origin = serverOrigin(server);
   const keys = newKeyPair();
@@ -53,6 +56,7 @@ export async function pair(
     "/api/pairing",
     { name, publicKey: keys.publicKey },
     pairingStartedSchema,
+    signal,
   );
   show({
     link: `${origin}/pair#${started.code}`,
@@ -65,9 +69,10 @@ export async function pair(
       "/api/pairing/state",
       { token: started.pairingId },
       pairingStateSchema,
+      signal,
     );
     if (state.state === "expired") {
-      throw new Error("The pairing code expired. Run conotes connect again");
+      throw new Error("The pairing code expired");
     }
     if (state.state === "approved") {
       return {
@@ -80,6 +85,6 @@ export async function pair(
         ...keys,
       };
     }
-    await sleep(pollMs);
+    await sleep(pollMs, undefined, signal === undefined ? {} : { signal });
   }
 }

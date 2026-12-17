@@ -4,7 +4,7 @@ export type Dialog =
   | { kind: "move"; path: string }
   | { kind: "trash" }
   | { kind: "file"; path: string }
-  | { kind: "computers" }
+  | { kind: "computers"; signIn?: { runtimeId: string; agent: string } }
   | { kind: "share"; pageId: string }
   | { kind: "newTeamspace" };
 

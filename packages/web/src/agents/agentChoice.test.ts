@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AgentStatus, RuntimeSummary } from "@conotes/protocol";
-import { agentOptions, signInWait } from "./agentChoice";
+import { agentOptions, signInOptions, signInWait } from "./agentChoice";
 
 const agent: AgentStatus = {
   id: "codex",
@@ -65,4 +65,28 @@ test("computers others share come after your own", () => {
     agentOptions(runtimes, me).map((option) => option.runtime.id);
   assert.deepEqual(order("ben"), ["mine", "shared"]);
   assert.deepEqual(order(null), ["shared", "mine"]);
+});
+
+test("the picker offers sign-in for your own online agents that need it", () => {
+  const offered = (
+    runtimes: ReadonlyMap<string, RuntimeSummary>,
+    me: string | null,
+  ): string[] =>
+    signInOptions(runtimes, me).map(
+      (option) => `${option.runtime.id}/${option.agent.id}`,
+    );
+  assert.deepEqual(offered(runtimeWith("needs-sign-in", true), null), [
+    "mac/codex",
+  ]);
+  assert.deepEqual(offered(runtimeWith("needs-sign-in", false), "ana"), [
+    "mac/codex",
+  ]);
+  assert.deepEqual(offered(runtimeWith("needs-sign-in", false), "ben"), []);
+  assert.deepEqual(offered(runtimeWith("ready", true), null), []);
+  const offline = runtimeWith("needs-sign-in", true).get("mac");
+  assert.ok(offline !== undefined);
+  assert.deepEqual(
+    offered(new Map([["mac", { ...offline, online: false }]]), null),
+    [],
+  );
 });

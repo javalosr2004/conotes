@@ -6,6 +6,7 @@ import { makeWorkspace } from "../testing/workspaceFolder";
 import { WorkspaceHost } from "../workspace/workspaceHost";
 import { startServer } from "./startServer";
 import { workspaceContentType } from "./workspaceFiles";
+import { homeOf } from "../testing/homeOf";
 
 async function serving(): Promise<{
   url: string;
@@ -31,7 +32,7 @@ async function serving(): Promise<{
     webAppFolder: join(folder, "web"),
     host: "127.0.0.1",
     port: 0,
-    workspaces: [host],
+    home: homeOf([host]),
     key: "test-key",
   });
   after(async () => {
@@ -40,35 +41,35 @@ async function serving(): Promise<{
   });
   const link = await fetch(server.link, { redirect: "manual" });
   const cookie = link.headers.get("set-cookie")?.split(";")[0] ?? "";
-  return { url: server.url, folder, cookie };
+  return { url: `${server.url}/files/${host.id}`, folder, cookie };
 }
 
 test("files are served with the key, a type and a sandbox", async () => {
   const { url, cookie } = await serving();
   const headers = { Cookie: cookie };
-  assert.equal((await fetch(`${url}/files/Garden/beds.svg`)).status, 401);
-  const svg = await fetch(`${url}/files/Garden/beds.svg`, { headers });
+  assert.equal((await fetch(`${url}/Garden/beds.svg`)).status, 401);
+  const svg = await fetch(`${url}/Garden/beds.svg`, { headers });
   assert.equal(svg.status, 200);
   assert.equal(svg.headers.get("content-type"), "image/svg+xml");
   assert.equal(svg.headers.get("content-security-policy"), "sandbox");
   assert.equal(svg.headers.get("x-content-type-options"), "nosniff");
-  const page = await fetch(`${url}/files/Garden.md`, { headers });
+  const page = await fetch(`${url}/Garden.md`, { headers });
   assert.equal(await page.text(), "# Garden\n");
-  const html = await fetch(`${url}/files/Garden/chart.html`, { headers });
+  const html = await fetch(`${url}/Garden/chart.html`, { headers });
   assert.equal(
     html.headers.get("content-security-policy"),
     "sandbox allow-scripts; connect-src 'none'",
   );
-  const script = await fetch(`${url}/files/Garden/notes.py`, { headers });
+  const script = await fetch(`${url}/Garden/notes.py`, { headers });
   assert.equal(script.headers.get("content-type"), "text/plain; charset=utf-8");
 });
 
 test("an artifact shown in a page also reports its height, in the same sandbox", async () => {
   const { url, cookie } = await serving();
   const headers = { Cookie: cookie };
-  const plain = await fetch(`${url}/files/Garden/chart.html`, { headers });
+  const plain = await fetch(`${url}/Garden/chart.html`, { headers });
   assert.equal(await plain.text(), "<script>document.title = 'ran'</script>");
-  const shown = await fetch(`${url}/files/Garden/chart.html?embed`, {
+  const shown = await fetch(`${url}/Garden/chart.html?embed`, {
     headers,
   });
   const body = await shown.text();
@@ -82,7 +83,7 @@ test("an artifact shown in a page also reports its height, in the same sandbox",
     shown.headers.get("content-security-policy"),
     "sandbox allow-scripts; connect-src 'none'",
   );
-  const svg = await fetch(`${url}/files/Garden/beds.svg?embed`, { headers });
+  const svg = await fetch(`${url}/Garden/beds.svg?embed`, { headers });
   assert.doesNotMatch(await svg.text(), /conotesHeight/);
 });
 
@@ -90,19 +91,19 @@ test("files outside the workspace and hidden files are never served", async () =
   const { url, cookie } = await serving();
   const headers = { Cookie: cookie };
   for (const path of [
-    "/files/.env",
-    "/files/.conotes/key",
-    "/files/.conotes/workspace.json",
-    "/files/%2Econotes/key",
-    "/files/Garden/..%2F..%2F.env",
-    "/files/Garden/%2E%2E/.env",
-    "/files/link.txt",
-    "/files/state/key",
-    "/files/state/workspace.json",
-    "/files/env.txt",
-    "/files/Garden",
-    "/files/missing.png",
-    "/files/%E0%A4%A",
+    "/.env",
+    "/.conotes/key",
+    "/.conotes/workspace.json",
+    "/%2Econotes/key",
+    "/Garden/..%2F..%2F.env",
+    "/Garden/%2E%2E/.env",
+    "/link.txt",
+    "/state/key",
+    "/state/workspace.json",
+    "/env.txt",
+    "/Garden",
+    "/missing.png",
+    "/%E0%A4%A",
   ]) {
     const response = await fetch(`${url}${path}`, { headers });
     assert.equal(response.status, 404, path);

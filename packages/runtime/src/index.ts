@@ -36,3 +36,6 @@ export {
 } from "./connect/connections";
 export { pair, type PairingPrompt } from "./connect/pairing";
 export { linkToServer, type ServerLink } from "./connect/serverLink";
+export { listFolder } from "./folders/listFolder";
+export { readOwnerOnly } from "./settings/jsonFile";
+export { writeOwnerOnly } from "./connect/connections";
