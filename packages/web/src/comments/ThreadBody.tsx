@@ -31,26 +31,13 @@ const timeFormat = new Intl.DateTimeFormat("en-US", {
 });
 
 function SentTo({ chatId }: { chatId: string }): ReactElement {
-  const workspace = useWorkspace();
-  const chat = useAgents((state) => state.chats.get(chatId));
-  const agent = useAgents((state) =>
-    chat === undefined ? "an agent" : agentName(state.runtimes, chat.agent),
-  );
-  const working = chat?.status === "running" || chat?.status === "asking";
-  return (
-    <button
-      type="button"
-      className="sent-to"
-      title={chat === undefined ? "Open the chat" : `Open “${chat.title}”`}
-      onClick={() => {
-        workspace.side.update((panel) => showChat(panel, chatId));
-      }}
-    >
-      <Icon name="chat" />
-      <span className="sent-to-label">Sent to {agent}</span>
-      {working && <WorkingDots />}
-    </button>
-  );
+  const agent = useAgents((state) => {
+    const chat = state.chats.get(chatId);
+    return chat === undefined
+      ? "an agent"
+      : agentName(state.runtimes, chat.agent);
+  });
+  return <p className="sent-note">Sent to {agent}</p>;
 }
 
 function ThreadChats({ threadId }: { threadId: string }): ReactElement | null {

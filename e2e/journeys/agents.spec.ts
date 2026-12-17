@@ -93,7 +93,7 @@ test("a comment sent to an agent with no chat yet starts one", async ({
   await step(
     "the new chat shows the comment and the agent's reply",
     async () => {
-      await page.getByText("Sent to Fake agent").click();
+      await page.getByRole("button", { name: "Open as chat" }).click();
       await expect(
         chatPanel(page).getByText("Comment", { exact: true }),
       ).toBeVisible();

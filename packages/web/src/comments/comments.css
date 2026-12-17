@@ -220,6 +220,12 @@
   cursor: pointer;
 }
 
+.sent-note {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font: 12px var(--sans);
+}
+
 .thread-chats {
   display: flex;
   flex-wrap: wrap;
