@@ -45,6 +45,7 @@ import type { ModeChoice } from "./agents/askingMode";
 import { configureSession, openSession } from "./turns/openSession";
 import { attributeToTurns } from "./turns/turnWrites";
 import { watchFolder } from "./watch/watchFolder";
+import { homeRelative } from "./settings/homeRelative";
 import type { FileReport, FolderWatcher } from "./watch/watchFolder";
 
 type TurnStart = Extract<ServerToRuntimeMessage, { type: "turn.start" }>;
@@ -187,7 +188,7 @@ export class Runtime {
     return {
       name: this.settings.name,
       local: this.options.mirror === undefined,
-      folder: this.options.folder,
+      folder: homeRelative(this.options.folder, this.options.home),
       ...this.allowed(),
       ...(localApp === undefined ? {} : { localApp }),
       maxTurns: this.settings.maxTurns,

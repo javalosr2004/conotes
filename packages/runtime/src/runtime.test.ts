@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -10,12 +10,26 @@ import { runtimeSettingsFileSchema } from "@conotes/protocol";
 import type { FakeAgent } from "./agents/fake/fakeAgentCommand";
 import { sessionRecordSchema } from "./agents/fake/scenario";
 import { fakeScenarios } from "./agents/fake/scenarios";
-import { RuntimeHarness } from "./testing/runtimeHarness";
+import { RuntimeHarness, temporaryFolder } from "./testing/runtimeHarness";
 
 const roadmapEdit = {
   path: "Roadmap.md",
   find: "Ship the editor.",
 };
+
+test("a server sees the computer's folder from the home folder, never the account's path", async () => {
+  const home = await temporaryFolder("conotes-runtime-home-");
+  const folder = join(home, "CoNotes", "Acme");
+  await mkdir(folder, { recursive: true });
+  const harness = new RuntimeHarness(
+    folder,
+    home,
+    await temporaryFolder("conotes-runtime-state-"),
+  );
+  await harness.restart({ fake: { scenario: fakeScenarios.reply } });
+  const hello = await harness.wait("runtime.hello");
+  assert.equal(hello.status.folder, join("~", "CoNotes", "Acme"));
+});
 
 test("the runtime says hello with every agent and keeps its settings in the home folder", async () => {
   const harness = await RuntimeHarness.start({
