@@ -25,6 +25,7 @@ export interface MentionParts {
   inbox: Inbox;
   turnOf: (turnId: string) => RunningTurn | null;
   handoffRefusal: (runtimeId: string, chain: string) => string | null;
+  firstRefusalOn: (chain: string, pageId: string) => boolean;
   threadChats: ThreadChats;
   mentionThread: (
     pageId: string,
@@ -144,9 +145,7 @@ export class Mentions {
         : await this.parts.context.chats.state(comment.sentTo.chatId);
     for (const mention of this.agentsIn(mentions, origin)) {
       if (mention.target.id === sentTo?.agent?.agent) continue;
-      await this.startAgent(mention, origin, () =>
-        Promise.resolve({ ...where, threadId: thread.id }),
-      );
+      await this.startAgent(mention, origin, where);
     }
   }
 
@@ -203,9 +202,12 @@ export class Mentions {
       );
     }
     for (const mention of this.agentsIn(added, origin)) {
-      await this.startAgent(mention, origin, () =>
-        this.threadAt(pageId, mention, origin),
-      );
+      await this.startAgent(mention, origin, {
+        pageId,
+        threadId: null,
+        commentId: null,
+        text: mention.context,
+      });
     }
   }
 
@@ -213,6 +215,7 @@ export class Mentions {
     pageId: string,
     mention: Mention,
     origin: Origin,
+    body: string,
   ): Promise<InThread | null> {
     if (mention.id === null) return null;
     const { turn } = origin;
@@ -227,7 +230,7 @@ export class Mentions {
             onBehalfOf: turn.startedBy.userId,
             name: turn.agentName,
           },
-      mentionMarkdown(mention.label, mention.target),
+      body,
     );
     return placed === null
       ? null
@@ -270,7 +273,7 @@ export class Mentions {
   private async startAgent(
     mention: Mention,
     origin: Origin,
-    place: () => Promise<InThread | null>,
+    at: Where,
   ): Promise<void> {
     const { context } = this.parts;
     const agent = mention.target.id;
@@ -282,19 +285,30 @@ export class Mentions {
       origin.turn?.runtimeId ?? null,
     );
     if (runtimeId === null) return;
-    const where = await place();
-    if (where === null) return;
-    const chain = origin.turn?.chain ?? null;
+    const { turn } = origin;
     const refusal =
-      chain === null ? null : this.parts.handoffRefusal(runtimeId, chain);
-    if (origin.turn !== null && refusal !== null) {
+      turn === null ? null : this.parts.handoffRefusal(runtimeId, turn.chain);
+    if (turn !== null && refusal !== null) {
+      if (!this.parts.firstRefusalOn(turn.chain, at.pageId)) return;
       const name = mention.label.replace(/^@/, "");
       const note = `I did not hand this to @${name}: ${refusal}. Mention it yourself to keep going.`;
-      await this.parts
-        .replyInThread(origin.turn, where.threadId, note)
-        .catch(() => undefined);
+      await (
+        at.threadId === null
+          ? this.threadAt(at.pageId, mention, origin, note)
+          : this.parts.replyInThread(turn, at.threadId, note)
+      ).catch(() => undefined);
       return;
     }
+    const where =
+      at.threadId === null
+        ? await this.threadAt(
+            at.pageId,
+            mention,
+            origin,
+            mentionMarkdown(mention.label, mention.target),
+          )
+        : { ...at, threadId: at.threadId };
+    if (where === null) return;
     const chatId = await this.parts.threadChats.open(
       { pageId: where.pageId, threadId: where.threadId },
       origin.userId,
@@ -308,7 +322,7 @@ export class Mentions {
       commentId: where.commentId,
       by: origin.by,
       text: where.text.slice(0, 20_000) || "@",
-      ...(chain === null ? {} : { chain }),
+      ...(turn === null ? {} : { chain: turn.chain }),
     };
     await this.parts.queue(chatId, randomUUID(), origin.userId, trigger);
   }

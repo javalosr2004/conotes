@@ -15,6 +15,7 @@ export function handedTooFar(allowed: number): string {
 
 export class HandoffBudget {
   private readonly used = new Map<string, { count: number; at: number }>();
+  private readonly noted = new Map<string, number>();
 
   constructor(private readonly context: AgentContext) {}
 
@@ -27,11 +28,26 @@ export class HandoffBudget {
   }
 
   take(chain: string): void {
+    const now = this.forgetOld();
+    const count = (this.used.get(chain)?.count ?? 0) + 1;
+    this.used.set(chain, { count, at: now });
+  }
+
+  firstRefusalOn(chain: string, pageId: string): boolean {
+    const key = JSON.stringify([chain, pageId]);
+    if (this.noted.has(key)) return false;
+    this.noted.set(key, this.forgetOld());
+    return true;
+  }
+
+  private forgetOld(): number {
     const now = Date.now();
     for (const [known, use] of this.used) {
       if (now - use.at > chainKeptMs) this.used.delete(known);
     }
-    const count = (this.used.get(chain)?.count ?? 0) + 1;
-    this.used.set(chain, { count, at: now });
+    for (const [known, at] of this.noted) {
+      if (now - at > chainKeptMs) this.noted.delete(known);
+    }
+    return now;
   }
 }

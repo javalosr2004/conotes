@@ -9,6 +9,7 @@ import {
   commentOn,
   makeJob,
   openMentions as open,
+  settle,
   starts,
 } from "../testing/mentionHost";
 import { eventually } from "../testing/workspaceFolder";
@@ -178,9 +179,10 @@ test("agents fanning out share one budget for everything a person started", asyn
   await eventually(() => starts(runtime).length === 8);
   await agentReplies(runtime, await startOf("third"), handTo(["seventh"]));
   await agentReplies(runtime, await startOf("fourth"), handTo(["fake"]));
-  await eventually(() => notes(ana).length === 2);
+  await eventually(() => notes(ana).length === 1);
+  await settle(host);
+  assert.equal(notes(ana).length, 1);
   assert.match(notes(ana)[0] ?? "", /agents already started 7 turns/);
-  await host.idle();
   assert.equal(starts(runtime).length, 8);
   await host.close();
 });
@@ -226,5 +228,32 @@ test("a job an agent creates still runs when a person starts it, even when agent
     "turn.start",
     (message) => message.input.kind === "job",
   );
+  await host.close();
+});
+
+test("an agent out of budget leaves one note per page and opens no thread per mention", async () => {
+  const { host, ana, runtime, pageId } = await open(0);
+  await commentOn(ana, pageId, `${mentionMarkdown("fake", agent("fake"))} go`);
+  const start = await runtime.waitFor("turn.start");
+  const handTo = (name: string): string =>
+    `Ask ${mentionMarkdown(name, agent(name))} about ${name}`;
+  await runtime.receive({
+    v: 1,
+    type: "file.changed",
+    path: "Plan.md",
+    baseVersion: null,
+    content: `Plan for the week\n\n${["other", "third", "fourth"].map(handTo).join("\n\n")}\n`,
+    before: "Plan for the week\n",
+    by: { chatId: start.chatId, turnId: start.turnId, editId: "fan-out" },
+  });
+  await eventually(() => notes(ana).length === 1);
+  await agentReplies(runtime, start, handTo("fifth"));
+  await settle(host);
+  const threads = new Set(
+    ana.of("thread.changed").map((message) => message.thread.id),
+  );
+  assert.equal(threads.size, 2);
+  assert.equal(notes(ana).length, 1);
+  assert.equal(starts(runtime).length, 1);
   await host.close();
 });

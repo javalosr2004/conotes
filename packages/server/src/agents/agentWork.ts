@@ -168,6 +168,8 @@ export class AgentWork {
       turnOf: (turnId) => this.turns.running.get(turnId) ?? null,
       handoffRefusal: (runtimeId, chain) =>
         this.turns.handoffs.refusal(runtimeId, chain),
+      firstRefusalOn: (chain, pageId) =>
+        this.turns.handoffs.firstRefusalOn(chain, pageId),
       threadChats: this.threadChats,
       mentionThread: (pageId, mentionId, author, body) =>
         this.comments.mentionThread(pageId, mentionId, author, body),
