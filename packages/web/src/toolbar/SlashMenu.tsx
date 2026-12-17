@@ -17,7 +17,11 @@ export function SlashMenu(): ReactElement | null {
   const open = query !== null && focused;
   const items = useMemo(() => (open ? slashItems(query) : []), [open, query]);
   const active =
-    chosen.query === query ? Math.min(chosen.index, items.length - 1) : 0;
+    items.length === 0
+      ? -1
+      : chosen.query === query
+        ? Math.min(chosen.index, items.length - 1)
+        : 0;
   const highlight = useSlidingHighlight(list, active, "[role='option']");
   const { setFloating, style } = useEditorFloating({
     rect: open ? () => editor.selectionRect() : null,
@@ -76,7 +80,11 @@ export function SlashMenu(): ReactElement | null {
       }}
     >
       <div className="menu-highlight" style={highlight} aria-hidden="true" />
-      {items.length === 0 && <p className="menu-empty">No matches</p>}
+      {items.length === 0 && (
+        <p className="menu-empty" role="option" aria-disabled="true">
+          No matching command
+        </p>
+      )}
       {items.map((item, index) => (
         <div
           key={item.id}
