@@ -53,16 +53,6 @@ export function Sidebar({
           <span>Search</span>
           <kbd aria-hidden="true">{findShortcut}</kbd>
         </button>
-        {canEdit && (
-          <NewPageButton
-            className="button sidebar-link"
-            showLabel
-            onCreate={onNavigate}
-          >
-            <Icon name="plus" />
-            <span>New page</span>
-          </NewPageButton>
-        )}
       </div>
       <nav className="sidebar-scroll" aria-label="Workspace">
         <Favorites onNavigate={onNavigate} />
