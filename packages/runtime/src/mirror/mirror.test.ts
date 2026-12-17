@@ -1,0 +1,235 @@
+import assert from "node:assert/strict";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import type { RuntimeToServerMessage } from "@conotes/protocol";
+import { Mirror } from "./mirror";
+
+const epoch = "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+
+async function tempRoot(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), "conotes-mirror-"));
+  after(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+async function openMirror(
+  root: string,
+  sent: RuntimeToServerMessage[] = [],
+  folder = join(root, "mirror"),
+): Promise<Mirror> {
+  const mirror = await Mirror.open({
+    folder,
+    stateFolder: join(root, "state"),
+    send: (message) => sent.push(message),
+    fetchFile: () => Promise.reject(new Error("no fetching here")),
+    uploadFile: () => Promise.resolve(),
+    settleMs: 20,
+  });
+  after(() => {
+    mirror.close();
+  });
+  mirror.connected();
+  return mirror;
+}
+
+function settledWithin(work: Promise<unknown>, ms: number): Promise<string> {
+  return Promise.race([
+    work.then(
+      () => "caught up",
+      () => "failed",
+    ),
+    new Promise<string>((resolve) =>
+      setTimeout(() => {
+        resolve("still waiting");
+      }, ms),
+    ),
+  ]);
+}
+
+test("a catch-up delete that hits a folder keeps the folder, starts watching and reports what is in it", async () => {
+  const root = await tempRoot();
+  const first = await openMirror(root);
+  first.serverWrote({
+    v: 1,
+    type: "file.update",
+    seq: 1,
+    path: "data",
+    content: "rows\n",
+    version: null,
+  });
+  first.serverWrote({
+    v: 1,
+    type: "mirror.caughtUp",
+    seq: 1,
+    epoch,
+    paths: ["data"],
+  });
+  await first.ready();
+  await first.saved();
+  first.close();
+
+  await rm(join(root, "mirror", "data"));
+  await mkdir(join(root, "mirror", "data"));
+  await writeFile(join(root, "mirror", "data", "rows.csv"), "a,b\n");
+
+  const sent: RuntimeToServerMessage[] = [];
+  const second = await openMirror(root, sent);
+  second.serverWrote({
+    v: 1,
+    type: "mirror.caughtUp",
+    seq: 2,
+    epoch,
+    paths: [],
+  });
+  assert.equal(await settledWithin(second.ready(), 2000), "caught up");
+  await second.settled();
+  assert.ok(
+    sent.some(
+      (message) =>
+        message.type === "file.changed" && message.path === "data/rows.csv",
+    ),
+  );
+});
+
+test("a catch-up that cannot finish fails ready() instead of hanging, and the next connection tries again", async () => {
+  const root = await tempRoot();
+  const mirror = await openMirror(root);
+  await rm(join(root, "mirror"), { recursive: true });
+  await writeFile(join(root, "mirror"), "not a folder\n");
+  mirror.serverWrote({
+    v: 1,
+    type: "mirror.caughtUp",
+    seq: 1,
+    epoch,
+    paths: [],
+  });
+  assert.equal(await settledWithin(mirror.ready(), 2000), "failed");
+  await rm(join(root, "mirror"));
+  await mkdir(join(root, "mirror"));
+  mirror.connected();
+  mirror.serverWrote({
+    v: 1,
+    type: "mirror.caughtUp",
+    seq: 1,
+    epoch,
+    paths: [],
+  });
+  assert.equal(await settledWithin(mirror.ready(), 2000), "caught up");
+});
+
+test("server writes and deletes never follow a symlinked folder out of the mirror", async () => {
+  const root = await tempRoot();
+  const outside = join(root, "outside");
+  await mkdir(outside, { recursive: true });
+  await mkdir(join(root, "mirror"), { recursive: true });
+  await writeFile(join(outside, "secret.txt"), "secret\n");
+  await writeFile(join(outside, "gone.txt"), "keep me\n");
+  await symlink(outside, join(root, "mirror", "docs"));
+  const mirror = await openMirror(root);
+  mirror.serverWrote({
+    v: 1,
+    type: "file.update",
+    seq: 1,
+    path: "docs/other.txt",
+    content: "a write through the link\n",
+    version: null,
+  });
+  mirror.serverWrote({
+    v: 1,
+    type: "file.update",
+    seq: 2,
+    path: "docs/secret.txt",
+    content: "secret\n",
+    version: null,
+  });
+  mirror.serverWrote({
+    v: 1,
+    type: "file.update",
+    seq: 3,
+    path: "docs/gone.txt",
+    content: null,
+    version: null,
+  });
+  mirror.serverWrote({
+    v: 1,
+    type: "mirror.caughtUp",
+    seq: 3,
+    epoch,
+    paths: [],
+  });
+  await mirror.ready();
+  await mirror.saved();
+  const read = (name: string): Promise<string | null> =>
+    readFile(join(outside, name), "utf8").catch(() => null);
+  assert.equal(await read("other.txt"), null);
+  assert.equal(await read("secret.txt"), "secret\n");
+  assert.equal(await read("gone.txt"), "keep me\n");
+});
+
+test("the mirror's own records are readable only by their owner", async () => {
+  const root = await tempRoot();
+  const mirror = await openMirror(root);
+  mirror.serverWrote({
+    v: 1,
+    type: "file.update",
+    seq: 1,
+    path: "Plan.md",
+    content: "# Plan\n",
+    version: 3,
+  });
+  mirror.serverWrote({
+    v: 1,
+    type: "mirror.caughtUp",
+    seq: 1,
+    epoch,
+    paths: ["Plan.md"],
+  });
+  await mirror.ready();
+  await mirror.saved();
+  const mode = async (path: string): Promise<number> =>
+    (await stat(join(root, "state", path))).mode & 0o777;
+  assert.equal(await mode(""), 0o700);
+  assert.equal(await mode("bases"), 0o700);
+  assert.equal(await mode("state.json"), 0o600);
+  const [base] = await readdir(join(root, "state", "bases"));
+  assert.equal(await mode(join("bases", base ?? "")), 0o600);
+});
+
+test("a closed mirror takes no more server writes, so they cannot land over offline edits", async () => {
+  const root = await tempRoot();
+  const mirror = await openMirror(root);
+  mirror.serverWrote({
+    v: 1,
+    type: "mirror.caughtUp",
+    seq: 0,
+    epoch,
+    paths: [],
+  });
+  await mirror.ready();
+  mirror.close();
+  await mirror.saved();
+  mirror.serverWrote({
+    v: 1,
+    type: "file.update",
+    seq: 1,
+    path: "notes.txt",
+    content: "arrived after closing\n",
+    version: null,
+  });
+  await mirror.saved();
+  assert.equal(
+    await readFile(join(root, "mirror", "notes.txt"), "utf8").catch(() => null),
+    null,
+  );
+});

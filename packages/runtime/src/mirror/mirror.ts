@@ -2,12 +2,14 @@ import { randomUUID } from "node:crypto";
 import {
   mkdir,
   readFile,
+  stat,
   realpath,
   rename,
   rm,
   writeFile,
 } from "node:fs/promises";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { isMarkdownName, isStatePath, stateFolderName } from "@conotes/core";
 import { mirrorFileLimit } from "@conotes/protocol";
 import type {
@@ -31,15 +33,50 @@ export interface MirrorOptions {
   stateFolder: string;
   send: (message: RuntimeToServerMessage) => void;
   fetchFile: (path: string) => Promise<Buffer>;
-  uploadFile: (path: string, bytes: Buffer) => Promise<void>;
+  uploadFile: (
+    path: string,
+    bytes: Buffer,
+    base: string | null,
+  ) => Promise<void>;
   settleMs?: number;
 }
+
+interface CatchUp {
+  done: Promise<void>;
+  finish: () => void;
+  fail: (error: Error) => void;
+  over: boolean;
+}
+
+function nextCatchUp(): CatchUp {
+  let finish = (): void => undefined;
+  let fail: (error: Error) => void = () => undefined;
+  const done = new Promise<void>((resolve, reject) => {
+    finish = resolve;
+    fail = reject;
+  });
+  done.catch(() => undefined);
+  const catchUp: CatchUp = {
+    done,
+    over: false,
+    finish: () => {
+      catchUp.over = true;
+      finish();
+    },
+    fail: (error) => {
+      catchUp.over = true;
+      fail(error);
+    },
+  };
+  return catchUp;
+}
+
+const uploadQuietMs = 250;
 
 export class Mirror implements FolderWatcher {
   private watcher: FolderWatcher | null = null;
   private work: Promise<void> = Promise.resolve();
-  private caughtUp: Promise<void>;
-  private markCaughtUp: () => void = () => undefined;
+  private catchUp = nextCatchUp();
   private closed = false;
   private report: (file: FileReport) => void;
 
@@ -47,7 +84,6 @@ export class Mirror implements FolderWatcher {
     private readonly options: MirrorOptions,
     private readonly state: MirrorState,
   ) {
-    this.caughtUp = this.nextCatchUp();
     this.report = options.send;
   }
 
@@ -66,19 +102,24 @@ export class Mirror implements FolderWatcher {
   }
 
   connected(): void {
+    if (this.catchUp.over) this.catchUp = nextCatchUp();
     void this.enqueue(async () => {
       if (this.watcher !== null) {
         await this.watcher.settled();
         this.watcher.close();
         this.watcher = null;
-        this.caughtUp = this.nextCatchUp();
       }
-      this.options.send({ v: 1, type: "mirror.since", seq: this.state.seq });
+      this.options.send({
+        v: 1,
+        type: "mirror.since",
+        seq: this.state.seq,
+        epoch: this.state.epoch,
+      });
     });
   }
 
   ready(): Promise<void> {
-    return this.caughtUp;
+    return this.catchUp.done;
   }
 
   knownHash(path: string): string | null {
@@ -88,6 +129,7 @@ export class Mirror implements FolderWatcher {
   }
 
   serverWrote(message: ServerToRuntimeMessage): void {
+    if (this.closed) return;
     if (message.type === "file.update") {
       void this.enqueue(() => this.writing(() => this.update(message)));
     } else if (message.type === "file.listed") {
@@ -136,12 +178,6 @@ export class Mirror implements FolderWatcher {
     });
   }
 
-  private nextCatchUp(): Promise<void> {
-    return new Promise((resolve) => {
-      this.markCaughtUp = resolve;
-    });
-  }
-
   private enqueue(work: () => Promise<void>): Promise<void> {
     const result = this.work.then(work);
     this.work = result.catch((error: unknown) => {
@@ -150,15 +186,26 @@ export class Mirror implements FolderWatcher {
     return result;
   }
 
-  private async target(path: string): Promise<string> {
+  private async inMirror(path: string): Promise<string | null> {
     const absolute = join(this.options.folder, path);
-    await mkdir(dirname(absolute), { recursive: true });
-    const root = await realpath(this.options.folder);
-    const inside = relative(root, await realpath(dirname(absolute)));
-    if (inside.startsWith("..") || inside.split(sep).includes("..")) {
-      throw new Error(`${path} leaves the mirror`);
-    }
+    const parent = await realpath(dirname(absolute)).catch(() => null);
+    if (parent === null) return null;
+    const inside = relative(await realpath(this.options.folder), parent);
+    const leaves =
+      inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside);
+    return leaves ? null : absolute;
+  }
+
+  private async target(path: string): Promise<string> {
+    await mkdir(dirname(join(this.options.folder, path)), { recursive: true });
+    const absolute = await this.inMirror(path);
+    if (absolute === null) throw new Error(`${path} leaves the mirror`);
     return absolute;
+  }
+
+  private async remove(path: string): Promise<void> {
+    const absolute = await this.inMirror(path);
+    if (absolute !== null) await rm(absolute, { force: true });
   }
 
   private async write(path: string, content: string | Buffer): Promise<void> {
@@ -172,8 +219,8 @@ export class Mirror implements FolderWatcher {
 
   private async changedHere(path: string): Promise<boolean> {
     const disk = await readForSync(this.options.folder, path);
-    if (disk === null || disk === "folder") return false;
-    return disk.hash !== this.knownHash(path);
+    if (disk === null) return false;
+    return disk === "folder" || disk.hash !== this.knownHash(path);
   }
 
   private async keepCopy(path: string): Promise<void> {
@@ -188,16 +235,19 @@ export class Mirror implements FolderWatcher {
     if (content === null) {
       if (!ours) {
         this.watcher?.serverWrote(message);
-        await rm(join(this.options.folder, path), { force: true });
+        await this.remove(path);
       }
       this.state.forget(path);
       return;
     }
+    await this.target(path);
     const hash = hashText(content);
     const disk = await readForSync(this.options.folder, path);
     const same = disk !== null && disk !== "folder" && disk.hash === hash;
     if (!same && ours) {
-      if (isMarkdownName(path) && this.state.record(path) !== undefined) return;
+      if (!isMarkdownName(path) || this.state.record(path) !== undefined) {
+        return;
+      }
       await this.keepCopy(path);
     }
     this.watcher?.serverWrote(message);
@@ -207,6 +257,7 @@ export class Mirror implements FolderWatcher {
 
   private async listed(message: Of<"file.listed">): Promise<void> {
     const { path, size, sha256 } = message;
+    await this.target(path);
     const fetching = await this.writing(async () => {
       const disk = await readForSync(this.options.folder, path);
       if (disk !== null && disk !== "folder" && disk.hash === sha256) {
@@ -214,7 +265,7 @@ export class Mirror implements FolderWatcher {
         await this.state.keep(path, { hash: sha256, version: null }, null);
         return false;
       }
-      if (await this.changedHere(path)) await this.keepCopy(path);
+      if (await this.changedHere(path)) return false;
       if (size <= mirrorFileLimit) return true;
       this.state.list(path, size, sha256);
       return false;
@@ -240,31 +291,45 @@ export class Mirror implements FolderWatcher {
   }
 
   private async finish(message: Of<"mirror.caughtUp">): Promise<void> {
-    const present = new Set(message.paths);
+    const catchUp = this.catchUp;
+    try {
+      await this.settle(new Set(message.paths));
+      this.state.caughtUp(message.epoch, message.seq);
+      await this.state.flush();
+      if (this.closed) return;
+      this.watcher = await watchFolder(
+        this.options.folder,
+        (file) => {
+          this.report(file);
+        },
+        this.options.settleMs,
+        {
+          seed: await this.seed(),
+          opaque: (path) => {
+            void this.upload(path);
+          },
+        },
+      );
+      catchUp.finish();
+    } catch (error) {
+      catchUp.fail(
+        new Error(
+          `The mirror in ${this.options.folder} could not catch up with the server: ${String(error)}`,
+        ),
+      );
+    }
+  }
+
+  private async settle(present: ReadonlySet<string>): Promise<void> {
     for (const path of this.state.paths()) {
       if (present.has(path)) continue;
-      if (!(await this.changedHere(path))) {
-        await rm(join(this.options.folder, path), { force: true });
-      }
+      const changed = await this.changedHere(path);
       this.state.forget(path);
+      if (changed) continue;
+      await this.remove(path).catch((error: unknown) => {
+        console.error(`Kept ${path}, which could not be deleted`, error);
+      });
     }
-    this.state.seq = message.seq;
-    await this.state.flush();
-    if (this.closed) return;
-    this.watcher = await watchFolder(
-      this.options.folder,
-      (file) => {
-        this.report(file);
-      },
-      this.options.settleMs,
-      {
-        seed: await this.seed(),
-        opaque: (path) => {
-          void this.upload(path);
-        },
-      },
-    );
-    this.markCaughtUp();
   }
 
   private async seed(): Promise<Map<string, KnownFile>> {
@@ -284,11 +349,18 @@ export class Mirror implements FolderWatcher {
   }
 
   private async upload(path: string): Promise<void> {
-    const bytes = await readFile(join(this.options.folder, path)).catch(
-      () => null,
-    );
+    const absolute = join(this.options.folder, path);
+    for (;;) {
+      const info = await stat(absolute).catch(() => null);
+      if (!info?.isFile() || info.size > mirrorFileLimit) return;
+      const quietFor = Date.now() - info.mtimeMs;
+      if (quietFor >= uploadQuietMs || quietFor < 0) break;
+      await sleep(uploadQuietMs - quietFor);
+    }
+    const bytes = await readFile(absolute).catch(() => null);
     if (bytes === null || bytes.length > mirrorFileLimit) return;
-    await this.options.uploadFile(path, bytes).catch((error: unknown) => {
+    const base = this.state.record(path)?.hash ?? null;
+    await this.options.uploadFile(path, bytes, base).catch((error: unknown) => {
       console.error(`Could not upload ${path}`, error);
     });
   }

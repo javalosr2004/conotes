@@ -1,7 +1,7 @@
-import { mkdir, rename } from "node:fs/promises";
+import { mkdir, readFile, rename, stat } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
 import { dirname } from "node:path";
-import { isMarkdownName } from "@conotes/core";
+import { conflictName, isMarkdownName } from "@conotes/core";
 import { mirrorFileLimit, workspacePathSchema } from "@conotes/protocol";
 import type { Role } from "@conotes/protocol";
 import { writeRefusal } from "../agents/agentContext";
@@ -12,7 +12,8 @@ import { realTarget } from "../disk/realTarget";
 import { trashFile } from "../pages/trash";
 import { RequestError } from "../workspace/requestError";
 import { statePath } from "../workspace/workspaceFolder";
-import type { MirrorFeed } from "./mirrorFeed";
+import type { MirrorFeed, MirrorOwner } from "./mirrorFeed";
+import { sha256Of } from "./mirrorIndex";
 
 export interface MirrorDisk {
   folder: string;
@@ -48,6 +49,15 @@ async function bodyOf(request: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+function baseOf(request: IncomingMessage): string | null {
+  const header = request.headers["x-conotes-base"];
+  if (header === undefined) return null;
+  if (typeof header !== "string" || !/^[0-9a-f]{64}$/.test(header)) {
+    throw new ApiRefusal("bad-request", "That is not a base hash");
+  }
+  return header;
+}
+
 function uploadedPath(parts: readonly string[]): string {
   let path: string;
   try {
@@ -65,6 +75,8 @@ function uploadedPath(parts: readonly string[]): string {
 }
 
 export class MirrorWrites {
+  private writing: Promise<unknown> = Promise.resolve();
+
   constructor(private readonly disk: MirrorDisk) {}
 
   get feed(): MirrorFeed {
@@ -75,7 +87,40 @@ export class MirrorWrites {
     return this.disk.feed.resend(runtimeId, path);
   }
 
-  async materialize(path: string, content: string | Buffer): Promise<void> {
+  takeIn(
+    runtimeId: string,
+    path: string,
+    content: string | Buffer,
+    base: string | null | undefined,
+  ): Promise<string> {
+    const result = this.writing.then(async () => {
+      const target = await fileTarget(this.disk.folder, path);
+      const onDisk = await readFile(target).catch(() => null);
+      const kept =
+        onDisk === null ||
+        base === undefined ||
+        [base, sha256Of(content)].includes(sha256Of(onDisk));
+      const written = kept ? path : await this.freeConflictName(path);
+      await this.materialize(written, content);
+      if (!kept) await this.disk.feed.resend(runtimeId, path);
+      return written;
+    });
+    this.writing = result.catch(() => undefined);
+    return result;
+  }
+
+  private async freeConflictName(path: string): Promise<string> {
+    for (let count = 1; ; count += 1) {
+      const candidate = conflictName(path, count);
+      const target = await fileTarget(this.disk.folder, candidate);
+      if ((await stat(target).catch(() => null)) === null) return candidate;
+    }
+  }
+
+  private async materialize(
+    path: string,
+    content: string | Buffer,
+  ): Promise<void> {
     const target = await fileTarget(this.disk.folder, path);
     await this.disk.pause.during(() =>
       writeAtomically(
@@ -90,14 +135,15 @@ export class MirrorWrites {
   }
 
   async upload(
-    ownerId: string,
+    mirror: MirrorOwner,
     parts: readonly string[],
     request: IncomingMessage,
   ): Promise<void> {
     const path = uploadedPath(parts);
-    const refusal = writeRefusal(this.disk.roleAt(ownerId, path), path);
+    const base = baseOf(request);
+    const refusal = writeRefusal(this.disk.roleAt(mirror.ownerId, path), path);
     if (refusal !== null) throw new ApiRefusal("forbidden", refusal);
-    await this.materialize(path, await bodyOf(request));
+    await this.takeIn(mirror.runtimeId, path, await bodyOf(request), base);
     await this.disk.rescan();
   }
 

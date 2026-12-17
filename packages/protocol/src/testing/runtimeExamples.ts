@@ -11,7 +11,13 @@ export const runtimeToServerMessages = [
     type: "runtime.status",
     status: { ...status, permissionDefault: "allow-workspace-changes" },
   },
-  { v: 1, type: "mirror.since", seq: 120 },
+  {
+    v: 1,
+    type: "mirror.since",
+    seq: 120,
+    epoch: "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  },
+  { v: 1, type: "mirror.since", seq: 0, epoch: null },
   {
     v: 1,
     type: "file.changed",
@@ -27,6 +33,7 @@ export const runtimeToServerMessages = [
     path: "notes.txt",
     baseVersion: null,
     content: "",
+    baseSha256: "b".repeat(64),
   },
   {
     v: 1,
@@ -35,6 +42,7 @@ export const runtimeToServerMessages = [
     baseVersion: null,
     content: "new\n",
     before: null,
+    baseSha256: null,
   },
   { v: 1, type: "file.removed", path: "notes.txt" },
   { v: 1, type: "state.changed", path: ".conotes/order.json" },
@@ -223,6 +231,7 @@ export const serverToRuntimeMessages = [
     v: 1,
     type: "mirror.caughtUp",
     seq: 123,
+    epoch: "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
     paths: ["Roadmap.md", "Roadmap/demo.mp4"],
   },
   { v: 1, type: "agent.signIn", agent: "claude-code", methodId: "login" },

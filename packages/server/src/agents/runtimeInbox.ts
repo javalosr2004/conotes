@@ -71,7 +71,7 @@ export class RuntimeInbox {
           if (mirrored) {
             this.feed.attach(
               { runtimeId: record.id, ownerId: owner.userId },
-              link.send,
+              link,
             );
           }
           await this.parts.turns.kick();
@@ -99,7 +99,9 @@ export class RuntimeInbox {
       case "agent.signInStep":
         return;
       case "mirror.since":
-        if (mirror !== null) await this.feed.since(record.id, message.seq);
+        if (mirror !== null) {
+          await this.feed.since(record.id, message.seq, message.epoch);
+        }
         return;
       case "runtime.status":
         this.context.runtimes.update(record, message.status);

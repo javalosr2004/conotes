@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
+import { hashText } from "./folderState";
 import { heldTextLimit } from "./knownFiles";
 import { watchFolder } from "./watchFolder";
 
@@ -60,6 +61,7 @@ test("the watcher reports changes with the page they replaced, moves and removal
       baseVersion: 7,
       content: `${serverCopy}\nAgent line\n`,
       before: serverCopy,
+      baseSha256: hashText(serverCopy),
     },
   ]);
 
@@ -191,18 +193,24 @@ test("a change says the file was new with a null before, and leaves before out w
     ),
   );
   assert.equal("before" in (changes.get("export.csv") ?? {}), false);
+  assert.equal(changes.get("export.csv")?.baseSha256, hashText(large));
   assert.equal(changes.get("notes.txt")?.before, "kept\n");
+  assert.equal(changes.get("notes.txt")?.baseSha256, hashText("kept\n"));
   assert.equal(changes.get("new.txt")?.before, null);
+  assert.equal(changes.get("new.txt")?.baseSha256, null);
   assert.deepEqual(watcher.runtimeWrote("export.csv", "small"), {
     version: null,
+    baseSha256: hashText(`${large}y`),
   });
   assert.deepEqual(watcher.runtimeWrote("export.csv", "smaller"), {
     version: null,
     before: "small",
+    baseSha256: hashText("small"),
   });
   assert.deepEqual(watcher.runtimeWrote("other.txt", "x"), {
     version: null,
     before: null,
+    baseSha256: null,
   });
 });
 

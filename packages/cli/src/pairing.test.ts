@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import { pairingStartedSchema } from "@conotes/protocol";
 import { loadConnection } from "@conotes/runtime";
@@ -13,6 +15,7 @@ import {
   teamTab,
 } from "./testing/remoteTeam";
 import type { RemoteTeam } from "./testing/remoteTeam";
+import { rawComputer } from "./testing/rawSocket";
 
 const publicKey = "QUJDREVGR0hJSktMTU5PUA==";
 
@@ -163,4 +166,37 @@ test("a computer needs its token, and removing it closes its link for good", asy
     () => runtimeSeen(owner, runtimeId) === null,
     "the computer gone from the list",
   );
+});
+
+test("a removed computer that keeps its socket open can no longer write, re-register or read", async () => {
+  const team = await startRemoteTeam({ "notes.txt": "plain notes\n" });
+  const { raw, runtimeId, hello } = await rawComputer(team);
+  const owner = await teamTab(team, team.ownerCookie);
+  await eventually(
+    () => runtimeSeen(owner, runtimeId)?.online === true,
+    "the raw computer online",
+  );
+  owner.send({ type: "runtime.forget", runtimeId });
+  await eventually(() => raw.closeFrames > 0, "the server closing with 4003");
+  assert.equal(team.server.store.runtimes.get(runtimeId), null);
+  const fedBefore = raw.texts.length;
+  raw.send({
+    v: 1,
+    type: "file.changed",
+    path: "notes.txt",
+    baseVersion: null,
+    content: "written after removal\n",
+  });
+  hello();
+  raw.send({ v: 1, type: "mirror.since", seq: 0, epoch: null });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(
+    await readFile(join(team.folder, "notes.txt"), "utf8"),
+    "plain notes\n",
+  );
+  assert.equal(runtimeSeen(owner, runtimeId), null);
+  assert.equal(raw.texts.length, fedBefore);
+  const fresh = await teamTab(team, team.ownerCookie);
+  await fresh.wait("runtimes.listed");
+  assert.equal(runtimeSeen(fresh, runtimeId), null);
 });

@@ -6,11 +6,17 @@ export const heldTextBudget = 64 * 1024 * 1024;
 
 export interface BeforeField {
   before?: string | null;
+  baseSha256?: string | null;
 }
 
+const sha256Hex = /^[0-9a-f]{64}$/;
+
 export function beforeOf(file: KnownFile | undefined): BeforeField {
-  if (file === undefined) return { before: null };
-  return file.text === null ? {} : { before: file.text };
+  if (file === undefined) return { before: null, baseSha256: null };
+  return {
+    ...(file.text === null ? {} : { before: file.text }),
+    ...(sha256Hex.test(file.hash) ? { baseSha256: file.hash } : {}),
+  };
 }
 
 export class KnownFiles {

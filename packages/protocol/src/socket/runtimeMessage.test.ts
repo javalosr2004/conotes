@@ -44,7 +44,9 @@ testExamples("runtime to server message", runtimeToServerMessageSchema, {
       content: "",
       sessionId: "s-1",
     },
-    { v: 1, type: "mirror.since", seq: -1 },
+    { v: 1, type: "mirror.since", seq: -1, epoch: null },
+    { v: 1, type: "mirror.since", seq: 3 },
+    { v: 1, type: "mirror.since", seq: 3, epoch: "../seq" },
     { v: 1, type: "runtime.hello", runtimeId: "mac", name: "MacBook" },
     { ...turn, type: "turn.event", event: { type: "text", text: "Hi" } },
     {
@@ -123,7 +125,13 @@ testExamples("server to runtime message", serverToRuntimeMessageSchema, {
       result: { kind: "done" },
     },
     { v: 1, type: "mirror.caughtUp", seq: 3 },
-    { v: 1, type: "mirror.caughtUp", seq: 3, paths: ["../outside.md"] },
+    {
+      v: 1,
+      type: "mirror.caughtUp",
+      seq: 3,
+      epoch: "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      paths: ["../outside.md"],
+    },
     {
       v: 1,
       type: "file.listed",

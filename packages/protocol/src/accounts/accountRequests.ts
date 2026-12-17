@@ -74,8 +74,21 @@ export const workspaceRefSchema = z.strictObject({
   workspaceId: workspaceIdSchema,
 });
 
+export const workspaceNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  // eslint-disable-next-line no-control-regex
+  .refine((name) => !/[/\\\u0000-\u001f\u007f]/.test(name), {
+    error: "A workspace name cannot hold slashes or control characters",
+  })
+  .refine((name) => !name.startsWith("."), {
+    error: "A workspace name cannot start with a dot",
+  });
+
 export const createWorkspaceRequestSchema = z.strictObject({
-  name: z.string().trim().min(1).max(200),
+  name: workspaceNameSchema,
 });
 
 export const apiErrorSchema = z.strictObject({

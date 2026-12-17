@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ignoreFileNames, stateFolderName } from "@conotes/core";
 import type { ServerToRuntimeMessage } from "@conotes/protocol";
-import type { MirroredFile, MirrorIndex } from "./mirrorIndex";
+import type { MirrorIndex } from "./mirrorIndex";
 import { sha256Of, textOf } from "./mirrorIndex";
 
 export interface MirrorOwner {
@@ -20,9 +20,12 @@ export interface FeedSource {
   versionOf: (path: string, sha256: string) => number | null;
 }
 
-interface AttachedMirror extends MirrorOwner {
+export interface MirrorLink {
   send: (message: ServerToRuntimeMessage) => void;
+  drained: () => Promise<void>;
 }
+
+type AttachedMirror = MirrorOwner & MirrorLink;
 
 const sharedState = ["workspace.json", "order.json"];
 const refreshDelayMs = 30;
@@ -51,30 +54,38 @@ export class MirrorFeed {
     return this.mirrors.size > 0;
   }
 
-  attach(owner: MirrorOwner, send: AttachedMirror["send"]): void {
-    this.mirrors.set(owner.runtimeId, { ...owner, send });
+  attach(owner: MirrorOwner, link: MirrorLink): void {
+    this.mirrors.set(owner.runtimeId, {
+      ...owner,
+      send: link.send,
+      drained: link.drained,
+    });
   }
 
   detach(runtimeId: string): void {
     this.mirrors.delete(runtimeId);
   }
 
-  since(runtimeId: string, seq: number): Promise<void> {
+  since(runtimeId: string, seq: number, epoch: string | null): Promise<void> {
     return this.inOrder(async () => {
       await this.refresh();
       const mirror = this.mirrors.get(runtimeId);
       if (mirror === undefined) return;
-      const paths: string[] = [];
-      for (const [path, file] of [...this.source.index.entries()]) {
-        if (!this.visible(mirror, path)) continue;
-        paths.push(path);
-        if (file.seq > seq) await this.sendFile(mirror, path, file);
+      const { index } = this.source;
+      const from = epoch === index.epoch && seq <= index.current ? seq : 0;
+      for (const [path, file] of [...index.entries()]) {
+        if (file.seq > from && this.visible(mirror, path)) {
+          await this.sendFile(mirror, path);
+        }
       }
       mirror.send({
         v: 1,
         type: "mirror.caughtUp",
-        seq: this.source.index.current,
-        paths,
+        seq: index.current,
+        epoch: index.epoch,
+        paths: [...index.entries()].flatMap(([path]) =>
+          this.visible(mirror, path) ? [path] : [],
+        ),
       });
     });
   }
@@ -110,9 +121,11 @@ export class MirrorFeed {
       await this.refresh();
       const mirror = this.mirrors.get(runtimeId);
       if (mirror === undefined) return;
-      const file = this.source.index.get(path);
-      if (file !== undefined && this.visible(mirror, path)) {
-        await this.sendFile(mirror, path, file);
+      if (
+        this.source.index.get(path) !== undefined &&
+        this.visible(mirror, path)
+      ) {
+        await this.sendFile(mirror, path);
       } else {
         this.sendRemoved(mirror, path);
       }
@@ -145,11 +158,11 @@ export class MirrorFeed {
   }
 
   private async push(path: string): Promise<void> {
-    const file = this.source.index.get(path);
     for (const mirror of this.mirrors.values()) {
       if (!this.visible(mirror, path)) continue;
-      if (file === undefined) this.sendRemoved(mirror, path);
-      else await this.sendFile(mirror, path, file);
+      if (this.source.index.get(path) === undefined) {
+        this.sendRemoved(mirror, path);
+      } else await this.sendFile(mirror, path);
     }
   }
 
@@ -164,26 +177,27 @@ export class MirrorFeed {
     });
   }
 
-  private async sendFile(
-    mirror: AttachedMirror,
-    path: string,
-    file: MirroredFile,
-  ): Promise<void> {
-    if (!file.text) {
+  private async sendFile(mirror: AttachedMirror, path: string): Promise<void> {
+    await mirror.drained();
+    const listed = this.source.index.get(path);
+    if (listed === undefined) return;
+    if (!listed.text) {
       mirror.send({
         v: 1,
         type: "file.listed",
-        seq: file.seq,
+        seq: listed.seq,
         path,
-        size: file.size,
-        sha256: file.sha256,
+        size: listed.size,
+        sha256: listed.sha256,
       });
       return;
     }
     const bytes = await readFile(join(this.source.folder, path)).catch(
       () => null,
     );
-    if (bytes === null || sha256Of(bytes) !== file.sha256) return;
+    const file = this.source.index.get(path);
+    if (bytes === null || file === undefined) return;
+    if (sha256Of(bytes) !== file.sha256) return;
     const content = textOf(path, bytes);
     if (content === null) return;
     mirror.send({

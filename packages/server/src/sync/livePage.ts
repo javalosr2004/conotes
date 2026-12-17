@@ -4,6 +4,7 @@ import { stepJsonSchema } from "@conotes/protocol";
 import type { ServerMessage, StepJson } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
 import { Mapping, Step } from "prosemirror-transform";
+import type { StepMap } from "prosemirror-transform";
 import { RequestError } from "../workspace/requestError";
 import { stepsBetween } from "@conotes/core";
 import type { PageLog } from "./pageLog";
@@ -49,6 +50,7 @@ export interface PageState {
 }
 
 const keptBatches = 500;
+const caretSteps = 500;
 const keptBatchBytes = 4 * 1024 * 1024;
 const keptVersions = 8;
 const maxPageSize = 4_000_000;
@@ -73,7 +75,11 @@ export class LivePage {
   lastEditor: string | null = null;
   applied: AppliedListener | null = null;
   private logBase: string | null;
-  private readonly recent: { batch: StepsBatch; bytes: number }[] = [];
+  private readonly recent: {
+    batch: StepsBatch;
+    bytes: number;
+    maps: StepMap[];
+  }[] = [];
   private recentBytes = 0;
   private readonly written = new Map<number, Node>();
 
@@ -132,7 +138,11 @@ export class LivePage {
       ...(author.editId === undefined ? {} : { editId: author.editId }),
     };
     const bytes = JSON.stringify(json).length;
-    this.recent.push({ batch, bytes });
+    this.recent.push({
+      batch,
+      bytes,
+      maps: steps.map((step) => step.getMap()),
+    });
     this.recentBytes += bytes;
     while (
       this.recent.length > keptBatches ||
@@ -165,10 +175,13 @@ export class LivePage {
   }
 
   mappingSince(version: number): Mapping | null {
-    const batches = this.stepsSince(version);
-    if (batches === null) return null;
-    const steps = batches.flatMap((batch) => parseSteps(batch.steps));
-    return new Mapping(steps.map((step) => step.getMap()));
+    if (this.version - version > caretSteps) return null;
+    if (version === this.version) return new Mapping();
+    const start = this.recent.findIndex(
+      (kept) => kept.batch.version === version,
+    );
+    if (start === -1) return null;
+    return new Mapping(this.recent.slice(start).flatMap((kept) => kept.maps));
   }
 
   conflictsMessage(): ServerMessage {
