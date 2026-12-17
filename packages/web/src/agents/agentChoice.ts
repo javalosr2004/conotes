@@ -80,3 +80,13 @@ export function waitingFor(
   if (runtime === undefined) return "a computer that is not connected";
   return runtime.online ? null : runtime.name;
 }
+
+export function signInWait(
+  runtimes: ReadonlyMap<string, RuntimeSummary>,
+  choice: AgentChoice,
+): string | null {
+  const found = findAgent(runtimes, choice);
+  if (found?.agent.state !== "needs-sign-in") return null;
+  const where = found.runtime.local ? "this computer" : found.runtime.name;
+  return `Waiting for you to sign in to ${found.agent.name} on ${where}`;
+}

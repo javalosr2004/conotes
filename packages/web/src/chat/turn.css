@@ -423,6 +423,24 @@
   margin-left: 0;
 }
 
+.turn-sign-in {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--soft);
+  line-height: 1.45;
+}
+
+.turn-sign-in svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.turn-status .turn-sign-in-button {
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+
 .turn-error {
   display: inline-flex;
   align-items: center;

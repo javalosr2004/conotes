@@ -1,23 +1,12 @@
 import type {
-  AgentState,
-  AgentStatus,
   PermissionDefault,
   RuntimeChange,
   RuntimeSummary,
 } from "@conotes/protocol";
 import { useId, useState } from "react";
 import type { ReactElement } from "react";
-import { WorkingDots } from "../ui/WorkingDots";
 import { useWorkspace } from "../workspace/WorkspaceContext";
-
-const stateLabels: Record<AgentState, string> = {
-  ready: "Ready",
-  "needs-sign-in": "Needs sign-in",
-  off: "Off",
-  "not-installed": "Not installed",
-  installing: "Installing",
-  failed: "Failed",
-};
+import { AgentRow } from "./AgentRow";
 
 const permissionChoices: {
   value: PermissionDefault;
@@ -40,75 +29,6 @@ const permissionChoices: {
     detail: "Agents never ask. Use only on a computer set aside for them.",
   },
 ];
-
-function AgentRow({
-  agent,
-  online,
-  configure,
-}: {
-  agent: AgentStatus;
-  online: boolean;
-  configure: (change: RuntimeChange) => void;
-}): ReactElement {
-  const enabled = agent.state !== "off";
-  const canToggle =
-    online && agent.state !== "not-installed" && agent.state !== "installing";
-  return (
-    <li className="agent-row" data-state={agent.state}>
-      <div className="agent-text">
-        <span className="agent-name">{agent.name}</span>
-        <span className="agent-state">
-          {agent.state === "installing" && <WorkingDots />}
-          {stateLabels[agent.state]}
-        </span>
-        {agent.message !== undefined && (
-          <span className="agent-message">{agent.message}</span>
-        )}
-      </div>
-      {agent.state === "not-installed" && agent.installable && (
-        <button
-          type="button"
-          className="button"
-          disabled={!online}
-          onClick={() => {
-            configure({ kind: "agent.install", agent: agent.id });
-          }}
-        >
-          Install
-        </button>
-      )}
-      {agent.custom && (
-        <button
-          type="button"
-          className="button"
-          disabled={!online}
-          onClick={() => {
-            configure({ kind: "agent.remove", agent: agent.id });
-          }}
-        >
-          Remove
-        </button>
-      )}
-      <label className="switch">
-        <input
-          type="checkbox"
-          role="switch"
-          checked={enabled && agent.state !== "not-installed"}
-          disabled={!canToggle}
-          aria-label={`Use ${agent.name}`}
-          onChange={(event) => {
-            configure({
-              kind: "agent.enable",
-              agent: agent.id,
-              enabled: event.target.checked,
-            });
-          }}
-        />
-        <span aria-hidden="true" />
-      </label>
-    </li>
-  );
-}
 
 function agentIdOf(name: string): string {
   return (
@@ -276,8 +196,8 @@ export function RuntimeCard({
         {runtime.agents.map((agent) => (
           <AgentRow
             key={agent.id}
+            runtime={runtime}
             agent={agent}
-            online={runtime.online}
             configure={configure}
           />
         ))}

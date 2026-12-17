@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
+import { openSealed } from "@conotes/core";
 import type { ChatEvent, ServerMessage } from "@conotes/protocol";
 import type { OutgoingMessage } from "../connection/messages";
 import { createAgents } from "./agents";
@@ -219,4 +221,33 @@ test("only the most recent chats stay open, and older ones are closed", () => {
   sent.length = 0;
   agents.open(chatIds[3] ?? "");
   assert.deepEqual(sent, [], "an open chat is not opened again");
+});
+
+test("sign-in answers leave the browser only sealed for that computer and request", async () => {
+  const { agents, sent } = harness();
+  const pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const publicKey = pair.publicKey
+    .export({ type: "spki", format: "der" })
+    .toString("base64");
+  const privateKey = pair.privateKey
+    .export({ type: "pkcs8", format: "der" })
+    .toString("base64");
+  const requestId = "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d";
+  agents.signIn("mac", "codex", "api-key");
+  await agents.answerSignIn({ id: "mac", publicKey }, "codex", requestId, {
+    key: "sk-browser-only",
+  });
+  agents.cancelSignIn("mac", "codex");
+  assert.deepEqual(
+    sent.map((message) => message.type),
+    ["agent.signIn", "agent.signInSecret", "agent.signInCancel"],
+  );
+  assert.ok(!JSON.stringify(sent).includes("sk-browser-only"));
+  const secret = sent[1];
+  assert.ok(secret?.type === "agent.signInSecret");
+  assert.equal(secret.requestId, requestId);
+  assert.equal(
+    await openSealed(privateKey, "mac", requestId, secret.sealed),
+    JSON.stringify({ key: "sk-browser-only" }),
+  );
 });

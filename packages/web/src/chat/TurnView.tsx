@@ -1,10 +1,11 @@
 import type { TurnState } from "@conotes/core";
 import type { ReactElement } from "react";
-import { agentName, waitingFor } from "../agents/agentChoice";
+import { agentName, signInWait, waitingFor } from "../agents/agentChoice";
 import type { UndoRefusal } from "../agents/agentsState";
 import { useAgents } from "../agents/useAgents";
 import { Icon } from "../ui/icons";
 import { WorkingDots } from "../ui/WorkingDots";
+import { openDialog } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { EditCard, fileTitle } from "./parts/EditCard";
 import { ArtifactView } from "./parts/Artifacts";
@@ -63,6 +64,28 @@ function Status({
   const cancel = (): void => {
     workspace.agents.cancel(chatId, turn.turnId);
   };
+  if (turn.status === "running") {
+    const signIn = signInWait(runtimes, turn.agent);
+    if (signIn !== null) {
+      return (
+        <div className="turn-status" data-status="signing-in">
+          <span className="turn-sign-in">
+            <Icon name="lock" />
+            {signIn}
+          </span>
+          <button
+            type="button"
+            className="button turn-sign-in-button"
+            onClick={() => {
+              openDialog(workspace, { kind: "computers" });
+            }}
+          >
+            Sign in
+          </button>
+        </div>
+      );
+    }
+  }
   if (turn.status === "queued" || turn.status === "running") {
     const waiting =
       turn.status === "queued" ? waitingFor(runtimes, turn.agent) : null;

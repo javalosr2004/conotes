@@ -1,0 +1,170 @@
+.button.sign-in-start {
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+.sign-in {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 6px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--shell);
+  animation: sign-in-enter var(--enter-time) var(--ease-out);
+}
+
+@keyframes sign-in-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sign-in {
+    animation: none;
+  }
+}
+
+.sign-in-title {
+  margin: 0;
+  font: 500 14px/1.4 var(--sans);
+}
+
+.sign-in-where,
+.sign-in-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.sign-in-where svg,
+.sign-in-note svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.sign-in-body,
+.sign-in-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sign-in-message {
+  color: var(--soft);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.sign-in-body > .button.primary {
+  align-self: flex-start;
+  min-height: 34px;
+}
+
+.sign-in-url {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font: 12px/1.45 var(--mono);
+}
+
+.sign-in-again {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  color: var(--soft);
+  font-size: 13px;
+}
+
+.sign-in-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--soft);
+  font-size: 13px;
+}
+
+.sign-in-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+}
+
+.sign-in-method {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--paper);
+  font: 14px var(--sans);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--hover-time),
+    background-color var(--hover-time);
+}
+
+.sign-in-method:hover {
+  border-color: var(--edge);
+  background: var(--hover);
+}
+
+.sign-in-method:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.sign-in-method svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.sign-in-method-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sign-in-method-detail {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.sign-in-done,
+.sign-in-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.sign-in-done {
+  color: #86efac;
+}
+
+.sign-in-done svg,
+.sign-in-error svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.sign-in-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}

@@ -1,6 +1,6 @@
 import type { ChatSummary } from "@conotes/protocol";
 import type { ReactElement } from "react";
-import { agentName, waitingFor } from "../agents/agentChoice";
+import { agentName, signInWait, waitingFor } from "../agents/agentChoice";
 import { useAgents } from "../agents/useAgents";
 import { showChat } from "../side/panelState";
 import { useSide } from "../side/useSide";
@@ -16,11 +16,12 @@ const timeFormat = new Intl.DateTimeFormat("en-US", {
 function statusText(
   chat: ChatSummary,
   waiting: string | null,
+  signingIn: boolean,
   now: Date,
 ): string {
   switch (chat.status) {
     case "running":
-      return "Working";
+      return signingIn ? "Waiting for sign-in" : "Working";
     case "asking":
       return "Needs your answer";
     case "queued":
@@ -84,7 +85,12 @@ export function ChatList(): ReactElement {
                     <WorkingDots />
                   )}
                   {agentName(runtimes, chat.agent)} ·{" "}
-                  {statusText(chat, waitingFor(runtimes, chat.agent), now)}
+                  {statusText(
+                    chat,
+                    waitingFor(runtimes, chat.agent),
+                    signInWait(runtimes, chat.agent) !== null,
+                    now,
+                  )}
                 </span>
               </button>
             </li>

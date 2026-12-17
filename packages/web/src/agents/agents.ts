@@ -1,8 +1,11 @@
+import { sealSecret } from "@conotes/core";
 import type {
   AgentChoice,
   ChatContext,
   RuntimeChange,
+  RuntimeSummary,
   ServerMessage,
+  SignInValues,
 } from "@conotes/protocol";
 import type { OutgoingMessage } from "../connection/messages";
 import { createStore } from "../state/store";
@@ -49,6 +52,14 @@ export interface Agents {
   dismissRefusal: (turnId: string, editId: string | null) => void;
   configure: (runtimeId: string, change: RuntimeChange) => void;
   forget: (runtimeId: string) => void;
+  signIn: (runtimeId: string, agent: string, methodId: string) => void;
+  answerSignIn: (
+    runtime: Pick<RuntimeSummary, "id" | "publicKey">,
+    agent: string,
+    requestId: string,
+    values: SignInValues,
+  ) => Promise<void>;
+  cancelSignIn: (runtimeId: string, agent: string) => void;
 }
 
 export function createAgents(transport: AgentsTransport): Agents {
@@ -183,6 +194,27 @@ export function createAgents(transport: AgentsTransport): Agents {
     },
     forget: (runtimeId) => {
       send({ type: "runtime.forget", runtimeId });
+    },
+    signIn: (runtimeId, agent, methodId) => {
+      send({ type: "agent.signIn", runtimeId, agent, methodId });
+    },
+    answerSignIn: async (runtime, agent, requestId, values) => {
+      const sealed = await sealSecret(
+        runtime.publicKey,
+        runtime.id,
+        requestId,
+        JSON.stringify(values),
+      );
+      send({
+        type: "agent.signInSecret",
+        runtimeId: runtime.id,
+        agent,
+        requestId,
+        sealed,
+      });
+    },
+    cancelSignIn: (runtimeId, agent) => {
+      send({ type: "agent.signInCancel", runtimeId, agent });
     },
   };
 }
