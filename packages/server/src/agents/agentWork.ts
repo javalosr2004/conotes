@@ -43,6 +43,7 @@ export type AgentRequest = Extract<
       | "agent.signIn"
       | "agent.signInSecret"
       | "agent.signInCancel"
+      | "folders.list"
       | `job.${string}`;
   }
 >;
@@ -58,6 +59,7 @@ const agentRequestTypes = new Set<string>([
   "agent.signIn",
   "agent.signInSecret",
   "agent.signInCancel",
+  "folders.list",
 ]);
 
 export function isAgentRequest(
@@ -378,6 +380,9 @@ export class AgentWork {
       case "agent.signInSecret":
       case "agent.signInCancel":
         this.runtimes.signIn(listener.userId, message);
+        return;
+      case "folders.list":
+        this.runtimes.listFolders(listener, message);
         return;
     }
   }
