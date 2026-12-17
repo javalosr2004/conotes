@@ -575,7 +575,6 @@ code {
 
 .mark.agent {
   background: var(--agent);
-  margin-left: 16px;
 }
 
 .ways {
