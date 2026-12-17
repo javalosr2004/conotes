@@ -16,6 +16,7 @@ import { ConnectionStatus } from "./ConnectionStatus";
 import { Dialogs } from "./Dialogs";
 import { Notices } from "./Notices";
 import { GuestBadge, ShareButton } from "../team/ShareButton";
+import { InboxButton } from "../inbox/InboxButton";
 import { SidebarDrawer } from "./SidebarDrawer";
 import { useNarrowScreen } from "./useNarrowScreen";
 
@@ -107,6 +108,7 @@ export function Shell(): ReactElement {
           <TabBar />
           <ConnectionStatus />
           <ShareButton />
+          {!guest && <InboxButton />}
           {!guest && (
             <button
               type="button"

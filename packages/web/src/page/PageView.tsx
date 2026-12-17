@@ -10,6 +10,7 @@ import { useStore } from "../state/store";
 import { BottomToolbar } from "../toolbar/BottomToolbar";
 import { SelectionBubble } from "../toolbar/SelectionBubble";
 import { SlashMenu } from "../toolbar/SlashMenu";
+import { MentionMenu } from "../mentions/MentionMenu";
 import {
   useEntryById,
   useUi,
@@ -91,6 +92,7 @@ export function PageView({
                   <BottomToolbar />
                 </div>
                 <SlashMenu />
+                <MentionMenu />
               </>
             )}
             {canCommentAs(role) && (

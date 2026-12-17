@@ -12,6 +12,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactElement } from "react";
 import { Icon } from "../ui/icons";
 import type { IconName } from "../ui/icons";
+import { ItemText } from "./ItemText";
 import { firstEnabled, isMenuKey, stepIndex } from "./menuNavigation";
 import { useSlidingHighlight } from "./useSlidingHighlight";
 
@@ -23,6 +24,8 @@ export interface MenuItem {
   checked?: boolean;
   danger?: boolean;
   section?: string;
+  detail?: string;
+  unread?: boolean;
   onSelect: () => void;
 }
 
@@ -33,12 +36,14 @@ export function Menu({
   anchor,
   items,
   placement = "bottom-start",
+  className = "menu",
   onClose,
 }: {
   label: string;
   anchor: ReferenceType;
   items: readonly MenuItem[];
   placement?: Placement;
+  className?: string;
   onClose: (reason: MenuCloseReason) => void;
 }): ReactElement {
   const id = useId();
@@ -138,7 +143,7 @@ export function Menu({
       role="menu"
       aria-label={label}
       tabIndex={-1}
-      className="menu"
+      className={className}
       style={floatingStyles}
       onKeyDown={onKeyDown}
     >
@@ -172,7 +177,10 @@ export function Menu({
           }}
         >
           {item.icon && <Icon name={item.icon} />}
-          <span className="menu-label">{item.label}</span>
+          <ItemText label={item.label} detail={item.detail} />
+          {item.unread === true && (
+            <span className="unread-dot" aria-label="New" />
+          )}
           {item.checked === true && <Icon name="check" />}
         </button>,
       ])}

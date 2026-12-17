@@ -4,6 +4,7 @@ import { agentName } from "../agents/agentChoice";
 import { useAgents } from "../agents/useAgents";
 import type { PageSession } from "../page/pageSession";
 import { showChat } from "../side/panelState";
+import { MentionText } from "../mentions/MentionText";
 import { Icon } from "../ui/icons";
 import { WorkingDots } from "../ui/WorkingDots";
 import { useWorkspace } from "../workspace/WorkspaceContext";
@@ -64,7 +65,9 @@ function CommentView({ comment }: { comment: Comment }): ReactElement {
           {timeFormat.format(new Date(comment.createdAt))}
         </time>
       </p>
-      <p className="comment-body">{comment.body}</p>
+      <p className="comment-body">
+        <MentionText text={comment.body} />
+      </p>
       {comment.sentTo !== undefined && (
         <SentTo chatId={comment.sentTo.chatId} />
       )}
@@ -82,7 +85,9 @@ function PendingCommentView({
   const workspace = useWorkspace();
   return (
     <li className="comment is-pending">
-      <p className="comment-body">{pending.body}</p>
+      <p className="comment-body">
+        <MentionText text={pending.body} />
+      </p>
       {pending.failed === null ? (
         <p className="comment-meta">Sending…</p>
       ) : (

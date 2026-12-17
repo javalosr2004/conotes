@@ -1,3 +1,4 @@
+import { plainMentions } from "@conotes/core";
 import type { TurnState } from "@conotes/core";
 import type { ChatContext, TurnTrigger } from "@conotes/protocol";
 import type { ReactElement, ReactNode } from "react";
@@ -81,7 +82,19 @@ export function TriggerView({
           <PageChip pageId={trigger.pageId}>
             <span className="context-quote">Comment</span>
           </PageChip>
-          <p className="you-text">{trigger.text}</p>
+          <p className="you-text">{plainMentions(trigger.text)}</p>
+        </div>
+      );
+    case "mention":
+      return (
+        <div className="you is-comment">
+          <PageChip pageId={trigger.pageId}>
+            <span className="context-quote">
+              {trigger.threadId === null ? "Page" : "Comment"} · from{" "}
+              {trigger.by}
+            </span>
+          </PageChip>
+          <p className="you-text">{plainMentions(trigger.text)}</p>
         </div>
       );
     case "job":

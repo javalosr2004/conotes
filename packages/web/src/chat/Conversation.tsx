@@ -6,7 +6,7 @@ import type { PendingSend } from "../agents/agentsState";
 import { useAgents } from "../agents/useAgents";
 import { Icon } from "../ui/icons";
 import { useWorkspace } from "../workspace/WorkspaceContext";
-import { useSendMessage } from "./chatContext";
+import { useChatContext, useSendMessage } from "./chatContext";
 import { NoAgent } from "./NoAgent";
 import { ContextLine, sameContext } from "./TriggerView";
 import { TurnView } from "./TurnView";
@@ -20,6 +20,7 @@ const suggestions = [
 
 function Suggestions({ agent }: { agent: AgentChoice | null }): ReactElement {
   const send = useSendMessage();
+  const context = useChatContext();
   return (
     <div className="chat-empty">
       <p className="chat-empty-title">What should we work on?</p>
@@ -31,7 +32,7 @@ function Suggestions({ agent }: { agent: AgentChoice | null }): ReactElement {
               className="button suggestion"
               disabled={agent === null}
               onClick={() => {
-                send(null, agent, text, true);
+                send(null, agent, text, context);
               }}
             >
               {text}

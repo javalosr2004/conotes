@@ -16,6 +16,8 @@ import type { TurnLabel } from "../page/pageSession";
 import { showCard } from "../comments/commentActions";
 import { closedPanel } from "../side/panelState";
 import type { SidePanel } from "../side/panelState";
+import { emptyInbox } from "../inbox/inboxState";
+import type { InboxState } from "../inbox/inboxState";
 import { createStore } from "../state/store";
 import type { Store } from "../state/store";
 import { noTabs } from "../tabs/tabsState";
@@ -62,6 +64,7 @@ export interface Workspace {
   side: Store<SidePanel>;
   agents: Agents;
   jobs: Jobs;
+  inbox: Store<InboxState>;
   pages: PageSessions;
 }
 
@@ -107,6 +110,7 @@ export function createWorkspace(
     side,
     agents,
     jobs: createJobs({ send: client.send, newId: () => crypto.randomUUID() }),
+    inbox: createStore(emptyInbox),
     pages: createPageSessions(
       client,
       {
@@ -120,6 +124,7 @@ export function createWorkspace(
         remoteImages: remoteImagesFor(id),
         readOnly: (pageId) => !canEditAs(roleOn(state.get(), pageId)),
         openLink: (pageId, href) => {
+          if (href.startsWith("mention:")) return;
           const path = linkedPath(folderOfPage(pageId), href);
           const entries = state.get().entries;
           const entry =

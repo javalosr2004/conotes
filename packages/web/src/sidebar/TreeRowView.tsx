@@ -1,6 +1,7 @@
 import type { DragEvent, KeyboardEvent, ReactElement } from "react";
 import { canEditAs } from "@conotes/core";
 import { Icon } from "../ui/icons";
+import { useInbox } from "../inbox/inboxState";
 import { useWorkspaceState } from "../workspace/WorkspaceContext";
 import { roleAtEntry } from "../workspace/workspaceState";
 import { entryIcon } from "./entryIcon";
@@ -40,6 +41,7 @@ export function TreeRowView({
   const editable = useWorkspaceState((state) =>
     canEditAs(roleAtEntry(state, entry)),
   );
+  const unread = useInbox((inbox) => inbox.pages.has(entry.id ?? ""));
   return (
     <li
       role="treeitem"
@@ -88,6 +90,9 @@ export function TreeRowView({
         <RenameField title={entry.title} onDone={handlers.onRename} />
       ) : (
         <span className="tree-title">{entry.title}</span>
+      )}
+      {unread && !renaming && (
+        <span className="unread-dot tree-unread" aria-label="New" />
       )}
       {!renaming && (
         <span className="tree-actions">

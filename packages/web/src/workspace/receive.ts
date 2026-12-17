@@ -7,6 +7,7 @@ import { reduceWorkspace } from "./workspaceState";
 import type { WorkspaceState } from "./workspaceState";
 import { openEntry, openDialog } from "./actions";
 import { withNotice } from "./workspaceUi";
+import { reduceInbox } from "../inbox/inboxState";
 
 function pageIds(state: WorkspaceState): Set<string> {
   const ids = new Set<string>();
@@ -64,6 +65,7 @@ export function receiveMessage(
 ): void {
   workspace.agents.receive(message);
   workspace.jobs.receive(message);
+  workspace.inbox.update((inbox) => reduceInbox(inbox, message));
   showPage(workspace, message);
   if (message.type === "error") {
     workspace.pages.receive(message);

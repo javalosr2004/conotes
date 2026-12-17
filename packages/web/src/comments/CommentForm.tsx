@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
+import { useMentionChoices } from "../mentions/mentionChoices";
+import type { MentionChoice } from "../mentions/mentionChoices";
+import { withMentions } from "../mentions/typedMentions";
+import { useTextPicker } from "../menus/useTextPicker";
 
 export function CommentForm({
   label,
@@ -17,8 +21,23 @@ export function CommentForm({
   onCancel: (() => void) | null;
 }): ReactElement {
   const [body, setBody] = useState("");
+  const [picked, setPicked] = useState<MentionChoice[]>([]);
   const field = useRef<HTMLTextAreaElement>(null);
   const empty = body.trim() === "";
+  const mentionable = useMentionChoices();
+  const picker = useTextPicker<MentionChoice>(body, setBody, [
+    {
+      char: "@",
+      onlyAtStart: false,
+      label: "Mention",
+      empty: "No one by that name",
+      itemsFor: mentionable,
+      replace: (item) => `@${item.label} `,
+      onPick: (item) => {
+        setPicked((all) => [...all, item]);
+      },
+    },
+  ]);
 
   useEffect(() => {
     if (focusKey > 0) field.current?.focus();
@@ -26,8 +45,9 @@ export function CommentForm({
 
   const submit = (toAgent: boolean): void => {
     if (empty) return;
-    onSubmit(body.trim(), toAgent);
+    onSubmit(withMentions(body.trim(), picked), toAgent);
     setBody("");
+    setPicked([]);
   };
 
   return (
@@ -47,7 +67,11 @@ export function CommentForm({
         onChange={(event) => {
           setBody(event.target.value);
         }}
+        onSelect={picker.track}
+        onFocus={picker.track}
+        onBlur={picker.track}
         onKeyDown={(event) => {
+          if (picker.keyDown(event)) return;
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
             event.preventDefault();
             submit(event.shiftKey && agentReady === true);
@@ -57,6 +81,7 @@ export function CommentForm({
           }
         }}
       />
+      {picker.menu}
       <div className="comment-form-actions" hidden={onCancel === null && empty}>
         {onCancel !== null && (
           <button type="button" className="button" onClick={onCancel}>

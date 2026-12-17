@@ -5,6 +5,8 @@ import { activeUrl, receiveMessage } from "./receive";
 import { createWorkspace } from "./workspace";
 import type { Where } from "./workspace";
 import { WorkspaceContext } from "./WorkspaceContext";
+import { markShownSeen } from "../inbox/inboxActions";
+import { showBrowserNotices } from "../inbox/browserNotices";
 
 export function WorkspaceProvider({
   workspaceId,
@@ -59,6 +61,9 @@ export function WorkspaceProvider({
       stopTree();
     };
   }, [workspace]);
+
+  useEffect(() => markShownSeen(workspace), [workspace]);
+  useEffect(() => showBrowserNotices(workspace), [workspace]);
 
   return <WorkspaceContext value={workspace}>{children}</WorkspaceContext>;
 }

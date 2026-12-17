@@ -68,7 +68,14 @@ import { revealPlugin } from "./plugins/reveal";
 import { selectionAnchor } from "./plugins/selectionAnchor";
 import { highlightRect, selectionRect } from "./view/rects";
 import type { Rect } from "./view/rects";
-import { closeSlash, slashPlugin, slashTrigger } from "./plugins/slashTrigger";
+import {
+  closeMention,
+  closeSlash,
+  mentionPlugin,
+  mentionTrigger,
+  slashPlugin,
+  slashTrigger,
+} from "./plugins/textTriggers";
 import { clipboardSerializer } from "./schema/domSpecs";
 import { domParser } from "./schema/domParser";
 import { createTitleField } from "./title/titleField";
@@ -118,6 +125,7 @@ export interface EditorHandle {
   run(command: EditorCommand): boolean;
   can(command: EditorCommand): boolean;
   chooseSlash(command: EditorCommand): boolean;
+  chooseMention(label: string, href: string): boolean;
   setLink(href: string | null): boolean;
   insertImage(src: string, alt: string): boolean;
   selectionRect(): Rect | null;
@@ -135,6 +143,7 @@ export function editorPlugins(
 ): Plugin[] {
   return [
     slashPlugin,
+    mentionPlugin,
     markdownInputRules(),
     ...editorKeymaps(),
     history(),
@@ -404,6 +413,19 @@ export function createEditor(
       const done = run(command);
       view.focus();
       return done;
+    },
+    chooseMention(label, href) {
+      const trigger = mentionTrigger(view.state);
+      const link = view.state.schema.marks.link;
+      if (trigger === null || link === undefined) return false;
+      const { tr } = view.state;
+      tr.replaceWith(trigger.from, trigger.to, [
+        view.state.schema.text(`@${label}`, [link.create({ href })]),
+        view.state.schema.text(" "),
+      ]);
+      view.dispatch(closeMention(tr));
+      view.focus();
+      return true;
     },
     setLink(href) {
       return setLink(href)(view.state, (tr) => {

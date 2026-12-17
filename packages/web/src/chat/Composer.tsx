@@ -1,7 +1,12 @@
-import type { AgentChoice } from "@conotes/protocol";
+import type { AgentChoice, ChatContext } from "@conotes/protocol";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactElement } from "react";
-import { agentName } from "../agents/agentChoice";
+import { agentName, findAgent } from "../agents/agentChoice";
+import { signedInUser } from "../workspace/workspaceUser";
+import { useTextPicker } from "../menus/useTextPicker";
+import { useWorkspaceState } from "../workspace/WorkspaceContext";
+import { commandChoices, contextChoices } from "./composerChoices";
+import type { ComposerChoice } from "./composerChoices";
 import { useAgents } from "../agents/useAgents";
 import { Icon } from "../ui/icons";
 import { openDialog } from "../workspace/actions";
@@ -30,9 +35,45 @@ export function Composer({
   const send = useSendMessage();
   const [text, setText] = useState("");
   const [leftOut, setLeftOut] = useState<string | null>(null);
+  const [picked, setPicked] = useState<ChatContext | null>(null);
+  const entries = useWorkspaceState((state) => state.entries);
   const [draftId] = useState(() => crypto.randomUUID());
   const area = useRef<HTMLTextAreaElement>(null);
-  const withContext = context !== null && leftOut !== context.pageId;
+  const shown =
+    picked ?? (context !== null && leftOut !== context.pageId ? context : null);
+  const commands =
+    choice === null ? [] : (findAgent(runtimes, choice)?.agent.commands ?? []);
+  const picker = useTextPicker<ComposerChoice>(text, setText, [
+    {
+      char: "/",
+      onlyAtStart: true,
+      label: "Commands",
+      empty: "No matching command",
+      itemsFor: (query) => commandChoices(commands, query),
+      replace: (item) => `${item.label} `,
+    },
+    {
+      char: "@",
+      onlyAtStart: false,
+      label: "Mention a page or agent",
+      empty: "No matching page or agent",
+      itemsFor: (query) =>
+        contextChoices(
+          runtimes,
+          entries.values(),
+          signedInUser(workspace),
+          query,
+        ),
+      replace: () => "",
+      onPick: (item) => {
+        if (item.kind === "page") {
+          setPicked({ pageId: item.pageId, selection: null });
+        } else if (item.kind === "agent") {
+          onChoose(item.choice);
+        }
+      },
+    },
+  ]);
   const name = choice === null ? null : agentName(runtimes, choice);
   const ready = choice !== null || chatId !== null;
 
@@ -43,11 +84,13 @@ export function Composer({
   const submit = (): void => {
     const message = text.trim();
     if (message === "" || !ready) return;
-    send(chatId, choice, message, withContext, draftId);
+    send(chatId, choice, message, shown, draftId);
     setText("");
+    setPicked(null);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (picker.keyDown(event)) return;
     if (
       event.key === "Enter" &&
       !event.shiftKey &&
@@ -94,16 +137,17 @@ export function Composer({
         submit();
       }}
     >
-      {context !== null && withContext && (
+      {shown !== null && (
         <div className="composer-context">
-          <ContextLine context={context} />
+          <ContextLine context={shown} />
           <button
             type="button"
             className="button icon"
             aria-label="Leave the page out of this message"
             title="Leave out"
             onClick={() => {
-              setLeftOut(context.pageId);
+              if (picked !== null) setPicked(null);
+              else setLeftOut(shown.pageId);
             }}
           >
             <Icon name="close" />
@@ -122,14 +166,18 @@ export function Composer({
           setText(event.target.value);
         }}
         onKeyDown={onKeyDown}
+        onSelect={picker.track}
+        onFocus={picker.track}
+        onBlur={picker.track}
       />
+      {picker.menu}
       <div className="composer-bar">
         <div className="composer-tools">
           <AgentPicker choice={choice} onChoose={onChoose} />
           <PlacesChip
             chatId={chatId ?? draftId}
             choice={choice}
-            pageId={withContext ? context.pageId : null}
+            pageId={shown?.pageId ?? null}
           />
         </div>
         {onStop !== null && text.trim() === "" ? (

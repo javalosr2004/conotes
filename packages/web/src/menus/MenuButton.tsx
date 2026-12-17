@@ -8,6 +8,7 @@ export function MenuButton({
   label,
   menuLabel = label,
   className = "button",
+  menuClassName,
   items,
   placement,
   keepFocus = false,
@@ -18,6 +19,7 @@ export function MenuButton({
   label: string;
   menuLabel?: string;
   className?: string;
+  menuClassName?: string;
   items: readonly MenuItem[];
   placement?: Placement;
   keepFocus?: boolean;
@@ -63,6 +65,7 @@ export function MenuButton({
           anchor={trigger}
           items={items}
           {...(placement === undefined ? {} : { placement })}
+          {...(menuClassName === undefined ? {} : { className: menuClassName })}
           onClose={close}
         />
       )}

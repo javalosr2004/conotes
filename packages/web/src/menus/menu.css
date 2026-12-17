@@ -113,3 +113,27 @@
   margin-top: 4px;
   border-top: 1px solid var(--line);
 }
+
+.menu-two-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 0;
+}
+
+.menu-line,
+.menu-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-detail {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.menu.text-picker {
+  z-index: 60;
+  min-width: 200px;
+}

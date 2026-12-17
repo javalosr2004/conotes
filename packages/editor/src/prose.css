@@ -162,6 +162,19 @@
   text-decoration-color: currentcolor;
 }
 
+.conotes-prose a[href^="mention:"] {
+  padding: 0 2px;
+  border-radius: 4px;
+  color: var(--accent);
+  background: rgb(217 203 184 / 12%);
+  text-decoration: none;
+}
+
+.conotes-prose a[href^="mention:agent/"] {
+  color: var(--agent);
+  background: rgb(249 115 22 / 12%);
+}
+
 .conotes-prose strong {
   font-weight: 600;
 }

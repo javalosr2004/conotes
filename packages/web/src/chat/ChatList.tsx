@@ -9,6 +9,7 @@ import { useSide } from "../side/useSide";
 import { Icon } from "../ui/icons";
 import { WorkingDots } from "../ui/WorkingDots";
 import { useWorkspace } from "../workspace/WorkspaceContext";
+import { useInbox } from "../inbox/inboxState";
 
 const timeFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -47,6 +48,7 @@ export function ChatList(): ReactElement {
   const jobByChat = new Map([...jobs.values()].map((job) => [job.chatId, job]));
   const runtimes = useAgents((state) => state.runtimes);
   const current = useSide((panel) => panel.chatId);
+  const unread = useInbox((inbox) => inbox.chats);
   const now = new Date();
   const sorted = [...chats.values()].toSorted((a, b) =>
     b.updatedAt.localeCompare(a.updatedAt),
@@ -88,6 +90,9 @@ export function ChatList(): ReactElement {
                   <span className="chat-row-title">
                     {job !== undefined && <Icon name="clock" />}
                     {chat.title}
+                    {(unread.has(chat.id) || chat.status === "asking") && (
+                      <span className="unread-dot" aria-label="New" />
+                    )}
                   </span>
                   <span className="chat-row-meta" data-status={chat.status}>
                     {(chat.status === "running" ||

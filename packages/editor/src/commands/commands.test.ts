@@ -4,7 +4,7 @@ import { schema } from "@conotes/core";
 import { TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { isToggleOpen } from "../nodes/toggle/toggle";
-import { slashTrigger } from "../plugins/slashTrigger";
+import { slashTrigger } from "../plugins/textTriggers";
 import {
   docOf,
   mountView,

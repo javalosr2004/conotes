@@ -1,0 +1,58 @@
+.unread-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--agent);
+}
+
+.tree-unread {
+  margin-right: 6px;
+}
+
+.chat-row-title .unread-dot {
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.inbox-button {
+  position: relative;
+}
+
+.inbox-count {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  color: var(--paper);
+  background: var(--agent);
+  font: 600 10px/15px var(--sans);
+  text-align: center;
+  pointer-events: none;
+}
+
+.menu.inbox-menu {
+  width: min(340px, calc(100vw - 16px));
+  max-width: min(340px, calc(100vw - 16px));
+}
+
+.inbox-menu .menu-item {
+  align-items: flex-start;
+}
+
+.inbox-menu .menu-item .icon {
+  margin-top: 8px;
+}
+
+.inbox-menu .unread-dot {
+  margin-top: 12px;
+}
+
+.inbox-menu .menu-item:not(:has(.menu-two-lines)) .icon {
+  margin-top: 0;
+  align-self: center;
+}
