@@ -32,6 +32,9 @@ export const test = base.extend<{
   context: async ({ context, app }, use) => {
     const page = await context.newPage();
     await page.goto(app.link);
+    await page.waitForFunction(
+      () => localStorage.getItem("conotes:local-key") !== null,
+    );
     await page.close();
     await use(context);
   },
