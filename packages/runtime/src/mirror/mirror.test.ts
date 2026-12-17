@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -117,4 +124,53 @@ test("a catch-up that cannot finish fails ready() instead of hanging, and the ne
     paths: [],
   });
   assert.equal(await settledWithin(mirror.ready(), 2000), "caught up");
+});
+
+test("server writes and deletes never follow a symlinked folder out of the mirror", async () => {
+  const root = await tempRoot();
+  const outside = join(root, "outside");
+  await mkdir(outside, { recursive: true });
+  await mkdir(join(root, "mirror"), { recursive: true });
+  await writeFile(join(outside, "secret.txt"), "secret\n");
+  await writeFile(join(outside, "gone.txt"), "keep me\n");
+  await symlink(outside, join(root, "mirror", "docs"));
+  const mirror = await openMirror(root);
+  mirror.serverWrote({
+    v: 1,
+    type: "file.update",
+    seq: 1,
+    path: "docs/other.txt",
+    content: "a write through the link\n",
+    version: null,
+  });
+  mirror.serverWrote({
+    v: 1,
+    type: "file.update",
+    seq: 2,
+    path: "docs/secret.txt",
+    content: "secret\n",
+    version: null,
+  });
+  mirror.serverWrote({
+    v: 1,
+    type: "file.update",
+    seq: 3,
+    path: "docs/gone.txt",
+    content: null,
+    version: null,
+  });
+  mirror.serverWrote({
+    v: 1,
+    type: "mirror.caughtUp",
+    seq: 3,
+    epoch,
+    paths: [],
+  });
+  await mirror.ready();
+  await mirror.saved();
+  const read = (name: string): Promise<string | null> =>
+    readFile(join(outside, name), "utf8").catch(() => null);
+  assert.equal(await read("other.txt"), null);
+  assert.equal(await read("secret.txt"), "secret\n");
+  assert.equal(await read("gone.txt"), "keep me\n");
 });

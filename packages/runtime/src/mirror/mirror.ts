@@ -7,7 +7,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { isMarkdownName, isStatePath, stateFolderName } from "@conotes/core";
 import { mirrorFileLimit } from "@conotes/protocol";
 import type {
@@ -177,15 +177,26 @@ export class Mirror implements FolderWatcher {
     return result;
   }
 
-  private async target(path: string): Promise<string> {
+  private async inMirror(path: string): Promise<string | null> {
     const absolute = join(this.options.folder, path);
-    await mkdir(dirname(absolute), { recursive: true });
-    const root = await realpath(this.options.folder);
-    const inside = relative(root, await realpath(dirname(absolute)));
-    if (inside.startsWith("..") || inside.split(sep).includes("..")) {
-      throw new Error(`${path} leaves the mirror`);
-    }
+    const parent = await realpath(dirname(absolute)).catch(() => null);
+    if (parent === null) return null;
+    const inside = relative(await realpath(this.options.folder), parent);
+    const leaves =
+      inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside);
+    return leaves ? null : absolute;
+  }
+
+  private async target(path: string): Promise<string> {
+    await mkdir(dirname(join(this.options.folder, path)), { recursive: true });
+    const absolute = await this.inMirror(path);
+    if (absolute === null) throw new Error(`${path} leaves the mirror`);
     return absolute;
+  }
+
+  private async remove(path: string): Promise<void> {
+    const absolute = await this.inMirror(path);
+    if (absolute !== null) await rm(absolute, { force: true });
   }
 
   private async write(path: string, content: string | Buffer): Promise<void> {
@@ -215,11 +226,12 @@ export class Mirror implements FolderWatcher {
     if (content === null) {
       if (!ours) {
         this.watcher?.serverWrote(message);
-        await rm(join(this.options.folder, path), { force: true });
+        await this.remove(path);
       }
       this.state.forget(path);
       return;
     }
+    await this.target(path);
     const hash = hashText(content);
     const disk = await readForSync(this.options.folder, path);
     const same = disk !== null && disk !== "folder" && disk.hash === hash;
@@ -234,6 +246,7 @@ export class Mirror implements FolderWatcher {
 
   private async listed(message: Of<"file.listed">): Promise<void> {
     const { path, size, sha256 } = message;
+    await this.target(path);
     const fetching = await this.writing(async () => {
       const disk = await readForSync(this.options.folder, path);
       if (disk !== null && disk !== "folder" && disk.hash === sha256) {
@@ -302,11 +315,9 @@ export class Mirror implements FolderWatcher {
       const changed = await this.changedHere(path);
       this.state.forget(path);
       if (changed) continue;
-      await rm(join(this.options.folder, path), { force: true }).catch(
-        (error: unknown) => {
-          console.error(`Kept ${path}, which could not be deleted`, error);
-        },
-      );
+      await this.remove(path).catch((error: unknown) => {
+        console.error(`Kept ${path}, which could not be deleted`, error);
+      });
     }
   }
 
