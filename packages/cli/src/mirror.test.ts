@@ -297,3 +297,22 @@ test("files over the size limit are listed and fetched on demand", async () => {
     null,
   );
 });
+
+test("a computer that keeps asking to catch up without reading cannot grow the server's memory", async () => {
+  const big = `${"x".repeat(99)}\n`.repeat(100_000);
+  const team = await startRemoteTeam({ "big.txt": big });
+  const { raw, runtimeId } = await rawComputer(team);
+  const owner = await teamTab(team, team.ownerCookie);
+  await eventually(
+    () => runtimeSeen(owner, runtimeId)?.online === true,
+    "the computer online",
+  );
+  raw.socket.pause();
+  const before = process.memoryUsage().rss;
+  for (let ask = 0; ask < 100; ask += 1) {
+    raw.send({ v: 1, type: "mirror.since", seq: 0, epoch: null });
+  }
+  await new Promise((resolve) => setTimeout(resolve, 6000));
+  const grownMb = (process.memoryUsage().rss - before) / 1024 / 1024;
+  assert.ok(grownMb < 150, `the server grew by ${grownMb.toFixed(0)} MB`);
+});

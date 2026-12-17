@@ -1,5 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   runtimeToServerMessageSchema,
   serverToRuntimeMessageSchema,
@@ -20,6 +21,24 @@ export interface RuntimeLinks {
 
 const maxMessageBytes = 64 * 1024 * 1024;
 const closeGraceMs = 1000;
+const sendingBytes = 8 * 1024 * 1024;
+const stalledBytes = 128 * 1024 * 1024;
+const stalledMs = 30_000;
+const drainPollMs = 20;
+
+async function drained(socket: WebSocket): Promise<void> {
+  const started = Date.now();
+  while (
+    socket.readyState === socket.OPEN &&
+    socket.bufferedAmount > sendingBytes
+  ) {
+    if (Date.now() - started > stalledMs) {
+      socket.terminate();
+      return;
+    }
+    await sleep(drainPollMs);
+  }
+}
 
 export function bearerOf(request: IncomingMessage): string | null {
   const header = request.headers.authorization ?? "";
@@ -61,10 +80,12 @@ export function runtimeLinks(
               console.error("Refused to send a malformed message");
               return;
             }
+            if (socket.bufferedAmount > stalledBytes) socket.terminate();
             if (socket.readyState === socket.OPEN) {
               socket.send(JSON.stringify(checked.data));
             }
           },
+          drained: () => drained(socket),
         },
         true,
       ),

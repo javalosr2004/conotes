@@ -9,6 +9,7 @@ import { RequestError } from "../workspace/requestError";
 
 export interface RuntimeLink {
   send: (message: ServerToRuntimeMessage) => void;
+  drained: () => Promise<void>;
 }
 
 export interface Person {

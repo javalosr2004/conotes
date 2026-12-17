@@ -225,6 +225,7 @@ for (const [how, writeMidSave] of Object.entries(midSaveWriters)) {
           agentWrote = true;
           writeMidSave(join(folder, "Notes.md"), `${original}\nAgent line\n`);
         },
+        drained: () => Promise.resolve(),
       },
     );
     await computer.receive({

@@ -71,7 +71,7 @@ export class RuntimeInbox {
           if (mirrored) {
             this.feed.attach(
               { runtimeId: record.id, ownerId: owner.userId },
-              link.send,
+              link,
             );
           }
           await this.parts.turns.kick();

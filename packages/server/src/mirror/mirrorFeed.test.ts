@@ -54,6 +54,22 @@ function mirrorOf(
   return files;
 }
 
+function attach(
+  feed: MirrorFeed,
+  send: (message: ServerToRuntimeMessage) => void,
+): void {
+  feed.attach(
+    { runtimeId: "laptop", ownerId: "ana" },
+    { send, drained: () => Promise.resolve() },
+  );
+}
+
+function feedInto(feed: MirrorFeed): ServerToRuntimeMessage[] {
+  const messages: ServerToRuntimeMessage[] = [];
+  attach(feed, (message) => messages.push(message));
+  return messages;
+}
+
 const page = "---\nid: 4a7a4c1e-2f6b-4d3a-9c1e-5b6d7e8f9a0b\n---\n# New\n";
 
 test("a page saved while a computer catches up stays in its mirror", async () => {
@@ -62,7 +78,7 @@ test("a page saved while a computer catches up stays in its mirror", async () =>
   const feed = feedOn(folder, tree);
   const messages: ServerToRuntimeMessage[] = [];
   let saved = false;
-  feed.attach({ runtimeId: "laptop", ownerId: "ana" }, (message) => {
+  attach(feed, (message) => {
     messages.push(message);
     if (saved || message.type !== "file.update") return;
     saved = true;
@@ -84,22 +100,11 @@ test("a file rewritten while it is being sent never arrives stale", async () => 
     }
     return true;
   });
-  const messages: ServerToRuntimeMessage[] = [];
-  feed.attach({ runtimeId: "laptop", ownerId: "ana" }, (message) =>
-    messages.push(message),
-  );
+  const messages = feedInto(feed);
   await feed.since("laptop", 0, null);
   assert.ok(rewritten);
   assert.equal(mirrorOf(messages).get("a.txt"), "new\n");
 });
-
-function feedInto(feed: MirrorFeed): ServerToRuntimeMessage[] {
-  const messages: ServerToRuntimeMessage[] = [];
-  feed.attach({ runtimeId: "laptop", ownerId: "ana" }, (message) =>
-    messages.push(message),
-  );
-  return messages;
-}
 
 function caughtUpOf(messages: readonly ServerToRuntimeMessage[]): {
   seq: number;

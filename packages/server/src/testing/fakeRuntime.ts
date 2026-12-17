@@ -43,6 +43,7 @@ export class FakeRuntime {
   ) {
     this.connection = host.attachRuntime(owner, {
       send: (message) => this.sent.push(message),
+      drained: () => Promise.resolve(),
     });
   }
 

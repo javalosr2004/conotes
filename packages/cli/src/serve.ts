@@ -73,6 +73,7 @@ export async function serve(options: {
         if (runtime === null) early.push(checked);
         else runtime.receive(checked);
       },
+      drained: () => Promise.resolve(),
     });
     runtime = await Runtime.start({
       folder: options.folder,

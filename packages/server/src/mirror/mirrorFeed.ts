@@ -20,9 +20,12 @@ export interface FeedSource {
   versionOf: (path: string, sha256: string) => number | null;
 }
 
-interface AttachedMirror extends MirrorOwner {
+export interface MirrorLink {
   send: (message: ServerToRuntimeMessage) => void;
+  drained: () => Promise<void>;
 }
+
+type AttachedMirror = MirrorOwner & MirrorLink;
 
 const sharedState = ["workspace.json", "order.json"];
 const refreshDelayMs = 30;
@@ -51,8 +54,12 @@ export class MirrorFeed {
     return this.mirrors.size > 0;
   }
 
-  attach(owner: MirrorOwner, send: AttachedMirror["send"]): void {
-    this.mirrors.set(owner.runtimeId, { ...owner, send });
+  attach(owner: MirrorOwner, link: MirrorLink): void {
+    this.mirrors.set(owner.runtimeId, {
+      ...owner,
+      send: link.send,
+      drained: link.drained,
+    });
   }
 
   detach(runtimeId: string): void {
@@ -171,6 +178,7 @@ export class MirrorFeed {
   }
 
   private async sendFile(mirror: AttachedMirror, path: string): Promise<void> {
+    await mirror.drained();
     const listed = this.source.index.get(path);
     if (listed === undefined) return;
     if (!listed.text) {
