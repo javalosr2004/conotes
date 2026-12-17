@@ -238,6 +238,7 @@ export {
   homeWorkspaceSchema,
   joinedServerSchema,
   localCodeClaimSchema,
+  localCodeRefusalSchema,
   localKeyAnswerSchema,
   localKeyMessageSchema,
   localLinkAnswerSchema,

@@ -39,13 +39,13 @@ export class LocalDoor {
     return `${url}${path}#open=${code}`;
   }
 
-  claim(request: IncomingMessage, code: string): string | null {
+  fromThisPage(request: IncomingMessage): boolean {
+    return loopback(request) && request.headers.origin === ownOrigin(request);
+  }
+
+  claim(code: string): string | null {
     this.forgetExpired();
-    if (!loopback(request) || request.headers.origin !== ownOrigin(request)) {
-      return null;
-    }
-    if (!this.codes.delete(code)) return null;
-    return this.key;
+    return this.codes.delete(code) ? this.key : null;
   }
 
   fromThisApp(request: IncomingMessage): boolean {

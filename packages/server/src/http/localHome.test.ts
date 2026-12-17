@@ -3,7 +3,11 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { localKeyAnswerSchema, localLinkAnswerSchema } from "@conotes/protocol";
+import {
+  localCodeRefusalSchema,
+  localKeyAnswerSchema,
+  localLinkAnswerSchema,
+} from "@conotes/protocol";
 import type { HomeView } from "@conotes/protocol";
 import { claimLocalKey } from "../testing/localKey";
 import { openLocalTab, openTab } from "../testing/socketTab";
@@ -153,7 +157,12 @@ test("an open code gives the key once, only to this app's page, and expires", as
   const first = await claim(code, server.url);
   assert.equal(first.status, 200);
   const { key } = localKeyAnswerSchema.parse(await first.json());
-  assert.equal((await claim(code, server.url)).status, 401);
+  const used = await claim(code, server.url);
+  assert.equal(used.status, 200);
+  assert.deepEqual(localCodeRefusalSchema.parse(await used.json()), {
+    refused:
+      "This link was used or is too old. Run conotes open for a new one.",
+  });
   assert.notEqual(codeOf(server.openLink("/")), code);
   const again = localKeyAnswerSchema.parse(
     await (await claim(codeOf(server.openLink("/")), server.url)).json(),
@@ -162,7 +171,12 @@ test("an open code gives the key once, only to this app's page, and expires", as
   context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const late = codeOf(server.openLink("/"));
   context.mock.timers.tick(10 * 60_000 + 1);
-  assert.equal((await claim(late, server.url)).status, 401);
+  assert.ok(
+    "refused" in
+      localCodeRefusalSchema.parse(
+        await (await claim(late, server.url)).json(),
+      ),
+  );
 });
 
 test("a new link comes only to whoever holds the key", async () => {

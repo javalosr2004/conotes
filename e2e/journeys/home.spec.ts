@@ -44,10 +44,28 @@ homeTest(
       const browser = page.context().browser();
       if (browser === null) throw new Error("No browser");
       const stranger = await browser.newPage();
+      const strangerErrors: string[] = [];
+      stranger.on("console", (message) => {
+        if (message.type() === "error") strangerErrors.push(message.text());
+      });
       await stranger.goto(link);
       await expect(
         stranger.getByRole("heading", { name: "Open CoNotes from its link" }),
       ).toBeVisible();
+      await expect(
+        stranger.getByText(
+          "This link was used or is too old. Run conotes open for a new one.",
+        ),
+      ).toBeVisible();
+      await stranger.reload();
+      await expect(
+        stranger.getByText("This link was used or is too old."),
+      ).toBeVisible();
+      await stranger.goto(`${homeApp.url}/`);
+      await expect(
+        stranger.getByRole("heading", { name: "Open CoNotes from its link" }),
+      ).toBeVisible();
+      expect(strangerErrors).toEqual([]);
       await stranger.goto(homeApp.link);
       await expect(
         stranger.getByRole("heading", { name: "Welcome to CoNotes" }),

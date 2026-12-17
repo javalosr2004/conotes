@@ -85,6 +85,10 @@ export const localCodeClaimSchema = z.strictObject({
 
 export const localKeyAnswerSchema = z.strictObject({ key: localKeySchema });
 
+export const localCodeRefusalSchema = z.strictObject({
+  refused: z.string().min(1).max(500),
+});
+
 export const localLinkAnswerSchema = z.strictObject({
   link: z.url({ protocol: /^http$/ }).max(2000),
 });

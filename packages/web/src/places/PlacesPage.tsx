@@ -6,7 +6,7 @@ import type { ReactElement } from "react";
 import type { LaunchCommand } from "@conotes/protocol";
 import { AccountCard } from "../accounts/AccountCard";
 import { LocalLocked } from "../accounts/LocalLocked";
-import { localKey } from "../accounts/localKey";
+import { localKey, lockedReason } from "../accounts/localKey";
 import { PlacesEditor } from "./PlacesEditor";
 import { pickRequest } from "./placesWhere";
 import type { PickFor } from "./placesWhere";
@@ -51,7 +51,7 @@ export function PlacesPage({
     return (
       <LocalLocked
         command={command}
-        lead="This browser has not opened CoNotes on this computer yet, so it cannot choose folders here."
+        lead={`${lockedReason()} Until it does, it cannot choose folders here.`}
       />
     );
   }

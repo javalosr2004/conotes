@@ -78,14 +78,18 @@ export async function startServer(options: {
       await respondWithWebApp(webAppFolder, request, response);
     } else if (pathname === "/api/local/key") {
       const { code } = await readJson(request, localCodeClaimSchema);
-      const key = door.claim(request, code);
-      if (key === null) {
-        throw new ApiRefusal(
-          "signed-out",
-          `This link was used or is too old. Run ${options.command} open for a new one.`,
-        );
+      if (!door.fromThisPage(request)) {
+        throw new ApiRefusal("signed-out", "Open this link in a browser.");
       }
-      sendJson(response, { key });
+      const key = door.claim(code);
+      sendJson(
+        response,
+        key === null
+          ? {
+              refused: `This link was used or is too old. Run ${options.command} open for a new one.`,
+            }
+          : { key },
+      );
     } else if (!door.hasKey(request)) {
       throw new ApiRefusal(
         "signed-out",

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import type { HomeView, LaunchCommand } from "@conotes/protocol";
 import { LocalLocked } from "../accounts/LocalLocked";
-import { forgetLocalKey } from "../accounts/localKey";
+import { forgetLocalKey, localKey, lockedReason } from "../accounts/localKey";
 import { Logo } from "../brand/Logo";
 import { Starting } from "../app/Starting";
 import { CreateWorkspace } from "./CreateWorkspace";
@@ -37,6 +37,7 @@ export function Home({
     new URLSearchParams(window.location.search).get("server"),
   );
 
+  const [held] = useState(() => localKey() !== null);
   const refresh = useCallback(
     () =>
       readHome().then((answer) => {
@@ -55,6 +56,7 @@ export function Home({
     view?.servers.some((server) => server.state === "approving") ?? false;
 
   useEffect(() => {
+    if (!held) return;
     void refresh();
     const timer = window.setInterval(
       () => void refresh(),
@@ -63,8 +65,9 @@ export function Home({
     return () => {
       window.clearInterval(timer);
     };
-  }, [refresh, approving]);
+  }, [held, refresh, approving]);
 
+  if (!held) return <LocalLocked command={command} lead={lockedReason()} />;
   if (loaded.kind === "loading") return <Starting />;
   if (loaded.kind === "locked") {
     return <LocalLocked command={command} lead={loaded.message} />;
