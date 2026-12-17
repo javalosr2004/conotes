@@ -3,7 +3,7 @@ kill_signal = "SIGTERM"
 kill_timeout = 30
 
 [build]
-  dockerfile = "Dockerfile"
+  image = "ghcr.io/javalosr2004/conotes:latest"
 
 [env]
   PORT = "4747"

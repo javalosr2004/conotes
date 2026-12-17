@@ -34,22 +34,76 @@ npx conotes connect notes.example.com
 
 ## Host a team server
 
-Docker Compose runs the image `ghcr.io/javalosr2004/conotes` behind Caddy, which gets the HTTPS certificate. Only the compose file is needed:
+One server holds the team's pages. Each person's agents still run on their own computer. Every option below starts with a one-time setup link; open it to make the owner account.
+
+### Docker
+
+You need a server with Docker, a domain whose DNS points at it, and ports 80 and 443 open. Compose runs the image `ghcr.io/javalosr2004/conotes` behind Caddy, which gets the HTTPS certificate. Put your domain in place of `notes.example.com`:
 
 ```sh
-curl -O https://raw.githubusercontent.com/javalosr2004/conotes/main/docker-compose.yml
-CONOTES_DOMAIN=notes.example.com docker compose up -d
+mkdir conotes && cd conotes
+curl -LO https://conotes.dev/docker-compose.yml
+echo CONOTES_DOMAIN=notes.example.com > .env
+docker compose up --wait
 ```
 
-Set `CONOTES_VERSION` to pin a release, such as `0.1.0`; it defaults to `latest`. Without Compose, `docker run -d -p 4747:4747 -v conotes-data:/data -e CONOTES_SETUP_CODE=<code> ghcr.io/javalosr2004/conotes` runs it on port 4747, and you open `/setup#<code>`.
+Then print the setup link and open it:
 
-A new server prints a one-time setup link in its logs. Open it to make the owner account.
+```sh
+docker compose logs conotes | grep setup
+```
 
-- **Tailscale:** run `tailscale serve --bg 4747`, then `CONOTES_TRUSTED_PROXY=127.0.0.1 npx conotes serve --team ~/team-data`. Only your own devices can reach it, over HTTPS.
-- **Render:** [deploy it in one click](https://render.com/deploy?repo=https://github.com/javalosr2004/conotes). Render makes the setup code; it is `CONOTES_SETUP_CODE` under Environment, and you open `/setup#<code>` with it. Render does not pass on each visitor's address, so all visitors share one limit of 10 failed sign-in attempts a minute; someone guessing passwords can make others wait up to a minute.
-- **Fly.io:** from a clone, run `fly launch --copy-config --no-deploy`, `fly secrets set CONOTES_SETUP_CODE=<code>` and `fly deploy`, then open `/setup#<code>`.
-- **Railway:** deploy the repository, add a volume at `/data`, and set `CONOTES_SETUP_CODE`, `CONOTES_CLIENT_IP_HEADER=X-Real-IP` and `CONOTES_PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}`.
-- **Backups:** `conotes backup --team <data folder> <backup folder>` copies a server's data while it runs. To restore, start a server on the copy.
+Set `CONOTES_VERSION` in `.env` to pin a release, such as `0.1.0`; it defaults to `latest`. Without Compose, `docker run -d -p 4747:4747 -v conotes-data:/data -e CONOTES_SETUP_CODE=<code> ghcr.io/javalosr2004/conotes` runs it on port 4747, and you open `/setup#<code>`.
+
+### Tailscale
+
+You need Tailscale on the computer, with MagicDNS and HTTPS turned on in the DNS page of the admin console, and Node 22.13 or later. Only your own tailnet can reach it.
+
+```sh
+tailscale serve --bg 4747
+CONOTES_TRUSTED_PROXY=127.0.0.1 npx conotes serve --team ~/team-data
+```
+
+Open the setup link it prints, on that computer. Your team opens the address `tailscale serve` printed, `https://<machine>.<tailnet>.ts.net`.
+
+### Render
+
+You need a Render account on a paid plan, since the data lives on a disk. [Deploy it in one click](https://render.com/deploy?repo=https://github.com/javalosr2004/conotes) and approve the service. When it is live, open the service, choose Environment, copy `CONOTES_SETUP_CODE`, and open `https://<service>.onrender.com/setup#<code>`. Render does not pass on each visitor's address, so all visitors share one limit of 10 failed sign-in attempts a minute.
+
+### Fly.io
+
+You need a Fly.io account. Install flyctl with `curl -L https://fly.io/install.sh | sh` and sign in with `fly auth login`. Then, in one terminal:
+
+```sh
+mkdir conotes && cd conotes
+curl -LO https://conotes.dev/fly.toml
+fly launch --copy-config --no-deploy --image ghcr.io/javalosr2004/conotes
+CODE=$(openssl rand -hex 16)
+fly secrets set CONOTES_SETUP_CODE=$CODE
+fly deploy
+fly apps open "/setup#$CODE"
+```
+
+### Railway
+
+You need a Railway account. Install the CLI with `bash <(curl -fsSL railway.com/install.sh)` and sign in with `railway login`. Then, in one terminal:
+
+```sh
+mkdir conotes && cd conotes
+railway init --name conotes
+railway add --image ghcr.io/javalosr2004/conotes
+railway volume add --mount-path /data
+CODE=$(openssl rand -hex 16)
+railway variable set CONOTES_SETUP_CODE=$CODE CONOTES_CLIENT_IP_HEADER=X-Real-IP PORT=4747
+railway domain --port 4747
+echo $CODE
+```
+
+Open `https://<the domain it printed>/setup#<code>`.
+
+### Backups
+
+`conotes backup --team <data folder> <backup folder>` copies a server's data while it runs. To restore, start a server on the copy.
 
 ## License
 

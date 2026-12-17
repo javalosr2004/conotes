@@ -380,10 +380,11 @@ code {
   }
 }
 
-.shot img {
+.shot video {
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: 2200 / 1280;
 }
 
 @media (max-width: 899px) {
@@ -431,7 +432,7 @@ code {
     mask-image: none;
   }
 
-  .shot img {
+  .shot video {
     width: 144.74%;
     max-width: none;
     margin-left: -33.16%;
@@ -440,7 +441,7 @@ code {
 
 .command {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
   min-width: 0;
@@ -452,6 +453,7 @@ code {
 }
 
 .command pre {
+  align-self: center;
   margin: 0;
   min-width: 0;
   overflow-x: auto;
@@ -479,25 +481,68 @@ code {
   color: var(--agent);
 }
 
-.command.big button {
-  font-size: max(13px, 0.45em);
-  border-radius: 0.6em;
+.command.big .copy {
+  width: max(40px, 1.2em);
+  height: max(40px, 1.2em);
+  border-radius: 0.3em;
 }
 
-.command button {
+.copy {
+  display: grid;
   flex: none;
-  padding: 6px 12px;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: transparent;
   color: var(--soft);
-  font: 500 13px/1.2 var(--sans);
   cursor: pointer;
 }
 
-.command button:hover {
+.copy:hover {
   background: var(--line);
   color: var(--ink);
+}
+
+.copy:focus-visible {
+  outline: 2px solid var(--agent);
+  outline-offset: 2px;
+}
+
+.copy svg {
+  width: 50%;
+  height: 50%;
+}
+
+.copy .lines {
+  stroke-dasharray: 1;
+  transition: stroke-dashoffset 0.3s var(--glide) 0.2s;
+}
+
+.copy .tick {
+  stroke: var(--agent);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.2s ease-in;
+}
+
+.copy.copied .lines {
+  stroke-dashoffset: -1;
+  transition: stroke-dashoffset 0.2s ease-in;
+}
+
+.copy.copied .tick {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.35s var(--glide) 0.12s;
+}
+
+@media (pointer: coarse) {
+  .copy {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .what {
@@ -545,8 +590,7 @@ code {
   font: 400 clamp(28px, 4vw, 40px) / 1.2 var(--serif);
 }
 
-.way,
-.panel {
+.way {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   align-items: center;
@@ -631,7 +675,8 @@ footer .logo .line {
   outline-offset: 2px;
 }
 
-.tabs input {
+.tabs input,
+.hidden-status {
   position: absolute;
   opacity: 0;
   pointer-events: none;
@@ -639,8 +684,39 @@ footer .logo .line {
 
 .host .panel {
   display: none;
-  border-top: 0;
-  padding-bottom: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding: 28px 0;
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  margin: 0;
+  padding-left: 1.4em;
+}
+
+.steps li {
+  padding-left: 0.3em;
+}
+
+.steps li > * + * {
+  margin-top: 10px;
+}
+
+.steps p code {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.steps li::marker {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.host .note {
+  color: var(--muted);
 }
 
 .host:has([value="docker"]:checked) .docker,
@@ -652,7 +728,7 @@ footer .logo .line {
 }
 
 .command.deploy {
-  justify-content: space-between;
+  align-items: center;
   padding: 14px 18px;
   font-weight: 500;
   text-decoration: none;
@@ -675,8 +751,7 @@ footer .logo .line {
 
 @media (max-width: 760px) {
   .what,
-  .way,
-  .panel {
+  .way {
     grid-template-columns: 1fr;
   }
 
@@ -685,29 +760,17 @@ footer .logo .line {
     padding-bottom: 64px;
   }
 
-  .way,
-  .panel {
+  .way {
     gap: 16px;
   }
 
-  .way .command,
-  .panel .command {
-    flex-wrap: wrap;
-    row-gap: 2px;
-    padding-top: 8px;
-    padding-right: 8px;
+  .ways .command:has(pre) {
+    gap: 8px;
+    padding: 6px 6px 6px 14px;
   }
 
-  .way .command pre,
-  .panel .command pre {
-    flex-basis: 100%;
-    order: 1;
+  .ways .command pre {
     font-size: 12.5px;
-  }
-
-  .way .command button,
-  .panel .command button {
-    margin-left: auto;
   }
 }
 
@@ -727,5 +790,6 @@ footer .logo .line {
   *::before,
   *::after {
     animation: none !important;
+    transition: none !important;
   }
 }
