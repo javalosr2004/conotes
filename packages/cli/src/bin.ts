@@ -59,10 +59,11 @@ Environment:
 
 Hosting a team server:
   Docker   docker run -d -p 4747:4747 -v conotes-data:/data
-             -e CONOTES_SETUP_CODE=<code> <conotes image>
+             -e CONOTES_SETUP_CODE=<code> ghcr.io/javalosr2004/conotes
            Then open http://localhost:4747/setup#<code>. Over the internet,
            serve it through HTTPS: sign-in cookies need it.
-  Compose  CONOTES_DOMAIN=notes.example.com docker compose up -d
+  Compose  With docker-compose.yml from github.com/javalosr2004/conotes,
+           CONOTES_DOMAIN=notes.example.com docker compose up -d
            runs it behind Caddy, which gets the HTTPS certificate.
   Backups  docker compose exec conotes conotes backup --team /data /backups/<date>
   Tailscale  conotes serve --team <data folder>, then tailscale serve --bg 4747

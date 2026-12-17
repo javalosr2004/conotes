@@ -8,6 +8,23 @@
       name="description"
       content="Notes you write together with your coding agent, live, as plain Markdown files on your own computer. Start with npx conotes."
     />
+    <link rel="canonical" href="https://conotes.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://conotes.dev/" />
+    <meta property="og:site_name" content="CoNotes" />
+    <meta property="og:title" content="CoNotes" />
+    <meta
+      property="og:description"
+      content="You and your agent, on the same page. Notes you write live with your coding agent, as plain Markdown files on your computer."
+    />
+    <meta property="og:image" content="https://conotes.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="The CoNotes logo, the tagline You and your agent, on the same page, and the command npx conotes"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="site.css" />
@@ -190,16 +207,17 @@
           </div>
           <div class="panel docker">
             <p>
-              On your own server, in a clone of the repository. HTTPS is set up
+              On your own server, with only the compose file. HTTPS is set up
               for you, and the logs print a one-time setup link for the owner
               account.
             </p>
             <div class="command">
-              <pre><span class="prompt">$</span> CONOTES_DOMAIN=notes.example.com \
+              <pre><span class="prompt">$</span> curl -LO https://conotes.dev/docker-compose.yml
+<span class="prompt">$</span> CONOTES_DOMAIN=notes.example.com \
     docker compose up -d</pre>
               <button
                 type="button"
-                data-copy="CONOTES_DOMAIN=notes.example.com docker compose up -d"
+                data-copy="curl -LO https://conotes.dev/docker-compose.yml&#10;CONOTES_DOMAIN=notes.example.com docker compose up -d"
               >
                 Copy
               </button>

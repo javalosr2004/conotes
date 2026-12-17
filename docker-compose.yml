@@ -1,7 +1,6 @@
 services:
   conotes:
-    build: .
-    image: conotes
+    image: ghcr.io/javalosr2004/conotes:${CONOTES_VERSION:-latest}
     restart: unless-stopped
     environment:
       CONOTES_SETUP_CODE: ${CONOTES_SETUP_CODE:-}
