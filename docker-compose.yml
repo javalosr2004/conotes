@@ -1,0 +1,38 @@
+services:
+  conotes:
+    build: .
+    image: conotes
+    restart: unless-stopped
+    environment:
+      CONOTES_SETUP_CODE: ${CONOTES_SETUP_CODE:-}
+      CONOTES_TRUSTED_PROXY: 172.29.47.2
+    volumes:
+      - conotes-data:/data
+    networks:
+      conotes:
+        ipv4_address: 172.29.47.3
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${CONOTES_DOMAIN:?Set CONOTES_DOMAIN to the server's domain name} --to conotes:4747
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      conotes:
+        ipv4_address: 172.29.47.2
+    depends_on:
+      - conotes
+networks:
+  conotes:
+    ipam:
+      config:
+        - subnet: 172.29.47.0/24
+volumes:
+  conotes-data:
+  caddy-data:
+  caddy-config:
