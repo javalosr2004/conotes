@@ -1,5 +1,5 @@
 import { openApp } from "../support/app";
-import { sidePanel } from "../support/jobSteps";
+import { chatText, sidePanel } from "../support/jobSteps";
 import {
   askLongQuestion,
   overflowsOfPanel,
@@ -39,7 +39,7 @@ for (const screen of screens) {
       await question.getByRole("button", { name: /^Keep/ }).waitFor();
       expect.soft(await overflowsOfPanel(page)).toEqual([]);
       await question.getByRole("button", { name: /^Keep/ }).click();
-      await sidePanel(page).getByText("Kept it.").waitFor();
+      await chatText(page, "Kept it.").waitFor();
       expect.soft(await overflowsOfPanel(page)).toEqual([]);
     });
 

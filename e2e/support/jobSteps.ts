@@ -12,6 +12,12 @@ export function sidePanel(page: Page): Locator {
   return page.locator(".side-panel, .side-sheet");
 }
 
+export function chatText(page: Page, text: string): Locator {
+  return sidePanel(page)
+    .getByText(text)
+    .and(page.locator(':not([role="status"])'));
+}
+
 export async function openChatPanel(page: Page): Promise<void> {
   const toggle = page.getByRole("button", { name: "Chat", exact: true });
   if ((await toggle.getAttribute("aria-expanded")) !== "true") {

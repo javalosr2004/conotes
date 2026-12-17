@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createJob, openChatPanel, sidePanel } from "./jobSteps";
+import { chatText, createJob, openChatPanel, sidePanel } from "./jobSteps";
 import { longPage, longReplyEnd } from "./longContent";
 
 export const longJobName =
@@ -14,13 +14,13 @@ async function ask(page: Page, text: string): Promise<void> {
 
 export async function showLongReply(page: Page): Promise<void> {
   await ask(page, "Show me long content");
-  await sidePanel(page).getByText(longReplyEnd).waitFor();
+  await chatText(page, longReplyEnd).waitFor();
   await sidePanel(page)
     .getByRole("button", { name: `Open ${longPage}` })
     .click();
   await page.waitForURL(new RegExp(longPage));
   await openChatPanel(page);
-  await sidePanel(page).getByText(longReplyEnd).waitFor();
+  await chatText(page, longReplyEnd).waitFor();
 }
 
 export async function askLongQuestion(page: Page): Promise<void> {
@@ -40,7 +40,7 @@ export async function runLongJob(page: Page): Promise<void> {
     webhook: true,
   });
   await sidePanel(page).getByRole("button", { name: "Run now" }).click();
-  await sidePanel(page).getByText(longReplyEnd).waitFor();
+  await chatText(page, longReplyEnd).waitFor();
 }
 
 export async function overflowsOfPanel(page: Page): Promise<string[]> {
