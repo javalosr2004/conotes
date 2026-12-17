@@ -2,6 +2,7 @@ import { isAbsolute, join, relative } from "node:path";
 import type { Connection, RuntimeToServerMessage } from "@conotes/protocol";
 import {
   Mirror,
+  PersonMirrors,
   Runtime,
   conotesHome,
   forgetConnection,
@@ -11,6 +12,7 @@ import {
   pair,
   saveConnection,
   saveSettings,
+  withMirror,
 } from "@conotes/runtime";
 import type {
   CatalogAgent,
@@ -74,6 +76,7 @@ function fileUrl(connection: Connection, path: string): string {
 
 async function fileRequest(
   connection: Connection,
+  person: string | undefined,
   path: string,
   upload?: { bytes: Buffer; base: string | null },
 ): Promise<Buffer> {
@@ -82,6 +85,7 @@ async function fileRequest(
     headers: {
       Authorization: `Bearer ${connection.token}`,
       ...(upload?.base == null ? {} : { "X-CoNotes-Base": upload.base }),
+      ...(person === undefined ? {} : { "X-CoNotes-Mirror": person }),
     },
     ...(upload === undefined ? {} : { body: upload.bytes }),
   });
@@ -111,19 +115,31 @@ export async function connect(
   const send = (message: RuntimeToServerMessage): void => {
     link?.send(message);
   };
-  const mirror = await Mirror.open({
-    folder: options.folder ?? mirrorFolderIn(options.mirrorRoot, connection),
-    stateFolder: join(
-      conotesHome(options.home),
-      "mirrors",
-      connection.runtimeId,
-    ),
-    send,
-    fetchFile: (path) => fileRequest(connection, path),
-    uploadFile: async (path, bytes, base) => {
-      await fileRequest(connection, path, { bytes, base });
+  const mirrorOptions = (person: string | undefined) => ({
+    send: (message: RuntimeToServerMessage) => {
+      send(withMirror(message, person));
+    },
+    fetchFile: (path: string) => fileRequest(connection, person, path),
+    uploadFile: async (path: string, bytes: Buffer, base: string | null) => {
+      await fileRequest(connection, person, path, { bytes, base });
     },
     ...(options.settleMs === undefined ? {} : { settleMs: options.settleMs }),
+  });
+  const stateRoot = join(
+    conotesHome(options.home),
+    "mirrors",
+    connection.runtimeId,
+  );
+  const mirror = await Mirror.open({
+    folder: options.folder ?? mirrorFolderIn(options.mirrorRoot, connection),
+    stateFolder: stateRoot,
+    ...mirrorOptions(undefined),
+  });
+  const people = new PersonMirrors({
+    root: join(conotesHome(options.home), "people", connection.runtimeId),
+    stateRoot,
+    open: (person, folder, stateFolder) =>
+      Mirror.open({ folder, stateFolder, ...mirrorOptions(person) }),
   });
   const runtime = await Runtime.start({
     folder: mirror.folder,
@@ -132,6 +148,7 @@ export async function connect(
     toolBridge: options.toolBridge,
     id: connection.runtimeId,
     mirror,
+    people,
     keys: {
       publicKey: connection.publicKey,
       privateKey: connection.privateKey,
@@ -145,6 +162,7 @@ export async function connect(
       opened: () => {
         runtime.hello();
         mirror.connected();
+        people.connected();
       },
       receive: (message) => {
         runtime.receive(message);

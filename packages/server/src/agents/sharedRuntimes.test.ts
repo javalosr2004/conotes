@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import type { Role } from "./agentContext";
-import { FakeRuntime } from "../testing/fakeRuntime";
+import type { ServerToRuntimeMessage } from "@conotes/protocol";
+import {
+  FakeRuntime,
+  fakeRuntimeKey,
+  fakeRuntimeStatus,
+} from "../testing/fakeRuntime";
 import { TestClient } from "../testing/testClient";
 import { eventually, makeWorkspace } from "../testing/workspaceFolder";
 import { WorkspaceHost } from "../workspace/workspaceHost";
@@ -153,5 +158,88 @@ test("removing a computer fails the turns waiting for it", async () => {
   const last = ana.last("chat.opened")?.events.at(-1);
   assert.equal(last?.type, "turn.failed");
   assert.match(JSON.stringify(last), /That computer was removed/);
+  await host.close();
+});
+
+test("each member's turns on a shared computer run in a mirror of their own, which ends when their access does", async () => {
+  const folder = await makeWorkspace({ "Roadmap.md": "Ship it.\n" });
+  const host = await WorkspaceHost.open(folder, options);
+  host.computers.paired(
+    { id: "box", name: "Box", publicKey: fakeRuntimeKey, shared: false },
+    alice,
+  );
+  const box = await FakeRuntime.attach(
+    host,
+    alice,
+    "box",
+    fakeRuntimeStatus,
+    true,
+  );
+  await host.computers.share("alice", "box", true);
+  const ana = await person(host, "alice");
+  const ben = await person(host, "bob");
+  const anaChat = await send(ana, "box");
+  const benChat = await send(ben, "box");
+  const starts = (): ServerToRuntimeMessage[] =>
+    box.sent.filter((message) => message.type === "turn.start");
+  await eventually(() => starts().length === 2);
+  assert.deepEqual(
+    starts().map((message) =>
+      message.type === "turn.start" ? [message.chatId, message.mirror] : null,
+    ),
+    [
+      [anaChat, undefined],
+      [benChat, "bob"],
+    ],
+  );
+  const caughtUp = (mirror: string | undefined): string[] | undefined =>
+    box.sent
+      .flatMap((message) =>
+        message.type === "mirror.caughtUp" && message.mirror === mirror
+          ? [message.paths]
+          : [],
+      )
+      .at(-1);
+  const since = (mirror?: string): Promise<void> =>
+    box.receive({
+      v: 1,
+      type: "mirror.since",
+      seq: 0,
+      epoch: null,
+      ...(mirror === undefined ? {} : { mirror }),
+    });
+  const dropped = (mirror: string): number =>
+    box.sent.filter(
+      (message) => message.type === "mirror.drop" && message.mirror === mirror,
+    ).length;
+  await since();
+  await since("bob");
+  assert.deepEqual(caughtUp(undefined)?.toSorted(), [
+    `.conotes/chats/${anaChat}.jsonl`,
+    ".conotes/workspace.json",
+    "Roadmap.md",
+  ]);
+  assert.deepEqual(caughtUp("bob")?.toSorted(), [
+    `.conotes/chats/${benChat}.jsonl`,
+    ".conotes/workspace.json",
+    "Roadmap.md",
+  ]);
+
+  await since("carol");
+  assert.equal(dropped("carol"), 1);
+  assert.equal(caughtUp("carol"), undefined);
+
+  await host.computers.share("alice", "box", false);
+  assert.equal(dropped("bob"), 1);
+  await since("bob");
+  assert.equal(dropped("bob"), 2);
+
+  await host.computers.share("alice", "box", true);
+  await since("bob");
+  assert.equal(dropped("bob"), 2);
+  roles.delete("bob");
+  await host.accessChanged("bob");
+  roles.set("bob", "editor");
+  assert.equal(dropped("bob"), 3);
   await host.close();
 });

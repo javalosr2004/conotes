@@ -20,12 +20,21 @@ export interface FeedSource {
   versionOf: (path: string, sha256: string) => number | null;
 }
 
+export type MirrorMessage = Extract<
+  ServerToRuntimeMessage,
+  { type: "file.update" | "file.listed" | "mirror.caughtUp" }
+>;
+
 export interface MirrorLink {
-  send: (message: ServerToRuntimeMessage) => void;
+  send: (message: MirrorMessage) => void;
   drained: () => Promise<void>;
 }
 
-type AttachedMirror = MirrorOwner & MirrorLink;
+type AttachedMirror = MirrorOwner & MirrorLink & { sent: Set<string> };
+
+function keyOf(owner: MirrorOwner): string {
+  return `${owner.runtimeId}\n${owner.ownerId}`;
+}
 
 const sharedState = ["workspace.json", "order.json"];
 const refreshDelayMs = 30;
@@ -55,21 +64,36 @@ export class MirrorFeed {
   }
 
   attach(owner: MirrorOwner, link: MirrorLink): void {
-    this.mirrors.set(owner.runtimeId, {
-      ...owner,
+    this.mirrors.set(keyOf(owner), {
+      runtimeId: owner.runtimeId,
+      ownerId: owner.ownerId,
       send: link.send,
       drained: link.drained,
+      sent: new Set(),
     });
   }
 
-  detach(runtimeId: string): void {
-    this.mirrors.delete(runtimeId);
+  allMirrors(): MirrorOwner[] {
+    return [...this.mirrors.values()].map(({ runtimeId, ownerId }) => ({
+      runtimeId,
+      ownerId,
+    }));
   }
 
-  since(runtimeId: string, seq: number, epoch: string | null): Promise<void> {
+  detach(runtimeId: string): void {
+    for (const owner of this.allMirrors()) {
+      if (owner.runtimeId === runtimeId) this.detachMirror(owner);
+    }
+  }
+
+  detachMirror(owner: MirrorOwner): void {
+    this.mirrors.delete(keyOf(owner));
+  }
+
+  since(owner: MirrorOwner, seq: number, epoch: string | null): Promise<void> {
     return this.inOrder(async () => {
       await this.refresh();
-      const mirror = this.mirrors.get(runtimeId);
+      const mirror = this.mirrors.get(keyOf(owner));
       if (mirror === undefined) return;
       const { index } = this.source;
       const from = epoch === index.epoch && seq <= index.current ? seq : 0;
@@ -78,15 +102,34 @@ export class MirrorFeed {
           await this.sendFile(mirror, path);
         }
       }
+      const paths = [...index.entries()].flatMap(([path]) =>
+        this.visible(mirror, path) ? [path] : [],
+      );
+      mirror.sent = new Set(paths);
       mirror.send({
         v: 1,
         type: "mirror.caughtUp",
         seq: index.current,
         epoch: index.epoch,
-        paths: [...index.entries()].flatMap(([path]) =>
-          this.visible(mirror, path) ? [path] : [],
-        ),
+        paths,
       });
+    });
+  }
+
+  accessChanged(userId: string): Promise<void> {
+    return this.inOrder(async () => {
+      await this.refresh();
+      for (const mirror of this.mirrors.values()) {
+        if (mirror.ownerId !== userId) continue;
+        for (const path of [...mirror.sent]) {
+          if (!this.visible(mirror, path)) this.sendRemoved(mirror, path);
+        }
+        for (const [path] of [...this.source.index.entries()]) {
+          if (!mirror.sent.has(path) && this.visible(mirror, path)) {
+            await this.sendFile(mirror, path);
+          }
+        }
+      }
     });
   }
 
@@ -105,6 +148,8 @@ export class MirrorFeed {
     const file = this.source.index.wrote(path, content);
     for (const mirror of this.mirrors.values()) {
       if (!this.visible(mirror, path)) continue;
+      if (content === null) mirror.sent.delete(path);
+      else mirror.sent.add(path);
       mirror.send({
         v: 1,
         type: "file.update",
@@ -116,10 +161,10 @@ export class MirrorFeed {
     }
   }
 
-  resend(runtimeId: string, path: string): Promise<void> {
+  resend(owner: MirrorOwner, path: string): Promise<void> {
     return this.inOrder(async () => {
       await this.refresh();
-      const mirror = this.mirrors.get(runtimeId);
+      const mirror = this.mirrors.get(keyOf(owner));
       if (mirror === undefined) return;
       if (
         this.source.index.get(path) !== undefined &&
@@ -167,6 +212,7 @@ export class MirrorFeed {
   }
 
   private sendRemoved(mirror: AttachedMirror, path: string): void {
+    mirror.sent.delete(path);
     mirror.send({
       v: 1,
       type: "file.update",
@@ -181,6 +227,7 @@ export class MirrorFeed {
     await mirror.drained();
     const listed = this.source.index.get(path);
     if (listed === undefined) return;
+    mirror.sent.add(path);
     if (!listed.text) {
       mirror.send({
         v: 1,

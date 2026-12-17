@@ -69,7 +69,7 @@ export async function answerAccessRequest(
       memberChanged(
         store.workspaces.setRole(workspaceId, message.userId, message.role),
       );
-      host.accessChanged(message.userId);
+      await host.accessChanged(message.userId);
       break;
     case "member.remove": {
       const computers = store.runtimes
@@ -78,6 +78,7 @@ export async function answerAccessRequest(
         .map((runtime) => runtime.id);
       memberChanged(store.workspaces.removeMember(workspaceId, message.userId));
       await forgetRuntimes(team, workspaceId, computers);
+      await host.accessChanged(message.userId);
       endConnections(
         team,
         (connection) =>
@@ -148,7 +149,7 @@ export async function answerAccessRequest(
         message.userId,
         message.role,
       );
-      host.accessChanged(message.userId);
+      await host.accessChanged(message.userId);
       break;
   }
   tellOwners(team, workspaceId);

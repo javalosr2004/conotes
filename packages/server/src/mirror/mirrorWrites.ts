@@ -83,12 +83,12 @@ export class MirrorWrites {
     return this.disk.feed;
   }
 
-  resend(runtimeId: string, path: string): Promise<void> {
-    return this.disk.feed.resend(runtimeId, path);
+  resend(mirror: MirrorOwner, path: string): Promise<void> {
+    return this.disk.feed.resend(mirror, path);
   }
 
   takeIn(
-    runtimeId: string,
+    mirror: MirrorOwner,
     path: string,
     content: string | Buffer,
     base: string | null | undefined,
@@ -102,7 +102,7 @@ export class MirrorWrites {
         [base, sha256Of(content)].includes(sha256Of(onDisk));
       const written = kept ? path : await this.freeConflictName(path);
       await this.materialize(written, content);
-      if (!kept) await this.disk.feed.resend(runtimeId, path);
+      if (!kept) await this.disk.feed.resend(mirror, path);
       return written;
     });
     this.writing = result.catch(() => undefined);
@@ -143,7 +143,7 @@ export class MirrorWrites {
     const base = baseOf(request);
     const refusal = writeRefusal(this.disk.roleAt(mirror.ownerId, path), path);
     if (refusal !== null) throw new ApiRefusal("forbidden", refusal);
-    await this.takeIn(mirror.runtimeId, path, await bodyOf(request), base);
+    await this.takeIn(mirror, path, await bodyOf(request), base);
     await this.disk.rescan();
   }
 

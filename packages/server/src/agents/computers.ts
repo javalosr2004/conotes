@@ -1,4 +1,5 @@
 import type { IncomingMessage } from "node:http";
+import type { MirrorOwner } from "../mirror/mirrorFeed";
 import type { MirrorWrites } from "../mirror/mirrorWrites";
 import type { AgentWork } from "./agentWork";
 import type { RuntimeConnection } from "./runtimeInbox";
@@ -31,12 +32,15 @@ export class Computers {
     return this.agents.forgetRuntime(runtimeId);
   }
 
+  mirrorOf(runtimeId: string, person: string | undefined): MirrorOwner | null {
+    return this.agents.mirrorOf(runtimeId, person);
+  }
+
   async upload(
-    runtimeId: string,
+    mirror: MirrorOwner,
     request: IncomingMessage,
     parts: readonly string[],
   ): Promise<void> {
-    const ownerId = this.agents.runtimes.get(runtimeId)?.owner.userId ?? "";
-    await this.mirrors.upload({ runtimeId, ownerId }, parts, request);
+    await this.mirrors.upload(mirror, parts, request);
   }
 }

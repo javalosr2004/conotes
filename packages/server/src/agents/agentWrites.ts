@@ -146,7 +146,7 @@ export class AgentWrites {
         );
       } else if (mirror !== null) {
         await this.context.mirrors.takeIn(
-          mirror.runtimeId,
+          mirror,
           message.path,
           message.content,
           baseOf(message),
@@ -162,7 +162,7 @@ export class AgentWrites {
     path: string,
   ): Promise<void> {
     if (this.refusalFor(turns, mirror, path) !== undefined) {
-      await this.context.mirrors.resend(mirror.runtimeId, path);
+      await this.context.mirrors.resend(mirror, path);
       return;
     }
     await this.context.mirrors.remove(path);
@@ -178,8 +178,8 @@ export class AgentWrites {
       this.refusalFor(turns, mirror, from) !== undefined ||
       this.refusalFor(turns, mirror, to) !== undefined
     ) {
-      await this.context.mirrors.resend(mirror.runtimeId, from);
-      await this.context.mirrors.resend(mirror.runtimeId, to);
+      await this.context.mirrors.resend(mirror, from);
+      await this.context.mirrors.resend(mirror, to);
       return;
     }
     await this.context.mirrors.move(from, to);
@@ -235,7 +235,7 @@ export class AgentWrites {
     before: string | null | undefined,
   ): Promise<boolean> {
     if (mirror === null) return this.restore(path, before);
-    await this.context.mirrors.resend(mirror.runtimeId, path);
+    await this.context.mirrors.resend(mirror, path);
     return true;
   }
 
@@ -335,7 +335,7 @@ export class AgentWrites {
         mirror === null
           ? message.path
           : await this.context.mirrors.takeIn(
-              mirror.runtimeId,
+              mirror,
               message.path,
               message.content,
               baseOf(message),

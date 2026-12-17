@@ -43,11 +43,16 @@ export class FakeRuntime {
     host: WorkspaceHost,
     owner: Person,
     readonly id: string,
+    mirrored: boolean,
   ) {
-    this.connection = host.attachRuntime(owner, {
-      send: (message) => this.sent.push(message),
-      drained: () => Promise.resolve(),
-    });
+    this.connection = host.computers.attach(
+      owner,
+      {
+        send: (message) => this.sent.push(message),
+        drained: () => Promise.resolve(),
+      },
+      mirrored,
+    );
   }
 
   static async attach(
@@ -55,8 +60,9 @@ export class FakeRuntime {
     owner: Person,
     id = "test-computer",
     status: RuntimeStatus = fakeRuntimeStatus,
+    mirrored = false,
   ): Promise<FakeRuntime> {
-    const runtime = new FakeRuntime(host, owner, id);
+    const runtime = new FakeRuntime(host, owner, id, mirrored);
     await runtime.receive({
       v: 1,
       type: "runtime.hello",

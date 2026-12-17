@@ -33,8 +33,11 @@ import type { ToolResult } from "./tools/conotesTools";
 import { promptText, systemPrompt } from "./turns/turnPrompt";
 import { rejectionNote, TurnRun } from "./turns/turnRun";
 import type { Mirror } from "./mirror/mirror";
+import { withMirror } from "./mirror/personMirrors";
+import type { PersonMirrors } from "./mirror/personMirrors";
+import { openSession } from "./turns/openSession";
+import { attributeToTurns } from "./turns/turnWrites";
 import { watchFolder } from "./watch/watchFolder";
-import { attributeWrite } from "./watch/writeAttribution";
 import type { FileReport, FolderWatcher } from "./watch/watchFolder";
 
 type TurnStart = Extract<ServerToRuntimeMessage, { type: "turn.start" }>;
@@ -47,9 +50,16 @@ export interface RuntimeOptions {
   catalog?: readonly CatalogAgent[];
   id?: string;
   mirror?: Mirror;
+  people?: PersonMirrors;
   keys?: RuntimeKeyFile;
   signInTimeoutMs?: number;
   signInRetryMs?: number;
+}
+
+interface Place {
+  folder: string;
+  watcher: FolderWatcher | null;
+  mirror: string | undefined;
 }
 
 interface ChatSession {
@@ -109,14 +119,21 @@ export class Runtime {
       options.catalog ?? defaultCatalog,
       options.keys ?? (await localKeyPair(options.home)),
     );
-    const report = (file: FileReport): void => {
-      for (const message of runtime.attributed(file)) {
-        runtime.options.send(message);
+    const report = (mirror: string | undefined, file: FileReport): void => {
+      const turns = [...runtime.turns.values()].filter(
+        (turn) => turn.mirror === mirror,
+      );
+      for (const message of attributeToTurns(file, turns)) {
+        runtime.options.send(withMirror(message, mirror));
       }
     };
+    const owners = (file: FileReport): void => {
+      report(undefined, file);
+    };
     runtime.watcher =
-      options.mirror?.reportingTo(report) ??
-      (await watchFolder(options.folder, report));
+      options.mirror?.reportingTo(owners) ??
+      (await watchFolder(options.folder, owners));
+    await options.people?.reportingTo(report).restore();
     runtime.tools = await ConotesMcp.start((chatId, name, input) =>
       runtime.callTool(chatId, name, input),
     );
@@ -199,7 +216,16 @@ export class Runtime {
       case "file.update":
       case "file.listed":
       case "mirror.caughtUp":
-        this.watcher?.serverWrote(message);
+        if (message.mirror === undefined) this.watcher?.serverWrote(message);
+        else this.options.people?.serverWrote(message.mirror, message);
+        return;
+      case "mirror.drop":
+        for (const turn of this.turns.values()) {
+          if (turn.mirror === message.mirror) {
+            this.cancel(turn.chatId, turn.turnId);
+          }
+        }
+        void this.options.people?.drop(message.mirror);
         return;
       case "agent.signIn":
         void this.signIns.start(message.agent, message.methodId);
@@ -228,11 +254,12 @@ export class Runtime {
     if (turn === undefined) {
       return { text: "No turn is running in this chat.", isError: true };
     }
-    return callConotesTool(turn, this.options.folder, name, input);
+    return callConotesTool(turn, turn.folder, name, input);
   }
 
   async settled(): Promise<void> {
     await this.watcher?.settled();
+    await this.options.people?.settled();
   }
 
   async close(): Promise<void> {
@@ -240,6 +267,7 @@ export class Runtime {
     for (const turn of this.turns.values()) turn.cancel();
     this.signIns.close();
     this.watcher?.close();
+    await this.options.people?.close();
     await this.tools?.close();
     await this.hosts.close();
   }
@@ -250,24 +278,6 @@ export class Runtime {
     const created: ChatSession = { agent: "", sessionId: null, notes: [] };
     this.chats.set(chatId, created);
     return created;
-  }
-
-  private attributed(report: FileReport): FileReport[] {
-    if (report.type !== "file.changed" || report.by !== undefined) {
-      return [report];
-    }
-    const candidates = [...this.turns.values()].flatMap((turn) =>
-      turn.unclaimedEdits(report).map(({ editId, diffs }) => ({
-        turn,
-        by: { chatId: turn.chatId, turnId: turn.turnId, editId },
-        diffs,
-      })),
-    );
-    const writes = attributeWrite(report, candidates);
-    for (const { turn, by } of candidates) {
-      if (writes.some((write) => write.by === by)) turn.claim(by.editId);
-    }
-    return writes;
   }
 
   private async refresh(): Promise<void> {
@@ -349,46 +359,6 @@ export class Runtime {
     return [bridgeServer(this.options.toolBridge, server.url)];
   }
 
-  private async openSession(
-    host: AgentHost,
-    message: TurnStart,
-    turn: TurnRun,
-  ): Promise<OpenedSession & { resumed: boolean }> {
-    const chat = this.chat(message.chatId);
-    const resume = message.resume?.sessionId ?? null;
-    if (resume !== null) {
-      if (host.hasSession(resume)) {
-        host.attach(resume, turn.handler());
-        return { sessionId: resume, configOptions: [], resumed: true };
-      }
-      if (host.canLoad) {
-        try {
-          const loaded = await host.loadSession(
-            resume,
-            this.options.folder,
-            turn.handler(),
-            this.toolsFor(host, {
-              chatId: message.chatId,
-              agent: message.agent.agent,
-            }),
-          );
-          return { ...loaded, resumed: true };
-        } catch {
-          chat.sessionId = null;
-        }
-      }
-    }
-    const opened = await host.newSession(
-      this.options.folder,
-      turn.handler(),
-      this.toolsFor(host, {
-        chatId: message.chatId,
-        agent: message.agent.agent,
-      }),
-    );
-    return { ...opened, resumed: false };
-  }
-
   private async configureSession(
     host: AgentHost,
     session: OpenedSession,
@@ -409,21 +379,47 @@ export class Runtime {
     await choose("thought_level", agent.effort);
   }
 
+  private async placeOf(mirror: string | undefined): Promise<Place> {
+    if (mirror === undefined) {
+      return { folder: this.options.folder, watcher: this.watcher, mirror };
+    }
+    if (this.options.people === undefined) {
+      throw new Error("This computer keeps no mirrors for other people");
+    }
+    const opened = await this.options.people.open(mirror);
+    return { folder: opened.folder, watcher: opened, mirror };
+  }
+
   private async runTurn(message: TurnStart): Promise<void> {
+    const { chatId, turnId } = message;
+    const place = await this.placeOf(message.mirror).catch((error: unknown) => {
+      this.options.send({
+        v: 1,
+        chatId,
+        turnId,
+        type: "turn.ended",
+        result: { kind: "failed", error: errorText(error) },
+      });
+      return null;
+    });
+    if (place === null) return;
+    const { watcher } = place;
     const chat = this.chat(message.chatId);
-    const turn = new TurnRun(message.chatId, message.turnId, {
-      folder: this.options.folder,
-      send: this.options.send,
+    const turn = new TurnRun(chatId, turnId, {
+      folder: place.folder,
+      mirror: place.mirror,
+      send: (sent) => {
+        this.options.send(withMirror(sent, place.mirror));
+      },
       permissionDefault: () => this.settings.permissionDefault,
       runtimeWrote: (path, content) =>
-        this.watcher?.runtimeWrote(path, content) ?? { version: null },
-      writing: (write) =>
-        this.watcher === null ? write() : this.watcher.writing(write),
+        watcher?.runtimeWrote(path, content) ?? { version: null },
+      writing: (write) => (watcher === null ? write() : watcher.writing(write)),
       notes: chat.notes,
     });
     this.turns.set(message.turnId, turn);
     try {
-      await this.watcher?.ready();
+      await watcher?.ready();
       const stopReason = await this.promptTurn(message, turn);
       turn.finish();
       await this.settled();
@@ -456,7 +452,13 @@ export class Runtime {
       });
     const opened = await signedIn(async () => {
       const host = await this.hosts.get(agent);
-      return { host, session: await this.openSession(host, message, turn) };
+      const tools = () =>
+        this.toolsFor(host, {
+          chatId: message.chatId,
+          agent: message.agent.agent,
+        });
+      const resume = message.resume?.sessionId ?? null;
+      return { host, session: await openSession(host, resume, turn, tools) };
     });
     if (opened === null) return "cancelled";
     const { host, session } = opened;

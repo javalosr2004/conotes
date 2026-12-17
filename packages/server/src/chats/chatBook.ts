@@ -137,10 +137,13 @@ export class ChatBook {
     });
   }
 
-  onRuntime(runtimeId: string): Set<string> {
+  onRuntime(runtimeId: string, owner?: string): Set<string> {
     return new Set(
       [...this.chats.values()].flatMap((chat) =>
-        chat.brief.agent?.runtimeId === runtimeId ? [chat.brief.chatId] : [],
+        chat.brief.agent?.runtimeId === runtimeId &&
+        (owner === undefined || chat.brief.owner === owner)
+          ? [chat.brief.chatId]
+          : [],
       ),
     );
   }

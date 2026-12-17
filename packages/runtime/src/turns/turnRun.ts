@@ -39,6 +39,7 @@ type FileResult = Message<"file.result">["result"];
 
 export interface TurnContext {
   folder: string;
+  mirror: string | undefined;
   send: (message: RuntimeToServerMessage) => void;
   permissionDefault: () => PermissionDefault;
   runtimeWrote: FolderWatcher["runtimeWrote"];
@@ -121,6 +122,14 @@ export class TurnRun {
   takeNotes(): string {
     const notes = this.context.notes.splice(0);
     return notes.length === 0 ? "" : `${notes.join("\n")}\n\n`;
+  }
+
+  get folder(): string {
+    return this.context.folder;
+  }
+
+  get mirror(): string | undefined {
+    return this.context.mirror;
   }
 
   address(): { v: 1; chatId: string; turnId: string } {

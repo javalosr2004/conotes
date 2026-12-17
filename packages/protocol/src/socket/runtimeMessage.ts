@@ -111,6 +111,7 @@ export const commentActionSchema = z.discriminatedUnion("kind", [
 
 const editAddress = { ...turnAddress, editId: itemIdSchema };
 const fileBy = { by: writerSchema.optional() };
+const mirrorField = { mirror: userIdSchema.optional() };
 
 export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({
@@ -130,6 +131,7 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("mirror.since"),
     seq: seqSchema,
     epoch: epochSchema.nullable(),
+    ...mirrorField,
   }),
   z.strictObject({
     ...versionField,
@@ -140,6 +142,7 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
     before: z.string().nullable().optional(),
     baseSha256: sha256Schema.nullable().optional(),
     ...fileBy,
+    ...mirrorField,
   }),
   z.strictObject({
     ...versionField,
@@ -147,12 +150,14 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
     from: workspacePathSchema,
     to: workspacePathSchema,
     ...fileBy,
+    ...mirrorField,
   }),
   z.strictObject({
     ...versionField,
     type: z.literal("file.removed"),
     path: workspacePathSchema,
     ...fileBy,
+    ...mirrorField,
   }),
   z.strictObject({
     ...versionField,
@@ -232,6 +237,7 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
     role: roleSchema,
     input: turnInputSchema,
     resume: z.strictObject({ sessionId: sessionIdSchema }).nullable(),
+    ...mirrorField,
   }),
   z.strictObject({ ...turnAddress, type: z.literal("turn.cancel") }),
   z.strictObject({
@@ -281,6 +287,7 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
     path: workspacePathSchema,
     content: z.string().nullable(),
     version: z.int().nonnegative().nullable(),
+    ...mirrorField,
   }),
   z.strictObject({
     ...versionField,
@@ -289,6 +296,7 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
     path: workspacePathSchema,
     size: z.int().nonnegative(),
     sha256: sha256Schema,
+    ...mirrorField,
   }),
   z.strictObject({
     ...versionField,
@@ -296,6 +304,12 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
     seq: seqSchema,
     epoch: epochSchema,
     paths: z.array(workspacePathSchema),
+    ...mirrorField,
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("mirror.drop"),
+    mirror: userIdSchema,
   }),
   z.strictObject({
     ...versionField,

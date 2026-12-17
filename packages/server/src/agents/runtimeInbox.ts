@@ -8,6 +8,7 @@ import type { AgentContext, RunningTurn } from "./agentContext";
 import type { AgentWrites } from "./agentWrites";
 import type { LongEdits } from "./longEdits";
 import type { MirrorFeed } from "../mirror/mirrorFeed";
+import type { PersonMirrors } from "./personMirrors";
 import type { Person, RuntimeLink, RuntimeRecord } from "./runtimes";
 import type { Turns } from "./turns";
 
@@ -34,6 +35,7 @@ export class RuntimeInbox {
     private readonly context: AgentContext,
     private readonly parts: TurnParts,
     private readonly feed: MirrorFeed,
+    private readonly people: PersonMirrors,
   ) {}
 
   attach(
@@ -69,12 +71,7 @@ export class RuntimeInbox {
             );
             return;
           }
-          if (mirrored) {
-            this.feed.attach(
-              { runtimeId: record.id, ownerId: owner.userId },
-              link,
-            );
-          }
+          if (mirrored) this.people.attach(record, link, owner.userId);
           await this.parts.turns.kick();
         }),
       detach: () =>
@@ -91,16 +88,21 @@ export class RuntimeInbox {
     record: RuntimeRecord,
     message: RuntimeToServerMessage,
   ): Promise<void> {
-    const mirror = record.mirrored
-      ? { runtimeId: record.id, ownerId: record.owner.userId }
-      : null;
-    const turns = this.parts.turns.onRuntime(record.id);
+    const person = "mirror" in message ? message.mirror : undefined;
+    const mirror = this.people.of(record, person);
+    if (record.mirrored && mirror === null) return;
+    const turns = this.parts.turns
+      .onRuntime(record.id)
+      .filter(
+        (turn) => mirror === null || turn.startedBy.userId === mirror.ownerId,
+      );
     switch (message.type) {
       case "runtime.hello":
         return;
       case "mirror.since":
-        if (mirror !== null) {
-          await this.feed.since(record.id, message.seq, message.epoch);
+        if (mirror !== null && record.link !== null) {
+          this.people.attach(record, record.link, mirror.ownerId);
+          await this.feed.since(mirror, message.seq, message.epoch);
         }
         return;
       case "runtime.status":
@@ -111,7 +113,7 @@ export class RuntimeInbox {
         const by = message.by;
         const writer =
           by === undefined ? null : this.parts.turns.of(by.chatId, by.turnId);
-        const own = writer?.runtimeId === record.id ? writer : null;
+        const own = writer !== null && turns.includes(writer) ? writer : null;
         await this.parts.writes.fileChanged(turns, own, message, mirror);
         if (own !== null && by?.editId != null) {
           this.parts.longEdits.dropDraft(own, by.editId);

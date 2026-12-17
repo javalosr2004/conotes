@@ -26,7 +26,12 @@ import { answerAccountRequest } from "./accountRoutes";
 import { backUpTeam } from "./backup";
 import { answerBackups } from "./backupSocket";
 import { Pairings } from "./pairings";
-import { bearerOf, pairedRuntimeOf, runtimeLinks } from "./runtimeSockets";
+import {
+  bearerOf,
+  mirrorHeaderOf,
+  pairedRuntimeOf,
+  runtimeLinks,
+} from "./runtimeSockets";
 import { answerRuntimeRequest } from "./runtimeRequests";
 import { accessOf, visitorOf, workspacesOf } from "./team";
 import {
@@ -203,21 +208,29 @@ export async function startTeamServer(
     if (userId === null || host === null) {
       throw new ApiRefusal("not-found", "No such file");
     }
-    if (paired !== null && request.method === "PUT") {
+    const mirror =
+      paired === null
+        ? null
+        : host.computers.mirrorOf(paired.id, mirrorHeaderOf(request));
+    if (paired !== null && mirror === null) {
+      throw new ApiRefusal("not-found", "No such file");
+    }
+    if (mirror !== null && request.method === "PUT") {
       await host.computers.upload(
-        paired.id,
+        mirror,
         request,
         pathname.split("/").slice(3),
       );
       response.writeHead(204).end();
       return;
     }
+    const reader = mirror?.ownerId ?? userId;
     await respondWithWorkspaceFile(
       host.folder,
       request,
       response,
       `/files/${workspaceId}/`,
-      (path) => host.access.roleAt(userId, path) !== null,
+      (path) => host.access.roleAt(reader, path) !== null,
     );
   };
   const server = createServer((request, response) => {

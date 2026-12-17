@@ -12,7 +12,7 @@ import { RequestError } from "../workspace/requestError";
 import { caretPeer } from "./agentContext";
 import type { AgentContext, RunningTurn } from "./agentContext";
 import type { LongEdits } from "./longEdits";
-import type { Person } from "./runtimes";
+import type { Person, RuntimeRecord } from "./runtimes";
 import type { TurnChanges } from "./turnChanges";
 import { saveTurnRecord } from "./turnHistory";
 
@@ -275,7 +275,7 @@ export class Turns {
       await this.start(
         state.chatId,
         turn,
-        runtime.status,
+        runtime,
         resumeOf(state.turns, turn.agent),
       );
     }
@@ -292,9 +292,10 @@ export class Turns {
   private async start(
     chatId: string,
     turn: TurnState,
-    status: { agents: readonly { id: string; name: string }[] },
+    runtime: RuntimeRecord,
     resume: { sessionId: string } | null,
   ): Promise<void> {
+    const { status } = runtime;
     const startedBy: Person = {
       userId: turn.startedBy,
       name: this.context.nameOf(turn.startedBy),
@@ -340,6 +341,9 @@ export class Turns {
       role,
       input,
       resume,
+      ...(runtime.mirrored && runtime.owner.userId !== startedBy.userId
+        ? { mirror: startedBy.userId }
+        : {}),
     });
     this.context.runtimes.workingChanged(running.runtimeId);
   }

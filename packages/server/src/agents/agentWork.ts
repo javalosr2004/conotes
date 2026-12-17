@@ -11,6 +11,7 @@ import { RequestError } from "../workspace/requestError";
 import type { AgentContext } from "./agentContext";
 import { AgentWrites } from "./agentWrites";
 import { LongEdits } from "./longEdits";
+import { PersonMirrors } from "./personMirrors";
 import { RuntimeInbox } from "./runtimeInbox";
 import type { RuntimeConnection } from "./runtimeInbox";
 import { Runtimes } from "./runtimes";
@@ -83,6 +84,7 @@ export class AgentWork {
   private readonly chats: ChatBook;
 
   private readonly feed: MirrorFeed;
+  private readonly people: PersonMirrors;
 
   constructor(
     base: Omit<AgentContext, "chats" | "runtimes">,
@@ -138,6 +140,7 @@ export class AgentWork {
         this.turns.queue(chatId, turnId, startedBy, trigger),
     });
     this.undo = new TurnUndo(context);
+    this.people = new PersonMirrors(context, this.feed);
     this.inbox = new RuntimeInbox(
       context,
       {
@@ -147,6 +150,7 @@ export class AgentWork {
         comments: this.comments,
       },
       this.feed,
+      this.people,
     );
   }
 
@@ -221,7 +225,16 @@ export class AgentWork {
   }
 
   chatsRunOn(mirror: MirrorOwner): Set<string> {
-    return this.chats.onRuntime(mirror.runtimeId);
+    return this.chats.onRuntime(mirror.runtimeId, mirror.ownerId);
+  }
+
+  mirrorOf(runtimeId: string, person: string | undefined): MirrorOwner | null {
+    const record = this.runtimes.get(runtimeId);
+    return record === null ? null : this.people.of(record, person);
+  }
+
+  accessChanged(userId: string): Promise<void> {
+    return this.people.accessChanged(userId);
   }
 
   async forgetRuntime(runtimeId: string): Promise<void> {
@@ -240,6 +253,7 @@ export class AgentWork {
     this.feed.refreshSoon();
     if (shared) await this.turns.kick();
     else {
+      this.people.unshared(runtimeId);
       await this.turns.failQueued(
         runtimeId,
         "Its owner stopped sharing that computer",

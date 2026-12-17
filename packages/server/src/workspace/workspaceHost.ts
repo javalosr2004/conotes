@@ -373,9 +373,10 @@ export class WorkspaceHost {
       : { pageId, path: pageFilePath(item.entry.path) };
   }
 
-  accessChanged(userId: string): void {
+  async accessChanged(userId: string): Promise<void> {
     this.tabs.accessChanged(userId);
     this.open.dropUnreadable(this.tabs.ofUser(userId), this.tree);
+    await this.agents.accessChanged(userId);
   }
 
   async persistPageId(pageId: string): Promise<void> {

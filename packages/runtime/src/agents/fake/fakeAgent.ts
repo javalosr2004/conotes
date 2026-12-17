@@ -284,6 +284,20 @@ export function fakeAgent({
           step.content,
         );
         return undefined;
+      case "readFile": {
+        const text = await readText(
+          client,
+          sessionId,
+          resolve(session.cwd, step.path),
+        ).then(
+          (content) => `Read ${step.path}: ${content}`,
+          () => `Could not read ${step.path}`,
+        );
+        const said: UpdateStep = { type: "text", text };
+        session.history.push(said);
+        await send(client, sessionId, session, said);
+        return undefined;
+      }
       case "editFile": {
         const path = resolve(session.cwd, step.path);
         const text = await readText(client, sessionId, path);

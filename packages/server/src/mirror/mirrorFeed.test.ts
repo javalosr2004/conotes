@@ -55,14 +55,14 @@ function mirrorOf(
   return files;
 }
 
+const laptop = { runtimeId: "laptop", ownerId: "ana" };
+
 function attach(
   feed: MirrorFeed,
   send: (message: ServerToRuntimeMessage) => void,
+  owner = laptop,
 ): void {
-  feed.attach(
-    { runtimeId: "laptop", ownerId: "ana" },
-    { send, drained: () => Promise.resolve() },
-  );
+  feed.attach(owner, { send, drained: () => Promise.resolve() });
 }
 
 function feedInto(feed: MirrorFeed): ServerToRuntimeMessage[] {
@@ -87,7 +87,7 @@ test("a page saved while a computer catches up stays in its mirror", async () =>
     void writeFile(join(folder, "New.md"), page);
     tree.push("New.md");
   });
-  await feed.since("laptop", 0, null);
+  await feed.since(laptop, 0, null);
   assert.equal(mirrorOf(messages).get("New.md"), page);
 });
 
@@ -102,7 +102,7 @@ test("a file rewritten while it is being sent never arrives stale", async () => 
     return true;
   });
   const messages = feedInto(feed);
-  await feed.since("laptop", 0, null);
+  await feed.since(laptop, 0, null);
   assert.ok(rewritten);
   assert.equal(mirrorOf(messages).get("a.txt"), "new\n");
 });
@@ -124,11 +124,11 @@ test("a restarted server, even on a restored or rolled-back folder, sends a mirr
   const folder = await folderWith({ "notes.txt": "first\n" });
   const first = feedOn(folder, ["notes.txt"]);
   const seen = feedInto(first);
-  await first.since("laptop", 0, null);
+  await first.since(laptop, 0, null);
   for (let change = 0; change < 50; change += 1) {
     first.wrote("scratch.txt", String(change), null);
   }
-  await first.since("laptop", 0, null);
+  await first.since(laptop, 0, null);
   const mirror = caughtUpOf(seen);
   first.close();
   assert.deepEqual(await readdir(join(folder, ".conotes")).catch(() => []), []);
@@ -136,7 +136,7 @@ test("a restarted server, even on a restored or rolled-back folder, sends a mirr
   await writeFile(join(folder, "notes.txt"), "changed on the server\n");
   const restarted = feedOn(folder, ["notes.txt"]);
   const resent = feedInto(restarted);
-  await restarted.since("laptop", mirror.seq, mirror.epoch);
+  await restarted.since(laptop, mirror.seq, mirror.epoch);
   assert.deepEqual(updated(resent), ["notes.txt"]);
   assert.notEqual(caughtUpOf(resent).epoch, mirror.epoch);
 });
@@ -145,12 +145,12 @@ test("a mirror up to date with this server is sent nothing, and one claiming to 
   const folder = await folderWith({ "notes.txt": "first\n" });
   const feed = feedOn(folder, ["notes.txt"]);
   const messages = feedInto(feed);
-  await feed.since("laptop", 0, null);
+  await feed.since(laptop, 0, null);
   const mirror = caughtUpOf(messages);
   messages.length = 0;
-  await feed.since("laptop", mirror.seq, mirror.epoch);
+  await feed.since(laptop, mirror.seq, mirror.epoch);
   assert.deepEqual(updated(messages), []);
-  await feed.since("laptop", mirror.seq + 1000, mirror.epoch);
+  await feed.since(laptop, mirror.seq + 1000, mirror.epoch);
   assert.deepEqual(updated(messages), ["notes.txt"]);
 });
 
@@ -178,10 +178,55 @@ test("a mirror gets the chats run on its computer but never anyone's job files",
     feed.close();
   });
   const messages = feedInto(feed);
-  await feed.since("laptop", 0, null);
+  await feed.since(laptop, 0, null);
   assert.deepEqual([...mirrorOf(messages).keys()].toSorted(), [
     `.conotes/chats/${ran}.jsonl`,
     ".conotes/order.json",
     "notes.txt",
   ]);
+});
+
+test("each person on a computer gets a mirror of only what they may open, kept current as access changes", async () => {
+  const folder = await folderWith({
+    "Plan.md": "# Plan\n",
+    "Secret.md": "# Secret\n",
+  });
+  const readers = new Map([
+    ["ana", new Set(["Plan.md", "Secret.md"])],
+    ["ben", new Set(["Plan.md", "Secret.md"])],
+  ]);
+  const feed = feedOn(
+    folder,
+    ["Plan.md", "Secret.md"],
+    (ownerId, path) => readers.get(ownerId)?.has(path) === true,
+  );
+  const ben = { runtimeId: "laptop", ownerId: "ben" };
+  const toAna: ServerToRuntimeMessage[] = [];
+  const toBen: ServerToRuntimeMessage[] = [];
+  attach(feed, (message) => toAna.push(message));
+  attach(feed, (message) => toBen.push(message), ben);
+  readers.get("ben")?.delete("Secret.md");
+  await feed.since(laptop, 0, null);
+  await feed.since(ben, 0, null);
+  assert.deepEqual([...mirrorOf(toAna).keys()].toSorted(), [
+    "Plan.md",
+    "Secret.md",
+  ]);
+  assert.deepEqual([...mirrorOf(toBen).keys()], ["Plan.md"]);
+  readers.get("ben")?.add("Secret.md");
+  await feed.accessChanged("ben");
+  assert.deepEqual([...mirrorOf(toBen).keys()].toSorted(), [
+    "Plan.md",
+    "Secret.md",
+  ]);
+  readers.get("ben")?.delete("Plan.md");
+  await feed.accessChanged("ben");
+  assert.deepEqual([...mirrorOf(toBen).keys()], ["Secret.md"]);
+  assert.deepEqual([...mirrorOf(toAna).keys()].toSorted(), [
+    "Plan.md",
+    "Secret.md",
+  ]);
+  feed.detachMirror(ben);
+  await feed.since(ben, 0, null);
+  assert.deepEqual([...mirrorOf(toBen).keys()], ["Secret.md"]);
 });

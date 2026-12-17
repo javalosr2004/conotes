@@ -126,6 +126,8 @@ testExamples("server to runtime message", serverToRuntimeMessageSchema, {
       result: { kind: "done" },
     },
     { v: 1, type: "mirror.caughtUp", seq: 3 },
+    { v: 1, type: "mirror.drop" },
+    { v: 1, type: "mirror.drop", mirror: "" },
     {
       v: 1,
       type: "mirror.caughtUp",

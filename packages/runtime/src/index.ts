@@ -27,6 +27,7 @@ export {
   conotesHome,
 } from "./settings/runtimeSettings";
 export { Mirror, type MirrorOptions } from "./mirror/mirror";
+export { PersonMirrors, withMirror } from "./mirror/personMirrors";
 export {
   forgetConnection,
   loadConnection,

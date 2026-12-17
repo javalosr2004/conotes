@@ -4,6 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   runtimeToServerMessageSchema,
   serverToRuntimeMessageSchema,
+  userIdSchema,
 } from "@conotes/protocol";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
@@ -43,6 +44,13 @@ async function drained(socket: WebSocket): Promise<void> {
 export function bearerOf(request: IncomingMessage): string | null {
   const header = request.headers.authorization ?? "";
   return /^Bearer ([\w-]{43})$/.exec(header)?.[1] ?? null;
+}
+
+export function mirrorHeaderOf(request: IncomingMessage): string | undefined {
+  const header = request.headers["x-conotes-mirror"];
+  return typeof header === "string" && userIdSchema.safeParse(header).success
+    ? header
+    : undefined;
 }
 
 export function pairedRuntimeOf(
