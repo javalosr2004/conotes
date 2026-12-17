@@ -204,6 +204,20 @@
               on their own computer.
             </p>
           </div>
+          <div
+            class="tabs mode"
+            role="radiogroup"
+            aria-label="How to set it up"
+          >
+            <label
+              ><input type="radio" name="mode" value="self" checked />Run it
+              yourself</label
+            >
+            <label
+              ><input type="radio" name="mode" value="agent" />Ask your
+              agent</label
+            >
+          </div>
           <div class="tabs" role="radiogroup" aria-label="Where to host">
             <label
               ><input
@@ -228,7 +242,10 @@
               ><input type="radio" name="host" value="railway" />Railway</label
             >
           </div>
-          <div class="panel docker">
+          <div
+            class="panel docker"
+            data-ask="Run these on the server that will host it. If I give you a host name, run them there over ssh."
+          >
             <p class="need">
               You need a server with Docker, a domain whose DNS points at it,
               and ports 80 and 443 open.
@@ -257,7 +274,10 @@
               </li>
             </ol>
           </div>
-          <div class="panel tailscale">
+          <div
+            class="panel tailscale"
+            data-ask="Run these on my computer. The server keeps running, so start it in the background or ask me to run it in a terminal I keep open, then read the setup link it prints."
+          >
             <p class="need">
               You need Tailscale on this computer, with MagicDNS and HTTPS on in
               the admin console's DNS page, and Node.js 22.13 or later. Only
@@ -282,7 +302,10 @@
               </li>
             </ol>
           </div>
-          <div class="panel render">
+          <div
+            class="panel render"
+            data-ask="Render sets up from a button: open the deploy link in my browser, or ask me to click it, then guide me through approving the service and finding the setup code."
+          >
             <p class="need">
               You need a Render account on a paid plan, since the data lives on
               a disk.
@@ -397,6 +420,12 @@
               </li>
             </ol>
           </div>
+          <div class="panel ask">
+            <p>Paste this into Claude Code, Codex or another coding agent.</p>
+            <div class="command">
+              <pre tabindex="0" aria-label="Prompt for your agent"></pre>
+            </div>
+          </div>
           <p class="aside">
             <code>conotes backup --team</code> copies a server's data while it
             runs.
@@ -501,6 +530,60 @@
           timer = setTimeout(() => button.classList.remove("copied"), 1500);
         });
       }
+
+      const plain = (node) => {
+        const copy = node.cloneNode(true);
+        for (const code of copy.querySelectorAll("code")) {
+          code.textContent = `\`${code.textContent}\``;
+        }
+        return copy.textContent.replace(/\s+/g, " ").trim();
+      };
+      const stepText = (step, index) => {
+        const parts = [...step.children].map((part) => {
+          if (part.matches("p")) return plain(part);
+          if (part.matches("a")) return `Deploy link: ${part.href}`;
+          return "```sh\n" + commandText(part.querySelector("pre")) + "\n```";
+        });
+        return `${index + 1}. ${parts.join("\n")}`;
+      };
+      const promptFor = (choice) => {
+        const host = choice.parentElement.textContent.trim();
+        const panel = document.querySelector(`.panel.${choice.value}`);
+        const steps = [...panel.querySelectorAll(".steps > li")].map(stepText);
+        const note = panel.querySelector(".note");
+        return [
+          `Set up a CoNotes team server on ${host} for me, following the steps below.`,
+          "",
+          "How to work:",
+          "- First check which tools the steps use are installed, and install any that are missing, such as the host's command line tool.",
+          "- Let me do interactive logins myself, since they open a browser. Tell me when one is coming and wait until I say I'm done.",
+          `- Ask me before creating anything that costs money, and tell me what it costs if ${host} shows a price.`,
+          "- Where the steps make a setup code, use their command. Never invent values: ask me for anything you don't know. When a step needs an app name, pick a unique one.",
+          steps.join("").includes("$CODE") &&
+            "- Keep shell variables such as CODE from one command to the next.",
+          `- If a step fails, read the error and ${host}'s docs instead of guessing.`,
+          "- When it's running, give me the setup link to open, which creates the owner account. Then tell me how to remove everything if I want to.",
+          panel.dataset.ask && `- ${panel.dataset.ask}`,
+          "",
+          `Requirements: ${plain(panel.querySelector(".need"))}`,
+          "",
+          "Steps:",
+          steps.join("\n\n"),
+          note && `\nNote: ${plain(note)}`,
+        ]
+          .filter((line) => typeof line === "string")
+          .join("\n");
+      };
+      const askPrompt = document.querySelector(".ask pre");
+      const showPrompt = () => {
+        askPrompt.textContent = promptFor(
+          document.querySelector('[name="host"]:checked'),
+        );
+      };
+      for (const choice of document.querySelectorAll('[name="host"]')) {
+        choice.addEventListener("change", showPrompt);
+      }
+      showPrompt();
 
       const video = document.querySelector(".shot video");
       const still =

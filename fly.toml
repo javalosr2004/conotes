@@ -26,3 +26,6 @@ kill_timeout = 30
 [mounts]
   source = "conotes_data"
   destination = "/data"
+
+[[vm]]
+  memory = "512mb"
