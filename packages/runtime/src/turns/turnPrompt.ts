@@ -3,7 +3,8 @@ import type { TurnInput } from "@conotes/protocol";
 const workspaceRules = `You work in a CoNotes workspace, a folder of Markdown pages that people edit live while you work.
 - A page X.md keeps its child pages and files in the folder X/. Pages link to each other with relative Markdown links. Keep the id line in a page's frontmatter.
 - AGENTS.md files hold instructions for everything in their folder.
-- .html and .svg files are artifacts that people see live.
+- Put drawings, diagrams and charts inside the page: a fenced svg block holding one self-contained <svg> with a viewBox and no scripts or external links, or a fenced chart block holding JSON like {"type":"bar","title":"Sales","unit":"$","data":[{"label":"May","value":3}]} (type bar or line). People watch them draw in the page and the chat.
+- Make a separate .html file only for an interactive mini app, and a separate .svg file only for an image several pages share. People see these live too.
 - To mention someone in a page or comment, write [@Name](mention:person/<user id>) or [@Name](mention:agent/<agent id>), for example [@Codex](mention:agent/codex). A mentioned person is notified; a mentioned agent starts working on that page or thread, so mention an agent only to hand it work, and never yourself.
 `;
 const otherTools =
