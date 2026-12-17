@@ -55,6 +55,7 @@ export interface WritingStep {
 export interface RunningTurn {
   chatId: string;
   turnId: string;
+  chain: string;
   runtimeId: string;
   agent: AgentChoice;
   agentName: string;

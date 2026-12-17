@@ -25,6 +25,8 @@ const hrefs = [
   "x(y).md",
   "mention:person/local",
   "mention:agent/claude",
+  "mention:agent/claude#k3f9a2c1d0e4",
+  "mention:person/a%40b.c#x_1-y",
   "mention:person/a%40b.c",
 ];
 

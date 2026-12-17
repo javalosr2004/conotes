@@ -19,6 +19,10 @@ export { workspaceFileSchema, type WorkspaceFile } from "./files/workspaceFile";
 export { orderFileSchema, type OrderFile } from "./files/orderFile";
 export { writtenFileSchema, type WrittenFile } from "./files/writtenFile";
 export {
+  seenMentionsFileSchema,
+  type SeenMentionsFile,
+} from "./files/seenMentionsFile";
+export {
   connectionSchema,
   connectionsFileSchema,
   mirrorStateFileSchema,
@@ -71,6 +75,7 @@ export {
   type SavedChatEvent,
   type StepKind,
   type StopReason,
+  type ThreadPlace,
 } from "./chat/chatEvent";
 export {
   chatContextSchema,

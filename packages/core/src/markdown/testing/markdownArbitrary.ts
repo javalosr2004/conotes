@@ -50,6 +50,7 @@ const fragments = [
   "[Plan](Roadmap.md)",
   "[@Ada](mention:person/ada)",
   "[@Claude](mention:agent/claude)",
+  "[@Claude](mention:agent/claude#k3f9a2c1d0e4)",
   "[draw](a.svg)",
   "![img](x.png)",
   "[a][ref]",

@@ -101,6 +101,7 @@ function summaryOf(chat: Chat): ChatSummary | null {
     status: chat.state === null ? "idle" : chatStatus(chat.state),
     createdAt: brief.createdAt,
     updatedAt: chat.updatedAt,
+    ...(brief.thread === null ? {} : { thread: brief.thread }),
   };
 }
 
@@ -162,6 +163,19 @@ export class ChatBook {
     return [...this.chats.values()].flatMap((chat) =>
       chat.state !== null && isBusy(chat.state) ? [chat.state] : [],
     );
+  }
+
+  threadChat(threadId: string, agent: string, owner: string): string | null {
+    for (const { brief } of this.chats.values()) {
+      if (
+        brief.thread?.threadId === threadId &&
+        brief.agent?.agent === agent &&
+        brief.owner === owner
+      ) {
+        return brief.chatId;
+      }
+    }
+    return null;
   }
 
   named(chatId: string): boolean {

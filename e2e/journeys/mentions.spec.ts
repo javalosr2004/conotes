@@ -74,7 +74,7 @@ test("agents hand a thread along until the computer's limit stops them", async (
   await openApp(page, "/Roadmap");
 
   await step(
-    "the owner lets three agents in a row hand work along",
+    "the owner lets agents start three turns from one request",
     async () => {
       await page.getByRole("button", { name: "Computers" }).click();
       const computers = page.getByRole("dialog", { name: "Computers" });
@@ -99,7 +99,7 @@ test("agents hand a thread along until the computer's limit stops them", async (
     async () => {
       await expect(
         thread(page).getByText(
-          /did not hand this to @Fake agent: 3 agents in a row/,
+          /did not hand this to @Fake agent: agents already started 3 turns/,
         ),
       ).toBeVisible({ timeout: 30_000 });
       await expect(
@@ -236,18 +236,32 @@ test("a page mention of an agent starts it on the page", async ({
     ).toBeVisible();
     await page.keyboard.press("Enter");
     await expect(
-      editor(page).locator('a[href="mention:agent/agent"]'),
+      editor(page).locator('a[href^="mention:agent/agent#"]'),
     ).toHaveText("@Fake agent");
   });
 
-  await step("the agent starts a chat about the page", async () => {
-    await page.keyboard.type("say hello");
-    await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await step(
+    "the agent's conversation opens in a thread on the mention",
+    async () => {
+      await page.keyboard.type("say hello");
+      await page
+        .getByRole("button", { name: /^Comment on .@Fake agent/ })
+        .click();
+      const openAsChat = page.getByRole("button", { name: /^Open as chat/ });
+      await expect(openAsChat).toBeVisible();
+      await expect(
+        thread(page).locator(".comment-body", { hasText: "@Fake agent" }),
+      ).toBeVisible();
+      await expectAccessible(page);
+      await openAsChat.click();
+      await expect(
+        chatPanel(page).getByText("Here is a streamed reply."),
+      ).toBeVisible();
+    },
+  );
+
+  await step("the chat list leaves thread chats out", async () => {
     await chatPanel(page).getByRole("button", { name: "All chats" }).click();
-    await expect(
-      chatPanel(page)
-        .getByRole("list", { name: "Chats" })
-        .getByRole("listitem"),
-    ).toHaveCount(1);
+    await expect(chatPanel(page).getByText("No chats yet.")).toBeVisible();
   });
 });

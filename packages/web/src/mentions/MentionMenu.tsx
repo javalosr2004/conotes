@@ -1,4 +1,4 @@
-import { mentionHref } from "@conotes/core";
+import { mentionHref, newMentionId } from "@conotes/core";
 import { useMemo } from "react";
 import type { ReactElement } from "react";
 import { usePageEditor, usePageState } from "../page/PageEditorContext";
@@ -20,7 +20,10 @@ export function MentionMenu(): ReactElement | null {
       label="Mention"
       empty="No one by that name"
       onPick={(item) => {
-        editor.chooseMention(item.label, mentionHref(item.target));
+        editor.chooseMention(
+          item.label,
+          mentionHref(item.target, newMentionId()),
+        );
       }}
     />
   );

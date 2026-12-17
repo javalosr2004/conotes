@@ -4,6 +4,7 @@ import {
   pageIdSchema,
   threadIdSchema,
   timestampSchema,
+  turnIdSchema,
 } from "../ids";
 import { commentAnchorSchema } from "../files/threadsFile";
 import {
@@ -20,13 +21,13 @@ export const chatContextSchema = z.strictObject({
   selection: commentAnchorSchema.nullable(),
 });
 
-const hopsSchema = z.int().nonnegative().max(64);
+const chainField = { chain: turnIdSchema.optional() };
 
 const jobRun = {
   jobId: jobIdSchema,
   job: jobNameSchema,
   prompt: jobPromptSchema,
-  hops: hopsSchema.optional(),
+  ...chainField,
 };
 
 export const turnTriggerSchema = z.discriminatedUnion("kind", [
@@ -49,7 +50,7 @@ export const turnTriggerSchema = z.discriminatedUnion("kind", [
     commentId: commentIdSchema.nullable(),
     by: z.string().min(1).max(200),
     text: z.string().min(1).max(20_000),
-    hops: hopsSchema,
+    ...chainField,
   }),
   z.strictObject({
     kind: z.literal("job"),

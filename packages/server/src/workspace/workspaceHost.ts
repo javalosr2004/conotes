@@ -112,6 +112,9 @@ export class WorkspaceHost {
       settled: (page) => {
         this.agents.settled(page);
       },
+      loaded: (page) => {
+        this.agents.mentions.pageLoaded(page);
+      },
       applied: (page, steps, before, author) => {
         this.presence.moved(page.id, steps);
         this.agents.applied(page, steps, before, author);

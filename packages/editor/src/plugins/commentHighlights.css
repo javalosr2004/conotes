@@ -29,3 +29,8 @@
 .conotes-prose .comment-highlight.is-draft:not(span) {
   outline-color: var(--accent, #d9cbb8);
 }
+
+.conotes-prose a[href^="mention:"] .comment-highlight,
+.conotes-prose .comment-highlight a[href^="mention:"] {
+  background: none;
+}

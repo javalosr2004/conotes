@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mentionMarkdown } from "@conotes/core";
+import { TestClient } from "../testing/testClient";
+import {
+  agent,
+  agentReplies,
+  attachRuntime,
+  commentOn,
+  edit,
+  mentionAt,
+  openMentions,
+  settle,
+  starts,
+  threadOf,
+} from "../testing/mentionHost";
+import type { TurnStart } from "../testing/mentionHost";
+import type { FakeRuntime } from "../testing/fakeRuntime";
+import { eventually } from "../testing/workspaceFolder";
+
+const other = mentionMarkdown("other", agent("other"));
+
+function ended(runtime: FakeRuntime, start: TurnStart): Promise<void> {
+  return runtime.receive({
+    v: 1,
+    type: "turn.ended",
+    chatId: start.chatId,
+    turnId: start.turnId,
+    result: { kind: "finished", stopReason: "end_turn" },
+  });
+}
+
+test("a second mention in a thread queues behind the first and continues its chat", async () => {
+  const { host, ana, runtime, pageId } = await openMentions();
+  const threadId = await commentOn(ana, pageId, `${other} draft it`);
+  const first = await runtime.waitFor("turn.start");
+  assert.equal(threadOf(first), threadId);
+  await commentOn(ana, pageId, `${other} and shorten it`, threadId);
+  await settle(host);
+  assert.equal(starts(runtime).length, 1);
+  await ended(runtime, first);
+  const second = await runtime.waitFor(
+    "turn.start",
+    (message) => message.turnId !== first.turnId,
+  );
+  assert.equal(second.chatId, first.chatId);
+  assert.equal(threadOf(second), threadId);
+  const summary = ana.last("chat.changed");
+  assert.deepEqual(summary?.chat.thread, { pageId, threadId });
+  await host.close();
+});
+
+test("two people mentioning an agent in one thread get a chat each", async () => {
+  const { host, ana, runtime, pageId } = await openMentions();
+  const boRuntime = await attachRuntime(host, "bo");
+  const bo = new TestClient(host, "bo-tab", "Bo", "bo");
+  await bo.joined;
+  const threadId = await commentOn(ana, pageId, `${other} draft it`);
+  const fromAna = await runtime.waitFor("turn.start");
+  await commentOn(bo, pageId, `${other} and for me`, threadId);
+  const fromBo = await boRuntime.waitFor("turn.start");
+  assert.notEqual(fromBo.chatId, fromAna.chatId);
+  assert.equal(fromBo.startedBy.userId, "bo");
+  assert.equal(threadOf(fromBo), threadId);
+  await host.close();
+});
+
+test("a page mention opens a thread on the mention, and the agent answers there", async () => {
+  const { host, ana, runtime, pageId } = await openMentions();
+  await ana.open(pageId);
+  await mentionAt(ana, "other");
+  const start = await runtime.waitFor("turn.start");
+  const threadId = threadOf(start);
+  const opened = await eventually(() =>
+    ana.of("thread.changed").find((message) => message.thread.id === threadId),
+  );
+  assert.equal(opened.thread.anchor.quote, "@other");
+  assert.equal(opened.thread.comments[0]?.author.kind, "person");
+  await agentReplies(runtime, start, "Done on the page.");
+  await eventually(() =>
+    ana
+      .of("thread.changed")
+      .some(
+        (message) =>
+          message.thread.id === threadId &&
+          message.thread.comments.at(-1)?.body === "Done on the page.",
+      ),
+  );
+  await ended(runtime, start);
+  await mentionAt(ana, "other", 3);
+  const again = await runtime.waitFor(
+    "turn.start",
+    (message) => message.turnId !== start.turnId,
+  );
+  assert.equal(threadOf(again), threadId);
+  assert.equal(again.chatId, start.chatId);
+  await host.close();
+});
+
+test("a page mention inside text that has a thread joins that thread", async () => {
+  const { host, ana, runtime, pageId } = await openMentions();
+  const threadId = await commentOn(ana, pageId, "Is this right?");
+  await edit(ana, (state) => state.tr.insertText(" ", 3));
+  await mentionAt(ana, "other", 4);
+  const start = await runtime.waitFor("turn.start");
+  assert.equal(threadOf(start), threadId);
+  await settle(host);
+  const thread = ana
+    .of("thread.changed")
+    .filter((message) => message.thread.id === threadId)
+    .at(-1);
+  assert.equal(thread?.thread.comments.length, 2);
+  await host.close();
+});

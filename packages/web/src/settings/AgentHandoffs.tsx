@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { agentHandoffsSchema } from "@conotes/protocol";
 
 export const handoffsDetail =
-  "How many agents in a row may start another agent by mentioning it, here or through a job. At 0, only people start agents.";
+  "How many agent turns agents may start from one thing you did. At 0, only people start agents.";
 
 export function AgentHandoffs({
   value,

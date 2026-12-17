@@ -129,14 +129,14 @@ export const agentClientMessages = [
     commentId: ids.comment,
     anchor,
     body: "Check the dates",
-    toAgent: { kind: "new", chatId: ids.chat, agent: agentChoice },
+    toAgent: { agent: agentChoice },
   },
   {
     ...comment,
     type: "comment.reply",
     commentId: ids.comment,
     body: "Please fix it",
-    toAgent: { kind: "chat", chatId: ids.chat },
+    toAgent: { agent: agentChoice },
   },
   { ...comment, type: "thread.resolve", resolved: true },
   {

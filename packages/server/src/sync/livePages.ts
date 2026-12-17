@@ -50,6 +50,7 @@ export interface LivePagesContext {
   announce: (message: ServerMessage) => void;
   saved: (page: LivePage, created: boolean) => void;
   settled: (page: LivePage) => void;
+  loaded: (page: LivePage) => void;
   applied: AppliedListener;
   saveDelayMs: number;
   snapshotDelayMs: number;
@@ -338,6 +339,7 @@ export class LivePages {
     }
     const loading = loadPage(this.context.files, pageId, path).then((page) => {
       page.applied = this.context.applied;
+      this.context.loaded(page);
       const session: Session = {
         page,
         subscribers: new Set(),

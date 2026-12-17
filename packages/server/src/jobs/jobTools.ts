@@ -87,15 +87,14 @@ function instructions(job: JobView): string {
 export function jobTools(
   jobs: Jobs,
   now: () => number,
-  hopsAfter: (turn: RunningTurn) => number,
 ): Record<JobToolName, ServerToolHandler<RunningTurn>> {
   const act = async (
     turn: RunningTurn,
     decide: (own: readonly JobFile[]) => JobPlan,
     done: (job: JobView) => string,
-    hops = 0,
+    chain: string | null = null,
   ): Promise<string> => {
-    const [job] = await jobs.act(turn.startedBy.userId, decide, hops);
+    const [job] = await jobs.act(turn.startedBy.userId, decide, chain);
     if (job === undefined) throw new RequestError("not-found", "No such job");
     return done(job);
   };
@@ -167,7 +166,7 @@ export function jobTools(
         },
         (job) =>
           `Started a run of ${job.name}. It shows in its chat “${job.name}”.`,
-        hopsAfter(turn),
+        turn.chain,
       ),
     ),
     delete_job: handleTool(
