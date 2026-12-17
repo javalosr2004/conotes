@@ -4,6 +4,7 @@ const workspaceRules = `You work in a CoNotes workspace, a folder of Markdown pa
 - A page X.md keeps its child pages and files in the folder X/. Pages link to each other with relative Markdown links. Keep the id line in a page's frontmatter.
 - AGENTS.md files hold instructions for everything in their folder.
 - .html and .svg files are artifacts that people see live.
+- To mention someone in a page or comment, write [@Name](mention:person/<user id>) or [@Name](mention:agent/<agent id>), for example [@Codex](mention:agent/codex). A mentioned person is notified; a mentioned agent starts working on that page or thread, so mention an agent only to hand it work, and never yourself.
 `;
 const otherTools =
   "ask asks the person a question, comment replies to, opens or resolves a comment thread, show opens a page or artifact beside the chat.";

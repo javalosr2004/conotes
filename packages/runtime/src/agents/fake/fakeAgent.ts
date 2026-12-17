@@ -16,7 +16,7 @@ import {
 } from "@agentclientprotocol/sdk";
 import { fakeAuth, type FakeSignIn } from "./fakeSignIn";
 import { callMcpTool, type ToolResult } from "./mcpCall";
-import { permissionCall, sessionUpdateFor } from "./fakeUpdates";
+import { fakeCommands, permissionCall, sessionUpdateFor } from "./fakeUpdates";
 import {
   sessionRecordSchema,
   type Scenario,
@@ -383,7 +383,7 @@ export function fakeAgent({
         return {};
       },
     )
-    .onRequest(methods.agent.session.new, async ({ params }) => {
+    .onRequest(methods.agent.session.new, async ({ params, client }) => {
       auth.required();
       const sessionId = randomUUID();
       const session: Session = {
@@ -398,6 +398,17 @@ export function fakeAgent({
       };
       sessions.set(sessionId, session);
       await save(sessionId, session);
+      setTimeout(() => {
+        void client
+          .notify(methods.client.session.update, {
+            sessionId,
+            update: {
+              sessionUpdate: "available_commands_update",
+              availableCommands: fakeCommands,
+            },
+          })
+          .catch(() => undefined);
+      }, 0);
       return { sessionId, ...modeState(session) };
     })
     .onRequest(methods.agent.session.load, async ({ params, client }) => {

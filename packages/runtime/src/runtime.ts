@@ -11,8 +11,9 @@ import type {
 import { AgentHosts } from "./agents/agentHosts";
 import { SignIns } from "./agents/signIns";
 import { installCatalogAgent, resolveAgents } from "./agents/agentStates";
+import { LearnedOptions } from "./agents/learnedOptions";
 import { AgentProblems } from "./agents/agentProblems";
-import type { AgentOptions, ResolvedAgent } from "./agents/agentStates";
+import type { ResolvedAgent } from "./agents/agentStates";
 import { catalog as defaultCatalog } from "./agents/catalog";
 import type { CatalogAgent } from "./agents/catalog";
 import {
@@ -84,7 +85,7 @@ export class Runtime {
       fromTheWeb: this.hosts.signInMethods(agent).length > 0,
     }),
   );
-  private readonly learned = new Map<string, AgentOptions>();
+  private readonly learned = new LearnedOptions(() => this.announce());
   private readonly sessionModes = new Map<string, ModeChoice | null>();
   private readonly extraFolders = new Map<string, boolean>();
   private agents: ResolvedAgent[] = [];
@@ -109,6 +110,7 @@ export class Runtime {
         this.problems.reported(agent, state);
         if (state !== "unauthenticated") this.signIns.retryNow(agent);
       },
+      learned: this.learned,
     });
     this.signIns = new SignIns({
       runtimeId: () => this.id,
@@ -289,7 +291,7 @@ export class Runtime {
       this.settings,
       this.options.home,
       this.problems.known,
-      this.learned,
+      this.learned.known,
     );
   }
 
@@ -443,8 +445,7 @@ export class Runtime {
     chat.where = whereKey;
     this.problems.started(agent);
     await configureSession(host, session, message.agent, (options) => {
-      this.learned.set(agent, options);
-      void this.announce();
+      this.learned.learn(agent, options);
     });
     const modes =
       session.configOptions.length > 0 || session.modes !== null

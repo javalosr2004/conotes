@@ -18,6 +18,7 @@ export interface AgentOptions {
   models: Choice[];
   defaultModel: string | null;
   efforts: Choice[];
+  commands?: AgentStatus["commands"];
 }
 
 export interface AgentProblem {
@@ -186,6 +187,9 @@ export async function resolveAgents(
         ? {}
         : { defaultModel: options.defaultModel }),
       efforts: options?.efforts ?? [],
+      ...(options?.commands === undefined
+        ? {}
+        : { commands: options.commands }),
     };
     const runnable = state !== "off" && state !== "installing";
     return { status, command: runnable ? agent.command : null };

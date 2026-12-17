@@ -19,6 +19,7 @@ import {
   type SessionUpdate,
   type StopReason,
 } from "@agentclientprotocol/sdk";
+import type { AgentSlashCommand } from "@conotes/protocol";
 import { z } from "zod";
 import { errorText } from "../sentErrors";
 import { rawMessageMethod, streamToolInput } from "../turns/toolDrafts";
@@ -85,6 +86,27 @@ function signInMethodsOf(methods: readonly AuthMethod[]): SignInMethod[] {
   });
 }
 
+function slashCommandsOf(
+  commands: readonly {
+    name: string;
+    description: string;
+    input?: { hint: string } | null;
+  }[],
+): AgentSlashCommand[] {
+  return commands.slice(0, 200).flatMap((command) => {
+    const name = command.name.trim().replace(/^\//, "").slice(0, 100);
+    if (name === "") return [];
+    const hint = command.input?.hint.trim().slice(0, 200);
+    return [
+      {
+        name,
+        description: command.description.slice(0, 500),
+        ...(hint ? { hint } : {}),
+      },
+    ];
+  });
+}
+
 function processEnv(extra: Record<string, string>): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) {
@@ -109,6 +131,7 @@ export class AgentHost {
     private readonly child: ReturnType<typeof spawn>,
     stopped: Promise<string>,
     private readonly signInChanged: (state: string) => void,
+    private readonly commandsChanged: (commands: AgentSlashCommand[]) => void,
   ) {
     this.stopped = stopped;
   }
@@ -116,6 +139,7 @@ export class AgentHost {
   static async start(
     command: AgentCommand,
     signInChanged: (state: string) => void = () => undefined,
+    commandsChanged: (commands: AgentSlashCommand[]) => void = () => undefined,
   ): Promise<AgentHost> {
     const child = spawn(command.command, command.args, {
       env: processEnv(command.env),
@@ -127,7 +151,7 @@ export class AgentHost {
       ),
       once(child, "error").then(([error]) => errorText(error)),
     ]);
-    const host = new AgentHost(child, stopped, signInChanged);
+    const host = new AgentHost(child, stopped, signInChanged, commandsChanged);
     const { stdin, stdout } = child;
     host.connection = host
       .app()
@@ -303,6 +327,11 @@ export class AgentHost {
   private app(): ReturnType<typeof client> {
     return client({ name: "conotes" })
       .onNotification(methods.client.session.update, ({ params }) => {
+        if (params.update.sessionUpdate === "available_commands_update") {
+          this.commandsChanged(
+            slashCommandsOf(params.update.availableCommands),
+          );
+        }
         this.handlers.get(params.sessionId)?.update(params.update);
       })
       .onNotification(

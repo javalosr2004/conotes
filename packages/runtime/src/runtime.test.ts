@@ -127,6 +127,26 @@ test("a reply streams as text deltas and two chats run at once on one agent", as
   }
 });
 
+test("the slash commands an agent announces reach the server's status", async () => {
+  const harness = await RuntimeHarness.start({
+    fake: { scenario: fakeScenarios.reply },
+  });
+  const turnId = harness.startTurn(randomUUID(), "fake");
+  await harness.wait("turn.ended", (message) => message.turnId === turnId);
+  const status = await harness.wait("runtime.status", (message) =>
+    message.status.agents.some((agent) => agent.commands !== undefined),
+  );
+  const fake = status.status.agents.find((agent) => agent.id === "fake");
+  assert.deepEqual(fake?.commands, [
+    { name: "review", description: "Review the open page for mistakes" },
+    {
+      name: "summarize",
+      description: "Summarize a page in a few lines",
+      hint: "what to focus on",
+    },
+  ]);
+});
+
 test("tool calls become steps with paths and sources", async () => {
   const harness = await RuntimeHarness.start({
     fake: { scenario: fakeScenarios.toolCalls },

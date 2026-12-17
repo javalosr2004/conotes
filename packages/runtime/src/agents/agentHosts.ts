@@ -1,11 +1,13 @@
 import { AgentHost } from "./agentHost";
 import type { SignInMethod } from "./agentHost";
 import type { AgentCommand } from "./catalog";
+import type { LearnedOptions } from "./learnedOptions";
 
 export interface AgentHostsOptions {
   commandOf: (agent: string) => AgentCommand | null | undefined;
   stopped: (agent: string) => void;
   signInChanged: (agent: string, state: string) => void;
+  learned: LearnedOptions;
 }
 
 export class AgentHosts {
@@ -23,9 +25,15 @@ export class AgentHosts {
         new Error(`${agent} is not available on this computer`),
       );
     }
-    const starting = AgentHost.start(command, (state) => {
-      this.options.signInChanged(agent, state);
-    });
+    const starting = AgentHost.start(
+      command,
+      (state) => {
+        this.options.signInChanged(agent, state);
+      },
+      (commands) => {
+        this.options.learned.learn(agent, { commands });
+      },
+    );
     this.hosts.set(agent, starting);
     starting.then(
       (host) => {

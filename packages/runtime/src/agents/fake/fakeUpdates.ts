@@ -79,3 +79,12 @@ export function permissionCall(
         }),
   };
 }
+
+export const fakeCommands = [
+  { name: "review", description: "Review the open page for mistakes" },
+  {
+    name: "summarize",
+    description: "Summarize a page in a few lines",
+    input: { hint: "what to focus on" },
+  },
+];
