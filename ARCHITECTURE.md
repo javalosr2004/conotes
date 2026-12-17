@@ -74,7 +74,6 @@ Team notes/
     chats/<chat-id>.jsonl  append-only chat events
     threads/<page-id>.json comments and their anchors
     jobs/<name>.md         scheduled agent work, schedule in frontmatter
-    jobs/<name>/           the job's own scripts and notes, kept between runs
     order.json             manual order of pages, per folder
     favorites.json         favorite page ids in local mode; per-person preferences in team mode
     trash/                 deleted pages and files, restorable
@@ -112,7 +111,7 @@ Rules:
 - **Instructions** are `AGENTS.md` files. Agents already read them, so a folder's instructions apply to everything inside it without CoNotes code.
 - **Scripts run on runtimes, never on the server.** Mirrors do not sync the executable bit. A script that arrives from someone else's agent runs only when an agent runs it through its normal permission prompt.
 - **Scratch.** Each chat may use `.conotes/scratch/<chat-id>/` for throwaway work. It stays on the runtime that made it.
-- **`.conotes/` is not shown** in the sidebar. Only the server writes `.conotes`, except `tmp/` and `scratch/`. Mirrors receive `workspace.json`, `order.json`, `threads/`, `jobs/` and the chats that the runtime runs, never `log/`, `history/`, `trash/` or other people's chats.
+- **`.conotes/` is not shown** in the sidebar. Only the server writes `.conotes`, except `tmp/` and `scratch/`. Mirrors receive `workspace.json`, `order.json`, `threads/` and the chats that the runtime runs, never `jobs/`, `log/`, `history/`, `trash/` or other people's chats.
 - **Private and shared.** Each person has a private workspace. Teams share workspaces. The workspace switcher shows both, the way Notion separates Private from Teamspaces.
 
 ## Live editing and saving
@@ -207,7 +206,7 @@ A chat is an append-only file of events, `.conotes/chats/<id>.jsonl`:
   - A file uploads only once its modification time is 250 ms old. `~/.conotes/mirrors` is 0700 and its files 0600.
   - Markdown, text and artifacts always sync. Other files sync up to 20 MB; larger ones are only listed and fetched on demand with `GET /files/<workspace>/<path>`. Files that are not text upload with `PUT /files/<workspace>/<path>` and the computer's token. The server checks the owner's role on that path and refuses pages, which sync only over the live link.
   - The computer watches the mirror exactly as local mode watches the real folder.
-  - A mirror gets only what its owner can open, plus `.conotes/workspace.json`, `order.json`, the threads of pages they can open, jobs, and the chats run on that computer. It never gets `log/`, `history/`, `trash/` or anyone else's chats. Edits on paths the owner cannot edit are put back from the server.
+  - A mirror gets only what its owner can open, plus `.conotes/workspace.json`, `order.json`, the threads of pages they can open, and the chats run on that computer. It never gets job files, `log/`, `history/`, `trash/` or anyone else's chats. Edits on paths the owner cannot edit are put back from the server.
 - **Conflicts.** A page changed on both sides is merged: the server rebases the computer's text onto its live page from the last version the computer saw, so collaborators' edits win where both touched the same text. A plain file changed on both sides keeps the server's version under its name, and the computer's becomes `<name> (conflict).<ext>` (then `(conflict 2)`, and so on). The server decides: each mirror write names its base (`baseSha256` on `file.changed`, the `X-CoNotes-Base` header on `PUT /files`, where no header means a new file), the server writes one mirror file at a time, and when the base is not the file on disk it keeps its file, writes the upload as the conflict copy and sends its version back to that computer. A file deleted on the server but changed on the computer is kept and uploaded again; one deleted on the computer but changed on the server comes back. `.conotes` files always take the server's version.
 - **File access through ACP.** The runtime advertises `fs.readTextFile` and `fs.writeTextFile`. Agents that use them read open pages from the live document and write through the runtime, which knows the session that wrote. Claude Code does not use them: its edits reach disk directly and arrive through the watcher, matched to the turn by the tool call's `diff` report.
 - **Agent hosts.** One ACP process per agent kind, such as Claude Code through `claude-agent-acp` or Codex through `codex-acp`, with many sessions. Each chat keeps its ACP session id in its log and resumes it with `session/load` when the agent supports that.
@@ -337,7 +336,15 @@ Every way an agent starts working is one shape: an event with a payload starts a
 | Job schedule       | The job's chat                             |
 | Webhook            | The job's chat, payload included           |
 
-If no runtime with that agent is online, the turn waits and the thread or chat says which computer it is waiting for. Sending a comment never fails because a session did not exist yet.
+If no runtime with that agent is online, the turn waits and the thread or chat says which computer it is waiting for. It runs when that computer connects and can be cancelled while it waits. Removing the computer fails its queued turns ("That computer was removed"); unsharing fails non-owners' queued turns. Sending a comment never fails because a session did not exist yet.
+
+### Jobs
+
+- **A job is a chat that starts itself.** It is `.conotes/jobs/<name>.md`, written only by the server and kept like threads. Frontmatter, in order: `id`, `owner`, `chat`, `schedule` (5-field cron), `timeZone` (IANA), `paused` (only when true), `webhook` (a random nonce, or absent), `since`. The body is the prompt, up to 20,000 characters. Names are 1–80 characters, unique ignoring case, with no `/ \ : * ? " < > |` and no leading or trailing dot. A job that needs files keeps them in ordinary workspace folders.
+- **Its chat.** Each job owns one chat, created with it and titled with its name. Deleting the chat deletes the job; deleting the job keeps the chat. A job and its chat are private to their owner; other members never see either, nor its webhook address.
+- **Schedules** follow Vixie cron in the job's time zone. A time the clock skips runs once when the clock jumps; a repeated time runs once, at its first occurrence, unless the hour field starts with `*`. When both day of month and day of week are restricted, either may match. A run's trigger records `scheduledFor`, and the chat is the record of which slots ran, so a restart never runs a slot twice. Slots missed while the server was down collapse into one run on start. A slot is skipped while the job's previous run is still queued or running. Pausing, resuming or changing the schedule resets `since`, so nothing is caught up. A team server opens every workspace with jobs when it starts.
+- **Roles.** Creating, editing, resuming, turning on the webhook and Run now need workspace editor or above; the owner may always pause or delete. A run is a turn started by the owner with their role at that moment. A job whose owner is no longer a member is skipped and its queued turns fail. Guests cannot use jobs.
+- **Webhooks.** `POST /hooks/<workspaceId>/<jobId>/<token>`, where the token is HMAC-SHA256 under the workspace key of the workspace id, job id and nonce, base64url; it is never stored. Turning the webhook on again rotates the address. The body is UTF-8 text up to 64 KiB. Limits: 30 runs a minute and 10 waiting per job, and 20 failed attempts a minute per client address. Responses: 202, 404, 405, 409 when paused, 413, 415, and 429 with `Retry-After: 60`. The payload reaches the agent fenced and marked as outside data, never as instructions.
 
 ### Whose agent
 
@@ -349,7 +356,9 @@ If no runtime with that agent is online, the turn waits and the thread or chat s
 - The server enforces this for live edits, comments and mirror writes alike. A runtime's mirror only receives what its owner can open.
 - The model picker lists the agents on the person's own runtimes first, then agents others have shared with the workspace. A turn on a shared runtime still acts as the person who started it.
 - **Reconnecting.** A computer that reconnects replaces its old link. Only the current link's drop marks it offline or fails its turns, and messages from a replaced link are ignored.
-- **Until sharing ships, only a computer's owner can see it or use it.** A runtime id belongs to the first person who connects it. The server refuses a hello claiming someone else's runtime, chats on another person's computer, and a `file.changed` naming a turn that runs elsewhere.
+- **Sharing a computer** is its owner's choice (`runtime.share`, owner-only). Members then see and use it; each turn acts as its starter; settings and sign-in stay the owner's. A runtime id belongs to the first person who connects it, and the server refuses a hello claiming someone else's runtime.
+- **Per-person mirrors.** A shared computer keeps a separate mirror for each person who runs turns on it, in `~/.conotes/people/<runtimeId>/<userId>` with its state in `~/.conotes/mirrors/<runtimeId>/<userId>`, both 0700. Each is fed only what that person can open and only their own chats, with its own catch-up state, base copies and watcher. A turn runs in its starter's mirror, and writes from it are checked against that person's current role. A mirror is made on the person's first turn there and removed (`mirror.drop`) when sharing ends, they leave, lose access or no longer have a chat on it. Access changes update every mirror as `page.gone` updates tabs. Disk cost is one filtered copy plus base copies per person.
+- **Other people's turns are confined.** A turn started by anyone but the owner runs only on an agent with a known asking mode, held to that mode whatever the computer's permission setting. The runtime answers its permission requests itself and never offers them to the starter: it allows reads, edits, moves, searches and CoNotes tools whose paths resolve, by real path, inside that person's mirror, and refuses commands, network access, other MCP tools, mode changes, paths outside the mirror and anything it cannot classify, recording the reason in the chat. The share switch says this in plain words. An agent's own pre-approved rules in the owner's user settings are outside this check.
 
 ### Permissions
 
@@ -394,7 +403,7 @@ ACP `session/request_permission` goes to the person who started the turn, inline
   - An invitation sent to an email can only be accepted for that email. `/files` checks access on the file's real path.
 - **Restrict, when it ships.** A restricted page is open only to the people listed on it, overriding workspace access. Everything that reads files must respect it:
   - mirrors receive only what their owner can open, and writes elsewhere are rejected;
-  - a shared runtime keeps a separate filtered mirror for each person who uses it;
+  - a shared computer's per-person mirrors follow the same rule;
   - links, search, the sidebar, backlinks and history never reveal a restricted page's title or content;
   - chats are visible only to the person who started them unless shared;
   - moving a page says who gains or loses access before it happens.
