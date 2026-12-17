@@ -398,16 +398,17 @@ ACP `session/request_permission` goes to the person who started the turn, inline
 
 ## Running a server
 
-- **`conotes serve --team <data folder> [--port] [--host]`** runs a team server. `CONOTES_SETUP_CODE` sets the setup code instead of a printed one. `CONOTES_TRUSTED_PROXY` names the reverse proxy whose X-Forwarded-For is trusted; the Caddy compose file sets it.
-- **One data folder** holds `conotes.db`, `secret`, `lock` and `workspaces/<workspace id>/`. Hosting needs one machine with a persistent volume. Serverless hosts cannot run it.
+- **`conotes serve --team <data folder> [--port] [--host]`** runs a team server. `PORT` and `CONOTES_HOST` set the port and address when the flags are not given. `CONOTES_SETUP_CODE` sets the setup code instead of a printed one. SIGINT and SIGTERM save every page, release the locks and exit 0. `CONOTES_TRUSTED_PROXY` names the reverse proxy whose X-Forwarded-For is trusted; the Caddy compose file sets it.
+- **One data folder** holds `conotes.db`, `secret`, `lock`, `backup.sock` and `workspaces/<workspace id>/`. Hosting needs one machine with a persistent volume. Serverless hosts cannot run it.
 - **One image.** The Docker image, for amd64 and arm64, is the product, configured only by environment variables and its volume. Everything else wraps it:
   - a `docker-compose.yml` with Caddy for automatic HTTPS, for a VPS, a home server, Coolify or Dokploy;
   - one-click templates for Railway, Render and Fly.io;
-  - private use over Tailscale, exposing nothing to the internet;
-  - `npx conotes` for trying it locally.
-- **One process per data folder.** The server takes a lock file holding its pid and process start time, and refuses to start if that process is still running.
+  - private use over Tailscale, exposing nothing to the internet: the server listens on 127.0.0.1 and `tailscale serve` fronts it with `CONOTES_TRUSTED_PROXY=127.0.0.1`, because plain HTTP on a tailnet name gets a `Secure` cookie the browser drops;
+  - `npx conotes` for trying it locally. The npm package is `conotes`, licensed AGPL-3.0-only, and bundles the web app.
+- **The image** runs as `node`; its entrypoint starts as root only to give `/data` to `node`. It has a health check on `/`.
+- **One process per data folder.** The server takes a lock file holding its pid and process start time, read from `/proc/<pid>/stat` where it exists, and refuses to start if that process is still running.
 - **Updates** stop the old process before the new one starts. Clients reconnect and resend unconfirmed steps.
-- **Backups.** `conotes backup <path>` writes a consistent copy: the database through `VACUUM INTO`, then each workspace copied while its saves pause. Restore is starting a server on that copy. Volume snapshots work too.
+- **Backups.** `conotes backup --team <data folder> <path>` asks the running server over `backup.sock`, which only the data folder's owner can reach, for a consistent copy: the database through `VACUUM INTO`, `secret`, then each workspace copied while its writes are held, without `.conotes/lock` and `tmp`. Writes take a shared turn and a backup takes it alone; it waits for writes in progress and never blocks new ones while it waits. With no server running, the command takes the lock and copies directly. The target must be new or empty and outside `workspaces/`. Sessions stay valid in the copy. Restore is starting a server on that copy. Volume snapshots work too.
 
 ## Packages
 
