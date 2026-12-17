@@ -26,7 +26,7 @@ export async function setUpOwner(page: Page, setupLink: string): Promise<void> {
   await page.goto(setupLink);
   await fillAccount(page, owner);
   await page.getByRole("button", { name: "Create owner account" }).click();
-  await expect(page).toHaveURL(/\/w\/[0-9a-f-]+$/);
+  await expect(page).toHaveURL(/\/w\/[0-9a-f-]+(\/Welcome)?$/);
 }
 
 export function switcher(page: Page): Locator {
