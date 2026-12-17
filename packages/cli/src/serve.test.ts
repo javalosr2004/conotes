@@ -52,8 +52,7 @@ async function workspace(): Promise<{
   return { folder, web, home: root };
 }
 
-test("in local mode an edit made in another program appears live", async () => {
-  const { folder, web, home } = await workspace();
+async function servedTab(folder: string, web: string, home: string) {
   const server = await serve({
     folder,
     port: 0,
@@ -61,53 +60,12 @@ test("in local mode an edit made in another program appears live", async () => {
     home,
     toolBridge: sourceToolBridge(),
   });
+  after(() => server.close());
   const key = await localKeyFrom(server.openLink());
   const socket = new WebSocket(`${server.url.replace("http", "ws")}/socket`);
-  socket.once("open", () => {
-    socket.send(JSON.stringify({ v: 1, type: "local.key", key }));
+  after(() => {
+    socket.close();
   });
-  const messages: ServerMessage[] = [];
-  socket.on("message", (data) => {
-    if (Buffer.isBuffer(data)) {
-      messages.push(serverMessageSchema.parse(JSON.parse(data.toString())));
-    }
-  });
-  const listed = await waitFor(messages, "workspaces.listed");
-  const workspaceId = listed.workspaces[0]?.id;
-  socket.send(
-    JSON.stringify({
-      v: 1,
-      type: "workspace.join",
-      workspaceId,
-      clientId: "tab",
-    }),
-  );
-  const joined = await waitFor(messages, "workspace.joined");
-  const pageId = joined.tree[0]?.id;
-  socket.send(JSON.stringify({ v: 1, type: "page.subscribe", pageId }));
-  await waitFor(messages, "page.snapshot");
-  await writeFile(
-    join(folder, "Plan.md"),
-    "# Plan\n\nFirst\n\nFrom the agent\n",
-  );
-  const steps = await waitFor(messages, "page.steps");
-  assert.equal(steps.clientId, "disk");
-  socket.close();
-  await server.close();
-});
-
-test("in local mode an empty folder deleted in another program leaves the page tree", async () => {
-  const { folder, web, home } = await workspace();
-  await mkdir(join(folder, "Drafts"));
-  const server = await serve({
-    folder,
-    port: 0,
-    webAppFolder: web,
-    home,
-    toolBridge: sourceToolBridge(),
-  });
-  const key = await localKeyFrom(server.openLink());
-  const socket = new WebSocket(`${server.url.replace("http", "ws")}/socket`);
   socket.once("open", () => {
     socket.send(JSON.stringify({ v: 1, type: "local.key", key }));
   });
@@ -127,12 +85,31 @@ test("in local mode an empty folder deleted in another program leaves the page t
     }),
   );
   const joined = await waitFor(messages, "workspace.joined");
+  return { socket, messages, joined };
+}
+
+test("in local mode an edit made in another program appears live", async () => {
+  const { folder, web, home } = await workspace();
+  const { socket, messages, joined } = await servedTab(folder, web, home);
+  const pageId = joined.tree[0]?.id;
+  socket.send(JSON.stringify({ v: 1, type: "page.subscribe", pageId }));
+  await waitFor(messages, "page.snapshot");
+  await writeFile(
+    join(folder, "Plan.md"),
+    "# Plan\n\nFirst\n\nFrom the agent\n",
+  );
+  const steps = await waitFor(messages, "page.steps");
+  assert.equal(steps.clientId, "disk");
+});
+
+test("in local mode an empty folder deleted in another program leaves the page tree", async () => {
+  const { folder, web, home } = await workspace();
+  await mkdir(join(folder, "Drafts"));
+  const { messages, joined } = await servedTab(folder, web, home);
   assert.ok(joined.tree.some((entry) => entry.path === "Drafts"));
   await rm(join(folder, "Drafts"), { recursive: true });
   const changed = await waitFor(messages, "tree.changed");
   assert.deepEqual(changed.changes[0], { kind: "removed", path: "Drafts" });
-  socket.close();
-  await server.close();
 });
 
 test("a second process on the same folder is refused", async () => {
