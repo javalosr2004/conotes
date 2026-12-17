@@ -84,6 +84,7 @@ export class Runtimes {
       local: false,
       folder: `~/CoNotes/${workspace}`,
       permissionDefault: "ask",
+      agentHandoffs: 10,
       membersUnlimited: false,
       shared: runtime.shared,
       maxTurns: 4,

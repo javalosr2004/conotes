@@ -41,3 +41,28 @@ test("corrupt runtime settings name the file in their error", async () => {
   await writeFile(path, "{not json");
   await assert.rejects(loadSettings(home), /runtime\.json/);
 });
+
+test("how many agents may hand work along is kept per computer and per joined server", async () => {
+  const { home, path } = await settingsFile();
+  const computer = await ComputerSettings.of(home);
+  assert.equal(computer.allowedFor(undefined).agentHandoffs, 10);
+  await computer.change((settings) =>
+    changedSettings(settings, { kind: "handoffs", agentHandoffs: 0 }),
+  );
+  await computer.changeServer("https://team.example", { agentHandoffs: 25 });
+  assert.equal(computer.allowedFor(undefined).agentHandoffs, 0);
+  assert.equal(computer.allowedFor("https://team.example").agentHandoffs, 25);
+  assert.equal(computer.allowedFor("https://other.example").agentHandoffs, 10);
+  const saved = await loadSettings(home);
+  assert.equal(saved.agentHandoffs, 0);
+  assert.equal(saved.servers["https://team.example"]?.agentHandoffs, 25);
+  await writeFile(
+    path,
+    JSON.stringify(saved, (key, value: unknown) =>
+      key === "agentHandoffs" ? undefined : value,
+    ),
+  );
+  const older = await loadSettings(home);
+  assert.equal(older.agentHandoffs, 10);
+  assert.equal(older.servers["https://team.example"]?.agentHandoffs, 10);
+});

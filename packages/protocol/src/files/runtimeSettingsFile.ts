@@ -2,6 +2,8 @@ import { z } from "zod";
 import { agentIdSchema, runtimeIdSchema } from "../ids";
 import {
   agentCommandSchema,
+  agentHandoffsSchema,
+  defaultAgentHandoffs,
   joinedServerSettingsSchema,
   permissionDefaultSchema,
 } from "../runtimes/runtimeStatus";
@@ -14,11 +16,19 @@ function withoutMembersUnlimited(value: unknown): unknown {
     : value;
 }
 
+const agentHandoffsField = agentHandoffsSchema.default(defaultAgentHandoffs);
+
 const settingsSchema = z.strictObject({
   id: runtimeIdSchema,
   name: z.string().trim().min(1).max(200),
   permissionDefault: permissionDefaultSchema,
-  servers: z.record(z.string(), joinedServerSettingsSchema).default({}),
+  agentHandoffs: agentHandoffsField,
+  servers: z
+    .record(
+      z.string(),
+      joinedServerSettingsSchema.extend({ agentHandoffs: agentHandoffsField }),
+    )
+    .default({}),
   maxTurns: z.int().positive().max(64),
   disabled: z.array(agentIdSchema),
   custom: z.array(

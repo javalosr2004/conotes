@@ -1,5 +1,8 @@
 import { createInterface } from "node:readline/promises";
-import { permissionDefaultSchema } from "@conotes/protocol";
+import {
+  agentHandoffsSchema,
+  permissionDefaultSchema,
+} from "@conotes/protocol";
 import type { JoinedServerSettings } from "@conotes/protocol";
 import {
   ComputerSettings,
@@ -20,7 +23,10 @@ export const computerUsage = `  conotes computer
       asks for yes unless --yes is given.
   conotes computer permissions <server address> ask|allow-workspace-changes|allow-all
       Whether agents ask before running commands or changing files, ask only
-      outside the workspace, or never ask.`;
+      outside the workspace, or never ask.
+  conotes computer handoffs <server address> 0-50
+      How many agents in a row may start another agent here. 0 means only
+      people start agents.`;
 
 const unlimitedWarning = `Let members' agents run without limits?
 Members' agents will run as you on this computer. They can read any file you
@@ -39,6 +45,7 @@ function summary(
     `  share        ${settings.shared ? "on" : "off"}`,
     `  limits       ${settings.membersUnlimited ? "off" : "on"}`,
     `  permissions  ${settings.permissionDefault}`,
+    `  handoffs     ${String(settings.agentHandoffs)}`,
   ].join("\n");
 }
 
@@ -54,6 +61,10 @@ function changeFrom(
   const permission = permissionDefaultSchema.safeParse(value);
   if (setting === "permissions" && permission.success) {
     return { permissionDefault: permission.data };
+  }
+  const handoffs = agentHandoffsSchema.safeParse(Number(value));
+  if (setting === "handoffs" && /^\d+$/.test(value) && handoffs.success) {
+    return { agentHandoffs: handoffs.data };
   }
   return null;
 }

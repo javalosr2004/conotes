@@ -108,6 +108,7 @@ const status: RuntimeStatus = {
   local: false,
   folder: "/tmp/laptop",
   permissionDefault: "ask",
+  agentHandoffs: 10,
   membersUnlimited: false,
   shared: false,
   maxTurns: 4,

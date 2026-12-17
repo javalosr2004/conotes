@@ -49,7 +49,7 @@ export class Inbox {
     this.latest = await latestComments(this.context.state);
   }
 
-  joined(listener: Subscriber): void {
+  joined(listener: Subscriber): Promise<void> {
     const people = this.people();
     const listed = JSON.stringify(people);
     const told = new Set([
@@ -60,7 +60,7 @@ export class Inbox {
     for (const tab of told) {
       tab.send({ v: 1, type: "people.listed", people: this.peopleFor(tab) });
     }
-    this.sendSoon(listener.userId);
+    return this.sendSoon(listener.userId);
   }
 
   private peopleFor(tab: Subscriber): Person[] {
@@ -105,12 +105,12 @@ export class Inbox {
     const people = new Set<string>();
     for (const tab of this.context.tabs()) people.add(tab.userId);
     for (const userId of people) {
-      if (userId !== by) this.sendSoon(userId);
+      if (userId !== by) void this.sendSoon(userId);
     }
   }
 
   changed(userId: string): void {
-    this.sendSoon(userId);
+    void this.sendSoon(userId);
   }
 
   async idle(): Promise<void> {
@@ -145,12 +145,14 @@ export class Inbox {
     );
   }
 
-  private sendSoon(userId: string): void {
-    this.queue = this.queue
+  private sendSoon(userId: string): Promise<void> {
+    const sent = this.queue
       .then(() => this.send(userId))
       .catch((error: unknown) => {
         console.error("Could not update an inbox", error);
       });
+    this.queue = sent;
+    return sent;
   }
 
   private file(userId: string): Promise<InboxFile> {

@@ -43,6 +43,7 @@ test("the runtime says hello with every agent and keeps its settings in the home
   );
   assert.equal(hello.runtimeId, saved.id);
   assert.equal(hello.status.permissionDefault, "ask");
+  assert.equal(hello.status.agentHandoffs, 10);
   assert.equal(hello.status.folder, harness.folder);
   assert.deepEqual(
     hello.status.agents.map(({ id, state }) => [id, state]),
@@ -53,6 +54,11 @@ test("the runtime says hello with every agent and keeps its settings in the home
     v: 1,
     type: "runtime.configure",
     change: { kind: "permissions", permissionDefault: "allow-all" },
+  });
+  harness.send({
+    v: 1,
+    type: "runtime.configure",
+    change: { kind: "handoffs", agentHandoffs: 0 },
   });
   harness.send({
     v: 1,
@@ -73,6 +79,7 @@ test("the runtime says hello with every agent and keeps its settings in the home
     "runtime.status",
     (message) =>
       message.status.permissionDefault === "allow-all" &&
+      message.status.agentHandoffs === 0 &&
       message.status.agents.length === 2 &&
       message.status.agents[0]?.state === "off",
   );
@@ -88,6 +95,7 @@ test("the runtime says hello with every agent and keeps its settings in the home
   });
   assert.equal(again.id, hello.runtimeId);
   assert.equal(again.status().permissionDefault, "allow-all");
+  assert.equal(again.status().agentHandoffs, 0);
 });
 
 test("a reply streams as text deltas and two chats run at once on one agent", async () => {

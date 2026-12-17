@@ -15,6 +15,7 @@ import type { LongEdits } from "./longEdits";
 import type { Person, RuntimeRecord } from "./runtimes";
 import type { TurnChanges } from "./turnChanges";
 import { saveTurnRecord } from "./turnHistory";
+import { handedTooFar, handoffsAllowed, hopsOf } from "../mentions/handoffs";
 
 const cancelTimeoutMs = 10_000;
 const waitingOnOthersLimit = 20;
@@ -117,7 +118,9 @@ export class Turns {
         trigger,
       },
     ];
-    const tooMany = this.tooManyWaiting(state.agent.runtimeId, startedBy);
+    const tooMany =
+      this.tooManyWaiting(state.agent.runtimeId, startedBy) ??
+      this.tooManyHandoffs(state.agent.runtimeId, trigger);
     if (tooMany !== null) {
       events.push({ type: "turn.failed", turnId, at: now(), error: tooMany });
     }
@@ -277,6 +280,16 @@ export class Turns {
       );
     }
     if (failed) void this.kick();
+  }
+
+  private tooManyHandoffs(
+    runtimeId: string,
+    trigger: TurnTrigger,
+  ): string | null {
+    const handoffs = handoffsAllowed(this.context, runtimeId);
+    return hopsOf(trigger) > handoffs
+      ? `Not started: ${handedTooFar(handoffs)}`
+      : null;
   }
 
   private tooManyWaiting(runtimeId: string, startedBy: string): string | null {

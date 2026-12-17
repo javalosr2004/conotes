@@ -7,17 +7,22 @@ import {
   plainMentions,
 } from "@conotes/core";
 import type { Mention } from "@conotes/core";
-import { maxHops } from "@conotes/protocol";
 import type { Thread, TurnTrigger } from "@conotes/protocol";
 import type { Step } from "prosemirror-transform";
+import { RateLimit } from "../accounts/rateLimit";
 import { now, untitledChat } from "../chats/chatBook";
 import type { AgentContext, RunningTurn } from "../agents/agentContext";
 import type { Inbox } from "../inbox/inbox";
 import type { Author, LivePage } from "../sync/livePage";
 import { agentRuntimeFor } from "./agentRuntime";
+import { handedTooFar, handoffsAllowed, hopsAfter } from "./handoffs";
 
 type Comment = Thread["comments"][number];
 type MentionTrigger = Extract<TurnTrigger, { kind: "mention" }>;
+
+const pageMentionCooldownMs = 60_000;
+const mentionTurnsPerPerson = 10;
+const mentionTurnsWindowMs = 10 * 60_000;
 
 export interface MentionParts {
   context: AgentContext;
@@ -59,7 +64,19 @@ function mayHoldMention(steps: readonly Step[]): boolean {
   );
 }
 
+interface LastStart {
+  chatId: string;
+  turnId: string;
+  at: number;
+}
+
 export class Mentions {
+  private readonly lastOnPage = new Map<string, LastStart>();
+  private readonly perPerson = new RateLimit(
+    mentionTurnsPerPerson,
+    mentionTurnsWindowMs,
+  );
+
   constructor(private readonly parts: MentionParts) {}
 
   async commented(
@@ -111,7 +128,19 @@ export class Mentions {
       told.add(userId);
       await this.notify(userId, "reply", comment.id, origin, where);
     }
-    await this.startAgents(mentions, origin, where);
+    const sentTo =
+      comment.sentTo === undefined
+        ? null
+        : await this.parts.context.chats.state(comment.sentTo.chatId);
+    await this.startAgents(
+      mentions.filter(
+        (mention) =>
+          mention.target.kind !== "agent" ||
+          mention.target.id !== sentTo?.agent?.agent,
+      ),
+      origin,
+      where,
+    );
   }
 
   pageChanged(
@@ -216,13 +245,15 @@ export class Mentions {
     }
   }
 
-  private hopsAfter(turn: RunningTurn | null): number {
-    if (turn === null) return 0;
-    const trigger = this.parts.context.chats.liveTurn(
-      turn.chatId,
-      turn.turnId,
-    )?.trigger;
-    return (trigger?.kind === "mention" ? trigger.hops : 0) + 1;
+  private busyOnPage(key: string): boolean {
+    const last = this.lastOnPage.get(key);
+    if (last === undefined) return false;
+    const turn = this.parts.context.chats.liveTurn(last.chatId, last.turnId);
+    if (turn !== null && turn.endedAt === null) return true;
+    const settled = turn?.endedAt == null ? last.at : Date.parse(turn.endedAt);
+    if (Date.now() - settled < pageMentionCooldownMs) return true;
+    this.lastOnPage.delete(key);
+    return false;
   }
 
   private async startAgent(
@@ -233,11 +264,6 @@ export class Mentions {
   ): Promise<void> {
     const { context } = this.parts;
     if (!context.isMember(origin.userId)) return;
-    const hops = this.hopsAfter(origin.turn);
-    if (hops > maxHops && origin.turn !== null) {
-      await this.stopChain(origin.turn, name, where);
-      return;
-    }
     const runtimeId = agentRuntimeFor(
       context.runtimes.summaries(origin.userId),
       origin.userId,
@@ -245,7 +271,19 @@ export class Mentions {
       origin.turn?.runtimeId ?? null,
     );
     if (runtimeId === null) return;
+    const hops = origin.turn === null ? 0 : hopsAfter(context, origin.turn);
+    const handoffs = handoffsAllowed(context, runtimeId);
+    if (origin.turn !== null && hops > handoffs) {
+      await this.stopChain(origin.turn, name, handoffs, where);
+      return;
+    }
+    const key = where.threadId === null ? `${where.pageId}:${agent}` : null;
+    if (key !== null && this.busyOnPage(key)) return;
+    if (!this.perPerson.allow(origin.userId)) return;
     const chatId = randomUUID();
+    const turnId = randomUUID();
+    if (key !== null)
+      this.lastOnPage.set(key, { chatId, turnId, at: Date.now() });
     await context.chats.create(
       chatId,
       {
@@ -266,15 +304,16 @@ export class Mentions {
       text: where.text.slice(0, 20_000) || "@",
       hops,
     };
-    await this.parts.queue(chatId, randomUUID(), origin.userId, trigger);
+    await this.parts.queue(chatId, turnId, origin.userId, trigger);
   }
 
   private async stopChain(
     turn: RunningTurn,
     name: string,
+    handoffs: number,
     where: Where,
   ): Promise<void> {
-    const note = `I did not hand this to @${name}: ${String(maxHops)} agents in a row already passed it along. Mention it yourself to keep going.`;
+    const note = `I did not hand this to @${name}: ${handedTooFar(handoffs)}. Mention it yourself to keep going.`;
     if (where.threadId !== null) {
       await this.parts
         .replyInThread(turn, where.threadId, note)

@@ -50,6 +50,7 @@ export const jobFileSchema = z.strictObject({
     .regex(/^[A-Za-z0-9_-]{16,64}$/)
     .nullable(),
   since: timestampSchema,
+  hops: z.int().positive().max(64).optional(),
 });
 
 export const jobViewSchema = jobFileSchema.omit({ webhook: true }).extend({

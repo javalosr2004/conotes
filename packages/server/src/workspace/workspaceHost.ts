@@ -260,7 +260,7 @@ export class WorkspaceHost {
     for (const message of this.presence.all()) {
       this.tabs.sendTo(listener, message);
     }
-    this.agents.joined(listener);
+    await this.agents.joined(listener);
   }
 
   async leave(listener: Listener): Promise<void> {

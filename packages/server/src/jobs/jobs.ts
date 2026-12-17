@@ -109,12 +109,15 @@ export class Jobs {
   act(
     userId: string,
     decide: (own: readonly JobFile[]) => JobPlan,
+    hops = 0,
   ): Promise<JobView[]> {
     return this.inOrder(async () => {
       this.mayHaveJobs(userId);
       const plan = decide(this.owned(userId).map((job) => job.file));
       if (plan.manages) this.mayManage(userId);
-      for (const request of plan.requests) await this.answer(userId, request);
+      for (const request of plan.requests) {
+        await this.answer(userId, request, hops);
+      }
       if (plan.jobId === null) {
         return this.owned(userId).map((job) => this.view(job));
       }
@@ -165,9 +168,13 @@ export class Jobs {
     this.stopSleeping?.();
   }
 
-  private async answer(userId: string, message: JobRequest): Promise<void> {
+  private async answer(
+    userId: string,
+    message: JobRequest,
+    hops = 0,
+  ): Promise<void> {
     if (message.type === "job.create") {
-      await this.create(userId, message);
+      await this.create(userId, message, hops);
       return;
     }
     const job = this.jobs.get(message.jobId);
@@ -198,7 +205,7 @@ export class Jobs {
         this.mayManage(userId);
         await this.run(job, message.turnId, {
           kind: "job",
-          ...this.runOf(job),
+          ...this.runOf(job, Math.max(hops, job.file.hops ?? 0)),
           scheduledFor: null,
         });
         return;
@@ -211,6 +218,7 @@ export class Jobs {
   private async create(
     userId: string,
     message: Extract<JobRequest, { type: "job.create" }>,
+    hops: number,
   ): Promise<void> {
     const known = this.jobs.get(message.jobId);
     if (known !== undefined) {
@@ -248,6 +256,7 @@ export class Jobs {
       paused: false,
       webhook: null,
       since: this.now(),
+      ...(hops > 0 ? { hops } : {}),
     };
     const job: Job = { file, nextAt: null };
     this.jobs.set(file.id, job);
@@ -335,8 +344,12 @@ export class Jobs {
     await this.context.queue(job.file.chatId, turnId, job.file.owner, trigger);
   }
 
-  private runOf(job: Job): { jobId: string; job: string; prompt: string } {
-    return { jobId: job.file.id, job: job.file.name, prompt: job.file.prompt };
+  private runOf(
+    job: Job,
+    hops = job.file.hops ?? 0,
+  ): { jobId: string; job: string; prompt: string; hops?: number } {
+    const { id, name, prompt } = job.file;
+    return { jobId: id, job: name, prompt, ...(hops > 0 ? { hops } : {}) };
   }
 
   private sleepUntilDue(): void {

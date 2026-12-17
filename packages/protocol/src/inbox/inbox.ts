@@ -9,8 +9,6 @@ import {
 } from "../ids";
 import { jobNameSchema } from "../jobs/job";
 
-export const maxHops = 3;
-
 const snippetSchema = z.string().max(500);
 const byField = { by: z.string().min(1).max(200) };
 

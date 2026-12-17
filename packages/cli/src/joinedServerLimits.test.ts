@@ -231,6 +231,7 @@ test("settings made on this computer reach only that server's runtime, at once",
           ...current.servers,
           [a.url]: {
             permissionDefault: "allow-all",
+            agentHandoffs: 10,
             membersUnlimited: true,
             shared: true,
           },

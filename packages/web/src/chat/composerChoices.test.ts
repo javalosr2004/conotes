@@ -16,6 +16,7 @@ function runtime(id: string, owner: string): RuntimeSummary {
     local: false,
     folder: "/notes",
     permissionDefault: "ask",
+    agentHandoffs: 10,
     membersUnlimited: false,
     maxTurns: 4,
     agents: [

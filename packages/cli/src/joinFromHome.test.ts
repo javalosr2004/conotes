@@ -119,6 +119,7 @@ test("joining a team server from the home pairs this computer, and a turn runs o
     online: true,
     settings: {
       permissionDefault: "ask",
+      agentHandoffs: 10,
       membersUnlimited: false,
       shared: false,
     },
@@ -228,11 +229,13 @@ test("sharing this computer with a joined server is set in the local app and rea
   if (joined.state !== "joined") throw new Error("not joined");
   assert.deepEqual(joined.settings, {
     permissionDefault: "ask",
+    agentHandoffs: 10,
     membersUnlimited: false,
     shared: false,
   });
   const settings = {
     permissionDefault: "allow-workspace-changes",
+    agentHandoffs: 3,
     membersUnlimited: false,
     shared: true,
   };
@@ -314,6 +317,7 @@ test("a setting changed from the command line survives the local app changing an
   assert.equal(permissions.status, 200);
   assert.deepEqual(await settingsNow(), {
     permissionDefault: "allow-all",
+    agentHandoffs: 10,
     membersUnlimited: false,
     shared: false,
   });

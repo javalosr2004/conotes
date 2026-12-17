@@ -20,10 +20,13 @@ export const chatContextSchema = z.strictObject({
   selection: commentAnchorSchema.nullable(),
 });
 
+const hopsSchema = z.int().nonnegative().max(64);
+
 const jobRun = {
   jobId: jobIdSchema,
   job: jobNameSchema,
   prompt: jobPromptSchema,
+  hops: hopsSchema.optional(),
 };
 
 export const turnTriggerSchema = z.discriminatedUnion("kind", [
@@ -46,7 +49,7 @@ export const turnTriggerSchema = z.discriminatedUnion("kind", [
     commentId: commentIdSchema.nullable(),
     by: z.string().min(1).max(200),
     text: z.string().min(1).max(20_000),
-    hops: z.int().nonnegative().max(16),
+    hops: hopsSchema,
   }),
   z.strictObject({
     kind: z.literal("job"),
