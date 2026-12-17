@@ -231,12 +231,30 @@ export function createMarkdownTokenizer(): MarkdownParserEngine {
     return token;
   };
 
+  const imageOnlyParagraph = (state: StateCore, image: Token): Token | null => {
+    const href = String(image.attrGet("src") ?? "");
+    if (linkTarget(href) !== "artifact" || image.attrGet("title") !== null) {
+      return null;
+    }
+    const artifact = new state.Token("artifact", "", 0);
+    artifact.attrSet("href", href);
+    artifact.attrSet(
+      "title",
+      (image.children ?? []).map((child) => child.content).join(""),
+    );
+    artifact.attrSet("inline", "true");
+    return artifact;
+  };
+
   const linkOnlyParagraph = (
     state: StateCore,
     inline: Token | undefined,
   ): Token | null => {
     const children = inline?.children ?? [];
     const [first, second, third] = children;
+    if (children.length === 1 && first?.type === "image") {
+      return imageOnlyParagraph(state, first);
+    }
     const labelled = children.length === 3 && second?.type === "text";
     const closing = labelled
       ? third

@@ -123,8 +123,21 @@ export function canonicalChart(spec: unknown): ChartSpec {
   };
 }
 
+function artifactFromImage(only: Node | null): Node | null {
+  if (only?.type.name !== "image" || only.marks.length > 0) return null;
+  const src = stringAttr(only, "src");
+  if (only.attrs.title !== null || linkTarget(src) !== "artifact") return null;
+  return nodeType("artifact").create({
+    href: src,
+    title: stringAttr(only, "alt"),
+    inline: true,
+  });
+}
+
 function chipFromParagraph(content: Fragment): Node | null {
   const only = content.childCount === 1 ? content.firstChild : null;
+  const embedded = artifactFromImage(only);
+  if (embedded !== null) return embedded;
   const link =
     only?.isText === true && only.marks.length === 1
       ? only.marks[0]
@@ -211,11 +224,12 @@ function normalizeLink(node: Node): Node | null {
   const href = normalizeHref(stringAttr(node, "href"));
   const title = stringAttr(node, "title");
   const target = linkTarget(href);
-  if (target !== null) {
-    return nodeType(target === "page" ? "page_chip" : "artifact").create({
-      href,
-      title,
-    });
+  if (target === "page") {
+    return nodeType("page_chip").create({ href, title });
+  }
+  if (target === "artifact") {
+    const inline = node.attrs.inline === true;
+    return nodeType("artifact").create({ href, title, inline });
   }
   const link = schema.marks.link.create({ href, title: null });
   const label = title.trim() === "" ? href || "link" : title;

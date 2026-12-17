@@ -84,6 +84,7 @@ const parser = new MarkdownParser(schema, createGroupFeeder(), {
     getAttrs: (token) => ({
       href: token.attrGet("href"),
       title: token.attrGet("title"),
+      inline: token.attrGet("inline") === "true",
     }),
   },
   page_chip: {

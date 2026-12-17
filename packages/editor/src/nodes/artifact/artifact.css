@@ -20,11 +20,49 @@
 }
 
 .artifact figcaption span {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.artifact .artifact-title {
+  flex: 1;
+}
+
+.artifact .artifact-file {
+  flex: 0 1 auto;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.conotes-prose .artifact.is-card {
+  margin: 0.75em 0;
+}
+
+.artifact.is-card figcaption {
+  border-bottom: 0;
+}
+
+.artifact.is-card .artifact-title {
+  flex: 0 1 auto;
+}
+
+.artifact.is-card .artifact-title::before {
+  margin-right: 8px;
+  color: var(--muted);
+  content: "✦" / "";
+}
+
+.artifact.is-card .artifact-file {
+  flex: 1;
+}
+
+.artifact-image {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0 auto;
 }
 
 .artifact figcaption button {

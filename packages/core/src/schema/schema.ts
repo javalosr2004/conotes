@@ -76,7 +76,7 @@ export const schema = new Schema({
     svg: { group: "block", content: "text*", marks: "", code: true },
     artifact: {
       group: "block",
-      attrs: { href: {}, title: { default: "" } },
+      attrs: { href: {}, title: { default: "" }, inline: { default: false } },
       atom: true,
     },
     page_chip: {

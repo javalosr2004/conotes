@@ -12,11 +12,14 @@ import { connectionsFileSchema, mirrorStateFileSchema } from "./mirrorFiles";
 import { ids, secrets, testExamples } from "../testing/examples";
 
 testExamples("workspace.json", workspaceFileSchema, {
-  accepts: [{ id: ids.workspace, name: "Team notes", formatVersion: 1 }],
+  accepts: [
+    { id: ids.workspace, name: "Team notes", formatVersion: 1 },
+    { id: ids.workspace, name: "Team notes", formatVersion: 2 },
+  ],
   rejects: [
     { id: "not-a-uuid", name: "Team notes", formatVersion: 1 },
     { id: ids.workspace, name: "  ", formatVersion: 1 },
-    { id: ids.workspace, name: "Team notes", formatVersion: 2 },
+    { id: ids.workspace, name: "Team notes", formatVersion: 3 },
     { id: ids.workspace, name: "Team notes", formatVersion: 1, extra: true },
     null,
   ],

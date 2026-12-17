@@ -150,3 +150,34 @@ test("spaces at the edges of a line are not part of the saved text", () => {
   assert.equal(result.child(3).textContent, "run ");
   assert.ok(parseMarkdown(markdown).doc.eq(result));
 });
+
+test("an artifact written as an image shows inline, as a link it is a card", () => {
+  const cases: [string, string, boolean | null][] = [
+    ["![Rainfall](rainfall.html)\n", "artifact", true],
+    ["![Layout](Sketches/layout.svg)\n", "artifact", true],
+    ["[Schedule](schedule.html)\n", "artifact", false],
+    ["![North bed](north.png)\n", "paragraph", null],
+    ['![Rainfall](rainfall.html "Rain")\n', "paragraph", null],
+    ["See ![Rainfall](rainfall.html) here.\n", "paragraph", null],
+  ];
+  for (const [markdown, type, inline] of cases) {
+    const parsed = parseMarkdown(markdown).doc;
+    const block = parsed.firstChild;
+    assert.equal(block?.type.name, type, markdown);
+    if (inline !== null) assert.equal(block.attrs.inline, inline, markdown);
+    assert.equal(serializeDoc(parsed), markdown, markdown);
+    assert.ok(normalizeDoc(parsed).eq(parsed), markdown);
+  }
+});
+
+test("a paragraph holding only an image of an artifact becomes the inline artifact", () => {
+  const image = nodes.image.create({ src: "rainfall.html", alt: "Rainfall" });
+  const result = normalizeDoc(doc(nodes.paragraph.create(null, image)));
+  assert.equal(result.firstChild?.type.name, "artifact");
+  assert.equal(result.firstChild.attrs.inline, true);
+  assert.equal(result.firstChild.attrs.title, "Rainfall");
+  const card = normalizeDoc(
+    doc(nodes.artifact.create({ href: "a.html", title: "A", inline: false })),
+  );
+  assert.equal(card.firstChild?.attrs.inline, false);
+});

@@ -213,7 +213,8 @@ export function serializeBlock(
     case "artifact":
     case "page_chip": {
       const href = linkDestination(stringAttr(node, "href"), null);
-      return `[${escapeText(stringAttr(node, "title"))}](${href})`;
+      const embed = node.attrs.inline === true ? "!" : "";
+      return `${embed}[${escapeText(stringAttr(node, "title"))}](${href})`;
     }
     case "table":
       return serializeTable(node, html);

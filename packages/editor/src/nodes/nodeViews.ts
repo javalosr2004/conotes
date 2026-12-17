@@ -9,6 +9,7 @@ import { artifactNodeView } from "./artifact/artifactView";
 import { chartNodeView } from "./chart/chartView";
 import { codeBlockNodeView } from "./codeBlock/codeBlockView";
 import { imageNodeView } from "./image/imageView";
+import type { RemoteImages } from "./image/remoteImage";
 import { pageChipNodeView } from "./pageChip/pageChipView";
 import { svgNodeView } from "./svg/svgView";
 import { tableNodeView } from "./table/tableView";
@@ -46,7 +47,8 @@ export function createNodeViews(
     chart: (node, view) => chartNodeView(node, view.dom.ownerDocument),
     svg: svgNodeView,
     table: tableNodeView,
-    artifact: (node, view) => artifactNodeView(node, view, links),
+    artifact: (node, view, getPos) =>
+      artifactNodeView(node, view, getPos, links),
     page_chip: (node, view) => pageChipNodeView(node, view, links),
     image: (node, view) => imageNodeView(node, view, links),
     code_block: codeBlockNodeView,

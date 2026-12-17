@@ -208,8 +208,13 @@ const leafBlock: fc.Arbitrary<Node> = fc.oneof(
         fc.constantFrom("artifact", "page_chip"),
         fc.constantFrom(...hrefs),
         plainText,
+        fc.boolean(),
       )
-      .map(([name, href, title]) => nodeType(name).create({ href, title })),
+      .map(([name, href, title, inline]) =>
+        name === "artifact"
+          ? nodeType(name).create({ href, title, inline })
+          : nodeType(name).create({ href, title }),
+      ),
   },
   { weight: 1, arbitrary: tableArbitrary },
   {
