@@ -14,7 +14,7 @@ import {
 } from "../testing/mentionHost";
 import type { TurnStart } from "../testing/mentionHost";
 import type { FakeRuntime } from "../testing/fakeRuntime";
-import { eventually } from "../testing/workspaceFolder";
+import { eventually, makeWorkspace } from "../testing/workspaceFolder";
 
 function ended(runtime: FakeRuntime, start: TurnStart): Promise<void> {
   return runtime.receive({
@@ -75,6 +75,24 @@ test("an undo after a restart starts nothing again", async () => {
   await opened.host.close();
   const { host, ana, runtime, pageId } = await openMentions(10, opened.folder);
   await ana.open(pageId);
+  await mentionAt(ana, "other", 1, "m1");
+  await mentionAt(ana, "third", 1, "m2");
+  await runtime.waitFor("turn.start");
+  await settle(host);
+  assert.deepEqual(
+    starts(runtime).map((start) => start.agent.agent),
+    ["third"],
+  );
+  await host.close();
+});
+
+test("a mention already on a page when it loads never starts, even with no record of it", async () => {
+  const folder = await makeWorkspace({
+    "Plan.md": "[@other](mention:agent/other#m1) Plan for the week\n",
+  });
+  const { host, ana, runtime, pageId } = await openMentions(10, folder);
+  await ana.open(pageId);
+  await edit(ana, (state) => state.tr.delete(1, 7));
   await mentionAt(ana, "other", 1, "m1");
   await mentionAt(ana, "third", 1, "m2");
   await runtime.waitFor("turn.start");
