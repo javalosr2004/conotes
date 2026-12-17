@@ -4,6 +4,8 @@ import "../ui/field.css";
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { AccountCard } from "../accounts/AccountCard";
+import { LocalLocked } from "../accounts/LocalLocked";
+import { localKey } from "../accounts/localKey";
 import { PlacesEditor } from "./PlacesEditor";
 import { pickRequest } from "./placesWhere";
 import type { PickFor } from "./placesWhere";
@@ -39,6 +41,12 @@ function Picking({ scope }: { scope: PickFor }): ReactElement {
 
 export function PlacesPage(): ReactElement {
   const [scope] = useState(() => pickRequest(window.location.hash));
+  const [held] = useState(() => localKey() !== null);
+  if (!held) {
+    return (
+      <LocalLocked lead="This browser has not opened CoNotes on this computer yet, so it cannot choose folders here." />
+    );
+  }
   if (scope === null || scope.server === "local") {
     return (
       <AccountCard

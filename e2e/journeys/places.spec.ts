@@ -170,6 +170,7 @@ teamTest(
         },
       );
 
+      let placesUrl = "";
       await teamTest.step(
         "the chip opens this computer's local app to pick",
         async () => {
@@ -177,6 +178,7 @@ teamTest(
           await placesChip(studio).click();
           const picker = await opened;
           await expect(picker).toHaveURL(new RegExp(`^${home.url}/places#`));
+          placesUrl = picker.url();
           await expect(
             picker.getByRole("heading", { name: "Where this chat works" }),
           ).toBeVisible();
@@ -198,6 +200,25 @@ teamTest(
           await studio.evaluate(() => window.dispatchEvent(new Event("focus")));
           await expect(placesChip(studio)).toHaveText("in app · main");
           await expect(studio.getByText(app)).toHaveCount(0);
+        },
+      );
+
+      await teamTest.step(
+        "a browser that never opened the local app is told to open it from its link",
+        async () => {
+          const stranger = await people.open(390, 844);
+          const scope = new URL(placesUrl);
+          await stranger.goto(`${home.url}/places${scope.hash}`);
+          await expect(
+            stranger.getByRole("heading", {
+              name: "Open CoNotes from its link",
+            }),
+          ).toBeVisible();
+          await expect(stranger.getByText("npx conotes open")).toBeVisible();
+          await expect(stranger.getByText("Where this chat works")).toHaveCount(
+            0,
+          );
+          await expectAccessible(stranger);
         },
       );
 

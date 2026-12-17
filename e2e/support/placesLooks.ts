@@ -215,6 +215,21 @@ export const placesLooks: Record<string, HomeLook> = {
       .waitFor();
     return owner;
   },
+  "places-pick-locked": async ({ home, browser, page }) => {
+    const stranger = await openContextPage(
+      browser,
+      page.viewportSize() ?? { width: 1440, height: 900 },
+    );
+    const params = new URLSearchParams({
+      server: "https://team.example",
+      workspace: crypto.randomUUID(),
+      chat: crypto.randomUUID(),
+      pages: "",
+    });
+    await stranger.goto(`${home.url}/places#${params.toString()}`);
+    await stranger.getByRole("heading", { name: /from its link/ }).waitFor();
+    return stranger;
+  },
   "places-pick-page": async (look) => {
     const { owner } = await teamChat(look);
     const { page, home } = look;

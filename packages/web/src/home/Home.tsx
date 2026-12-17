@@ -4,7 +4,7 @@ import "../ui/field.css";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import type { HomeView } from "@conotes/protocol";
-import { AccountCard } from "../accounts/AccountCard";
+import { LocalLocked } from "../accounts/LocalLocked";
 import { forgetLocalKey } from "../accounts/localKey";
 import { Logo } from "../brand/Logo";
 import { Starting } from "../app/Starting";
@@ -65,15 +65,7 @@ export function Home({
 
   if (loaded.kind === "loading") return <Starting />;
   if (loaded.kind === "locked") {
-    return (
-      <AccountCard title="Open CoNotes from its link" lead={loaded.message}>
-        <p className="account-foot">
-          For a new link, run <code>npx conotes open</code> in a terminal on
-          this computer. Each link works once, so this computer&apos;s notes
-          stay yours.
-        </p>
-      </AccountCard>
-    );
+    return <LocalLocked lead={loaded.message} />;
   }
   const { view: home } = loaded;
   const firstRun = home.workspaces.length === 0 && home.servers.length === 0;
