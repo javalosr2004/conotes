@@ -42,6 +42,7 @@ async function startHome(team: RemoteTeam, home?: string): Promise<Home> {
     home: root,
     here: root,
     webAppFolder: web,
+    command: "conotes",
     toolBridge: sourceToolBridge(),
     catalog: fakeCatalog(
       { agent: { scenario: fakeScenarios.reply } },

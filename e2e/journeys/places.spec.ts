@@ -242,7 +242,9 @@ teamTest(
               name: "Open CoNotes from its link",
             }),
           ).toBeVisible();
-          await expect(stranger.getByText("npx conotes open")).toBeVisible();
+          await expect(
+            stranger.getByText("conotes open", { exact: true }),
+          ).toBeVisible();
           await expect(stranger.getByText("Where this chat works")).toHaveCount(
             0,
           );

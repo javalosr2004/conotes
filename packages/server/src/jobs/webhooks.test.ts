@@ -38,6 +38,7 @@ async function hooked(): Promise<Hooked> {
     port: 0,
     home: homeOf([host]),
     key: await readOrCreateKey(host.state),
+    command: "conotes",
   });
   after(async () => {
     await server.close();

@@ -3,7 +3,7 @@ import "../ui/button.css";
 import "../ui/field.css";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import type { HomeView } from "@conotes/protocol";
+import type { HomeView, LaunchCommand } from "@conotes/protocol";
 import { LocalLocked } from "../accounts/LocalLocked";
 import { forgetLocalKey } from "../accounts/localKey";
 import { Logo } from "../brand/Logo";
@@ -22,8 +22,10 @@ type Loaded =
 type Open = "none" | "create" | "browse" | "join";
 
 export function Home({
+  command,
   onOpen,
 }: {
+  command: LaunchCommand;
   onOpen: (workspaceId: string) => void;
 }): ReactElement {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
@@ -65,7 +67,7 @@ export function Home({
 
   if (loaded.kind === "loading") return <Starting />;
   if (loaded.kind === "locked") {
-    return <LocalLocked lead={loaded.message} />;
+    return <LocalLocked command={command} lead={loaded.message} />;
   }
   const { view: home } = loaded;
   const firstRun = home.workspaces.length === 0 && home.servers.length === 0;

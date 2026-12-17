@@ -12,6 +12,7 @@ import type { LocalApp } from "./home/localApp";
 import { workspaceAt } from "./home/workspaceFolders";
 import { openBrowser } from "./openBrowser";
 import { serveHome, serveTeam } from "./serve";
+import { launchCommand } from "./start/launchCommand";
 import { hideSqliteWarning } from "./sqliteWarning";
 import { stopOnSignals } from "./stopOnSignals";
 
@@ -232,7 +233,7 @@ async function main(args: string[]): Promise<void> {
   if (command === "open") {
     if (!(await showRunning(home, values.open))) {
       console.error(
-        "CoNotes is not running on this computer. Start it with: npx conotes",
+        `CoNotes is not running on this computer. Start it with: ${launchCommand()}`,
       );
       process.exitCode = 1;
     }

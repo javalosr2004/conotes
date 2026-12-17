@@ -36,6 +36,7 @@ async function serving(): Promise<{
     port: 0,
     home: homeOf([host]),
     key: "files-test-key-0123456789",
+    command: "conotes",
   });
   after(async () => {
     await server.close();

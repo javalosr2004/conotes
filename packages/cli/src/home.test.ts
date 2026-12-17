@@ -63,6 +63,7 @@ async function open(where: Place, folder?: string): Promise<Opened> {
     home: where.home,
     here: where.here,
     webAppFolder: where.web,
+    command: "conotes",
     toolBridge: sourceToolBridge(),
     hostOptions: { saveDelayMs: 20 },
     ...(folder === undefined ? {} : { folder }),

@@ -3,6 +3,7 @@ import "../ui/button.css";
 import "../ui/field.css";
 import { useState } from "react";
 import type { ReactElement } from "react";
+import type { LaunchCommand } from "@conotes/protocol";
 import { AccountCard } from "../accounts/AccountCard";
 import { LocalLocked } from "../accounts/LocalLocked";
 import { localKey } from "../accounts/localKey";
@@ -39,12 +40,19 @@ function Picking({ scope }: { scope: PickFor }): ReactElement {
   );
 }
 
-export function PlacesPage(): ReactElement {
+export function PlacesPage({
+  command,
+}: {
+  command: LaunchCommand;
+}): ReactElement {
   const [scope] = useState(() => pickRequest(window.location.hash));
   const [held] = useState(() => localKey() !== null);
   if (!held) {
     return (
-      <LocalLocked lead="This browser has not opened CoNotes on this computer yet, so it cannot choose folders here." />
+      <LocalLocked
+        command={command}
+        lead="This browser has not opened CoNotes on this computer yet, so it cannot choose folders here."
+      />
     );
   }
   if (scope === null || scope.server === "local") {

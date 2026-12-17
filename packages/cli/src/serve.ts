@@ -6,6 +6,7 @@ import { startTeamServer } from "@conotes/server";
 import type { RunningTeamServer, TeamServerOptions } from "@conotes/server";
 import { startLocalApp } from "./home/localApp";
 import type { LocalApp, LocalAppOptions } from "./home/localApp";
+import { launchCommand } from "./start/launchCommand";
 
 const builtWebApp = fileURLToPath(new URL("../dist/web", import.meta.url));
 
@@ -24,15 +25,20 @@ export async function serveTeam(
   return startTeamServer({ ...options, webAppFolder });
 }
 
-export type HomeOptions = Omit<LocalAppOptions, "webAppFolder" | "here"> & {
+export type HomeOptions = Omit<
+  LocalAppOptions,
+  "webAppFolder" | "here" | "command"
+> & {
   webAppFolder?: string;
   here?: string;
+  command?: LocalAppOptions["command"];
 };
 
 export function serveHome(options: HomeOptions): Promise<LocalApp> {
   return startLocalApp({
     ...options,
     here: options.here ?? process.cwd(),
+    command: options.command ?? launchCommand(),
     webAppFolder: options.webAppFolder ?? builtWebApp,
     requireWebApp,
   });

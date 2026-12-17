@@ -27,6 +27,7 @@ async function setup(): Promise<{
     port: 0,
     home: homeOf([host]),
     key,
+    command: "conotes",
   });
   return {
     url: server.url,

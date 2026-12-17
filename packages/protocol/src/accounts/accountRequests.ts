@@ -30,8 +30,10 @@ export const userSchema = z.strictObject({
   email: emailSchema,
 });
 
+export const launchCommandSchema = z.enum(["conotes", "npx conotes"]);
+
 export const sessionSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("local") }),
+  z.strictObject({ kind: z.literal("local"), command: launchCommandSchema }),
   z.strictObject({ kind: z.literal("signed-out"), setupNeeded: z.boolean() }),
   z.strictObject({ kind: z.literal("user"), user: userSchema }),
   z.strictObject({
@@ -110,6 +112,7 @@ export type SetupRequest = z.infer<typeof setupRequestSchema>;
 export type SignInRequest = z.infer<typeof signInRequestSchema>;
 export type User = z.infer<typeof userSchema>;
 export type Session = z.infer<typeof sessionSchema>;
+export type LaunchCommand = z.infer<typeof launchCommandSchema>;
 export type InvitationPreview = z.infer<typeof invitationPreviewSchema>;
 export type AcceptInvitationRequest = z.infer<
   typeof acceptInvitationRequestSchema

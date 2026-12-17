@@ -5,6 +5,7 @@ import { RateLimit } from "../accounts/rateLimit";
 import { acceptSockets } from "../socket/acceptSockets";
 import type { Connection, WorkspaceSummary } from "../socket/acceptSockets";
 import { localCodeClaimSchema, localKeyMessageSchema } from "@conotes/protocol";
+import type { LaunchCommand } from "@conotes/protocol";
 import { ApiRefusal, readJson, sendJson, sendRefusal } from "./apiMessages";
 import { answerHomeRequest } from "./homeRoutes";
 import type { LocalHome } from "./homeRoutes";
@@ -29,6 +30,7 @@ export async function startServer(options: {
   port: number;
   home: LocalHome;
   key: string;
+  command: LaunchCommand;
 }): Promise<RunningServer> {
   const webAppFolder = resolve(options.webAppFolder);
   const { home } = options;
@@ -59,7 +61,7 @@ export async function startServer(options: {
         client: request.socket.remoteAddress ?? "unknown",
       });
     } else if (pathname === "/api/session") {
-      sendJson(response, { kind: "local" });
+      sendJson(response, { kind: "local", command: options.command });
     } else if (pathname.startsWith("/files/")) {
       const [, , workspaceId = "", capability = ""] = pathname.split("/");
       const host = door.mayReadFiles(workspaceId, capability)
@@ -80,7 +82,7 @@ export async function startServer(options: {
       if (key === null) {
         throw new ApiRefusal(
           "signed-out",
-          "This link was used or is too old. Run npx conotes open for a new one.",
+          `This link was used or is too old. Run ${options.command} open for a new one.`,
         );
       }
       sendJson(response, { key });

@@ -29,6 +29,7 @@ export async function startApp(
     port: 0,
     hostOptions,
     home: join(temporary, "home"),
+    command: "conotes",
     toolBridge: sourceToolBridge(),
     catalog: fakeCatalog(
       { agent: fakeAgent, claude: claudeLikeAgent, locked: lockedAgent },

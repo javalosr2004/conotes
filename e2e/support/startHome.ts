@@ -26,6 +26,7 @@ export async function startHome(): Promise<HomeApp> {
     port: 0,
     home,
     here,
+    command: "conotes",
     toolBridge: sourceToolBridge(),
     catalog: fakeCatalog(
       {

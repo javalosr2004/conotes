@@ -100,11 +100,14 @@ export function Start(): ReactElement {
     };
   }, []);
 
-  const localSession = boot.kind === "ready" && boot.session.kind === "local";
+  const localSession =
+    boot.kind === "ready" && boot.session.kind === "local"
+      ? boot.session
+      : null;
   useEffect(() => {
-    if (!localSession) return;
+    if (localSession === null) return;
     const moved = (): void => {
-      show({ kind: "local" }, null);
+      show(localSession, null);
     };
     window.addEventListener("popstate", moved);
     return () => {
@@ -184,11 +187,12 @@ export function Start(): ReactElement {
     );
   }
   if (route.kind === "places" && session.kind === "local") {
-    return <PlacesPage />;
+    return <PlacesPage command={session.command} />;
   }
   if (session.kind === "local" && client === null) {
     return (
       <Home
+        command={session.command}
         onOpen={(workspaceId) => {
           window.history.pushState(null, "", workspaceRoot(workspaceId));
           show(session, null);

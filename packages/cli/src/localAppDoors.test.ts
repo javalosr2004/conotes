@@ -78,6 +78,7 @@ async function door(): Promise<Door> {
     home,
     here: home,
     webAppFolder: web,
+    command: "conotes",
     toolBridge: sourceToolBridge(),
     openBrowser: (url) => opened.push(url),
   });

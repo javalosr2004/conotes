@@ -89,6 +89,7 @@ async function setUp() {
     host: "127.0.0.1",
     port: 0,
     key: appKey,
+    command: "conotes",
     home,
   });
   after(async () => {
@@ -113,7 +114,10 @@ async function setUp() {
 test("the home answers only a browser holding the key", async () => {
   const { server, key, view } = await setUp();
   const session = await fetch(`${server.url}/api/session`);
-  assert.deepEqual(await session.json(), { kind: "local" });
+  assert.deepEqual(await session.json(), {
+    kind: "local",
+    command: "conotes",
+  });
   assert.equal((await fetch(`${server.url}/api/home`)).status, 401);
   const home = await fetch(`${server.url}/api/home`, {
     headers: { "X-CoNotes-Key": key },

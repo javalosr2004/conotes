@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { workspaceNameKey } from "@conotes/protocol";
-import type { HomeView, WorkspaceRef } from "@conotes/protocol";
+import type { HomeView, LaunchCommand, WorkspaceRef } from "@conotes/protocol";
 import {
   answerPlaces,
   ComputerSettings,
@@ -35,6 +35,7 @@ export interface LocalAppOptions {
   here: string;
   folder?: string;
   webAppFolder: string;
+  command: LaunchCommand;
   requireWebApp?: (folder: string) => Promise<string>;
   hostOptions?: HostOptions;
   toolBridge: ToolBridge;
@@ -237,6 +238,7 @@ export async function startLocalApp(
       port: options.port,
       home,
       key: await readOrCreateBrowserKey(options.home),
+      command: options.command,
     });
     await servers.start(`${server.url}/`);
     const start = startFolder === null ? "/" : `/w/${startFolder.workspaceId}`;

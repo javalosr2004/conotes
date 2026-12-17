@@ -6,6 +6,7 @@ import {
   loadConnections,
   serverOrigin,
 } from "@conotes/runtime";
+import { launchCommand } from "./start/launchCommand";
 
 export const computerUsage = `  conotes computer
       Lists the team servers this computer joined and what each may do here.
@@ -84,7 +85,7 @@ async function joinedServer(
   const connection = (await loadConnections(home))[server];
   if (connection === undefined) {
     throw new Error(
-      `This computer has not joined ${server}. Join it with: conotes connect ${server}`,
+      `This computer has not joined ${server}. Join it with: ${launchCommand()} connect ${server}`,
     );
   }
   return { server, workspaceName: connection.workspaceName };
@@ -100,7 +101,7 @@ export async function computerCommand(
     const joined = Object.entries(await loadConnections(home));
     if (joined.length === 0) {
       console.log(
-        "This computer has not joined a team server. Join one with: conotes connect <server address>",
+        `This computer has not joined a team server. Join one with: ${launchCommand()} connect <server address>`,
       );
       return "done";
     }
