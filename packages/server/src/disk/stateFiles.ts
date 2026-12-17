@@ -2,6 +2,7 @@ import { mkdir, open, readdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { stateFolderName } from "@conotes/core";
 import { readTextOrNull, writeAtomically } from "./files";
+import { WritePause } from "./writePause";
 
 const keptFiles = new Set([
   ".gitignore",
@@ -40,6 +41,7 @@ export class StateFiles {
   private readonly copies = new Map<string, string>();
   private readonly queues = new Map<string, Promise<unknown>>();
   private written: () => void = () => undefined;
+  readonly pause = new WritePause();
 
   private constructor(readonly folder: string) {}
 
@@ -145,7 +147,9 @@ export class StateFiles {
   }
 
   private inQueue<T>(path: string, work: () => Promise<T>): Promise<T> {
-    const result = (this.queues.get(path) ?? Promise.resolve()).then(work);
+    const result = (this.queues.get(path) ?? Promise.resolve()).then(() =>
+      this.pause.during(work),
+    );
     const settled = result.catch(() => undefined);
     this.queues.set(path, settled);
     void settled.then(() => {

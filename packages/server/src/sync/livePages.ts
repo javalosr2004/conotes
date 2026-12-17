@@ -360,7 +360,9 @@ export class LivePages {
     session: Session,
     work: (page: LivePage) => Promise<T>,
   ): Promise<T> {
-    const result = session.queue.then(() => work(session.page));
+    const result = session.queue.then(() =>
+      this.context.files.state.pause.during(() => work(session.page)),
+    );
     session.queue = result.catch(() => undefined);
     return result;
   }

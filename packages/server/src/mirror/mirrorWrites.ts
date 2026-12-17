@@ -6,6 +6,7 @@ import { mirrorFileLimit, workspacePathSchema } from "@conotes/protocol";
 import type { Role } from "@conotes/protocol";
 import { writeRefusal } from "../agents/agentContext";
 import { writeAtomically } from "../disk/files";
+import type { WritePause } from "../disk/writePause";
 import { ApiRefusal } from "../http/apiMessages";
 import { realTarget } from "../disk/realTarget";
 import { trashFile } from "../pages/trash";
@@ -15,6 +16,7 @@ import type { MirrorFeed } from "./mirrorFeed";
 
 export interface MirrorDisk {
   folder: string;
+  pause: WritePause;
   feed: MirrorFeed;
   wrote: (path: string, content: string | null) => void;
   rescan: () => Promise<void>;
@@ -75,13 +77,15 @@ export class MirrorWrites {
 
   async materialize(path: string, content: string | Buffer): Promise<void> {
     const target = await fileTarget(this.disk.folder, path);
-    await writeAtomically(
-      statePath(this.disk.folder, "tmp"),
-      target,
-      content,
-      () => {
-        if (typeof content === "string") this.disk.wrote(path, content);
-      },
+    await this.disk.pause.during(() =>
+      writeAtomically(
+        statePath(this.disk.folder, "tmp"),
+        target,
+        content,
+        () => {
+          if (typeof content === "string") this.disk.wrote(path, content);
+        },
+      ),
     );
   }
 
@@ -99,7 +103,9 @@ export class MirrorWrites {
 
   async remove(path: string): Promise<void> {
     const target = await fileTarget(this.disk.folder, path);
-    await trashFile(this.disk.folder, path, target);
+    await this.disk.pause.during(() =>
+      trashFile(this.disk.folder, path, target),
+    );
     this.disk.wrote(path, null);
     await this.disk.rescan();
   }
@@ -107,8 +113,10 @@ export class MirrorWrites {
   async move(from: string, to: string): Promise<void> {
     const source = await fileTarget(this.disk.folder, from);
     const target = await fileTarget(this.disk.folder, to);
-    await mkdir(dirname(target), { recursive: true });
-    await rename(source, target).catch(() => undefined);
+    await this.disk.pause.during(async () => {
+      await mkdir(dirname(target), { recursive: true });
+      await rename(source, target).catch(() => undefined);
+    });
     await this.disk.rescan();
   }
 }
