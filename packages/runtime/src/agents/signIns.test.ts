@@ -158,6 +158,11 @@ test("a browser sign-in opens a link, takes the code back and refuses replays", 
   );
   const code = await seal(harness, again, { code: signIn.code });
   await stepAfter(harness, answer(harness, again, code), "done");
+  await harness.wait("runtime.status", (message) =>
+    message.status.agents.some(
+      (agent) => agent.id === agentId && agent.commands !== undefined,
+    ),
+  );
   const statuses = (): number =>
     harness.messages.filter((m) => m.type === "runtime.status").length;
   const settled = statuses();

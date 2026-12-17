@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { AgentOptions } from "./agentStates";
 
 export class LearnedOptions {
@@ -7,7 +8,10 @@ export class LearnedOptions {
 
   learn(agent: string, options: Partial<AgentOptions>): void {
     const empty = { models: [], defaultModel: null, efforts: [] };
-    this.known.set(agent, { ...empty, ...this.known.get(agent), ...options });
+    const before = this.known.get(agent);
+    const after = { ...empty, ...before, ...options };
+    if (isDeepStrictEqual(before, after)) return;
+    this.known.set(agent, after);
     void this.changed();
   }
 }
