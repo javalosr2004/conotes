@@ -13,7 +13,8 @@ const here = import.meta.dirname;
 const dist = join(here, "dist");
 const webDist = join(here, "..", "web", "dist");
 const webPackagesFile = join(webDist, ".bundled-packages.json");
-const licenseFile = /^(licen[cs]e|copying|notice)(\.(md|txt|markdown))?$/i;
+const licenseFile =
+  /^(licen[cs]e|copying|notice)(-[\w-]+)?(\.(md|txt|markdown))?$/i;
 
 function packageFolderOf(path) {
   const parts = path.split(sep);
