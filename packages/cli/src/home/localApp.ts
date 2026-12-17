@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import type { HomeView } from "@conotes/protocol";
 import { listFolder, loadConnections } from "@conotes/runtime";
 import type { CatalogAgent, Runtime, ToolBridge } from "@conotes/runtime";
-import { startServer } from "@conotes/server";
+import { ApiRefusal, LockHeld, startServer } from "@conotes/server";
 import type { HostOptions, LocalHome, RunningServer } from "@conotes/server";
 import { readOrCreateBrowserKey } from "./browserKey";
 import { JoinedServers } from "./joinedServers";
@@ -12,6 +12,7 @@ import { openLocalWorkspace } from "./localWorkspace";
 import type { LocalWorkspace } from "./localWorkspace";
 import {
   folderToOpen,
+  giveNewWorkspaceId,
   makeWorkspaceFolder,
   refuseUnsafeFolder,
   statOrNull,
@@ -61,12 +62,29 @@ export async function startLocalApp(
   const openFolder = async (folder: string): Promise<LocalWorkspace> => {
     const known = opened.get(folder);
     if (known !== undefined) return known;
-    const opening = openLocalWorkspace(folder, {
-      home: options.home,
-      toolBridge: options.toolBridge,
-      catalog: options.catalog,
-      hostOptions: options.hostOptions,
-    });
+    const opening = (async () => {
+      const id = await workspaceIdIn(folder);
+      const listed = id === null ? null : list.byId(id);
+      if (
+        listed !== null &&
+        listed.folder !== folder &&
+        (await workspaceIdIn(listed.folder)) === id
+      ) {
+        await giveNewWorkspaceId(folder);
+      }
+      return openLocalWorkspace(folder, {
+        home: options.home,
+        toolBridge: options.toolBridge,
+        catalog: options.catalog,
+        hostOptions: options.hostOptions,
+      }).catch((error: unknown) => {
+        if (!(error instanceof LockHeld)) throw error;
+        throw new ApiRefusal(
+          "conflict",
+          `Another CoNotes (process ${String(error.pid)}) has this workspace open. Close it there, then try again.`,
+        );
+      });
+    })();
     opened.set(folder, opening);
     opening.catch(() => opened.delete(folder));
     const workspace = await opening;

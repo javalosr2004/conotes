@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { readFile, rm, stat, writeFile } from "node:fs/promises";
+import { readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 
 function processAlive(pid: number): boolean {
   try {
@@ -35,11 +35,29 @@ function startedAt(pid: number): string | null {
   }
 }
 
+export class LockHeld extends Error {
+  constructor(
+    readonly pid: number,
+    path: string,
+    options: ErrorOptions,
+  ) {
+    super(
+      `Another CoNotes process (pid ${String(pid)}) holds ${path}`,
+      options,
+    );
+  }
+}
+
+const heldHere = new Set<string>();
+
 async function holder(path: string): Promise<number | null> {
   const text = (await readFile(path, "utf8")).trim();
   const [first = "", ...rest] = text.split(" ");
   const pid = Number(first);
   if (!Number.isInteger(pid) || pid <= 0 || !processAlive(pid)) return null;
+  if (pid === process.pid) {
+    return heldHere.has(await realpath(path)) ? pid : null;
+  }
   const started = startedAt(pid);
   if (started === null) return pid;
   const recorded = rest.join(" ").trim();
@@ -53,7 +71,12 @@ export async function takeLock(path: string): Promise<() => Promise<void>> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       await writeFile(path, `${content}\n`, { flag: "wx" });
-      return () => rm(path, { force: true });
+      const real = await realpath(path);
+      heldHere.add(real);
+      return async () => {
+        heldHere.delete(real);
+        await rm(path, { force: true });
+      };
     } catch (error) {
       if (!(
         error instanceof Error &&
@@ -63,9 +86,7 @@ export async function takeLock(path: string): Promise<() => Promise<void>> {
         throw error;
       const pid = await holder(path);
       if (pid !== null) {
-        throw new Error(`Another CoNotes process (pid ${pid}) holds ${path}`, {
-          cause: error,
-        });
+        throw new LockHeld(pid, path, { cause: error });
       }
       await rm(path, { force: true });
     }

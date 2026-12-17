@@ -1,14 +1,17 @@
+import { randomUUID } from "node:crypto";
 import type { Stats } from "node:fs";
 import {
   mkdir,
   readFile,
   readdir,
   realpath,
+  rename,
   stat,
   writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { workspaceFileSchema } from "@conotes/protocol";
+import type { WorkspaceFile } from "@conotes/protocol";
 import { ApiRefusal } from "@conotes/server";
 
 export const welcomePage = `Your pages are Markdown files in this folder, so any editor can open them and agents can work on them with their own tools.
@@ -22,17 +25,31 @@ export async function statOrNull(path: string): Promise<Stats | null> {
   return stat(path).catch(() => null);
 }
 
-export async function workspaceIdIn(folder: string): Promise<string | null> {
+async function workspaceFileIn(folder: string): Promise<WorkspaceFile | null> {
   const text = await readFile(
     join(folder, ".conotes", "workspace.json"),
     "utf8",
   ).catch(() => null);
   if (text === null) return null;
   try {
-    return workspaceFileSchema.parse(JSON.parse(text)).id;
+    return workspaceFileSchema.parse(JSON.parse(text));
   } catch {
     return null;
   }
+}
+
+export async function workspaceIdIn(folder: string): Promise<string | null> {
+  return (await workspaceFileIn(folder))?.id ?? null;
+}
+
+export async function giveNewWorkspaceId(folder: string): Promise<void> {
+  const file = await workspaceFileIn(folder);
+  if (file === null) return;
+  const path = join(folder, ".conotes", "workspace.json");
+  const temporary = `${path}.${randomUUID()}`;
+  const changed: WorkspaceFile = { ...file, id: randomUUID() };
+  await writeFile(temporary, `${JSON.stringify(changed, null, 2)}\n`);
+  await rename(temporary, path);
 }
 
 export async function workspaceAt(folder: string): Promise<string | null> {

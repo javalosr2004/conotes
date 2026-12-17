@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   access,
+  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -15,6 +16,7 @@ import { after, test } from "node:test";
 import {
   folderAnswerSchema,
   homeViewSchema,
+  workspaceRefSchema,
   workspacesFileSchema,
 } from "@conotes/protocol";
 import type { HomeView } from "@conotes/protocol";
@@ -273,5 +275,41 @@ test("npx conotes opens the folder it runs in only when that folder is a workspa
   assert.equal(
     await workspaceAt(join(where.here, "Garden")),
     join(where.here, "Garden"),
+  );
+});
+
+test("a copied workspace folder opens beside the original with its own id", async () => {
+  const where = await place();
+  const { post, view, created } = await open(where);
+  const original = await created({
+    name: "Notes",
+    location: join(where.home, "CoNotes"),
+  });
+  const copy = join(where.home, "CoNotes", "Notes copy");
+  await cp(join(where.home, "CoNotes", "Notes"), copy, { recursive: true });
+  const opened = await post("/api/home/open", { folder: copy });
+  assert.equal(opened.status, 200);
+  const { workspaceId } = workspaceRefSchema.parse(await opened.json());
+  assert.notEqual(workspaceId, original);
+  assert.deepEqual(
+    (await view()).workspaces.map((item) => [item.id, item.folder]).toSorted(),
+    [
+      [original, join(where.home, "CoNotes", "Notes")],
+      [workspaceId, copy],
+    ].toSorted(),
+  );
+});
+
+test("a folder held by another CoNotes says so", async () => {
+  const where = await place();
+  const folder = join(where.home, "Held");
+  await mkdir(join(folder, ".conotes"), { recursive: true });
+  await writeFile(join(folder, ".conotes", "lock"), "1\n");
+  const { post } = await open(where);
+  const refused = await post("/api/home/open", { folder });
+  assert.equal(refused.status, 409);
+  assert.match(
+    JSON.stringify(await refused.json()),
+    /Another CoNotes \(process 1\) has this workspace open/,
   );
 });
