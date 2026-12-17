@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import {
   access,
   cp,
@@ -270,17 +271,23 @@ test("a folder given at start opens directly and its link goes to it", async () 
   assert.equal(app.start, `/w/${listed.id}`);
 });
 
-test("npx conotes opens the folder it runs in only when that folder is a workspace", async () => {
+test("conotes opens the nearest workspace at or above the folder it runs in, never the home folder", async () => {
   const where = await place();
   await mkdir(join(where.home, ".conotes"), { recursive: true });
-  assert.equal(await workspaceAt(where.home), null);
-  assert.equal(await workspaceAt(where.here), null);
+  await writeFile(
+    join(where.home, ".conotes", "workspace.json"),
+    JSON.stringify({ id: randomUUID(), name: "Home", formatVersion: 1 }),
+  );
+  assert.equal(await workspaceAt(where.home, where.home), null);
+  assert.equal(await workspaceAt(where.here, where.home), null);
   const first = await open(where);
   await first.created({ name: "Garden", location: where.here });
-  assert.equal(
-    await workspaceAt(join(where.here, "Garden")),
-    join(where.here, "Garden"),
-  );
+  const garden = join(where.here, "Garden");
+  assert.equal(await workspaceAt(garden, where.home), garden);
+  const deep = join(garden, "Beds", "North");
+  await mkdir(deep, { recursive: true });
+  assert.equal(await workspaceAt(deep, where.home), garden);
+  assert.equal(await workspaceAt(join(where.root, "web"), where.home), null);
 });
 
 test("a copied workspace folder opens beside the original with its own id", async () => {

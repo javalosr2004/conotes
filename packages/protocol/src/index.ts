@@ -242,6 +242,7 @@ export {
   localKeyAnswerSchema,
   localKeyMessageSchema,
   localLinkAnswerSchema,
+  localLinkRequestSchema,
   newWorkspaceRequestSchema,
   openFolderRequestSchema,
   serverRequestSchema,

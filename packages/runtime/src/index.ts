@@ -43,6 +43,7 @@ export { linkToServer, type ServerLink } from "./connect/serverLink";
 export { listFolder } from "./folders/listFolder";
 export { unsafeFolderReason } from "./folders/unsafeFolder";
 export { changeOwnerOnly, readOwnerOnly } from "./settings/jsonFile";
+export { homeRelative } from "./settings/homeRelative";
 export { PlacesStore } from "./places/placesStore";
 export { answerPlaces } from "./places/placesAnswers";
 export type { RuntimePlaces } from "./places/turnPlaces";

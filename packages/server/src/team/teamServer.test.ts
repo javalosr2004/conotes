@@ -7,6 +7,7 @@ import { after, test } from "node:test";
 import { sessionLifetime } from "../store/accounts";
 import { startTeamServer } from "./teamServer";
 import { openTab } from "../testing/socketTab";
+import { pageIdAt } from "../testing/testClient";
 import {
   joinedTab,
   owner,
@@ -51,6 +52,32 @@ test("first run takes the setup code once and then signs the owner in", async ()
   const database = await readFile(join(team.data, "conotes.db"));
   assert.equal(database.includes(setupCodeOf(team)), false);
   assert.equal((await stat(join(team.data, "secret"))).mode & 0o777, 0o600);
+});
+
+test("the owner's private workspace starts on a welcome page, and setup is announced once", async () => {
+  const announced: { name: string; email: string }[] = [];
+  const team = await startTestTeam({
+    onOwnerSetUp: (person) => announced.push(person),
+  });
+  const done = await team.call("/api/setup", {
+    ...owner,
+    code: setupCodeOf(team),
+  });
+  assert.equal(done.status, 200);
+  assert.deepEqual(announced, [{ name: owner.name, email: owner.email }]);
+  const user = team.server.store.accounts.signInDetails(owner.email)?.user;
+  assert.ok(user);
+  const own = team.server.store.workspaces
+    .of(user.id)
+    .find((workspace) => workspace.private);
+  assert.ok(own);
+  const welcome = await readFile(
+    join(team.data, "workspaces", own.id, "Welcome.md"),
+    "utf8",
+  );
+  assert.match(welcome, /Invite people/);
+  assert.match(welcome, /Connect a computer/);
+  assert.ok(pageIdAt(await team.server.workspace(own.id), "Welcome.md"));
 });
 
 test("a setup code given by the host works like a printed one", async () => {

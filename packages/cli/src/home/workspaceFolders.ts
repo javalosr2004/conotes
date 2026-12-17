@@ -9,7 +9,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { freeWorkspaceName, workspaceFileSchema } from "@conotes/protocol";
 import type { WorkspaceFile } from "@conotes/protocol";
 import { unsafeFolderReason } from "@conotes/runtime";
@@ -63,8 +63,15 @@ export async function settleWorkspaceFile(
   return name === file.name ? null : file.name;
 }
 
-export async function workspaceAt(folder: string): Promise<string | null> {
-  return (await workspaceIdIn(folder)) === null ? null : folder;
+export async function workspaceAt(
+  start: string,
+  homeFolder: string,
+): Promise<string | null> {
+  const home = resolve(homeFolder);
+  for (let folder = resolve(start); ; folder = dirname(folder)) {
+    if (folder === home || dirname(folder) === folder) return null;
+    if ((await workspaceIdIn(folder)) !== null) return folder;
+  }
 }
 
 export async function suggestedName(

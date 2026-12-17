@@ -4,17 +4,15 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { bridgeTools, toolsUrlEnv } from "@conotes/runtime";
-import { ApiRefusal, requestBackup } from "@conotes/server";
+import { requestBackup } from "@conotes/server";
 import { computerCommand, computerUsage } from "./computerCommand";
 import { connect } from "./connect";
-import { newOpenLink } from "./home/localAddress";
-import type { LocalApp } from "./home/localApp";
 import { workspaceAt } from "./home/workspaceFolders";
-import { openBrowser } from "./openBrowser";
-import { serveHome, serveTeam } from "./serve";
 import { launchCommand } from "./start/launchCommand";
+import { showRunning, startLocal } from "./start/startLocal";
+import { startTeam } from "./start/startTeam";
+import { runUntilStopped, shownPath } from "./start/terminal";
 import { hideSqliteWarning } from "./sqliteWarning";
-import { stopOnSignals } from "./stopOnSignals";
 
 const usage = `Usage:
   conotes [--port <number>] [--no-open]
@@ -76,10 +74,6 @@ function nonEmpty(value: string | undefined): string | undefined {
   return value === "" ? undefined : value;
 }
 
-function opensBrowser(wanted: boolean): boolean {
-  return wanted && process.env.CI === undefined && process.stdout.isTTY;
-}
-
 function version(): string {
   const manifest: unknown = JSON.parse(
     readFileSync(new URL("../package.json", import.meta.url), "utf8"),
@@ -90,19 +84,6 @@ function version(): string {
     typeof manifest.version === "string"
     ? manifest.version
     : "unknown";
-}
-
-async function showRunning(
-  home: string,
-  open: boolean,
-  heading?: string,
-): Promise<boolean> {
-  const link = await newOpenLink(home);
-  if (link === null) return false;
-  if (heading !== undefined) console.log(heading);
-  console.log(`Open ${link}`);
-  if (opensBrowser(open)) openBrowser((await newOpenLink(home)) ?? link);
-  return true;
 }
 
 const toolBridge = {
@@ -131,63 +112,14 @@ async function connectTo(
   console.log(
     `Connected to ${connected.connection.workspaceName} as ${connected.connection.owner}`,
   );
-  console.log(`Mirroring it in ${connected.mirror.folder}`);
+  console.log(`Mirroring it in ${shownPath(connected.mirror.folder, home)}`);
   console.log("Remove this computer any time from Computers in the sidebar");
-  stopOnSignals(connected.close);
+  runUntilStopped(connected.close);
   if ((await connected.ended) === "revoked") {
     console.error("This computer was removed from the workspace");
     await connected.close();
     process.exit(1);
   }
-}
-
-async function serveLocal(
-  folder: string | null,
-  port: number,
-  home: string,
-): Promise<{ app: LocalApp; served: string | null }> {
-  const options = { port, home, toolBridge, openBrowser };
-  if (folder === null) return { app: await serveHome(options), served: null };
-  try {
-    return { app: await serveHome({ ...options, folder }), served: folder };
-  } catch (error) {
-    if (!(error instanceof ApiRefusal) || error.code === "conflict") {
-      throw error;
-    }
-    console.error(error.message);
-    return { app: await serveHome(options), served: null };
-  }
-}
-
-async function startTeam(
-  dataFolder: string,
-  port: number,
-  host: string,
-): Promise<void> {
-  const server = await serveTeam({
-    dataFolder,
-    port,
-    host,
-    setupCode: nonEmpty(process.env.CONOTES_SETUP_CODE),
-    trustedProxy: nonEmpty(process.env.CONOTES_TRUSTED_PROXY),
-    clientIpHeader: nonEmpty(process.env.CONOTES_CLIENT_IP_HEADER),
-    publicUrl: nonEmpty(process.env.CONOTES_PUBLIC_URL),
-  });
-  console.log(`CoNotes is serving the team data in ${dataFolder}`);
-  if (server.setupLink !== null) {
-    console.log(`Set up the owner account at ${server.setupLink}`);
-    if (
-      ["0.0.0.0", "::"].includes(host) &&
-      nonEmpty(process.env.CONOTES_PUBLIC_URL) === undefined
-    ) {
-      console.log(
-        "From another computer, replace localhost with this server's address, or set CONOTES_PUBLIC_URL",
-      );
-    }
-  } else {
-    console.log(`Open ${server.link}`);
-  }
-  stopOnSignals(server.close);
 }
 
 async function main(args: string[]): Promise<void> {
@@ -231,7 +163,9 @@ async function main(args: string[]): Promise<void> {
   }
   const home = process.env.CONOTES_HOME ?? homedir();
   if (command === "open") {
-    if (!(await showRunning(home, values.open))) {
+    if (
+      !(await showRunning({ folder: null, home, open: values.open }, false))
+    ) {
       console.error(
         `CoNotes is not running on this computer. Start it with: ${launchCommand()}`,
       );
@@ -260,7 +194,9 @@ async function main(args: string[]): Promise<void> {
   ) {
     hideSqliteWarning();
     await requestBackup(resolve(values.team), resolve(folder));
-    console.log(`Backed up ${resolve(values.team)} to ${resolve(folder)}`);
+    console.log(
+      `Backed up ${shownPath(resolve(values.team), home)} to ${shownPath(resolve(folder), home)}`,
+    );
     return;
   }
   const port = Number(values.port);
@@ -276,20 +212,19 @@ async function main(args: string[]): Promise<void> {
   }
   hideSqliteWarning();
   if (values.team !== undefined) {
-    await startTeam(resolve(values.team), port, values.host);
+    await startTeam(resolve(values.team), port, values.host, home);
     return;
   }
-  const alreadyRunning = "CoNotes is already running on this computer";
-  if (await showRunning(home, values.open, alreadyRunning)) return;
-  const start =
-    folder === undefined ? await workspaceAt(process.cwd()) : resolve(folder);
-  const { app, served } = await serveLocal(start, port, home);
-  console.log(
-    served === null ? "CoNotes is running" : `CoNotes is serving ${served}`,
-  );
-  console.log(`Open ${app.openLink()}`);
-  if (opensBrowser(values.open)) openBrowser(app.openLink());
-  stopOnSignals(app.close);
+  await startLocal({
+    folder:
+      folder === undefined
+        ? await workspaceAt(process.cwd(), home)
+        : resolve(folder),
+    port,
+    home,
+    open: values.open,
+    toolBridge,
+  });
 }
 
 function explained(error: unknown): unknown {

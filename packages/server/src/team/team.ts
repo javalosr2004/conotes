@@ -11,6 +11,7 @@ import type {
 import { accessEnded } from "../socket/acceptSockets";
 import { hashToken } from "../store/database";
 import type { Store } from "../store/store";
+import type { UserRecord } from "../store/accounts";
 import type { WorkspaceRecord } from "../store/workspaces";
 import type { WorkspaceHost } from "../workspace/workspaceHost";
 import type { Pairings } from "./pairings";
@@ -23,6 +24,7 @@ export interface Team {
   secret: Buffer;
   open: (workspaceId: string) => Promise<WorkspaceHost>;
   makeWorkspace: (name: string, ownerId: string) => Promise<WorkspaceRecord>;
+  ownerSetUp: (owner: UserRecord) => Promise<void>;
   connections: () => ReadonlySet<Connection>;
   limits: {
     signIn: RateLimit;

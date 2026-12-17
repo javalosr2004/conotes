@@ -109,7 +109,7 @@ test("a second process on the same folder is refused", async () => {
     process.execPath,
     [
       "--import",
-      "tsx",
+      import.meta.resolve("tsx"),
       join(import.meta.dirname, "bin.ts"),
       "serve",
       folder,
@@ -119,6 +119,7 @@ test("a second process on the same folder is refused", async () => {
     ],
     {
       stdio: ["ignore", "ignore", "pipe"],
+      cwd: home,
       env: { ...process.env, CONOTES_HOME: join(home, "elsewhere") },
     },
   );
@@ -137,7 +138,7 @@ test("a second process on the same folder is refused", async () => {
 
 async function runUntil(
   args: string[],
-  options: { cwd?: string; env: NodeJS.ProcessEnv },
+  options: { cwd: string; env: NodeJS.ProcessEnv },
   done: RegExp,
 ): Promise<{ output: string; errors: string }> {
   const child = spawn(
@@ -179,6 +180,7 @@ test("a team server prints its setup link once and keeps quiet about SQLite", as
   const { output, errors } = await runUntil(
     ["serve", "--team", join(home, "team"), "--port", "0"],
     {
+      cwd: home,
       env: { ...process.env, CONOTES_SETUP_CODE: "from-the-host-dashboard" },
     },
     /setup#/,
@@ -187,16 +189,17 @@ test("a team server prints its setup link once and keeps quiet about SQLite", as
   assert.doesNotMatch(errors, /ExperimentalWarning/);
 });
 
-test("conotes with no command opens the home, or the workspace it runs in", async () => {
-  const { folder, home } = await workspace();
+test("conotes with no command opens the home, or the nearest workspace it runs in, and says how to stop", async () => {
+  const { folder, home: given } = await workspace();
+  const home = await realpath(given);
   const plain = await runUntil(
     ["--port", "0", "--no-open"],
     { cwd: folder, env: { ...process.env, CONOTES_HOME: home } },
-    /#open=[\w-]{32}\n/,
+    /Ctrl-C/,
   );
   assert.match(
     plain.output,
-    /^CoNotes is running\nOpen http:\/\/127\.0\.0\.1:\d+\/#open=[\w-]{32}\n/,
+    /^CoNotes is running\nOpen http:\/\/127\.0\.0\.1:\d+\/#open=[\w-]{32}\nPress Ctrl-C to stop\nCoNotes stopped\n$/,
   );
   assert.equal(await stat(join(folder, ".conotes")).catch(() => null), null);
   await mkdir(join(folder, ".conotes"));
@@ -208,25 +211,33 @@ test("conotes with no command opens the home, or the workspace it runs in", asyn
       formatVersion: 2,
     }),
   );
+  const below = join(folder, "Beds", "North");
+  await mkdir(below, { recursive: true });
   const inside = await runUntil(
     ["--port", "0", "--no-open"],
-    { cwd: folder, env: { ...process.env, CONOTES_HOME: home } },
-    /#open=[\w-]{32}\n/,
+    { cwd: below, env: { ...process.env, CONOTES_HOME: home } },
+    /Ctrl-C/,
   );
   assert.match(
     inside.output,
-    new RegExp(
-      `^CoNotes is serving ${(await realpath(folder)).replaceAll("/", "\\/")}\nOpen http://127\\.0\\.0\\.1:\\d+/w/9b2f7c0e-3d4a-4f6b-8a1c-2e5d7f9a0b11#open=[\\w-]{32}\\n`,
-    ),
+    /^CoNotes is serving ~\/Notes\nOpen http:\/\/127\.0\.0\.1:\d+\/w\/9b2f7c0e-3d4a-4f6b-8a1c-2e5d7f9a0b11#open=[\w-]{32}\nPress Ctrl-C to stop\n/,
   );
-  const help = await runUntil(["--help"], { env: process.env }, /Usage/);
+  const help = await runUntil(
+    ["--help"],
+    { cwd: tmpdir(), env: process.env },
+    /Usage/,
+  );
   assert.match(help.output, /anywhere else it shows your\s+workspaces/);
 });
 
 test("conotes open prints a new single-use link to the running app, or says it is not running", async () => {
   const { web, home } = await workspace();
   const env = { ...process.env, CONOTES_HOME: home };
-  const stopped = await runUntil(["open", "--no-open"], { env }, /never/);
+  const stopped = await runUntil(
+    ["open", "--no-open"],
+    { cwd: home, env },
+    /never/,
+  );
   assert.match(stopped.errors, /CoNotes is not running on this computer/);
   const app = await serveHome({
     port: 0,
@@ -236,7 +247,11 @@ test("conotes open prints a new single-use link to the running app, or says it i
   });
   const links: string[] = [];
   for (const run of [1, 2]) {
-    const opened = await runUntil(["open", "--no-open"], { env }, /\n/);
+    const opened = await runUntil(
+      ["open", "--no-open"],
+      { cwd: home, env },
+      /\n/,
+    );
     const link = /^Open (\S+)\n$/.exec(opened.output)?.[1] ?? "";
     assert.match(
       link,
@@ -250,12 +265,17 @@ test("conotes open prints a new single-use link to the running app, or says it i
   await assert.rejects(localKeyFrom(links[0] ?? ""));
   assert.equal(await localKeyFrom(links[1] ?? ""), key);
   await app.close();
-  const after = await runUntil(["open", "--no-open"], { env }, /never/);
+  const after = await runUntil(
+    ["open", "--no-open"],
+    { cwd: home, env },
+    /never/,
+  );
   assert.match(after.errors, /CoNotes is not running on this computer/);
 });
 
-test("starting conotes while it runs points to the running app instead of failing on the port", async () => {
-  const { web, home } = await workspace();
+test("starting conotes while it runs points to the running app, and hands it the folder to open", async () => {
+  const { web, home: given } = await workspace();
+  const home = await realpath(given);
   const app = await serveHome({
     port: 0,
     webAppFolder: web,
@@ -264,7 +284,7 @@ test("starting conotes while it runs points to the running app instead of failin
   });
   const again = await runUntil(
     ["--port", "0", "--no-open"],
-    { env: { ...process.env, CONOTES_HOME: home } },
+    { cwd: home, env: { ...process.env, CONOTES_HOME: home } },
     /never/,
   );
   assert.match(
@@ -272,6 +292,18 @@ test("starting conotes while it runs points to the running app instead of failin
     /^CoNotes is already running on this computer\nOpen http:\/\/127\.0\.0\.1:\d+\/#open=[\w-]{32}\n$/,
   );
   assert.equal(again.errors, "");
+  const handed = await runUntil(
+    ["serve", join(home, "Notes"), "--no-open"],
+    { cwd: home, env: { ...process.env, CONOTES_HOME: home } },
+    /never/,
+  );
+  const opened = /\/w\/([\w-]{36})#open=[\w-]{32}\n$/.exec(handed.output)?.[1];
+  assert.match(
+    handed.output,
+    /^Opened ~\/Notes in the CoNotes already running on this computer\nOpen http:\/\/127\.0\.0\.1:\d+\/w\/[\w-]{36}#open=[\w-]{32}\n$/,
+  );
+  assert.equal(handed.errors, "");
+  assert.notEqual(await app.runtimeOf(opened ?? ""), null);
   await app.close();
 });
 
@@ -284,7 +316,7 @@ test("a port taken by another program is named, with how to pick another", async
     typeof address === "object" && address !== null ? address.port : 0;
   const taken = await runUntil(
     ["--port", String(port), "--no-open"],
-    { env: { ...process.env, CONOTES_HOME: home } },
+    { cwd: home, env: { ...process.env, CONOTES_HOME: home } },
     /never/,
   );
   assert.equal(
@@ -298,7 +330,7 @@ test("a folder that cannot be served falls back to the home without claiming to 
   const { home } = await workspace();
   const missing = await runUntil(
     ["serve", join(home, "missing"), "--port", "0", "--no-open"],
-    { env: { ...process.env, CONOTES_HOME: home } },
+    { cwd: home, env: { ...process.env, CONOTES_HOME: home } },
     /#open=[\w-]{32}\n/,
   );
   assert.equal(missing.errors, "That folder does not exist\n");
@@ -331,7 +363,7 @@ test("conotes open leaves the browser alone when its output is not a terminal", 
     PATH: `${stubs}:${process.env.PATH ?? ""}`,
     CI: undefined,
   };
-  const piped = await runUntil(["open"], { env }, /never/);
+  const piped = await runUntil(["open"], { cwd: home, env }, /never/);
   assert.match(piped.output, /^Open http:/);
   await new Promise((resolve) => setTimeout(resolve, 300));
   assert.equal(await readFile(opened, "utf8").catch(() => null), null);
@@ -339,9 +371,17 @@ test("conotes open leaves the browser alone when its output is not a terminal", 
 });
 
 test("--version prints the version, and an unknown option points to --help", async () => {
-  const version = await runUntil(["--version"], { env: process.env }, /never/);
+  const version = await runUntil(
+    ["--version"],
+    { cwd: tmpdir(), env: process.env },
+    /never/,
+  );
   assert.match(version.output, /^\d+\.\d+\.\d+\n$/);
-  const unknown = await runUntil(["--verbose"], { env: process.env }, /never/);
+  const unknown = await runUntil(
+    ["--verbose"],
+    { cwd: tmpdir(), env: process.env },
+    /never/,
+  );
   assert.equal(
     unknown.errors,
     "Unknown option '--verbose'. Run conotes --help for the commands.\n",

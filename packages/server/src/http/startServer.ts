@@ -4,7 +4,11 @@ import { resolve } from "node:path";
 import { RateLimit } from "../accounts/rateLimit";
 import { acceptSockets } from "../socket/acceptSockets";
 import type { Connection, WorkspaceSummary } from "../socket/acceptSockets";
-import { localCodeClaimSchema, localKeyMessageSchema } from "@conotes/protocol";
+import {
+  localCodeClaimSchema,
+  localKeyMessageSchema,
+  localLinkRequestSchema,
+} from "@conotes/protocol";
 import type { LaunchCommand } from "@conotes/protocol";
 import { ApiRefusal, readJson, sendJson, sendRefusal } from "./apiMessages";
 import { answerHomeRequest } from "./homeRoutes";
@@ -96,7 +100,9 @@ export async function startServer(options: {
         "This browser has not opened CoNotes on this computer yet.",
       );
     } else if (pathname === "/api/local/link" && request.method === "POST") {
-      sendJson(response, { link: door.openLink(url, "/") });
+      const { workspaceId } = await readJson(request, localLinkRequestSchema);
+      const path = workspaceId === undefined ? "/" : `/w/${workspaceId}`;
+      sendJson(response, { link: door.openLink(url, path) });
     } else {
       await answerHomeRequest(home, request, response, pathname, relist);
     }

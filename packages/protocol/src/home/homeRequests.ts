@@ -89,6 +89,10 @@ export const localCodeRefusalSchema = z.strictObject({
   refused: z.string().min(1).max(500),
 });
 
+export const localLinkRequestSchema = z.strictObject({
+  workspaceId: workspaceIdSchema.optional(),
+});
+
 export const localLinkAnswerSchema = z.strictObject({
   link: z.url({ protocol: /^http$/ }).max(2000),
 });

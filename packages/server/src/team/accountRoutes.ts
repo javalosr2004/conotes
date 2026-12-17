@@ -109,6 +109,7 @@ async function answer(
       if (user === "email-taken") {
         throw new ApiRefusal("conflict", "That email already has an account");
       }
+      await team.ownerSetUp(user);
       respond({ kind: "user", user }, store.accounts.startSession(user.id));
       return;
     }

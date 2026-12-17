@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { chmod, mkdir } from "node:fs/promises";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { readOrCreateSecret } from "../accounts/linkSecret";
 import {
@@ -42,6 +42,7 @@ import {
   workspacesWithJobs,
 } from "./workspaceFolders";
 import type { Team } from "./team";
+import { teamWelcomePage } from "./teamWelcome";
 
 export interface TeamServerOptions {
   dataFolder: string;
@@ -52,6 +53,7 @@ export interface TeamServerOptions {
   trustedProxy?: string | undefined;
   clientIpHeader?: string | undefined;
   publicUrl?: string | undefined;
+  onOwnerSetUp?: ((owner: { name: string; email: string }) => void) | undefined;
   now?: () => number;
   hostOptions?: Omit<
     HostOptions,
@@ -169,6 +171,20 @@ export async function startTeamServer(
       })();
       await makeWorkspaceFolder(store, dataFolder, workspace.id);
       return workspace;
+    },
+    ownerSetUp: async (owner) => {
+      const own = store.workspaces
+        .of(owner.id)
+        .find((workspace) => workspace.private);
+      if (own !== undefined) {
+        await makeWorkspaceFolder(store, dataFolder, own.id);
+        await writeFile(
+          join(workspaceFolder(dataFolder, own.id), "Welcome.md"),
+          teamWelcomePage,
+          { flag: "wx", mode: 0o600 },
+        );
+      }
+      options.onOwnerSetUp?.({ name: owner.name, email: owner.email });
     },
   };
   const setupCode = store.accounts.needsSetup()

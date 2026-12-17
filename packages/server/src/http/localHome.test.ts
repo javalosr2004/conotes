@@ -179,14 +179,25 @@ test("an open code gives the key once, only to this app's page, and expires", as
   );
 });
 
-test("a new link comes only to whoever holds the key", async () => {
-  const { server, key } = await setUp();
-  const asked = (headers: Record<string, string>) =>
-    fetch(`${server.url}/api/local/link`, { method: "POST", headers });
+test("a new link comes only to whoever holds the key, to the home or to one workspace", async () => {
+  const { server, key, garden } = await setUp();
+  const asked = (headers: Record<string, string>, body: unknown = {}) =>
+    fetch(`${server.url}/api/local/link`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
   assert.equal((await asked({})).status, 401);
   const answer = await asked({ "X-CoNotes-Key": key });
   const { link } = localLinkAnswerSchema.parse(await answer.json());
+  assert.match(link, /:\d+\/#open=/);
   assert.equal(await claimLocalKey(link), key);
+  const toGarden = localLinkAnswerSchema.parse(
+    await (
+      await asked({ "X-CoNotes-Key": key }, { workspaceId: garden.id })
+    ).json(),
+  );
+  assert.match(toGarden.link, new RegExp(`/w/${garden.id}#open=`));
 });
 
 test("one local server serves every workspace by id, over the socket and /files", async () => {
