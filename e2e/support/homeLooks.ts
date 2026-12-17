@@ -6,17 +6,18 @@ import { startHome } from "./startHome";
 import type { HomeApp } from "./startHome";
 import { startTeam } from "./startTeam";
 import type { Team } from "./startTeam";
+import { placesLooks } from "./placesLooks";
 import { openContextPage } from "./teamLooks";
 import { newTeamspace, openSwitcher, setUpOwner } from "./teamSteps";
 
-interface Look {
+export interface Look {
   page: Page;
   home: HomeApp;
   browser: Browser;
   team: () => Promise<Team>;
 }
 
-type HomeLook = (look: Look) => Promise<Page>;
+export type HomeLook = (look: Look) => Promise<Page>;
 
 async function firstRun({ page, home }: Look): Promise<Page> {
   for (const name of ["Documents", "Music", "Pictures"]) {
@@ -113,6 +114,7 @@ export const homeLooks: Record<string, HomeLook> = {
     await stranger.getByRole("heading", { name: /from its link/ }).waitFor();
     return stranger;
   },
+  ...placesLooks,
   "home-switcher": async (look) => {
     const page = await withWorkspaces(look);
     await page.getByRole("button", { name: /^Garden/ }).click();

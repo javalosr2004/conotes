@@ -114,6 +114,7 @@ export const fakeAgent: FakeAgent = {
       steps: [{ type: "text", text: digestReply }],
     },
     "Issue 42": { steps: [{ type: "text", text: issueReply }] },
+    "Where are you": { steps: [{ type: "sayWhere" }] },
     "Ask before": fakeScenarios.permission,
     "Look something up": fakeScenarios.toolCalls,
     "Show a picture": {
