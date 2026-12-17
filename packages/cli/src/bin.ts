@@ -132,7 +132,7 @@ async function connectTo(
     `Connected to ${connected.connection.workspaceName} as ${connected.connection.owner}`,
   );
   console.log(`Mirroring it in ${connected.mirror.folder}`);
-  console.log("Remove this computer any time in Settings, Computers");
+  console.log("Remove this computer any time from Computers in the sidebar");
   stopOnSignals(connected.close);
   if ((await connected.ended) === "revoked") {
     console.error("This computer was removed from the workspace");

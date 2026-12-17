@@ -87,7 +87,7 @@ export async function startServer(options: {
     } else if (!door.hasKey(request)) {
       throw new ApiRefusal(
         "signed-out",
-        "Open CoNotes from its link. Run npx conotes open for a new one.",
+        "This browser has not opened CoNotes on this computer yet.",
       );
     } else if (pathname === "/api/local/link" && request.method === "POST") {
       sendJson(response, { link: door.openLink(url, "/") });

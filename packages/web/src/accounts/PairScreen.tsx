@@ -108,7 +108,7 @@ export function PairScreen({
   return (
     <AccountCard
       title={`Connect ${name}?`}
-      lead="Only approve a computer you just ran conotes connect on. It must show this code:"
+      lead="Only approve a computer you just asked to connect. It must show this code:"
     >
       <p className="pair-code">{code}</p>
       <form className="account-form" onSubmit={onSubmit}>
@@ -131,7 +131,7 @@ export function PairScreen({
         <ul className="pair-terms">
           <li>Its agents act as you, with your role on each page.</li>
           <li>It gets the pages you can open, and nothing else.</li>
-          <li>Remove it any time in Settings, Computers.</li>
+          <li>Remove it any time from Computers in the sidebar.</li>
         </ul>
         <FormError message={error} />
         <button
