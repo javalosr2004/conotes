@@ -3,16 +3,23 @@ import { chmod, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { temporaryFolder } from "../testing/runtimeHarness";
-import { changedSettings, loadSettings, saveSettings } from "./runtimeSettings";
+import {
+  ComputerSettings,
+  changedSettings,
+  loadSettings,
+} from "./runtimeSettings";
 
 async function settingsFile(): Promise<{ home: string; path: string }> {
   const home = await temporaryFolder("conotes-settings-home-");
-  const settings = changedSettings(await loadSettings(home), {
-    kind: "agent.enable",
-    agent: "codex",
-    enabled: false,
-  });
-  await saveSettings(home, settings);
+  await (
+    await ComputerSettings.of(home)
+  ).change((settings) =>
+    changedSettings(settings, {
+      kind: "agent.enable",
+      agent: "codex",
+      enabled: false,
+    }),
+  );
   return { home, path: join(home, ".conotes", "runtime.json") };
 }
 

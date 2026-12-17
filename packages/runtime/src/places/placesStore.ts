@@ -1,13 +1,14 @@
 import { join } from "node:path";
 import { placesFileSchema } from "@conotes/protocol";
 import type { PlacesFile } from "@conotes/protocol";
-import { writeOwnerOnly } from "../connect/connections";
-import { readOwnerOnly } from "../settings/jsonFile";
+import { changeOwnerOnly, readOwnerOnly } from "../settings/jsonFile";
 import { conotesHome } from "../settings/runtimeSettings";
 
-export class PlacesStore {
-  private queue: Promise<unknown> = Promise.resolve();
+function noPlaces(): PlacesFile {
+  return { servers: {}, recent: [] };
+}
 
+export class PlacesStore {
   constructor(private readonly home: string) {}
 
   private get path(): string {
@@ -15,30 +16,19 @@ export class PlacesStore {
   }
 
   async read(): Promise<PlacesFile> {
-    return (
-      (await readOwnerOnly(this.path, placesFileSchema)) ?? {
-        servers: {},
-        recent: [],
-      }
-    );
+    return (await readOwnerOnly(this.path, placesFileSchema)) ?? noPlaces();
   }
 
   update<T>(
     change: (file: PlacesFile) => { file: PlacesFile; result: T },
   ): Promise<T> {
-    const run = this.queue.then(async () => {
-      const before = await this.read();
+    return changeOwnerOnly(this.path, placesFileSchema, (current) => {
+      const before = current ?? noPlaces();
       const { file, result } = change(before);
-      if (file !== before) {
-        await writeOwnerOnly(
-          this.home,
-          this.path,
-          placesFileSchema.parse(file),
-        );
-      }
-      return result;
+      return {
+        file: file === before ? null : placesFileSchema.parse(file),
+        result,
+      };
     });
-    this.queue = run.catch(() => undefined);
-    return run;
   }
 }

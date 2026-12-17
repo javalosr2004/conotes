@@ -1,9 +1,8 @@
-import { generateKeyPairSync, randomUUID } from "node:crypto";
-import { chmod, mkdir, rename, writeFile } from "node:fs/promises";
+import { generateKeyPairSync } from "node:crypto";
 import { join } from "node:path";
 import { connectionsFileSchema } from "@conotes/protocol";
 import type { Connection, ConnectionsFile } from "@conotes/protocol";
-import { readOwnerOnly } from "../settings/jsonFile";
+import { changeOwnerOnly, readOwnerOnly } from "../settings/jsonFile";
 import { conotesHome } from "../settings/runtimeSettings";
 
 export interface KeyPair {
@@ -31,42 +30,24 @@ export function newKeyPair(): KeyPair {
   };
 }
 
-export async function writeOwnerOnly(
-  home: string,
-  path: string,
-  value: unknown,
-): Promise<void> {
-  await mkdir(conotesHome(home), { recursive: true, mode: 0o700 });
-  const temporary = `${path}.${randomUUID()}`;
-  await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, {
-    mode: 0o600,
-  });
-  await chmod(temporary, 0o600);
-  await rename(temporary, path);
-}
-
-const writes = new Map<string, Promise<unknown>>();
-
 function changeConnections(
   home: string,
   change: (connections: ConnectionsFile) => ConnectionsFile | null,
 ): Promise<void> {
-  const path = connectionsPath(home);
-  const write = (writes.get(path) ?? Promise.resolve())
-    .catch(() => undefined)
-    .then(async () => {
-      const read = await readOwnerOnly(path, connectionsFileSchema);
-      const changed = change(read ?? {});
-      if (changed !== null) await writeOwnerOnly(home, path, changed);
-    });
-  writes.set(path, write);
-  return write;
+  return changeOwnerOnly(
+    connectionsPath(home),
+    connectionsFileSchema,
+    (read) => ({
+      file: change(read ?? {}),
+      result: undefined,
+    }),
+  );
 }
 
 export async function loadConnections(home: string): Promise<ConnectionsFile> {
-  const path = connectionsPath(home);
-  await writes.get(path)?.catch(() => undefined);
-  return (await readOwnerOnly(path, connectionsFileSchema)) ?? {};
+  return (
+    (await readOwnerOnly(connectionsPath(home), connectionsFileSchema)) ?? {}
+  );
 }
 
 export async function loadConnection(

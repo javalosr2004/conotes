@@ -96,10 +96,7 @@ export class JoinedServers {
         "This computer has not joined that server",
       );
     }
-    await this.options.computer.change((settings) => ({
-      ...settings,
-      servers: { ...settings.servers, [request.server]: request.settings },
-    }));
+    await this.options.computer.changeServer(request.server, request.settings);
   }
 
   async leave(address: string): Promise<void> {

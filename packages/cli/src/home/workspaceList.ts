@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { workspacesFileSchema } from "@conotes/protocol";
 import type { WorkspacesFile } from "@conotes/protocol";
-import { conotesHome, readOwnerOnly, writeOwnerOnly } from "@conotes/runtime";
+import { changeOwnerOnly, conotesHome, readOwnerOnly } from "@conotes/runtime";
 
 export type ListedWorkspace = WorkspacesFile["workspaces"][number];
 
@@ -10,8 +10,6 @@ function listPath(home: string): string {
 }
 
 export class WorkspaceList {
-  private writing: Promise<void> = Promise.resolve();
-
   private constructor(
     private readonly home: string,
     private items: readonly ListedWorkspace[],
@@ -31,25 +29,32 @@ export class WorkspaceList {
   }
 
   remember(workspace: Omit<ListedWorkspace, "openedAt">): Promise<void> {
-    this.items = [
+    return this.change((items) => [
       { ...workspace, openedAt: new Date().toISOString() },
-      ...this.items.filter(
+      ...items.filter(
         (item) => item.id !== workspace.id && item.folder !== workspace.folder,
       ),
-    ];
-    return this.save();
+    ]);
   }
 
   forget(workspaceId: string): Promise<void> {
-    this.items = this.items.filter((item) => item.id !== workspaceId);
-    return this.save();
+    return this.change((items) =>
+      items.filter((item) => item.id !== workspaceId),
+    );
   }
 
-  private save(): Promise<void> {
-    const file: WorkspacesFile = { workspaces: [...this.items] };
-    this.writing = this.writing
-      .catch(() => undefined)
-      .then(() => writeOwnerOnly(this.home, listPath(this.home), file));
-    return this.writing;
+  private async change(
+    update: (items: readonly ListedWorkspace[]) => ListedWorkspace[],
+  ): Promise<void> {
+    this.items = await changeOwnerOnly(
+      listPath(this.home),
+      workspacesFileSchema,
+      (current) => {
+        const file: WorkspacesFile = {
+          workspaces: update(current?.workspaces ?? this.items),
+        };
+        return { file, result: file.workspaces };
+      },
+    );
   }
 }

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { unwatchFile, watchFile } from "node:fs";
 import { hostname } from "node:os";
 import { join, resolve } from "node:path";
 import { runtimeSettingsFileSchema } from "@conotes/protocol";
@@ -8,7 +8,7 @@ import type {
   RuntimeChange,
   RuntimeSettingsFile,
 } from "@conotes/protocol";
-import { readJsonFile } from "./jsonFile";
+import { changeJsonFile, readJsonFile } from "./jsonFile";
 
 export function conotesHome(home: string): string {
   return join(home, ".conotes");
@@ -25,23 +25,8 @@ function computerName(): string {
   return name === "" ? "This computer" : name.slice(0, 200);
 }
 
-export async function saveSettings(
-  home: string,
-  settings: RuntimeSettingsFile,
-): Promise<void> {
-  await mkdir(conotesHome(home), { recursive: true });
-  const temporary = `${settingsPath(home)}.${randomUUID()}`;
-  await writeFile(temporary, `${JSON.stringify(settings, null, 2)}\n`);
-  await rename(temporary, settingsPath(home));
-}
-
-export async function loadSettings(home: string): Promise<RuntimeSettingsFile> {
-  const existing = await readJsonFile(
-    settingsPath(home),
-    runtimeSettingsFileSchema,
-  );
-  if (existing !== null) return existing;
-  const created: RuntimeSettingsFile = {
+function newSettings(): RuntimeSettingsFile {
+  return {
     id: randomUUID(),
     name: computerName(),
     permissionDefault: "ask",
@@ -50,8 +35,17 @@ export async function loadSettings(home: string): Promise<RuntimeSettingsFile> {
     disabled: [],
     custom: [],
   };
-  await saveSettings(home, created);
-  return created;
+}
+
+export async function loadSettings(home: string): Promise<RuntimeSettingsFile> {
+  const path = settingsPath(home);
+  return (
+    (await readJsonFile(path, runtimeSettingsFileSchema)) ??
+    changeJsonFile(path, runtimeSettingsFileSchema, (current) => {
+      const file = current ?? newSettings();
+      return { file, result: file };
+    })
+  );
 }
 
 export function changedSettings(
@@ -93,7 +87,7 @@ export const joinedServerDefaults: JoinedServerSettings = {
 const loaded = new Map<string, Promise<ComputerSettings>>();
 
 export class ComputerSettings {
-  private writing: Promise<void> = Promise.resolve();
+  private queue: Promise<void> = Promise.resolve();
   private readonly listeners = new Set<() => void>();
 
   private constructor(
@@ -128,19 +122,74 @@ export class ComputerSettings {
   change(
     update: (settings: RuntimeSettingsFile) => RuntimeSettingsFile,
   ): Promise<void> {
-    this.settings = update(this.settings);
-    const saved = this.settings;
-    this.writing = this.writing
-      .catch(() => undefined)
-      .then(() => saveSettings(this.home, saved));
-    for (const listener of [...this.listeners]) listener();
-    return this.writing;
+    return this.inOrder(async () => {
+      this.adopt(
+        await changeJsonFile(
+          settingsPath(this.home),
+          runtimeSettingsFileSchema,
+          (current) => {
+            const file = update(current ?? this.settings);
+            return { file, result: file };
+          },
+        ),
+      );
+    });
+  }
+
+  changeServer(
+    server: string,
+    change: Partial<JoinedServerSettings>,
+  ): Promise<void> {
+    return this.change((settings) => ({
+      ...settings,
+      servers: {
+        ...settings.servers,
+        [server]: {
+          ...(settings.servers[server] ?? joinedServerDefaults),
+          ...change,
+        },
+      },
+    }));
   }
 
   onChange(listener: () => void): () => void {
     this.listeners.add(listener);
+    if (this.listeners.size === 1) {
+      watchFile(
+        settingsPath(this.home),
+        { interval: 500, persistent: false },
+        this.fileChanged,
+      );
+    }
     return () => {
       this.listeners.delete(listener);
+      if (this.listeners.size === 0) {
+        unwatchFile(settingsPath(this.home), this.fileChanged);
+      }
     };
+  }
+
+  private readonly fileChanged = (): void => {
+    this.inOrder(async () => {
+      const read = await readJsonFile(
+        settingsPath(this.home),
+        runtimeSettingsFileSchema,
+      );
+      if (read !== null) this.adopt(read);
+    }).catch((error: unknown) => {
+      console.error("Kept the settings this computer had", error);
+    });
+  };
+
+  private inOrder(run: () => Promise<void>): Promise<void> {
+    const next = this.queue.catch(() => undefined).then(run);
+    this.queue = next;
+    return next;
+  }
+
+  private adopt(settings: RuntimeSettingsFile): void {
+    if (JSON.stringify(settings) === JSON.stringify(this.settings)) return;
+    this.settings = settings;
+    for (const listener of [...this.listeners]) listener();
   }
 }
