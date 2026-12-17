@@ -66,11 +66,17 @@ test("a new page from the Pages header gets an icon that follows its file", asyn
 
   await step("an icon set in the file on disk shows up live", async () => {
     const text = await readFile(file, "utf8");
-    await writeFile(file, text.replace("icon: 🌱", "icon: 🍅"));
+    await writeFile(
+      file,
+      `${text.replace("icon: 🌱", "icon: 🍅")}\n[Seed swap](Seed%20swap.md)\n`,
+    );
     const shown = emojiIn(page, "Seed swap");
     await expect(shown.tree).toHaveText("🍅");
     await expect(shown.tab).toHaveText("🍅");
     await expect(shown.page).toHaveText("🍅");
+    await expect(
+      page.locator(".page-view:not([hidden]) .page-chip"),
+    ).toHaveAttribute("data-icon", "🍅");
   });
 
   await step("a typed emoji is checked, and Remove clears it", async () => {
