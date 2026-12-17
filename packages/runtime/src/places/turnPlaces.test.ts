@@ -9,6 +9,7 @@ import type { FakeAgent } from "../agents/fake/fakeAgentCommand";
 import { RuntimeHarness, temporaryFolder } from "../testing/runtimeHarness";
 import { PlacesStore } from "./placesStore";
 import { changePlaces } from "./resolvePlaces";
+import { stickPlaces } from "./turnPlaces";
 
 const workspaceId = "9b2f7c0e-3d4a-4f6b-8a1c-2e5d7f9a0b11";
 const page = "0f8e1d2c-3b4a-4c5d-8e6f-7a8b9c0d1e2f";
@@ -305,4 +306,36 @@ test("a turn that cannot read places.json tells the server a fixed message, neve
     kind: "failed",
     error: "This computer could not read where its agents work",
   });
+});
+
+test("places.json keeps the 500 chats used most recently", async () => {
+  const home = await temporaryFolder("conotes-chats-");
+  const store = new PlacesStore(home);
+  const places = { store, server: "https://team.example", workspaceId };
+  await store.update((file) => ({
+    file: changePlaces(file, {
+      ...places,
+      chatId: null,
+      pages: [],
+      change: {
+        kind: "default",
+        level: "workspace",
+        places: [folder(join(home, "code"))],
+      },
+    }).file,
+    result: null,
+  }));
+  const chats = Array.from({ length: 501 }, () => randomUUID());
+  const first = chats[0] ?? "";
+  for (const chatId of chats.slice(0, 500)) {
+    await stickPlaces(places, chatId, []);
+  }
+  await stickPlaces(places, first, []);
+  await stickPlaces(places, chats[500] ?? "", []);
+  const kept = Object.keys(
+    (await store.read()).servers[places.server]?.[workspaceId]?.chats ?? {},
+  );
+  assert.equal(kept.length, 500);
+  assert.ok(kept.includes(first));
+  assert.ok(!kept.includes(chats[1] ?? ""));
 });

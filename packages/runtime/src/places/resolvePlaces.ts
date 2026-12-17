@@ -24,6 +24,7 @@ interface PlacesAt extends PlacesScope {
 }
 
 const recentLimit = 10;
+const chatLimit = 500;
 
 export function workspacePlaces(
   file: PlacesFile,
@@ -72,6 +73,15 @@ export function withList(
   return list === null ? rest : { ...rest, [key]: list };
 }
 
+export function withChat(
+  chats: Readonly<Record<string, Place[]>>,
+  chatId: string,
+  list: Place[] | null,
+): Record<string, Place[]> {
+  const entries = Object.entries(withList(chats, chatId, list));
+  return Object.fromEntries(entries.slice(-chatLimit));
+}
+
 function hasDefault(places: WorkspacePlaces): boolean {
   return (
     places.workspace !== undefined ||
@@ -89,7 +99,7 @@ function changed(
     if (at.chatId === null) return places;
     return {
       ...places,
-      chats: withList(places.chats, at.chatId, change.places),
+      chats: withChat(places.chats, at.chatId, change.places),
     };
   }
   const page = at.pages[0];

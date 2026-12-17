@@ -5,7 +5,12 @@ import type { PersonMirrors } from "../mirror/personMirrors";
 import { Explained } from "../sentErrors";
 import type { FolderWatcher } from "../watch/watchFolder";
 import type { PlacesStore } from "./placesStore";
-import { resolvePlaces, withList, workspacePlaces } from "./resolvePlaces";
+import {
+  resolvePlaces,
+  withChat,
+  withList,
+  workspacePlaces,
+} from "./resolvePlaces";
 import type { PlacesScope } from "./resolvePlaces";
 
 export interface RuntimePlaces extends PlacesScope {
@@ -26,12 +31,13 @@ export async function stickPlaces(
   return places.store.update((file) => {
     const workspace = workspacePlaces(file, places);
     const resolved = resolvePlaces(workspace, chatId, pages);
-    if (resolved.from === "chat" || resolved.from === "none") {
+    const latest = Object.keys(workspace.chats).at(-1) === chatId;
+    if (resolved.from === "none" || (resolved.from === "chat" && latest)) {
       return { file, result: resolved.places };
     }
     const kept = {
       ...workspace,
-      chats: { ...workspace.chats, [chatId]: resolved.places },
+      chats: withChat(workspace.chats, chatId, resolved.places),
     };
     return {
       file: {
