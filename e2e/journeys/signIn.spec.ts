@@ -87,6 +87,19 @@ test("a turn waits for sign-in on this computer, the person signs in from the we
       await expect(signInPanel(page)).toContainText(
         "Encrypted in this browser for this computer",
       );
+      const code = signInPanel(page).getByLabel("Code");
+      const masking = (): Promise<string> =>
+        code.evaluate((input) =>
+          getComputedStyle(input).getPropertyValue("-webkit-text-security"),
+        );
+      await expect(code).toHaveAttribute("type", "text");
+      await expect.poll(masking).toBe("disc");
+      const show = signInPanel(page).getByRole("button", { name: "Show" });
+      await show.click();
+      await expect(show).toHaveAttribute("aria-pressed", "true");
+      await expect.poll(masking).toBe("none");
+      await show.click();
+      await expect.poll(masking).toBe("disc");
       await expectAccessible(page);
     },
   );
