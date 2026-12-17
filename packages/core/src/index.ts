@@ -74,6 +74,7 @@ export {
   mentionIdOf,
   mentionKey,
   mentionMarkdown,
+  mentionRange,
   mentionTarget,
   mentionsInDoc,
   mentionsInText,

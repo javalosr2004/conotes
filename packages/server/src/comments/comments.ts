@@ -2,6 +2,7 @@ import type {
   AgentTarget,
   ClientMessage,
   Thread,
+  ThreadPlace,
   ThreadView,
   TurnInput,
 } from "@conotes/protocol";
@@ -12,7 +13,13 @@ import { now } from "../chats/chatBook";
 import type { LivePage } from "../sync/livePage";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
-import { anchorAt, canCommentAs, findAnchor, findText } from "@conotes/core";
+import {
+  anchorAt,
+  canCommentAs,
+  findAnchor,
+  findText,
+  mentionRange,
+} from "@conotes/core";
 import { turnRoleAt } from "../agents/agentContext";
 import type { AgentContext, RunningTurn } from "../agents/agentContext";
 import type { Range } from "@conotes/core";
@@ -38,10 +45,15 @@ export type CommentNoticed = (
 ) => Promise<void>;
 
 export interface AgentInbox {
-  check: (listener: Subscriber, target: AgentTarget) => void;
-  send: (
+  chatFor: (
     listener: Subscriber,
     target: AgentTarget,
+    thread: ThreadPlace,
+    body: string,
+  ) => Promise<string>;
+  send: (
+    listener: Subscriber,
+    chatId: string,
     comment: CommentToAgent,
   ) => Promise<void>;
 }
@@ -237,6 +249,44 @@ export class Comments {
     return action.threadId;
   }
 
+  async mentionThread(
+    pageId: string,
+    mentionId: string,
+    author: Comment["author"],
+    body: string,
+  ): Promise<{ threadId: string; commentId: string } | null> {
+    const comment: Comment = {
+      id: randomUUID(),
+      author,
+      body,
+      createdAt: now(),
+    };
+    const thread = await this.change(pageId, (threads, page) => {
+      const range = mentionRange(page.doc, mentionId);
+      if (range === null) return Promise.resolve(null);
+      const around = threads.find((item) => {
+        const at = item.resolved ? null : this.viewOf(page, item).range;
+        return at != null && at.from <= range.from && range.to <= at.to;
+      });
+      if (around !== undefined) {
+        around.comments.push(comment);
+        return Promise.resolve(around);
+      }
+      const created: Thread = {
+        id: randomUUID(),
+        anchor: anchorAt(page.doc, range),
+        resolved: false,
+        comments: [comment],
+      };
+      this.known(page).set(created.id, range);
+      threads.push(created);
+      return Promise.resolve(created);
+    });
+    return thread === null
+      ? null
+      : { threadId: thread.id, commentId: comment.id };
+  }
+
   private async pageOfThread(threadId: string): Promise<string> {
     for (const pageId of await threadPageIds(this.context.state)) {
       const threads = await readThreads(this.context.state, pageId);
@@ -259,7 +309,15 @@ export class Comments {
     message: Of<"comment.create"> | Of<"comment.reply">,
     place: (threads: Thread[], page: LivePage, comment: Comment) => Thread,
   ): Promise<void> {
-    if (message.toAgent !== null) this.inbox.check(listener, message.toAgent);
+    const chatId =
+      message.toAgent === null
+        ? null
+        : await this.inbox.chatFor(
+            listener,
+            message.toAgent,
+            { pageId: message.pageId, threadId: message.threadId },
+            message.body,
+          );
     const turnId = randomUUID();
     const comment: Comment = {
       id: message.commentId,
@@ -270,12 +328,10 @@ export class Comments {
       },
       body: message.body,
       createdAt: now(),
-      ...(message.toAgent === null
-        ? {}
-        : { sentTo: { chatId: message.toAgent.chatId, turnId } }),
+      ...(chatId === null ? {} : { sentTo: { chatId, turnId } }),
     };
     const sent: { turnId: string | null; fresh: boolean } = {
-      turnId: message.toAgent === null ? null : turnId,
+      turnId: chatId === null ? null : turnId,
       fresh: true,
     };
     const thread = await this.change(message.pageId, (threads, page) => {
@@ -292,8 +348,8 @@ export class Comments {
       sent.fresh = false;
       return Promise.resolve(known);
     });
-    if (sent.turnId !== null && message.toAgent !== null) {
-      await this.inbox.send(listener, message.toAgent, {
+    if (sent.turnId !== null && chatId !== null) {
+      await this.inbox.send(listener, chatId, {
         pageId: message.pageId,
         threadId: message.threadId,
         commentId: message.commentId,

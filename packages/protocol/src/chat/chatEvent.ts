@@ -2,7 +2,9 @@ import { z } from "zod";
 import {
   agentIdSchema,
   itemIdSchema,
+  pageIdSchema,
   runtimeIdSchema,
+  threadIdSchema,
   timestampSchema,
   turnIdSchema,
   userIdSchema,
@@ -102,6 +104,11 @@ export const runtimeTurnEventSchema = z.discriminatedUnion("type", [
   pageShownBody,
 ]);
 
+export const threadPlaceSchema = z.strictObject({
+  pageId: pageIdSchema,
+  threadId: threadIdSchema,
+});
+
 export const savedChatEventSchemas = [
   z.strictObject({
     type: z.literal("chat.created"),
@@ -109,6 +116,7 @@ export const savedChatEventSchemas = [
     title: chatTitleSchema,
     owner: userIdSchema,
     agent: agentChoiceSchema,
+    thread: threadPlaceSchema.optional(),
   }),
   z.strictObject({
     type: z.literal("chat.renamed"),
@@ -241,6 +249,7 @@ export const chatEventSchema = z.discriminatedUnion("type", [
 ]);
 
 export type SavedChatEvent = z.infer<typeof savedChatEventSchema>;
+export type ThreadPlace = z.infer<typeof threadPlaceSchema>;
 export type LiveChatEvent = z.infer<typeof liveChatEventSchema>;
 export type ChatEvent = z.infer<typeof chatEventSchema>;
 export type RuntimeTurnEvent = z.infer<typeof runtimeTurnEventSchema>;

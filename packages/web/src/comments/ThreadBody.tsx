@@ -53,6 +53,39 @@ function SentTo({ chatId }: { chatId: string }): ReactElement {
   );
 }
 
+function ThreadChats({ threadId }: { threadId: string }): ReactElement | null {
+  const workspace = useWorkspace();
+  const chats = useAgents((state) => state.chats);
+  const runtimes = useAgents((state) => state.runtimes);
+  const here = [...chats.values()].filter(
+    (chat) => chat.thread?.threadId === threadId,
+  );
+  if (here.length === 0) return null;
+  return (
+    <div className="thread-chats">
+      {here.map((chat) => (
+        <button
+          key={chat.id}
+          type="button"
+          className="sent-to"
+          onClick={() => {
+            workspace.side.update((panel) => showChat(panel, chat.id));
+          }}
+        >
+          <Icon name="chat" />
+          <span className="sent-to-label">
+            Open as chat
+            {here.length > 1 && ` · ${agentName(runtimes, chat.agent)}`}
+          </span>
+          {(chat.status === "running" || chat.status === "asking") && (
+            <WorkingDots />
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function CommentView({ comment }: { comment: Comment }): ReactElement {
   const { author } = comment;
   return (
@@ -155,6 +188,7 @@ export function ThreadBody({
           />
         ))}
       </ol>
+      <ThreadChats threadId={threadId} />
       {thread !== undefined && !resolved && canComment && (
         <CommentForm
           label="Reply"

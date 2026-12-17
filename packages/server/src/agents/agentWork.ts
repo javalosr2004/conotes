@@ -1,11 +1,10 @@
 import { chatTitleFrom } from "@conotes/core";
-import type { AgentTarget, ClientMessage } from "@conotes/protocol";
+import type { ClientMessage } from "@conotes/protocol";
 import type { Step } from "prosemirror-transform";
 import { ChatBook, now, untitledChat } from "../chats/chatBook";
 import { Comments } from "../comments/comments";
 import { commentTool } from "../comments/commentTool";
 import type { MirrorFeed, MirrorOwner } from "../mirror/mirrorFeed";
-import type { CommentToAgent } from "../comments/comments";
 import type { Author, LivePage } from "../sync/livePage";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
@@ -26,6 +25,7 @@ import { TurnUndo } from "./undoTurn";
 import { turnInputOf } from "./turnInput";
 import { Inbox } from "../inbox/inbox";
 import { Mentions } from "../mentions/mentions";
+import { ThreadChats } from "../mentions/threadChats";
 import { PlacesRelay } from "./placesRelay";
 import type { Clock } from "../jobs/clock";
 import { isJobRequest, Jobs } from "../jobs/jobs";
@@ -95,6 +95,7 @@ export class AgentWork {
 
   private readonly context: AgentContext;
   private readonly chats: ChatBook;
+  private readonly threadChats: ThreadChats;
 
   private readonly feed: MirrorFeed;
   private readonly people: PersonMirrors;
@@ -111,6 +112,7 @@ export class AgentWork {
         this.inboxes.changed(owner);
       },
     );
+    this.threadChats = new ThreadChats(this.chats);
     this.runtimes = new Runtimes(
       base.tabs,
       base.isMember,
@@ -124,11 +126,24 @@ export class AgentWork {
     this.comments = new Comments(
       context,
       {
-        check: (listener, target) => {
-          this.checkTarget(listener, target);
+        chatFor: (listener, target, thread, body) => {
+          this.mayStartTurns(listener.userId);
+          this.runtimes.mayUse(listener.userId, target.agent.runtimeId);
+          return this.threadChats.open(
+            thread,
+            listener.userId,
+            target.agent,
+            chatTitleFrom(body) ?? untitledChat,
+          );
         },
-        send: (listener, target, comment) =>
-          this.commentToAgent(listener, target, comment),
+        send: (listener, chatId, comment) =>
+          this.turns.queue(chatId, comment.turnId, listener.userId, {
+            kind: "comment",
+            pageId: comment.pageId,
+            threadId: comment.threadId,
+            commentId: comment.commentId,
+            text: comment.body,
+          }),
       },
       (pageId, thread, comment, turn) =>
         this.mentions.commented(pageId, thread, comment, turn),
@@ -153,6 +168,9 @@ export class AgentWork {
       turnOf: (turnId) => this.turns.running.get(turnId) ?? null,
       handoffRefusal: (runtimeId, chain) =>
         this.turns.handoffs.refusal(runtimeId, chain),
+      threadChats: this.threadChats,
+      mentionThread: (pageId, mentionId, author, body) =>
+        this.comments.mentionThread(pageId, mentionId, author, body),
       queue: (chatId, turnId, startedBy, trigger) =>
         this.turns.queue(chatId, turnId, startedBy, trigger),
       replyInThread: async (turn, threadId, body) => {
@@ -454,37 +472,6 @@ export class AgentWork {
       },
       title !== undefined,
     );
-  }
-
-  private checkTarget(listener: Subscriber, target: AgentTarget): void {
-    this.mayStartTurns(listener.userId);
-    if (target.kind === "chat" || this.chats.has(target.chatId)) {
-      this.chats.ownedBy(target.chatId, listener.userId);
-    } else {
-      this.runtimes.mayUse(listener.userId, target.agent.runtimeId);
-    }
-  }
-
-  private async commentToAgent(
-    listener: Subscriber,
-    target: AgentTarget,
-    comment: CommentToAgent,
-  ): Promise<void> {
-    if (target.kind === "new") {
-      await this.createChat(
-        listener,
-        target.chatId,
-        target.agent,
-        chatTitleFrom(comment.body) ?? undefined,
-      );
-    }
-    await this.turns.queue(target.chatId, comment.turnId, listener.userId, {
-      kind: "comment",
-      pageId: comment.pageId,
-      threadId: comment.threadId,
-      commentId: comment.commentId,
-      text: comment.body,
-    });
   }
 
   private chatsMoved(userId: string): void {

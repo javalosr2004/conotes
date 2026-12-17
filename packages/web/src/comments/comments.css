@@ -220,6 +220,12 @@
   cursor: pointer;
 }
 
+.thread-chats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .sent-to-label {
   overflow: hidden;
   text-overflow: ellipsis;

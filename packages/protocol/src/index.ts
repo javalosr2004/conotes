@@ -75,6 +75,7 @@ export {
   type SavedChatEvent,
   type StepKind,
   type StopReason,
+  type ThreadPlace,
 } from "./chat/chatEvent";
 export {
   chatContextSchema,

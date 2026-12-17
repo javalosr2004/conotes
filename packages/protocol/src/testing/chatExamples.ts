@@ -51,6 +51,14 @@ export const savedEvents = [
     owner: "ana",
     agent: agentChoice,
   },
+  {
+    type: "chat.created",
+    at: ids.at,
+    title: "Tighten the dates",
+    owner: "ana",
+    agent: agentChoice,
+    thread: { pageId: ids.page, threadId: ids.thread },
+  },
   { type: "chat.renamed", at: ids.at, title: "Q2 planning" },
   {
     type: "chat.agentChosen",

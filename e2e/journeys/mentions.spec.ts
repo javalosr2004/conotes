@@ -240,14 +240,28 @@ test("a page mention of an agent starts it on the page", async ({
     ).toHaveText("@Fake agent");
   });
 
-  await step("the agent starts a chat about the page", async () => {
-    await page.keyboard.type("say hello");
-    await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await step(
+    "the agent's conversation opens in a thread on the mention",
+    async () => {
+      await page.keyboard.type("say hello");
+      await page
+        .getByRole("button", { name: /^Comment on .@Fake agent/ })
+        .click();
+      const openAsChat = page.getByRole("button", { name: /^Open as chat/ });
+      await expect(openAsChat).toBeVisible();
+      await expect(
+        thread(page).locator(".comment-body", { hasText: "@Fake agent" }),
+      ).toBeVisible();
+      await expectAccessible(page);
+      await openAsChat.click();
+      await expect(
+        chatPanel(page).getByText("Here is a streamed reply."),
+      ).toBeVisible();
+    },
+  );
+
+  await step("the chat list leaves thread chats out", async () => {
     await chatPanel(page).getByRole("button", { name: "All chats" }).click();
-    await expect(
-      chatPanel(page)
-        .getByRole("list", { name: "Chats" })
-        .getByRole("listitem"),
-    ).toHaveCount(1);
+    await expect(chatPanel(page).getByText("No chats yet.")).toBeVisible();
   });
 });

@@ -86,7 +86,7 @@ test("only a computer's owner sees it and starts turns on it", async () => {
       commentId: randomUUID(),
       anchor: { quote: "Ship it.", before: "", after: "" },
       body: "Do this",
-      toAgent: { kind: "new", chatId: randomUUID(), agent: onAlices },
+      toAgent: { agent: onAlices },
     }),
     "Only the computer's owner can use its agents",
   );

@@ -28,6 +28,7 @@ export function emptyChat(chatId: string): ChatState {
     owner: null,
     agent: null,
     createdAt: null,
+    thread: null,
     turns: [],
   };
 }
@@ -358,6 +359,7 @@ export function reduceChat(state: ChatState, event: ChatEvent): ChatState {
       owner: event.owner,
       agent: event.agent,
       createdAt: event.at,
+      thread: event.thread ?? null,
     };
   }
   if (event.type === "chat.renamed") return { ...state, title: event.title };

@@ -60,7 +60,7 @@ testExamples("chat, comment and computer client message", clientMessageSchema, {
       type: "comment.reply",
       commentId: ids.comment,
       body: "Hi",
-      toAgent: { kind: "new", chatId: ids.chat },
+      toAgent: { kind: "new", agent: agentChoice },
     },
     { ...comment, type: "comment.reply", commentId: ids.comment, body: "Hi" },
     { ...comment, type: "thread.resolve" },

@@ -155,6 +155,14 @@ export function mentionsInDoc(doc: Node): Mention[] {
   return mentionSpans(doc).map((span) => span.mention);
 }
 
+export function mentionRange(
+  doc: Node,
+  id: string,
+): { from: number; to: number } | null {
+  const span = mentionSpans(doc).find((item) => item.mention.id === id);
+  return span === undefined ? null : { from: span.from, to: span.to };
+}
+
 export function keepMentionIds(
   before: Node,
   after: Node,

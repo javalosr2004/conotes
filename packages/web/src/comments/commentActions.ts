@@ -12,12 +12,9 @@ import type {
 export function agentTarget(workspace: Workspace): AgentTarget | null {
   const chatId = workspace.side.get().chatId;
   const agents = workspace.agents.state.get();
-  if (chatId !== null && agents.chats.has(chatId)) {
-    return { kind: "chat", chatId };
-  }
-  const agent = defaultChoice(agents);
-  if (agent === null) return null;
-  return { kind: "new", chatId: crypto.randomUUID(), agent };
+  const open = chatId === null ? undefined : agents.chats.get(chatId);
+  const agent = open?.agent ?? defaultChoice(agents);
+  return agent === null ? null : { agent };
 }
 
 function updateComments(
@@ -62,10 +59,6 @@ function post(
     ...comments,
     pending: [...comments.pending, pending],
   }));
-  const target = pending.toAgent;
-  if (target?.kind === "new") {
-    workspace.side.update((panel) => ({ ...panel, chatId: target.chatId }));
-  }
   sendPending(workspace, session, pending);
 }
 

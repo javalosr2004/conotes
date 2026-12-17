@@ -3,6 +3,7 @@ import type {
   PermissionOption,
   StepKind,
   StopReason,
+  ThreadPlace,
   TurnTrigger,
 } from "@conotes/protocol";
 
@@ -103,5 +104,6 @@ export interface ChatState {
   readonly owner: string | null;
   readonly agent: AgentChoice | null;
   readonly createdAt: string | null;
+  readonly thread: ThreadPlace | null;
   readonly turns: readonly TurnState[];
 }

@@ -133,7 +133,6 @@ test("a comment sent to an agent before any session exists starts a chat", async
   const server = await serveAgents(place, { commenter: gated });
   const tab = await Tab.open(server);
   const pageId = await tab.subscribe("Roadmap.md");
-  const chatId = randomUUID();
   const threadId = randomUUID();
   const commentId = randomUUID();
   const create = {
@@ -144,8 +143,6 @@ test("a comment sent to an agent before any session exists starts a chat", async
     anchor: { quote: "Ship the editor.", before: "Q1\n", after: "" },
     body: "Is this still the plan?\nIt looks old.",
     toAgent: {
-      kind: "new",
-      chatId,
       agent: { runtimeId: server.runtime.id, agent: "commenter" },
     },
   } as const;
@@ -155,7 +152,8 @@ test("a comment sent to an agent before any session exists starts a chat", async
     (message) => message.thread.id === threadId,
   );
   const sentTo = created.thread.comments[0]?.sentTo;
-  assert.equal(sentTo?.chatId, chatId);
+  assert.ok(sentTo !== undefined);
+  const { chatId } = sentTo;
   assert.ok(created.thread.range !== null);
   const summary = await tab.wait(
     "chat.changed",
@@ -212,7 +210,6 @@ test("a comment sent again after its chat could not be saved starts its turn", a
   const chats = join(place.folder, ".conotes", "chats");
   await rm(chats, { recursive: true, force: true });
   await writeFile(chats, "in the way\n");
-  const chatId = randomUUID();
   const create = {
     type: "comment.create",
     pageId,
@@ -221,8 +218,6 @@ test("a comment sent again after its chat could not be saved starts its turn", a
     anchor: { quote: "Ship the editor.", before: "Q1\n", after: "" },
     body: "Tighten this line",
     toAgent: {
-      kind: "new",
-      chatId,
       agent: { runtimeId: server.runtime.id, agent: "commenter" },
     },
   } as const;
@@ -232,9 +227,9 @@ test("a comment sent again after its chat could not be saved starts its turn", a
   tab.send(create);
   const summary = await tab.wait(
     "chat.changed",
-    (message) => message.chat.id === chatId,
+    (message) => message.chat.title === "Tighten this line",
   );
-  assert.equal(summary.chat.title, "Tighten this line");
+  const chatId = summary.chat.id;
   tab.send({ type: "chat.open", chatId });
   await tab.wait("chat.opened", (message) => message.chatId === chatId);
   const turn = await tab.until(

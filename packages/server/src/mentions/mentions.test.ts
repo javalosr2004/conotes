@@ -196,11 +196,7 @@ test("a comment sent to an agent that also mentions it starts one turn", async (
     commentId: randomUUID(),
     anchor: { quote: "Plan", before: "", after: "" },
     body: `${mentionMarkdown("other", agent("other"))} look`,
-    toAgent: {
-      kind: "new",
-      chatId: randomUUID(),
-      agent: { runtimeId: "ana-computer", agent: "other" },
-    },
+    toAgent: { agent: { runtimeId: "ana-computer", agent: "other" } },
   });
   await runtime.waitFor("turn.start");
   await host.idle();

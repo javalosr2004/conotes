@@ -16,6 +16,21 @@ async function askOnce(page: Page, text: string, reply: RegExp): Promise<void> {
   await panel(page).getByText(reply).first().waitFor();
 }
 
+async function mentionOnPage(page: Page): Promise<void> {
+  const editor = page.locator(".page-view:not([hidden]) .conotes-prose");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("@Fake");
+  await page.getByRole("listbox", { name: "Mention" }).waitFor();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("say hello");
+  await page
+    .getByRole("button", { name: /open comment. Show the next one/ })
+    .click();
+  await page.getByRole("button", { name: /^Open as chat/ }).waitFor();
+}
+
 export const mentionLooks: Record<string, (page: Page) => Promise<void>> = {
   inbox: async (page) => {
     await askOnce(page, "Ask before editing", /Allow/);
@@ -30,6 +45,15 @@ export const mentionLooks: Record<string, (page: Page) => Promise<void>> = {
     await page.keyboard.press("Enter");
     await page.keyboard.type("@");
     await page.getByRole("listbox", { name: "Mention" }).waitFor();
+  },
+  "thread-chat": mentionOnPage,
+  "chat-list": async (page) => {
+    await askOnce(page, "Say hello", /Here is a streamed reply/);
+    await page.getByRole("button", { name: "Close chat" }).click();
+    await mentionOnPage(page);
+    await page.getByRole("button", { name: "Chat", exact: true }).click();
+    await panel(page).getByRole("button", { name: "All chats" }).click();
+    await panel(page).getByRole("list", { name: "Chats" }).waitFor();
   },
   "comment-mention": async (page) => {
     await selectText(page, "Ship the editor.");
