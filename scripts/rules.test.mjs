@@ -18,9 +18,11 @@ test("finds CSS comments but not comment markers inside strings", () => {
   assert.deepEqual(cssCommentLines(text), [2, 4]);
 });
 
-test("allows Markdown only for the two documents and fixtures", () => {
+test("allows Markdown only for the three documents and fixtures", () => {
   assert.equal(markdownAllowed("ARCHITECTURE.md"), true);
   assert.equal(markdownAllowed("HANDOFF.md"), true);
+  assert.equal(markdownAllowed("README.md"), true);
+  assert.equal(markdownAllowed("packages/cli/README.md"), false);
   assert.equal(markdownAllowed("e2e/fixtures/team/Welcome.md"), true);
   assert.equal(markdownAllowed("bench/fixtures/long.md"), true);
   assert.equal(markdownAllowed("packages/core/NOTES.md"), false);
@@ -29,7 +31,6 @@ test("allows Markdown only for the two documents and fixtures", () => {
 
 test("treats Markdown extensions case-insensitively, including .markdown and .mdx", () => {
   const paths = [
-    "README.md",
     "AGENTS.md",
     "NOTES.MD",
     "Readme.MD",

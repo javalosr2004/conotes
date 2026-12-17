@@ -591,7 +591,7 @@ A file near its limit is split by responsibility, not by line count.
 
 - No comments in `.ts`, `.tsx`, `.js`, `.mjs` or `.css` files. Names, types and tests carry the meaning. ESLint enforces it for code, and `scripts/rules.mjs` for CSS.
 - The one allowed comment is a bare `eslint-disable-next-line <rule>`, with no explanation.
-- The only Markdown files are `ARCHITECTURE.md`, `HANDOFF.md`, and workspace content under `e2e/fixtures/` and `bench/fixtures/`. `scripts/rules.mjs` enforces it, with the file size limits.
+- The only Markdown files are `ARCHITECTURE.md`, `HANDOFF.md`, the user-facing `README.md`, and workspace content under `e2e/fixtures/` and `bench/fixtures/`. `scripts/rules.mjs` enforces it, with the file size limits.
 
 **TypeScript.**
 
@@ -696,9 +696,10 @@ Each phase ends when its exit check passes in `pnpm check` and `pnpm e2e`.
 - **Scope:** jobs on a schedule, webhooks as turn events, and turns that wait for an offline runtime.
 - **Exit:** a scheduled job runs on a shared always-on runtime and its chat shows the run.
 
-**Later: the website**
+**The website**
 
-- **conotes.dev** becomes the project's site once the phases above are solid: a static site on Cloudflare Pages or GitHub Pages, since the domain is on Cloudflare, plus a matching README.
+- **conotes.dev** is the static page in `site/`: plain HTML and CSS with no build, served by Cloudflare Pages or GitHub Pages from that folder. It leads with the animated logo and `npx conotes`, then the other ways in.
+- `README.md` says the same for GitHub and npm. The CLI build copies it into the package, and it holds no reasoning or design notes.
 - Sign-in and managed space may come to the site later. Keep the static site separate from the app so adding them later is a new service, not a rewrite.
 
 Inside a phase, work splits along packages: editor, web, server, runtime and accounts. Each package builds against `protocol` and the fakes, not against each other.

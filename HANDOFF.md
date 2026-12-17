@@ -196,7 +196,7 @@ These are in the old code. Catch them in review and in design. They describe pro
 - Run `pnpm check` before saying a change works, and `pnpm e2e` before merging.
 - Run `pnpm look <path>` before saying UI is done, and look at the screenshots at 390, 1024 and 1440 wide.
 - Evidence from every browser run is saved under `.verify/<run>/`.
-- No comments and no new Markdown files. Put reasoning in the commit message.
+- No comments and no new Markdown files; `README.md` is for users only. Put reasoning in the commit message.
 - `ARCHITECTURE.md` fixes boundaries, formats and invariants. Its names, numbers and mechanisms are starting points, so question them when the code says otherwise.
 - The agent catalog is `runtime/src/agents/catalog.ts`.
 
@@ -208,15 +208,11 @@ These are in the old code. Catch them in review and in design. They describe pro
 - Hosting open: Render documents no client-address header, so its limits are keyed on Render's proxy address; that Fly and Railway overwrite a client-sent `Fly-Client-IP`/`X-Real-IP` and that Fly passes WebSockets need a real deploy to confirm; Railway's volume, setup code, `CONOTES_CLIENT_IP_HEADER=X-Real-IP` and `CONOTES_PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}` need a dashboard template; Fly and Render cannot set `CONOTES_PUBLIC_URL` from their hostname variables; deploy docs live only in `--help`.
 - The accounts security review's findings are fixed and verified: one rule decides every delivery, write, comment and undo by the actor's current role on each page it touches.
 - Phase 3 step 3 (remote runtimes: pairing, mirrors, roles for remote agents, Settings → Computers, sign-in from the web) is merged. Open: terminal-only sign-ins (Claude Code's `/login`) still need a terminal on that computer, though waiting turns retry and never hang; Sign in appears only after an agent first reports auth_required; env-var API-key methods are not handled; nothing yet triggers fetching a file over 20 MB; hand edits in a mirror are attributed to the runtime, not the owner; non-text uploads cannot be undone; sharing a computer is refused.
+- The conotes.dev page is in `site/` and the README is written; neither is published yet.
 - The full `pnpm e2e` passes 10 runs in a row after fixing caret mapping, the runtime's own writes being read back by its watcher, and mirrors briefly seeing new pages as gone.
 
-## Next step: phase 3
+## Next steps
 
-1. **Contract first.** Write the phase 3 `protocol` messages and the store schema, and commit them: accounts, sessions, first-run setup, members, invitations, share links, grants, pairing and remote runtime messages, and mirror sync. Packages then build against them in parallel.
-2. **Accounts.** The SQLite store, sign-in, sessions, first-run setup with its one-time code, members, invitations, share links and roles, enforced on the server, with their web screens.
-   - Done: `pnpm check` passes with 553 tests and `pnpm e2e` with 55 journeys, 2 of them `@team`.
-   - Open after it: favorites are per workspace, not per person; guests see folder names above their page; no public-origin option for the setup link; opening a share link while signed in replaces the session with a guest one; Back does not switch workspaces.
-   - Known flakes to fix: `WorkspaceHost.close()` does not wait for client messages still being handled, so an undo's history write can land after close (`ENOTEMPTY` in `agentUndo.test.ts`); "two chats writing a page at the same moment" is rarely refused with `later-edits` under heavy load; a writer that renames over a page between `replaceUnchanged`'s identity check and its rename is lost.
-3. **Remote runtimes.** Pairing, `conotes connect`, mirrors that catch up after being offline, and sign-in from the web with keys encrypted in the browser. Roles apply to agents.
-4. **Hosting.** `conotes backup`, the Docker image, the Caddy compose file and the one-click templates.
-5. Exit as listed under phase 3 in `ARCHITECTURE.md`.
+1. **Publish.** Publish `conotes` to npm as `0.1.0-beta.N` for testers, then `0.1.0`. Push the repository and make it public, since the site and README link to it.
+2. **Deploy the site.** Point Cloudflare Pages at `site/` with no build command, on conotes.dev.
+3. **Open work:** an OS sandbox per person for members' agents, the swap-a-link race between check and use, a CLI for custom agents, and the hosting checks that need a real deploy.

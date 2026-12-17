@@ -5,4 +5,5 @@ dist/
 *.tsbuildinfo
 .claude/worktrees/
 .conotes/
+packages/cli/README.md
 .DS_Store

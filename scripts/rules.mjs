@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const allowedMarkdown = ["ARCHITECTURE.md", "HANDOFF.md"];
+const allowedMarkdown = ["ARCHITECTURE.md", "HANDOFF.md", "README.md"];
 const markdownContentFolders = ["e2e/fixtures/", "bench/fixtures/"];
 const markdownExtensions = [".md", ".markdown", ".mdx"];
 const implementationExtensions = [".ts", ".tsx", ".js", ".mjs"];

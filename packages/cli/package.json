@@ -4,6 +4,13 @@
   "license": "AGPL-3.0-only",
   "description": "A writing app where people and their own agents work on the same Markdown pages live",
   "type": "module",
+  "homepage": "https://conotes.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/javalosr2004/conotes.git",
+    "directory": "packages/cli"
+  },
+  "bugs": "https://github.com/javalosr2004/conotes/issues",
   "bin": {
     "conotes": "./dist/conotes.mjs"
   },
