@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { ReactElement } from "react";
 import type { Session } from "@conotes/protocol";
 import { AccountCard } from "../accounts/AccountCard";
@@ -14,8 +21,11 @@ import { openBrowserSocket } from "../connection/browserSocket";
 import type { SocketClient } from "../connection/socketClient";
 import { Home } from "../home/Home";
 import { PlacesPage } from "../places/PlacesPage";
-import { Connected } from "./Connected";
 import { Starting } from "./Starting";
+
+const Connected = lazy(() =>
+  import("./Connected").then((module) => ({ default: module.Connected })),
+);
 
 type Boot =
   | { kind: "loading" }
@@ -204,37 +214,39 @@ export function Start(): ReactElement {
     );
   }
   return (
-    <Connected
-      key={client.clientId}
-      client={client}
-      session={session}
-      onEnded={() => {
-        if (session.kind === "local") forgetLocalKey();
-        readSession().then(
-          (next) => {
-            show(
-              next,
-              next?.kind === "signed-out" ? endedNotice(session) : null,
-            );
-          },
-          () => undefined,
-        );
-      }}
-      onHome={() => {
-        window.history.pushState(null, "", "/");
-        show(session, null);
-      }}
-      onSignOut={() => {
-        client.close();
-        void fetch("/api/sign-out", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: "{}",
-        }).finally(() => {
-          window.history.replaceState(null, "", "/");
-          load("You signed out.");
-        });
-      }}
-    />
+    <Suspense fallback={<Starting />}>
+      <Connected
+        key={client.clientId}
+        client={client}
+        session={session}
+        onEnded={() => {
+          if (session.kind === "local") forgetLocalKey();
+          readSession().then(
+            (next) => {
+              show(
+                next,
+                next?.kind === "signed-out" ? endedNotice(session) : null,
+              );
+            },
+            () => undefined,
+          );
+        }}
+        onHome={() => {
+          window.history.pushState(null, "", "/");
+          show(session, null);
+        }}
+        onSignOut={() => {
+          client.close();
+          void fetch("/api/sign-out", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{}",
+          }).finally(() => {
+            window.history.replaceState(null, "", "/");
+            load("You signed out.");
+          });
+        }}
+      />
+    </Suspense>
   );
 }
