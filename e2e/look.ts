@@ -85,11 +85,17 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   ...jobStates,
   ...signInStates,
   linked: async (page) => {
-    const garden = page.url();
-    await page.goto(new URL("Reading%20list", garden).href);
+    await page.goto(new URL("Reading%20list", page.url()).href);
     await linkFromReadingList(page);
-    await page.goto(garden);
-    const linked = page.getByRole("region", { name: "Linked from" });
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("combobox", { name: "Search pages" }).fill("garden");
+    await page
+      .getByRole("option")
+      .filter({ has: page.locator("strong", { hasText: /^Garden$/ }) })
+      .click();
+    const linked = page
+      .locator(".page-view:not([hidden])")
+      .getByRole("region", { name: "Linked from" });
     await linked.getByRole("button").waitFor();
     await linked.evaluate((element) => {
       element.scrollIntoView({ block: "center" });
