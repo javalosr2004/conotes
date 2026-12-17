@@ -1,0 +1,91 @@
+import { lstat, realpath } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { stateFolderName } from "@conotes/core";
+import { expandsInShell, workspacePath } from "./toolCalls";
+import type { ToolState } from "./toolCalls";
+
+export interface Roots {
+  workspace: string;
+  places: readonly string[];
+  conotes: string;
+}
+
+export interface Found {
+  root: string;
+  place: boolean;
+  rel: string;
+  real: string;
+}
+
+export async function realOf(path: string): Promise<string | null> {
+  const rest: string[] = [];
+  let probe = path;
+  for (;;) {
+    const real = await realpath(probe).catch(() => null);
+    if (real !== null) return join(real, ...rest);
+    if ((await lstat(probe).catch(() => null)) !== null) return null;
+    const parent = dirname(probe);
+    if (parent === probe) return null;
+    rest.unshift(basename(probe));
+    probe = parent;
+  }
+}
+
+export function within(root: string, path: string): string | null {
+  const rel = relative(root, path);
+  return rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)
+    ? null
+    : rel;
+}
+
+export function hasDotSegment(path: string): boolean {
+  return path.split(/[\\/]/).some((part) => part.startsWith("."));
+}
+
+function hasStateSegment(rel: string): boolean {
+  return rel
+    .split(/[\\/]/)
+    .some((part) => part.normalize("NFC").toLowerCase() === stateFolderName);
+}
+
+export async function rootOf(
+  roots: Roots,
+  path: string,
+): Promise<Found | null> {
+  if (expandsInShell(path) || !isAbsolute(path)) return null;
+  const real = await realOf(path);
+  if (real === null) return null;
+  const conotes = (await realOf(roots.conotes)) ?? roots.conotes;
+  const all = [roots.workspace, ...roots.places];
+  for (const [index, root] of all.entries()) {
+    const realRoot = await realpath(root).catch(() => null);
+    const rel = realRoot === null ? null : within(realRoot, real);
+    if (rel === null) continue;
+    const place = index > 0;
+    if (!place && rel === "") continue;
+    if (place && (within(conotes, real) !== null || hasStateSegment(rel))) {
+      continue;
+    }
+    return { root, place, rel: rel.split(sep).join("/"), real };
+  }
+  return null;
+}
+
+export function hidden(found: Found, path: string): boolean {
+  return (
+    hasDotSegment(found.rel) ||
+    hasDotSegment(workspacePath(found.root, path) ?? "")
+  );
+}
+
+export async function allInside(
+  tool: ToolState,
+  roots: Roots,
+): Promise<boolean> {
+  if (tool.overflow || tool.named.length === 0) return false;
+  for (const path of tool.named) {
+    const found = await rootOf(roots, path);
+    if (found === null || hidden(found, path)) return false;
+  }
+  return true;
+}

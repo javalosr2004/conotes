@@ -16,7 +16,11 @@ import { AgentProblems } from "./agents/agentProblems";
 import type { AgentOptions, ResolvedAgent } from "./agents/agentStates";
 import { catalog as defaultCatalog } from "./agents/catalog";
 import type { CatalogAgent } from "./agents/catalog";
-import { ComputerSettings, changedSettings } from "./settings/runtimeSettings";
+import {
+  ComputerSettings,
+  changedSettings,
+  conotesHome,
+} from "./settings/runtimeSettings";
 import { localKeyPair } from "./settings/runtimeKey";
 import { ConotesMcp } from "./tools/conotesMcp";
 import type { ToolBridge } from "./tools/toolBridge";
@@ -26,7 +30,7 @@ import { promptText, systemPrompt } from "./turns/turnPrompt";
 import { TurnRun } from "./turns/turnRun";
 import { deliverToTurn } from "./turns/turnMessages";
 import { placesShownFor } from "./places/placesAnswers";
-import { forgetChatPlaces, turnPlaces, whereNote } from "./places/turnPlaces";
+import { forgetChatPlaces, turnPlace, whereNote } from "./places/turnPlaces";
 import type { RuntimePlaces, SessionWhere } from "./places/turnPlaces";
 import type { Mirror } from "./mirror/mirror";
 import { withMirror } from "./mirror/personMirrors";
@@ -55,14 +59,6 @@ export interface RuntimeOptions {
   signInTimeoutMs?: number;
   signInRetryMs?: number;
   places?: RuntimePlaces;
-}
-
-interface Place {
-  folder: string;
-  watcher: FolderWatcher | null;
-  mirror: string | undefined;
-  where: SessionWhere;
-  places: string[];
 }
 
 interface ChatSession {
@@ -328,30 +324,18 @@ export class Runtime {
     await this.computer.change((settings) => changedSettings(settings, change));
   }
 
-  private async placeOf(message: TurnStart): Promise<Place> {
-    const { mirror } = message;
-    if (mirror !== undefined && this.options.people === undefined) {
-      throw new Error("This computer keeps no mirrors for other people");
-    }
-    const opened =
-      mirror === undefined ? null : await this.options.people?.open(mirror);
-    const folder = opened?.folder ?? this.options.folder;
-    const allowed = mirror === undefined || this.allowed().membersUnlimited;
-    return {
-      folder,
-      watcher: opened ?? this.watcher,
-      mirror,
-      ...(await turnPlaces(
-        allowed ? this.options.places : undefined,
-        message,
-        folder,
-      )),
-    };
-  }
-
   private async runTurn(message: TurnStart): Promise<void> {
     const { chatId, turnId } = message;
-    const place = await this.placeOf(message).catch((error: unknown) => {
+    const place = await turnPlace(
+      {
+        folder: this.options.folder,
+        watcher: this.watcher,
+        people: this.options.people,
+        places: this.options.places,
+        unlimited: () => this.allowed().membersUnlimited,
+      },
+      message,
+    ).catch((error: unknown) => {
       this.options.send({
         v: 1,
         chatId,
@@ -369,6 +353,7 @@ export class Runtime {
       mirror: place.mirror,
       confined: place.mirror !== undefined && !this.allowed().membersUnlimited,
       places: place.places,
+      conotes: conotesHome(this.options.home),
       send: (sent) => {
         this.options.send(withMirror(sent, place.mirror));
       },

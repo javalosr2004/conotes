@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import {
   RequestError,
   type RequestPermissionRequest,
@@ -18,15 +18,15 @@ import type {
 } from "@conotes/protocol";
 import type { SessionHandler } from "../agents/agentHost";
 import {
+  absoluteIn,
   editTargetOf,
-  inPlaces,
-  staysInside,
   sourcesOf,
   startTool,
   updateTool,
-  workspacePath,
 } from "./toolCalls";
 import type { TextDiff, ToolState } from "./toolCalls";
+import { allInside, rootOf } from "./pathRoots";
+import type { Found, Roots } from "./pathRoots";
 import { answerOnSharedComputer, checkSharedFile } from "./sharedGuard";
 import { writesState } from "./stateWrites";
 import type { FolderWatcher } from "../watch/watchFolder";
@@ -45,6 +45,7 @@ export interface TurnContext {
   mirror: string | undefined;
   confined: boolean;
   places: readonly string[];
+  conotes: string;
   send: (message: RuntimeToServerMessage) => void;
   permissionDefault: () => PermissionDefault;
   runtimeWrote: FolderWatcher["runtimeWrote"];
@@ -116,15 +117,8 @@ export class TurnRun {
         this.update(update);
       },
       permission: (request) => this.permission(request),
-      readFile: async (path) => {
-        if (inPlaces(this.context.folder, this.context.places, path)) {
-          return readFile(path, "utf8");
-        }
-        if (this.context.confined) {
-          await checkSharedFile(this.folder, this.relative(path), false);
-        }
-        return readFile(this.absolute(path), "utf8");
-      },
+      readFile: async (path) =>
+        readFile((await this.located(path, false)).real, "utf8"),
       writeFile: (path, content) => this.writeFile(path, content),
       toolInput: (message) => {
         this.drafts.raw(message);
@@ -258,22 +252,17 @@ export class TurnRun {
       (option) => option.kind === "allow_once",
     );
     if (this.context.confined) {
-      return answerOnSharedComputer(
-        tool,
-        request,
-        this.context.folder,
-        (event) => {
-          this.event(event);
-        },
-      );
+      return answerOnSharedComputer(tool, request, this.roots(), (event) => {
+        this.event(event);
+      });
     }
     const policy = this.context.permissionDefault();
-    const insideWorkspace =
-      workspaceKinds.has(tool.kind) && staysInside(tool, this.context.places);
     if (
       allowOnce !== undefined &&
       (policy === "allow-all" ||
-        (policy === "allow-workspace-changes" && insideWorkspace))
+        (policy === "allow-workspace-changes" &&
+          workspaceKinds.has(tool.kind) &&
+          (await allInside(tool, this.roots()))))
     ) {
       return { outcome: { outcome: "selected", optionId: allowOnce.optionId } };
     }
@@ -394,19 +383,24 @@ export class TurnRun {
     });
   }
 
-  private absolute(path: string): string {
-    return join(this.context.folder, this.relative(path));
+  private roots(): Roots {
+    const { folder, confined, places, conotes } = this.context;
+    return { workspace: folder, places: confined ? [] : places, conotes };
   }
 
-  private relative(path: string): string {
-    const inside = workspacePath(this.context.folder, path);
-    if (inside === null) {
+  private async located(path: string, writing: boolean): Promise<Found> {
+    const absolute = absoluteIn(this.context.folder, path);
+    if (this.context.confined) {
+      return checkSharedFile(this.roots(), absolute, writing);
+    }
+    const found = await rootOf(this.roots(), absolute);
+    if (found === null) {
       throw RequestError.invalidParams(
         { path },
         "The path is outside the workspace",
       );
     }
-    return inside;
+    return found;
   }
 
   private async namesState(paths: readonly string[]): Promise<boolean> {
@@ -417,23 +411,21 @@ export class TurnRun {
   }
 
   private async writeFile(path: string, content: string): Promise<void> {
-    if (inPlaces(this.context.folder, this.context.places, path)) {
-      await writeFile(path, content);
+    const found = await this.located(path, true);
+    if (found.place) {
+      await writeFile(found.real, content);
       return;
     }
     const editId = this.latestEdit;
-    const inside = this.relative(path);
-    if (this.context.confined) {
-      await checkSharedFile(this.folder, inside, true);
-    }
+    const inside = found.rel;
     if (await writesState(this.context.folder, inside)) {
       throw RequestError.invalidParams({ path: inside }, stateRefusal);
     }
     const result = this.resultOf(inside, editId);
-    await mkdir(dirname(this.absolute(inside)), { recursive: true });
+    await mkdir(dirname(found.real), { recursive: true });
     const { version, ...before } = await this.context.writing(async () => {
       const known = this.context.runtimeWrote(inside, content);
-      await writeFile(this.absolute(inside), content);
+      await writeFile(found.real, content);
       return known;
     });
     this.context.send({

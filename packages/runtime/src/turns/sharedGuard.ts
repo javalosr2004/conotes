@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { realpath } from "node:fs/promises";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { isAbsolute } from "node:path";
 import {
   RequestError,
   type RequestPermissionRequest,
   type RequestPermissionResponse,
 } from "@agentclientprotocol/sdk";
 import type { RuntimeTurnEvent } from "@conotes/protocol";
+import { hidden, rootOf } from "./pathRoots";
+import type { Found, Roots } from "./pathRoots";
 import { expandsInShell } from "./toolCalls";
 import type { ToolState } from "./toolCalls";
 
@@ -14,48 +15,38 @@ const fileKinds = new Set(["read", "edit", "delete", "move"]);
 const writeKinds = new Set(["edit", "delete", "move"]);
 
 const refusedPrefix = "Not allowed on a shared computer: ";
-const sharedOutside = `${refusedPrefix}files outside your workspace`;
+const outsideFiles = "files outside your workspace";
+const sharedOutside = `${refusedPrefix}${outsideFiles}`;
 const hiddenWrites = "changing hidden files or agent settings";
 const sharedHidden = `${refusedPrefix}${hiddenWrites}`;
 
-function isHidden(path: string): boolean {
-  return path.split("/").some((part) => part.startsWith("."));
-}
-
-async function realInside(folder: string, path: string): Promise<boolean> {
-  const root = await realpath(folder);
-  let existing = resolve(folder, path);
-  for (;;) {
-    const real = await realpath(existing).catch(() => null);
-    if (real !== null) {
-      const inside = relative(root, real);
-      return !inside.startsWith("..") && !isAbsolute(inside);
-    }
-    const parent = dirname(existing);
-    if (parent === existing) return false;
-    existing = parent;
-  }
-}
-
 export async function checkSharedFile(
-  folder: string,
-  inside: string,
+  roots: Roots,
+  path: string,
   writing: boolean,
-): Promise<void> {
-  if (writing && isHidden(inside)) {
-    throw RequestError.invalidParams({ path: inside }, sharedHidden);
+): Promise<Found> {
+  const found = await rootOf(roots, path);
+  if (found === null) {
+    throw RequestError.invalidParams({ path }, sharedOutside);
   }
-  if (!(await realInside(folder, inside))) {
-    throw RequestError.invalidParams({ path: inside }, sharedOutside);
+  if (writing && hidden(found, path)) {
+    throw RequestError.invalidParams({ path }, sharedHidden);
   }
+  return found;
 }
 
-async function allInside(folder: string, tool: ToolState): Promise<boolean> {
-  if (tool.outside) return false;
-  for (const path of tool.paths) {
-    if (!(await realInside(folder, path))) return false;
+async function pathsRefusal(
+  tool: ToolState,
+  roots: Roots,
+  writing: boolean,
+): Promise<string | null> {
+  if (tool.overflow) return outsideFiles;
+  for (const path of tool.named) {
+    const found = await rootOf(roots, path);
+    if (found === null) return outsideFiles;
+    if (writing && hidden(found, path)) return hiddenWrites;
   }
-  return true;
+  return null;
 }
 
 function isGrep(tool: ToolState): boolean {
@@ -75,26 +66,19 @@ function patternEscapes(tool: ToolState): boolean {
 
 export async function sharedRefusal(
   tool: ToolState,
-  folder: string,
+  roots: Roots,
 ): Promise<string | null> {
   if (tool.kind === "execute") return "running commands";
   if (tool.kind === "fetch") return "using the network";
   if (tool.kind === "switch_mode") return "changing the agent's mode";
   if (fileKinds.has(tool.kind)) {
-    if (tool.paths.length === 0 && !tool.outside) {
-      return "files it does not name";
-    }
-    if (writeKinds.has(tool.kind) && tool.paths.some(isHidden)) {
-      return hiddenWrites;
-    }
-    return (await allInside(folder, tool))
-      ? null
-      : "files outside your workspace";
+    if (tool.named.length === 0) return "files it does not name";
+    return pathsRefusal(tool, roots, writeKinds.has(tool.kind));
   }
   if (tool.kind === "search") {
-    return !patternEscapes(tool) && (await allInside(folder, tool))
-      ? null
-      : "files outside your workspace";
+    return patternEscapes(tool)
+      ? outsideFiles
+      : pathsRefusal(tool, roots, false);
   }
   if (tool.kind === "other") {
     return tool.conotes === null ? "tools other than CoNotes" : null;
@@ -105,10 +89,10 @@ export async function sharedRefusal(
 export async function answerOnSharedComputer(
   tool: ToolState,
   request: RequestPermissionRequest,
-  folder: string,
+  roots: Roots,
   event: (event: RuntimeTurnEvent) => void,
 ): Promise<RequestPermissionResponse> {
-  const refused = await sharedRefusal(tool, folder);
+  const refused = await sharedRefusal(tool, roots);
   const allow = request.options.find((option) => option.kind === "allow_once");
   if (refused === null && allow !== undefined) {
     return { outcome: { outcome: "selected", optionId: allow.optionId } };

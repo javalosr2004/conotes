@@ -30,7 +30,7 @@ function refusal(
       title: "Tool",
       ...call,
     }),
-    folder,
+    { workspace: folder, places: [], conotes: join(folder, ".conotes") },
   );
 }
 

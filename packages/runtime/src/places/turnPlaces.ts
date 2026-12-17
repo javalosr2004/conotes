@@ -1,6 +1,8 @@
 import { stat } from "node:fs/promises";
 import { basename } from "node:path";
 import type { Place } from "@conotes/protocol";
+import type { PersonMirrors } from "../mirror/personMirrors";
+import type { FolderWatcher } from "../watch/watchFolder";
 import type { PlacesStore } from "./placesStore";
 import { resolvePlaces, withList, workspacePlaces } from "./resolvePlaces";
 import type { PlacesScope } from "./resolvePlaces";
@@ -118,16 +120,46 @@ export function whereNote(where: SessionWhere, workspace: string): string {
   ].join("");
 }
 
-export async function turnPlaces(
-  places: RuntimePlaces | undefined,
-  turn: { chatId: string; pages?: string[] | undefined },
-  folder: string,
-): Promise<{ where: SessionWhere; places: string[] }> {
+export interface TurnPlace {
+  folder: string;
+  watcher: FolderWatcher | null;
+  mirror: string | undefined;
+  where: SessionWhere;
+  places: string[];
+}
+
+export interface TurnComputer {
+  folder: string;
+  watcher: FolderWatcher | null;
+  people: PersonMirrors | undefined;
+  places: RuntimePlaces | undefined;
+  unlimited: () => boolean;
+}
+
+export async function turnPlace(
+  computer: TurnComputer,
+  turn: {
+    chatId: string;
+    mirror?: string | undefined;
+    pages?: string[] | undefined;
+  },
+): Promise<TurnPlace> {
+  const { mirror } = turn;
+  if (mirror !== undefined && computer.people === undefined) {
+    throw new Error("This computer keeps no mirrors for other people");
+  }
+  const opened =
+    mirror === undefined ? null : await computer.people?.open(mirror);
+  const folder = opened?.folder ?? computer.folder;
+  const allowed = mirror === undefined || computer.unlimited();
   const chosen =
-    places === undefined
+    !allowed || computer.places === undefined
       ? []
-      : await stickPlaces(places, turn.chatId, turn.pages ?? []);
+      : await stickPlaces(computer.places, turn.chatId, turn.pages ?? []);
   return {
+    folder,
+    watcher: opened ?? computer.watcher,
+    mirror,
     where: await whereOf(chosen, folder),
     places: chosen.map((place) => place.path),
   };
