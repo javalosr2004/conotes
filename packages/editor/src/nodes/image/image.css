@@ -1,13 +1,5 @@
-.conotes-prose .image {
-  display: inline-block;
-  max-width: 100%;
-  vertical-align: bottom;
-  border-radius: 6px;
-}
-
 .conotes-prose .image.is-wide {
   display: block;
-  width: fit-content;
   margin: 4px 0;
 }
 
@@ -16,10 +8,12 @@
 }
 
 .conotes-prose .image img {
-  display: block;
+  display: inline-block;
   max-width: 100%;
   max-height: 70vh;
+  vertical-align: bottom;
   border-radius: 6px;
+  object-fit: contain;
 }
 
 .conotes-prose .image:is([data-state="loading"], [data-state="failed"]) img,
@@ -85,7 +79,7 @@
   content: "Image unavailable";
 }
 
-.conotes-prose .image.ProseMirror-selectednode {
+.conotes-prose .image.ProseMirror-selectednode :is(img, iframe) {
   outline: 2px solid var(--soft);
   outline-offset: 2px;
 }
