@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -132,4 +132,23 @@ test("conotes computer refuses servers it has not joined and unknown values", as
   assert.match(wrongValue.errors, /conotes computer permissions/);
   assert.equal(notAddress.code, 1);
   assert.match(notAddress.errors, /nowhere is not a server address/);
+});
+
+test("conotes computer writes nothing when there is nothing to change", async () => {
+  const home = await mkdtemp(join(tmpdir(), "conotes-computer-empty-"));
+  after(() => rm(home, { recursive: true, force: true }));
+  const [listed, ...outcomes] = await Promise.all([
+    conotes(home),
+    conotes(home, "bogus"),
+    conotes(home, "share", server, "on"),
+  ]);
+  assert.equal(listed.code, 0);
+  assert.match(listed.out, /has not joined a team server/);
+  assert.deepEqual(
+    outcomes.map((outcome) => outcome.code),
+    [1, 1],
+  );
+  await assert.rejects(stat(join(home, ".conotes", "runtime.json")), {
+    code: "ENOENT",
+  });
 });

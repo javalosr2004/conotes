@@ -100,7 +100,6 @@ export async function computerCommand(
   args: readonly string[],
   yes: boolean,
 ): Promise<"done" | "declined" | "usage"> {
-  const computer = await ComputerSettings.of(home);
   const [setting, address, value, ...extra] = args;
   if (setting === undefined) {
     const joined = Object.entries(await loadConnections(home));
@@ -108,7 +107,9 @@ export async function computerCommand(
       console.log(
         "This computer has not joined a team server. Join one with: conotes connect <server address>",
       );
+      return "done";
     }
+    const computer = await ComputerSettings.of(home);
     for (const [server, connection] of joined) {
       console.log(
         summary(server, connection.workspaceName, computer.allowedFor(server)),
@@ -122,6 +123,7 @@ export async function computerCommand(
       : changeFrom(setting, value);
   if (address === undefined || change === null) return "usage";
   const { server, workspaceName } = await joinedServer(home, address);
+  const computer = await ComputerSettings.of(home);
   const unlimiting =
     change.membersUnlimited === true &&
     !computer.allowedFor(server).membersUnlimited;

@@ -4,7 +4,6 @@ import {
   link,
   mkdir,
   open,
-  readFile,
   rename,
   unlink,
   writeFile,
@@ -14,6 +13,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { z } from "zod";
 
 const lockWaitMs = 10_000;
+const staleLockMs = 2 * lockWaitMs;
 
 function codeOf(error: unknown): unknown {
   return error instanceof Error && "code" in error ? error.code : undefined;
@@ -65,9 +65,7 @@ async function write(
 }
 
 function running(pid: number): boolean {
-  if (!Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid) {
-    return false;
-  }
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
     return true;
@@ -76,30 +74,39 @@ function running(pid: number): boolean {
   }
 }
 
-async function readLock(lock: string): Promise<string | null> {
-  return readFile(lock, "utf8").catch((error: unknown) => {
+async function heldLock(
+  lock: string,
+): Promise<{ content: string; stale: boolean } | null> {
+  const handle = await open(lock, "r").catch((error: unknown) => {
     if (codeOf(error) === "ENOENT") return null;
     throw error;
   });
-}
-
-async function breakStaleLock(lock: string, stale: string): Promise<void> {
-  const moved = `${lock}.${randomUUID()}`;
+  if (handle === null) return null;
   try {
-    await rename(lock, moved);
-  } catch (error) {
-    if (codeOf(error) === "ENOENT") return;
-    throw error;
+    const content = await handle.readFile("utf8");
+    const age = Date.now() - (await handle.stat()).mtimeMs;
+    const pid = Number.parseInt(content, 10);
+    return { content, stale: age > staleLockMs || !running(pid) };
+  } finally {
+    await handle.close();
   }
-  if ((await readLock(moved)) !== stale) {
-    await link(moved, lock).catch(() => undefined);
-  }
-  await unlink(moved);
 }
 
-async function takeLock(lock: string, mine: string): Promise<boolean> {
+async function removeIfStill(lock: string, content: string): Promise<void> {
+  const held = await heldLock(lock);
+  if (held?.content !== content) return;
+  await unlink(lock).catch((error: unknown) => {
+    if (codeOf(error) !== "ENOENT") throw error;
+  });
+}
+
+function lockContent(): string {
+  return `${String(process.pid)} ${randomUUID()}\n`;
+}
+
+async function takeLock(lock: string, content: string): Promise<boolean> {
   const offer = `${lock}.${randomUUID()}`;
-  await writeFile(offer, mine, { mode: 0o600 });
+  await writeFile(offer, content, { mode: 0o600 });
   try {
     await link(offer, lock);
     return true;
@@ -111,29 +118,37 @@ async function takeLock(lock: string, mine: string): Promise<boolean> {
   }
 }
 
+async function breakStaleLock(lock: string, stale: string): Promise<void> {
+  const breaker = `${lock}.break`;
+  const mine = lockContent();
+  if (!(await takeLock(breaker, mine))) {
+    const held = await heldLock(breaker);
+    if (held?.stale === true) await removeIfStill(breaker, held.content);
+    return;
+  }
+  try {
+    await removeIfStill(lock, stale);
+  } finally {
+    await removeIfStill(breaker, mine);
+  }
+}
+
 async function lockFile(path: string): Promise<() => Promise<void>> {
   const lock = `${path}.lock`;
-  const mine = `${String(process.pid)} ${randomUUID()}\n`;
+  const mine = lockContent();
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const deadline = Date.now() + lockWaitMs;
   while (!(await takeLock(lock, mine))) {
-    const held = await readLock(lock);
-    if (held === null) continue;
-    const pid = Number.parseInt(held, 10);
-    if (!running(pid)) {
-      await breakStaleLock(lock, held);
-      continue;
-    }
-    if (Date.now() > deadline) {
+    const held = await heldLock(lock);
+    if (held?.stale === true) await breakStaleLock(lock, held.content);
+    else if (Date.now() > deadline) {
       throw new Error(
-        `Could not change ${path}: process ${String(pid)} kept it locked`,
+        `Could not change ${path}: another process kept ${lock} locked`,
       );
     }
-    await sleep(5 + Math.random() * 20);
+    await sleep(2 + Math.random() * 10);
   }
-  return async () => {
-    if ((await readLock(lock)) === mine) await unlink(lock);
-  };
+  return () => removeIfStill(lock, mine);
 }
 
 const queues = new Map<string, Promise<unknown>>();
