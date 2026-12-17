@@ -88,7 +88,8 @@ What each behavior achieves for the person must hold, such as streaming that nev
 - **Live SVG drawing.** Repair the partial SVG, morph it into a sandboxed frame so existing elements update in place and new ones fade in, and size the frame from the `viewBox` as soon as it arrives.
 - **Charts** draw bars and lines from `{ type, title, unit, data: [{ label, value }] }`. They have compact axis labels, wrap long labels to two lines, scale for negative values, and have a **View data** list. While streaming, the last, possibly incomplete data point is left out.
 - **Optimistic comments.** A new comment, reply or resolve shows at once as pending. When the server's version arrives, the pending copy disappears. On failure the item stays with **Retry** and **Dismiss**.
-- **Comments beside their text.** Cards sit at the height of their anchor and push down to avoid overlap. Detached comments go last, with their quote. Below about 1200 px wide they move into a sheet.
+- **Comments in the page.** A thread opens as a card beside its text when the margin can hold it; otherwise it opens in the page flow right after the block it is about, phones included, and never covers other text. New comments are written in that card at the selection. A count in the page header steps through open threads, and margin markers show on wide screens. The side panel is Chat only.
+- **Cmd/Ctrl+A** widens in steps: the block's text, then the whole table or code block when inside one, then the page.
 - **Menus.**
   - Arrow keys, Home and End move between items, skipping disabled ones. Enter and Space choose. Escape closes and returns focus. Tab closes.
   - The menu flips above or below to fit and stays on screen.
