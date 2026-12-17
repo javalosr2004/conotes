@@ -50,7 +50,11 @@ export function PickList<T extends PickItem>({
   onPick: (item: T) => void;
 }): ReactElement {
   const list = useRef<HTMLDivElement | null>(null);
-  const highlight = useSlidingHighlight(list, active, "[role='option']");
+  const highlight = useSlidingHighlight(
+    list,
+    items.length === 0 ? -1 : active,
+    "[role='option']",
+  );
 
   useEffect(() => {
     const options = list.current?.querySelectorAll("[role='option']");
@@ -71,8 +75,11 @@ export function PickList<T extends PickItem>({
         event.preventDefault();
       }}
     >
-      <div className="menu-highlight" style={highlight} aria-hidden="true" />
-      {items.length === 0 && <p className="menu-empty">{empty}</p>}
+      {items.length === 0 ? (
+        <p className="menu-empty">{empty}</p>
+      ) : (
+        <div className="menu-highlight" style={highlight} aria-hidden="true" />
+      )}
       {items.map((item, index) => (
         <div
           key={item.id}

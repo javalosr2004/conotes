@@ -58,11 +58,6 @@
   width: 224px;
 }
 
-.menu-empty {
-  padding: 8px 10px;
-  color: var(--muted);
-}
-
 @media (max-width: 759px) {
   .button.tool-button.icon {
     width: 40px;

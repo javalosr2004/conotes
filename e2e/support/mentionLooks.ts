@@ -19,7 +19,7 @@ async function askOnce(page: Page, text: string, reply: RegExp): Promise<void> {
 export const mentionLooks: Record<string, (page: Page) => Promise<void>> = {
   inbox: async (page) => {
     await askOnce(page, "Ask before editing", /Allow/);
-    await page.getByRole("button", { name: "Chat", exact: true }).click();
+    await page.getByRole("button", { name: "Close chat" }).click();
     await page.getByRole("button", { name: /^Inbox/ }).click();
     await page.getByRole("menu").waitFor();
   },

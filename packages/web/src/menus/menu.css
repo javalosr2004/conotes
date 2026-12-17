@@ -137,3 +137,8 @@
   z-index: 60;
   min-width: 200px;
 }
+
+.menu-empty {
+  padding: 8px 10px;
+  color: var(--muted);
+}
