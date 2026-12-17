@@ -20,12 +20,21 @@ const selectionSchema = z.strictObject({
   head: z.int().nonnegative(),
 });
 
+const tabIdSchema = z
+  .string()
+  .min(1)
+  .max(200)
+  .refine(
+    (id) => id !== "conotes" && id !== "disk" && !id.startsWith("agent:"),
+    "That tab id is reserved",
+  );
+
 export const clientMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({
     ...versionField,
     type: z.literal("workspace.join"),
     workspaceId: workspaceIdSchema,
-    clientId: z.string().min(1).max(200),
+    clientId: tabIdSchema,
   }),
   z.strictObject({
     ...versionField,
