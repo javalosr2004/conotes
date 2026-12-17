@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/.tsbuild
+**/*.tsbuildinfo
+.git
+.claude
+.verify
+e2e/baselines
+Dockerfile
+docker-compose.yml
