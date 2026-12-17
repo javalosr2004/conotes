@@ -396,3 +396,76 @@ test("a message to a computer that is unshared or gone after a restart fails at 
   );
   await host.close();
 });
+
+test("a member's mirror goes when they delete or move their last chat on the shared computer", async () => {
+  const folder = await makeWorkspace({ "Roadmap.md": "Ship it.\n" });
+  const bob = { userId: "bob", name: "Bob" };
+  const host = await WorkspaceHost.open(folder, {
+    ...options,
+    computers: [
+      {
+        runtime: {
+          id: "box",
+          name: "Box",
+          publicKey: fakeRuntimeKey,
+          shared: true,
+        },
+        owner: alice,
+      },
+      {
+        runtime: {
+          id: "own",
+          name: "Own",
+          publicKey: fakeRuntimeKey,
+          shared: false,
+        },
+        owner: bob,
+      },
+    ],
+  });
+  const box = await FakeRuntime.attach(
+    host,
+    alice,
+    "box",
+    fakeRuntimeStatus,
+    true,
+  );
+  await FakeRuntime.attach(host, bob, "own", fakeRuntimeStatus, true);
+  const ben = await person(host, "bob");
+  const drops = (): number =>
+    box.sent.filter(
+      (message) => message.type === "mirror.drop" && message.mirror === "bob",
+    ).length;
+  const twoChats = [await send(ben, "box"), await send(ben, "box")];
+  await box.receive({
+    v: 1,
+    type: "mirror.since",
+    seq: 0,
+    epoch: null,
+    mirror: "bob",
+  });
+  assert.notEqual(host.computers.mirrorOf("box", "bob"), null);
+  await ben.request({ v: 1, type: "chat.delete", chatId: twoChats[0] ?? "" });
+  assert.equal(drops(), 0);
+  await ben.request({
+    v: 1,
+    type: "chat.setAgent",
+    chatId: twoChats[1] ?? "",
+    agent: { runtimeId: "own", agent: "fake" },
+  });
+  assert.equal(drops(), 1);
+  assert.equal(host.computers.mirrorOf("box", "bob"), null);
+  assert.equal(drops(), 1);
+
+  const last = await send(ben, "box");
+  await box.receive({
+    v: 1,
+    type: "mirror.since",
+    seq: 0,
+    epoch: null,
+    mirror: "bob",
+  });
+  await ben.request({ v: 1, type: "chat.delete", chatId: last });
+  assert.equal(drops(), 2);
+  await host.close();
+});

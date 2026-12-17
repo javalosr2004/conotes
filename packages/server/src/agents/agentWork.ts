@@ -259,7 +259,9 @@ export class AgentWork {
   ): Promise<void> {
     this.runtimes.share(userId, runtimeId, shared);
     this.feed.refreshSoon();
-    if (!shared) this.people.unshared(runtimeId);
+    if (!shared) {
+      this.people.reconcileWhere((mirror) => mirror.runtimeId === runtimeId);
+    }
     await this.turns.kick();
   }
 
@@ -317,6 +319,7 @@ export class AgentWork {
           at: now(),
           agent: message.agent,
         });
+        this.chatsMoved(listener.userId);
         return;
       case "chat.delete": {
         this.chats.ownedBy(message.chatId, listener.userId);
@@ -334,6 +337,7 @@ export class AgentWork {
             chatId: message.chatId,
           });
         }
+        this.chatsMoved(listener.userId);
         return;
       }
       case "chat.undo":
@@ -439,6 +443,10 @@ export class AgentWork {
       commentId: comment.commentId,
       text: comment.body,
     });
+  }
+
+  private chatsMoved(userId: string): void {
+    this.people.reconcileWhere((mirror) => mirror.ownerId === userId);
   }
 
   private mayStartTurns(userId: string): void {

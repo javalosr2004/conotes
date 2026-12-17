@@ -90,7 +90,10 @@ export class RuntimeInbox {
   ): Promise<void> {
     const person = "mirror" in message ? message.mirror : undefined;
     const mirror = this.people.of(record, person);
-    if (record.mirrored && mirror === null) return;
+    if (record.mirrored && mirror === null) {
+      if (person !== undefined) this.people.reconcile(record, person);
+      return;
+    }
     const turns = this.parts.turns
       .onRuntime(record.id)
       .filter(

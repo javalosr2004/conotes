@@ -14,11 +14,24 @@ export class PersonMirrors {
   of(record: RuntimeRecord, person: string | undefined): MirrorOwner | null {
     if (!record.mirrored) return null;
     const ownerId = person ?? record.owner.userId;
-    if (!this.mayMirror(record, ownerId)) {
-      this.drop({ runtimeId: record.id, ownerId });
-      return null;
+    return this.mayMirror(record, ownerId)
+      ? { runtimeId: record.id, ownerId }
+      : null;
+  }
+
+  reconcile(record: RuntimeRecord, person: string): void {
+    if (record.mirrored && this.of(record, person) === null) {
+      this.drop({ runtimeId: record.id, ownerId: person });
     }
-    return { runtimeId: record.id, ownerId };
+  }
+
+  reconcileWhere(match: (mirror: MirrorOwner) => boolean): void {
+    for (const mirror of this.feed.allMirrors()) {
+      const record = this.context.runtimes.get(mirror.runtimeId);
+      if (record !== null && match(mirror)) {
+        this.reconcile(record, mirror.ownerId);
+      }
+    }
   }
 
   attach(record: RuntimeRecord, link: RuntimeLink, ownerId: string): void {
@@ -37,21 +50,8 @@ export class PersonMirrors {
   }
 
   async accessChanged(userId: string): Promise<void> {
-    for (const mirror of this.feed.allMirrors()) {
-      const record = this.context.runtimes.get(mirror.runtimeId);
-      if (mirror.ownerId === userId && record !== null) {
-        this.of(record, userId);
-      }
-    }
+    this.reconcileWhere((mirror) => mirror.ownerId === userId);
     await this.feed.accessChanged(userId);
-  }
-
-  unshared(runtimeId: string): void {
-    const record = this.context.runtimes.get(runtimeId);
-    if (record === null) return;
-    for (const mirror of this.feed.allMirrors()) {
-      if (mirror.runtimeId === runtimeId) this.of(record, mirror.ownerId);
-    }
   }
 
   private mayMirror(record: RuntimeRecord, userId: string): boolean {
