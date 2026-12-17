@@ -98,4 +98,8 @@ export const migrations: readonly string[] = [
     code_hash TEXT NOT NULL
   ) STRICT;
   `,
+  `
+  ALTER TABLE workspaces ADD COLUMN folder_made INTEGER NOT NULL DEFAULT 0
+    CHECK (folder_made IN (0, 1));
+  `,
 ];

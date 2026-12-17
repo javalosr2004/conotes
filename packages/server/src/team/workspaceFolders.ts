@@ -1,0 +1,57 @@
+import { mkdir, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import type { Store } from "../store/store";
+
+export function workspaceFolder(
+  dataFolder: string,
+  workspaceId: string,
+): string {
+  return join(dataFolder, "workspaces", workspaceId);
+}
+
+async function exists(folder: string): Promise<boolean> {
+  try {
+    await readdir(folder);
+    return true;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return false;
+    }
+    throw error;
+  }
+}
+
+export async function noteWorkspaceFolders(
+  store: Store,
+  dataFolder: string,
+): Promise<void> {
+  for (const { id } of store.workspaces.all()) {
+    if (await exists(workspaceFolder(dataFolder, id))) {
+      store.workspaces.markFolderMade(id);
+    }
+  }
+}
+
+export async function makeWorkspaceFolder(
+  store: Store,
+  dataFolder: string,
+  workspaceId: string,
+): Promise<void> {
+  await mkdir(workspaceFolder(dataFolder, workspaceId), { mode: 0o700 });
+  store.workspaces.markFolderMade(workspaceId);
+}
+
+export async function existingWorkspaceFolder(
+  store: Store,
+  dataFolder: string,
+  workspaceId: string,
+): Promise<string | null> {
+  const folder = workspaceFolder(dataFolder, workspaceId);
+  if (await exists(folder)) return folder;
+  if (store.workspaces.folderMade(workspaceId)) {
+    throw new Error(
+      `Workspace ${workspaceId} is in conotes.db but its folder ${folder} is missing; restore that folder before opening it`,
+    );
+  }
+  return null;
+}

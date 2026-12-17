@@ -242,7 +242,7 @@ async function answer(
     case "POST /api/workspaces": {
       const userId = signedInUser(team, request);
       const body = await readJson(request, createWorkspaceRequestSchema);
-      const workspace = store.workspaces.create(body.name, userId);
+      const workspace = await team.makeWorkspace(body.name, userId);
       tellPerson(team, userId);
       respond({ workspaceId: workspace.id });
       return;

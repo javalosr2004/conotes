@@ -67,6 +67,20 @@ export class Workspaces {
     return row === undefined ? null : workspaceFrom(row);
   }
 
+  folderMade(id: string): boolean {
+    return (
+      this.db
+        .prepare("SELECT 1 FROM workspaces WHERE id = ? AND folder_made = 1")
+        .get(id) !== undefined
+    );
+  }
+
+  markFolderMade(id: string): void {
+    this.db
+      .prepare("UPDATE workspaces SET folder_made = 1 WHERE id = ?")
+      .run(id);
+  }
+
   all(): WorkspaceRecord[] {
     return this.db
       .prepare(

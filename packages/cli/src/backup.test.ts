@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readdir, stat } from "node:fs/promises";
+import { readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { sessionSchema } from "@conotes/protocol";
@@ -174,12 +174,45 @@ test("a backup taken mid-edit restores to a working, consistent server", async (
   }
 });
 
-test("a backup never writes into a folder that holds files", async () => {
+test("a backup never writes into the data folder or a folder that holds files", async () => {
   const team = await startRemoteTeam({ "Plan.md": "# Plan\n" });
   const dataFolder = join(team.root, "data");
-  await assert.rejects(requestBackup(dataFolder, dataFolder), /empty folder/);
+  await assert.rejects(
+    requestBackup(dataFolder, dataFolder),
+    /outside the data folder/,
+  );
   await assert.rejects(
     requestBackup(dataFolder, join(team.folder, "backup")),
-    /workspaces/,
+    /outside the data folder/,
   );
+  await assert.rejects(
+    requestBackup(dataFolder, join(team.root, "web")),
+    /new or empty folder/,
+  );
+});
+
+test("a restored server refuses a workspace whose folder is missing, and still makes new ones", async () => {
+  const team = await startRemoteTeam({ "Plan.md": "# Plan\n\nKeep me.\n" });
+  const copy = join(team.root, "copy");
+  await requestBackup(join(team.root, "data"), copy);
+  await rm(join(copy, "workspaces", team.workspaceId), { recursive: true });
+  const restored = await serveTeam({
+    dataFolder: copy,
+    webAppFolder: join(team.root, "web"),
+    host: "127.0.0.1",
+    port: 0,
+  });
+  try {
+    await assert.rejects(
+      restored.workspace(team.workspaceId),
+      new RegExp(`${team.workspaceId}.*missing`),
+    );
+    const owner = restored.store.workspaces.members(team.workspaceId)[0];
+    assert.ok(owner !== undefined);
+    const created = restored.store.workspaces.create("New", owner.userId);
+    const host = await restored.workspace(created.id);
+    assert.equal(host.folder, join(copy, "workspaces", created.id));
+  } finally {
+    await restored.close();
+  }
 });

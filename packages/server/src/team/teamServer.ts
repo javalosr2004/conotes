@@ -24,6 +24,12 @@ import { Pairings } from "./pairings";
 import { bearerOf, pairedRuntimeOf, runtimeLinks } from "./runtimeSockets";
 import { forgetRuntime } from "./runtimeRequests";
 import { accessOf, visitorOf, workspacesOf } from "./team";
+import {
+  existingWorkspaceFolder,
+  makeWorkspaceFolder,
+  noteWorkspaceFolders,
+  workspaceFolder,
+} from "./workspaceFolders";
 import type { Team } from "./team";
 
 export interface TeamServerOptions {
@@ -83,6 +89,7 @@ export async function startTeamServer(
     await releaseLock();
     throw error;
   });
+  await noteWorkspaceFolders(store, dataFolder);
   const hosts = new Map<string, Promise<WorkspaceHost>>();
   let connections: ReadonlySet<Connection> = new Set();
   const open = (workspaceId: string): Promise<WorkspaceHost> => {
@@ -90,26 +97,29 @@ export async function startTeamServer(
     if (known !== undefined) return known;
     const record = store.workspaces.get(workspaceId);
     if (record === null) throw new Error(`No workspace ${workspaceId}`);
-    const opening = WorkspaceHost.open(
-      join(dataFolder, "workspaces", workspaceId),
-      {
-        ...options.hostOptions,
-        identity: { id: record.id, name: record.name },
-        accessOf: (userId) => accessOf(store, workspaceId, userId),
-        accessRequests: (listener, message) =>
-          answerAccessRequest(team, workspaceId, listener, message),
-        runtimeRequests: (listener, message) =>
-          forgetRuntime(team, workspaceId, listener, message),
-      },
-    ).then((host) => {
-      for (const paired of store.runtimes.inWorkspace(workspaceId)) {
-        host.computers.paired(paired.id, paired.name, {
-          userId: paired.ownerId,
-          name: store.accounts.user(paired.ownerId)?.name ?? "Someone",
-        });
-      }
-      return host;
-    });
+    const folder = workspaceFolder(dataFolder, workspaceId);
+    const opening = existingWorkspaceFolder(store, dataFolder, workspaceId)
+      .then(() =>
+        WorkspaceHost.open(folder, {
+          ...options.hostOptions,
+          identity: { id: record.id, name: record.name },
+          accessOf: (userId) => accessOf(store, workspaceId, userId),
+          accessRequests: (listener, message) =>
+            answerAccessRequest(team, workspaceId, listener, message),
+          runtimeRequests: (listener, message) =>
+            forgetRuntime(team, workspaceId, listener, message),
+        }),
+      )
+      .then((host) => {
+        store.workspaces.markFolderMade(workspaceId);
+        for (const paired of store.runtimes.inWorkspace(workspaceId)) {
+          host.computers.paired(paired.id, paired.name, {
+            userId: paired.ownerId,
+            name: store.accounts.user(paired.ownerId)?.name ?? "Someone",
+          });
+        }
+        return host;
+      });
     hosts.set(workspaceId, opening);
     opening.catch(() => hosts.delete(workspaceId));
     return opening;
@@ -128,6 +138,11 @@ export async function startTeamServer(
     pairings: new Pairings(options.now ?? Date.now),
     runtimeLinks: runtimeLinks(store, open),
     open,
+    makeWorkspace: async (name, ownerId) => {
+      const workspace = store.workspaces.create(name, ownerId);
+      await makeWorkspaceFolder(store, dataFolder, workspace.id);
+      return workspace;
+    },
   };
   const setupCode = store.accounts.needsSetup()
     ? (options.setupCode ?? newSetupCode())

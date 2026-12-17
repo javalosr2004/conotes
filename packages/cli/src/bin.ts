@@ -18,7 +18,7 @@ const usage = `Usage:
       code, or takes the code from CONOTES_SETUP_CODE.
   conotes backup --team <data folder> <backup folder>
       Copies a team server's data, running or stopped, into a new or empty
-      folder. To restore, start a server on the copy:
+      folder outside the data folder. To restore, start a server on the copy:
       conotes serve --team <backup folder>
   conotes connect <server address> [--folder <mirror folder>] [--name <computer name>]
       Pairs this computer with a team server so your agents work in its
@@ -51,7 +51,7 @@ Hosting a team server:
            serve it through HTTPS: sign-in cookies need it.
   Compose  CONOTES_DOMAIN=notes.example.com docker compose up -d
            runs it behind Caddy, which gets the HTTPS certificate.
-  Backups  docker compose exec conotes conotes backup --team /data /data/backups/<date>
+  Backups  docker compose exec conotes conotes backup --team /data /backups/<date>
   Tailscale  conotes serve --team <data folder>, then tailscale serve --bg 4747
            serves it over HTTPS to your tailnet only. Set
            CONOTES_TRUSTED_PROXY=127.0.0.1.

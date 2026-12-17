@@ -18,7 +18,7 @@ function isMissing(error: unknown): boolean {
   );
 }
 
-async function realPath(path: string): Promise<string> {
+export async function realPath(path: string): Promise<string> {
   const rest: string[] = [];
   let probe = path;
   for (;;) {

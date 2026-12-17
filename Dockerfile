@@ -6,8 +6,8 @@ RUN pnpm install --frozen-lockfile && pnpm build
 
 FROM node:22-alpine
 RUN apk add --no-cache su-exec \
-  && mkdir /data \
-  && chown node:node /data
+  && mkdir /data /backups \
+  && chown node:node /data /backups
 COPY --from=build /src/packages/cli/dist /app/dist
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/conotes-entrypoint
 RUN chmod 755 /app/dist/conotes.mjs && ln -s /app/dist/conotes.mjs /usr/local/bin/conotes
