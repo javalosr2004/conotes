@@ -230,3 +230,24 @@ test("each person on a computer gets a mirror of only what they may open, kept c
   await feed.since(ben, 0, null);
   assert.deepEqual([...mirrorOf(toBen).keys()], ["Secret.md"]);
 });
+
+test("a file found while resending another reaches every mirror", async () => {
+  const folder = await folderWith({ "notes.txt": "server\n" });
+  const tree = ["notes.txt"];
+  const feed = feedOn(folder, tree);
+  const desk = { runtimeId: "desk", ownerId: "ana" };
+  const toLaptop = feedInto(feed);
+  const toDesk: ServerToRuntimeMessage[] = [];
+  attach(feed, (message) => toDesk.push(message), desk);
+  await feed.since(laptop, 0, null);
+  await feed.since(desk, 0, null);
+  await writeFile(join(folder, "photo (conflict).txt"), "laptop's copy\n");
+  tree.push("photo (conflict).txt");
+  await feed.resend(laptop, "notes.txt");
+  for (const messages of [toLaptop, toDesk]) {
+    assert.equal(
+      mirrorOf(messages).get("photo (conflict).txt"),
+      "laptop's copy\n",
+    );
+  }
+});

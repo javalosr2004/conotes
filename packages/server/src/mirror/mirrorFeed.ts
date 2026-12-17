@@ -92,7 +92,7 @@ export class MirrorFeed {
 
   since(owner: MirrorOwner, seq: number, epoch: string | null): Promise<void> {
     return this.inOrder(async () => {
-      await this.refresh();
+      await this.refresh(owner);
       const mirror = this.mirrors.get(keyOf(owner));
       if (mirror === undefined) return;
       const { index } = this.source;
@@ -137,9 +137,7 @@ export class MirrorFeed {
     if (!this.attached || this.timer !== null) return;
     this.timer = setTimeout(() => {
       this.timer = null;
-      void this.inOrder(async () => {
-        for (const path of await this.refresh()) await this.push(path);
-      });
+      void this.inOrder(() => this.refresh());
     }, refreshDelayMs);
   }
 
@@ -191,24 +189,28 @@ export class MirrorFeed {
     return result;
   }
 
-  private async refresh(): Promise<string[]> {
+  private async refresh(catchingUp: MirrorOwner | null = null): Promise<void> {
     const state = (await filesIn(this.source.folder, stateFolderName)).filter(
       (path) => this.isSharedState(path),
     );
-    return this.source.index.refresh([
+    const changed = await this.source.index.refresh([
       ...this.source.treeFiles(),
       ...ignoreFileNames,
       ...state,
     ]);
+    const skipped = catchingUp === null ? null : keyOf(catchingUp);
+    for (const path of changed) {
+      for (const mirror of this.mirrors.values()) {
+        if (keyOf(mirror) !== skipped) await this.push(mirror, path);
+      }
+    }
   }
 
-  private async push(path: string): Promise<void> {
-    for (const mirror of this.mirrors.values()) {
-      if (!this.visible(mirror, path)) continue;
-      if (this.source.index.get(path) === undefined) {
-        this.sendRemoved(mirror, path);
-      } else await this.sendFile(mirror, path);
-    }
+  private async push(mirror: AttachedMirror, path: string): Promise<void> {
+    if (!this.visible(mirror, path)) return;
+    if (this.source.index.get(path) === undefined) {
+      this.sendRemoved(mirror, path);
+    } else await this.sendFile(mirror, path);
   }
 
   private sendRemoved(mirror: AttachedMirror, path: string): void {
