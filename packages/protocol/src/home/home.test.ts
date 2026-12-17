@@ -87,10 +87,14 @@ const settings = {
 };
 
 testExamples("server settings request", serverSettingsRequestSchema, {
-  accepts: [{ server: "https://team.example", settings }],
+  accepts: [
+    { server: "https://team.example", settings },
+    { server: "https://team.example", settings: { shared: true } },
+  ],
   rejects: [
     { server: "https://team.example/path", settings },
-    { server: "https://team.example", settings: { shared: true } },
+    { server: "https://team.example", settings: {} },
+    { server: "https://team.example", settings: { shared: "yes" } },
     { server: "https://team.example", settings: { ...settings, extra: 1 } },
   ],
 });

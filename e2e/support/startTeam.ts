@@ -16,6 +16,7 @@ export interface Team {
   ) => Promise<ConnectedRuntime>;
   reconnect: (computer: ConnectedRuntime) => Promise<ConnectedRuntime>;
   openOnComputer: (computer: ConnectedRuntime) => Promise<LocalApp>;
+  homeOf: (computer: ConnectedRuntime) => string;
   close: () => Promise<void>;
 }
 
@@ -65,22 +66,24 @@ export async function startTeam(): Promise<Team> {
     await connected.mirror.ready();
     return connected;
   };
+  const homeOf = (computer: ConnectedRuntime): string => {
+    const home = homes.get(computer);
+    if (home === undefined) throw new Error("Not a computer of this team");
+    return home;
+  };
   return {
     url: server.url,
     setupLink: server.setupLink,
     clock,
     connectComputer: async (approve) =>
       connectFrom(await mkdtemp(join(root, "computer-")), approve),
-    reconnect: async (computer) => {
-      const home = homes.get(computer);
-      if (home === undefined) throw new Error("Not a computer of this team");
-      return connectFrom(home, () => {
+    reconnect: (computer) =>
+      connectFrom(homeOf(computer), () => {
         throw new Error("A paired computer reconnects without pairing");
-      });
-    },
+      }),
+    homeOf,
     openOnComputer: async (computer) => {
-      const home = homes.get(computer);
-      if (home === undefined) throw new Error("Not a computer of this team");
+      const home = homeOf(computer);
       await computer.close();
       const app = await serveHome({
         port: 0,

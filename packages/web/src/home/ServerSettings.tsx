@@ -62,20 +62,24 @@ export function ServerSettings({
   onChanged: () => Promise<void>;
   onClose: () => void;
 }): ReactElement {
-  const [settings, setSettings] = useState(server.settings);
+  const [saving, setSaving] = useState<Partial<JoinedServerSettings>[]>([]);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const groupId = useId();
   const host = new URL(server.server).host;
+  const settings = saving.reduce<JoinedServerSettings>(
+    (shown, change) => ({ ...shown, ...change }),
+    server.settings,
+  );
   const save = (change: Partial<JoinedServerSettings>): void => {
-    const next = { ...settings, ...change };
-    setSettings(next);
+    setSaving((all) => [...all, change]);
     void askHome("/api/home/servers/settings", {
       server: server.server,
-      settings: next,
+      settings: change,
     }).then(async (answer) => {
       setError(answer.ok ? null : answer.error.message);
       await onChanged();
+      setSaving((all) => all.filter((item) => item !== change));
     });
   };
   return (

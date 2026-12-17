@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
@@ -262,4 +263,57 @@ test("sharing this computer with a joined server is set in the local app and rea
     ),
     [settings],
   );
+});
+
+function conotesComputer(home: string, ...args: string[]): Promise<number> {
+  const child = spawn(
+    process.execPath,
+    [
+      "--import",
+      "tsx",
+      join(import.meta.dirname, "bin.ts"),
+      "computer",
+      ...args,
+    ],
+    { stdio: "ignore", env: { ...process.env, CONOTES_HOME: home } },
+  );
+  return new Promise((resolve) => {
+    child.once("exit", (code) => {
+      resolve(code ?? -1);
+    });
+  });
+}
+
+test("a setting changed from the command line survives the local app changing another one", async () => {
+  const team = await startRemoteTeam({ "Plan.md": "# Plan\n" });
+  const home = await startHome(team);
+  await home.post("/api/home/servers", { server: team.url });
+  const approving = await serverIn(home, "approving");
+  if (approving.state !== "approving") throw new Error("not approving");
+  await approve(team, team.ownerCookie, approving);
+  await serverIn(home, "joined");
+  const unlimited = await home.post("/api/home/servers/settings", {
+    server: team.url,
+    settings: { membersUnlimited: true },
+  });
+  assert.equal(unlimited.status, 200);
+  assert.equal(await conotesComputer(home.home, "limits", team.url, "on"), 0);
+  const settingsNow = async () => {
+    const joined = (await home.view()).servers[0];
+    return joined?.state === "joined" ? joined.settings : null;
+  };
+  await eventually(
+    async () => (await settingsNow())?.membersUnlimited === false,
+    "the local app to see limits back on",
+  );
+  const permissions = await home.post("/api/home/servers/settings", {
+    server: team.url,
+    settings: { permissionDefault: "allow-all" },
+  });
+  assert.equal(permissions.status, 200);
+  assert.deepEqual(await settingsNow(), {
+    permissionDefault: "allow-all",
+    membersUnlimited: false,
+    shared: false,
+  });
 });

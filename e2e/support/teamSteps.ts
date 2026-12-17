@@ -1,3 +1,6 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import type { ConnectedRuntime } from "conotes";
@@ -164,4 +167,17 @@ export async function onThisComputer(
     .getByRole("menuitem", { name: "What it may do on this computer" })
     .click();
   return page.getByRole("dialog", { name: `This computer on ${host}` });
+}
+
+const builtCli = fileURLToPath(
+  new URL("../../packages/cli/dist/conotes.mjs", import.meta.url),
+);
+
+export async function conotesOn(
+  home: string,
+  ...args: string[]
+): Promise<void> {
+  await promisify(execFile)(process.execPath, [builtCli, ...args], {
+    env: { ...process.env, CONOTES_HOME: home },
+  });
 }

@@ -1,4 +1,7 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { runtimeSettingsFileSchema } from "@conotes/protocol";
 import { digestReply } from "../support/fakeAgent";
 import { createJob, openChatPanel, sidePanel } from "../support/jobSteps";
 import { computerName, teamStartsAt } from "../support/startTeam";
@@ -7,6 +10,7 @@ import { expectAccessible } from "../support/test";
 import { expect, teamTest } from "../support/teamTest";
 import type { People } from "../support/teamTest";
 import {
+  conotesOn,
   createInvitation,
   fillAccount,
   newPage,
@@ -229,7 +233,7 @@ teamTest(
   async ({ team, people }) => {
     const ana = await people.open(1440, 900);
     const local = await people.open(1440, 900);
-    const dialog = await teamTest.step(
+    const { dialog, home } = await teamTest.step(
       "the owner shares a computer from CoNotes on it, held to its limits",
       async () => {
         await ownerWithRoadmap(ana, team);
@@ -244,7 +248,7 @@ teamTest(
         await expect(settings).toContainText(
           "can't run commands on this computer",
         );
-        return settings;
+        return { dialog: settings, home: team.homeOf(computer) };
       },
     );
     const unlimited = dialog.getByRole("switch", { name: /without limits/ });
@@ -294,5 +298,37 @@ teamTest(
       await expect(unlimited).not.toBeChecked();
       await expect(dialog).toContainText("can't run commands on this computer");
     });
+
+    await teamTest.step(
+      "changes from the command line show in the open dialog, and a change there keeps them",
+      async () => {
+        await conotesOn(home, "computer", "limits", team.url, "off", "--yes");
+        await expect(unlimited).toBeChecked({ timeout: 10_000 });
+        await conotesOn(home, "computer", "limits", team.url, "on");
+        await expect(unlimited).not.toBeChecked({ timeout: 10_000 });
+        const allowAll = dialog.getByRole("radio", {
+          name: /^Allow everything/,
+        });
+        await allowAll.check();
+        await expect(allowAll).toBeChecked();
+        const origin = new URL(team.url).origin;
+        await expect
+          .poll(async () => {
+            const file = runtimeSettingsFileSchema.parse(
+              JSON.parse(
+                await readFile(join(home, ".conotes", "runtime.json"), "utf8"),
+              ),
+            );
+            return file.servers[origin];
+          })
+          .toEqual({
+            permissionDefault: "allow-all",
+            membersUnlimited: false,
+            shared: true,
+          });
+        await expect(unlimited).not.toBeChecked();
+        await expect(allowAll).toBeChecked();
+      },
+    );
   },
 );

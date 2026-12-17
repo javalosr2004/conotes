@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { runtimeSettingsFileSchema } from "@conotes/protocol";
 import type {
   JoinedServerSettings,
+  JoinedServerSettingsChange,
   RuntimeChange,
   RuntimeSettingsFile,
 } from "@conotes/protocol";
@@ -138,18 +139,23 @@ export class ComputerSettings {
 
   changeServer(
     server: string,
-    change: Partial<JoinedServerSettings>,
+    change: JoinedServerSettingsChange,
   ): Promise<void> {
-    return this.change((settings) => ({
-      ...settings,
-      servers: {
-        ...settings.servers,
-        [server]: {
-          ...(settings.servers[server] ?? joinedServerDefaults),
-          ...change,
+    return this.change((settings) => {
+      const known = settings.servers[server] ?? joinedServerDefaults;
+      return {
+        ...settings,
+        servers: {
+          ...settings.servers,
+          [server]: {
+            permissionDefault:
+              change.permissionDefault ?? known.permissionDefault,
+            membersUnlimited: change.membersUnlimited ?? known.membersUnlimited,
+            shared: change.shared ?? known.shared,
+          },
         },
-      },
-    }));
+      };
+    });
   }
 
   onChange(listener: () => void): () => void {

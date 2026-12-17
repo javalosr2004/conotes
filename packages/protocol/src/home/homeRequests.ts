@@ -69,7 +69,12 @@ export const serverRequestSchema = z.strictObject({
 
 export const serverSettingsRequestSchema = z.strictObject({
   server: serverOriginSchema,
-  settings: joinedServerSettingsSchema,
+  settings: joinedServerSettingsSchema
+    .partial()
+    .refine(
+      (settings) => Object.keys(settings).length > 0,
+      "names a setting to change",
+    ),
 });
 
 const localKeySchema = z.string().regex(/^[\w-]{16,100}$/);
@@ -97,3 +102,4 @@ export type NewWorkspaceRequest = z.infer<typeof newWorkspaceRequestSchema>;
 export type OpenFolderRequest = z.infer<typeof openFolderRequestSchema>;
 export type ServerRequest = z.infer<typeof serverRequestSchema>;
 export type ServerSettingsRequest = z.infer<typeof serverSettingsRequestSchema>;
+export type JoinedServerSettingsChange = ServerSettingsRequest["settings"];

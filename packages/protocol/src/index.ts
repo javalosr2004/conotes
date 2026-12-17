@@ -249,6 +249,7 @@ export {
   type OpenFolderRequest,
   type ServerRequest,
   type ServerSettingsRequest,
+  type JoinedServerSettingsChange,
 } from "./home/homeRequests";
 export {
   workspacesFileSchema,
