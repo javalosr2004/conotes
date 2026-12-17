@@ -112,7 +112,7 @@ async function findCatalogAgent(
     id: entry.id,
     name: entry.name,
     custom: false,
-    installable: entry.adapter !== undefined,
+    installable: found !== null && entry.adapter !== undefined,
     missing,
     command:
       found === null || missing !== null ? null : entry.launch(found, adapter),
@@ -207,7 +207,15 @@ export async function installCatalogAgent(
     await installAdapter(home, entry.adapter.package);
     setProblem(null);
   } catch (error) {
-    console.error(`Could not install ${entry.name}`, error);
+    const said =
+      error instanceof Error && "stderr" in error
+        ? String(error.stderr).trim()
+        : "";
+    console.error(
+      said === ""
+        ? `Could not install ${entry.name}: ${String(error)}`
+        : `Could not install ${entry.name}. npm said:\n${said}`,
+    );
     setProblem({
       state: "failed",
       message: "The install failed. The terminal running CoNotes says why.",

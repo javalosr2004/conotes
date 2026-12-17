@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { after, mock, test } from "node:test";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
 import { Runtime } from "../runtime";
 import { sourceToolBridge } from "../tools/sourceToolBridge";
 import { temporaryFolder } from "../testing/runtimeHarness";
+import { installCatalogAgent } from "./agentStates";
 
 test("agents that are missing show how to get them, and an adapter installs into the home folder", async () => {
   const home = await temporaryFolder("conotes-install-home-");
@@ -57,6 +58,13 @@ test("agents that are missing show how to get them, and an adapter installs into
           env: {},
         }),
       },
+      {
+        id: "orphan",
+        name: "Orphan",
+        finds: "conotes-no-such-program",
+        adapter: { package: adapter, bin: "conotes-test-adapter" },
+        launch: (found) => ({ command: found, args: [], env: {} }),
+      },
     ],
   });
   after(() => runtime.close());
@@ -80,6 +88,12 @@ test("agents that are missing show how to get them, and an adapter installs into
       message: "Install the Adapted adapter",
       installable: true,
     },
+    {
+      id: "orphan",
+      state: "not-installed",
+      message: "Install conotes-no-such-program on this computer",
+      installable: false,
+    },
   ]);
   runtime.receive({
     v: 1,
@@ -92,4 +106,36 @@ test("agents that are missing show how to get them, and an adapter installs into
     message.type === "runtime.status" ? [message.status.agents[1]?.state] : [],
   );
   assert.deepEqual(reported, ["installing", "ready"]);
+});
+
+test("a failed install tells the terminal what npm said, without a stack trace", async () => {
+  const home = await temporaryFolder("conotes-install-home-");
+  const missing = join(await temporaryFolder("conotes-adapter-"), "gone");
+  const logged: string[] = [];
+  mock.method(console, "error", (...parts: unknown[]) => {
+    logged.push(parts.map(String).join(" "));
+  });
+  const states: string[] = [];
+  try {
+    await installCatalogAgent(
+      home,
+      {
+        id: "broken",
+        name: "Broken",
+        finds: process.execPath,
+        adapter: { package: missing, bin: "conotes-test-adapter" },
+        launch: (found) => ({ command: found, args: [], env: {} }),
+      },
+      (problem) => {
+        states.push(problem?.state ?? "cleared");
+      },
+    );
+  } finally {
+    mock.restoreAll();
+  }
+  assert.deepEqual(states, ["installing", "failed"]);
+  const text = logged.join("\n");
+  assert.match(text, /^Could not install Broken\. npm said:\nnpm error/);
+  assert.doesNotMatch(text, /^\s+at /m);
+  assert.doesNotMatch(text, /stderr:/);
 });

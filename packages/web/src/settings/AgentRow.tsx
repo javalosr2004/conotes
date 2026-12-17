@@ -72,18 +72,19 @@ export function AgentRow({
             Sign in
           </button>
         )}
-        {agent.state === "not-installed" && agent.installable && (
-          <button
-            type="button"
-            className="button"
-            disabled={!online}
-            onClick={() => {
-              configure({ kind: "agent.install", agent: agent.id });
-            }}
-          >
-            Install
-          </button>
-        )}
+        {(agent.state === "not-installed" || agent.state === "failed") &&
+          agent.installable && (
+            <button
+              type="button"
+              className="button"
+              disabled={!online}
+              onClick={() => {
+                configure({ kind: "agent.install", agent: agent.id });
+              }}
+            >
+              {agent.state === "failed" ? "Try again" : "Install"}
+            </button>
+          )}
         {agent.custom && runtime.local && (
           <button
             type="button"
