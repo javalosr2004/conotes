@@ -300,6 +300,7 @@ export class WorkspaceHost {
         return;
       case "page.create":
       case "page.rename":
+      case "page.setIcon":
       case "page.move":
       case "page.trash":
       case "trash.restore":

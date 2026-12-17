@@ -35,7 +35,6 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  margin: -32px 0 10px -8px;
 }
 
 .button.breadcrumb {
@@ -113,7 +112,7 @@
     padding: 40px 28px 45vh;
   }
 
-  .breadcrumbs {
+  .page-head {
     margin-top: -16px;
   }
 }
@@ -123,7 +122,7 @@
     padding: 24px 18px 45vh;
   }
 
-  .breadcrumbs {
+  .page-head {
     margin-top: -6px;
   }
 }

@@ -18,5 +18,9 @@ export function pageChipNodeView(
     event.preventDefault();
     links.openLink(href);
   });
-  return { dom: chip, ignoreMutation: () => true };
+  const stopWatching = links.watchPageIcon(href, (icon) => {
+    if (icon === null) delete chip.dataset.icon;
+    else chip.dataset.icon = icon;
+  });
+  return { dom: chip, ignoreMutation: () => true, destroy: stopWatching };
 }

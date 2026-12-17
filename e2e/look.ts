@@ -96,6 +96,18 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   "long-ask": askLongQuestion,
   "long-job": runLongJob,
   ...signInStates,
+  "icon-picker": async (page) => {
+    await page.locator(".page-view:not([hidden]) .conotes-title").hover();
+    await page.getByRole("button", { name: "Add icon" }).click();
+    await page.getByRole("dialog", { name: "Page icon" }).waitFor();
+  },
+  "page-icon": async (page) => {
+    await page.locator(".page-view:not([hidden]) .conotes-title").hover();
+    await page.getByRole("button", { name: "Add icon" }).click();
+    await page.getByRole("button", { name: "🌱" }).click();
+    await page.getByRole("button", { name: /^Change icon/ }).waitFor();
+    await showSidebar(page);
+  },
   trash: async (page) => {
     await showSidebar(page);
     await page.getByRole("button", { name: "Trash", exact: true }).click();

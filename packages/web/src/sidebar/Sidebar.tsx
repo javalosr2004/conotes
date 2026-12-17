@@ -69,7 +69,23 @@ export function Sidebar({
       <nav className="sidebar-scroll" aria-label="Workspace">
         <Favorites onNavigate={onNavigate} />
         <div className="sidebar-section">
-          <h2 className="sidebar-label">Pages</h2>
+          <div className="sidebar-heading">
+            <h2 className="sidebar-label">Pages</h2>
+            {canEdit && (
+              <button
+                type="button"
+                className="button icon sidebar-heading-action"
+                aria-label="New page"
+                title="New page"
+                onClick={() => {
+                  createPage(workspace, null);
+                  onNavigate();
+                }}
+              >
+                <Icon name="plus" />
+              </button>
+            )}
+          </div>
           <PageTree onNavigate={onNavigate} />
         </div>
       </nav>

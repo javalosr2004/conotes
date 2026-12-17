@@ -8,6 +8,7 @@ import { runtimeSettingsClientMessageSchemas } from "./runtimeSettingsMessages";
 import { jobClientMessageSchemas } from "./jobMessages";
 import { placeClientMessageSchemas } from "./placeMessages";
 import { versionField } from "./envelope";
+import { pageIconSchema } from "./treeEntry";
 
 const parentSchema = workspacePathSchema.nullable();
 const titleSchema = z.string().trim().min(1).max(200);
@@ -62,6 +63,12 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("page.rename"),
     path: workspacePathSchema,
     title: titleSchema,
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("page.setIcon"),
+    path: workspacePathSchema,
+    icon: pageIconSchema.nullable(),
   }),
   z.strictObject({
     ...versionField,

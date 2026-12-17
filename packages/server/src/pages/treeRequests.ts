@@ -1,6 +1,11 @@
 import type { ClientMessage } from "@conotes/protocol";
 import type { Subscriber } from "../sync/livePages";
-import { createPage, moveItem, renameItem } from "./pageOperations";
+import {
+  createPage,
+  moveItem,
+  renameItem,
+  setPageIcon,
+} from "./pageOperations";
 import type { OperationsContext } from "./pageOperations";
 import { listTrash, restoreTrash, trashItem } from "./trash";
 
@@ -10,6 +15,7 @@ export type TreeRequest = Extract<
     type:
       | "page.create"
       | "page.rename"
+      | "page.setIcon"
       | "page.move"
       | "page.trash"
       | "trash.restore"
@@ -31,6 +37,9 @@ export async function answerTreeRequest(
       return;
     case "page.rename":
       await operate(() => renameItem(operations, message.path, message.title));
+      return;
+    case "page.setIcon":
+      await operate(() => setPageIcon(operations, message.path, message.icon));
       return;
     case "page.move":
       await operate(() =>

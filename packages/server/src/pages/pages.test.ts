@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, readdir, rename, stat } from "node:fs/promises";
+import { cp, mkdir, readdir, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { TestClient, pageIdAt } from "../testing/testClient";
@@ -49,7 +49,7 @@ test("opening a workspace and reading pages writes no page file", async () => {
 
 test("the tree lists pages, directory pages, artifacts and files in order", async () => {
   const folder = await makeWorkspace({
-    "Welcome.md": "Hi\n",
+    "Welcome.md": "---\nicon: hi\n---\nHi\n",
     "Roadmap.md": '---\ntitle: "Road/map"\nicon: 🗺️\n---\nPlan\n',
     "Roadmap/Q1 plan.md": "Q1\n",
     "Roadmap/diagram.png": "png",
@@ -101,6 +101,56 @@ test("the tree lists pages, directory pages, artifacts and files in order", asyn
       entry.icon === undefined ? { ...entry, icon: undefined } : entry,
     ),
   );
+  await host.close();
+});
+
+test("a page icon is written to its frontmatter and read back from hand edits", async () => {
+  const folder = await makeWorkspace({
+    "Plan.md": "---\ntags: [a, b] # mine\n---\nPlan\n",
+  });
+  const host = await WorkspaceHost.open(folder, quick);
+  const id = pageIdAt(host, "Plan.md");
+  const ana = new TestClient(host, "ana");
+  const iconInTree = (): string | undefined =>
+    ana
+      .last("tree.changed")
+      ?.changes.flatMap((change) =>
+        change.kind === "upserted" && change.entry.path === "Plan.md"
+          ? [change.entry.icon ?? "none"]
+          : [],
+      )[0];
+  await ana.request({
+    v: 1,
+    type: "page.setIcon",
+    path: "Plan.md",
+    icon: "🚀",
+  });
+  assert.equal(
+    await readText(folder, "Plan.md"),
+    `---\ntags: [a, b] # mine\nid: ${id}\nicon: 🚀\n---\nPlan\n`,
+  );
+  assert.equal(iconInTree(), "🚀");
+  const handEdited = `---\ntags: [a, b] # mine\nid: ${id}\nicon: 🌱\n---\nPlan\n`;
+  await writeFile(join(folder, "Plan.md"), handEdited);
+  await reportFile(host, {
+    v: 1,
+    type: "file.changed",
+    path: "Plan.md",
+    baseVersion: null,
+    content: handEdited,
+  });
+  await eventually(() => iconInTree() === "🌱");
+  await ana.request({
+    v: 1,
+    type: "page.setIcon",
+    path: "Plan.md",
+    icon: null,
+  });
+  assert.equal(
+    await readText(folder, "Plan.md"),
+    `---\ntags: [a, b] # mine\nid: ${id}\n---\nPlan\n`,
+  );
+  assert.equal(iconInTree(), "none");
   await host.close();
 });
 

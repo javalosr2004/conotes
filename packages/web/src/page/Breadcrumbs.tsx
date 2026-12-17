@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import type { TreeEntry } from "@conotes/protocol";
+import { PageEmoji } from "../ui/EntryIcon";
 import { openEntry } from "../workspace/actions";
 import { ancestorsOf } from "../workspace/pageTree";
 import { useTree, useWorkspace } from "../workspace/WorkspaceContext";
@@ -23,6 +24,7 @@ export function Breadcrumbs({
             openEntry(workspace, ancestor);
           }}
         >
+          {ancestor.icon !== undefined && <PageEmoji icon={ancestor.icon} />}
           {ancestor.title}
         </button>
       ))}

@@ -86,6 +86,10 @@ export interface EditorOptions {
   onKeyDown?: (event: KeyboardEvent) => boolean;
   onThreadClick?: (threadId: string) => void;
   fileUrl?: (href: string) => string;
+  watchPageIcon?: (
+    href: string,
+    show: (icon: string | null) => void,
+  ) => () => void;
   remoteImages?: RemoteImages;
   readOnly?: boolean;
 }
@@ -171,6 +175,7 @@ export function createEditor(
   const links = {
     fileUrl: options.fileUrl ?? ((href: string) => href),
     openLink: (href: string) => options.onOpenLink?.(href),
+    watchPageIcon: options.watchPageIcon ?? (() => () => undefined),
     remoteImages: options.remoteImages ?? noRemoteImages,
   };
   const editable = options.readOnly !== true;

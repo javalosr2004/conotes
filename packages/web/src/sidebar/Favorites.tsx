@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { PageEmoji } from "../ui/EntryIcon";
 import { Icon } from "../ui/icons";
 import { openEntry } from "../workspace/actions";
 import { entryById } from "../workspace/pageTree";
@@ -31,7 +32,11 @@ export function Favorites({
                 onNavigate();
               }}
             >
-              <Icon name="star" />
+              {entry.icon === undefined ? (
+                <Icon name="star" />
+              ) : (
+                <PageEmoji icon={entry.icon} />
+              )}
               <span>{entry.title}</span>
             </button>
           </li>
