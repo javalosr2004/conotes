@@ -220,7 +220,7 @@ teamTest(
           await expect(joined).toContainText("Connected");
           await expect(joined.getByRole("link")).toHaveAttribute(
             "href",
-            /\/w\/[0-9a-f-]+$/,
+            /\/w\/[0-9a-f-]+#computer=.+&picker=http%3A%2F%2F(127\.0\.0\.1|localhost)%3A\d+$/,
           );
           await expectAccessible(local);
         },
