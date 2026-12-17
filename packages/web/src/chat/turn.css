@@ -373,6 +373,7 @@
 .prompt-answer {
   color: var(--muted);
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .prompt-reply {
