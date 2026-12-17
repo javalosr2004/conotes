@@ -88,3 +88,13 @@ export const fakeCommands = [
     input: { hint: "what to focus on" },
   },
 ];
+
+export function inThreadOf(prompt: string, step: ScenarioStep): ScenarioStep {
+  if (step.type !== "callTool") return step;
+  const thread = /\(thread ([\w-]+)\)/.exec(prompt)?.[1] ?? "";
+  const input = Object.entries(step.input).map(([key, value]) => [
+    key,
+    value === "{thread}" ? thread : value,
+  ]);
+  return { ...step, input: Object.fromEntries(input) };
+}

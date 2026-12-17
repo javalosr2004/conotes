@@ -70,6 +70,7 @@ export async function withAgent<T>(
   const files = new Map<string, string>();
   const app = client({ name: "fake-agent-test" })
     .onNotification(methods.client.session.update, ({ params }) => {
+      if (params.update.sessionUpdate === "available_commands_update") return;
       messages.push({ method: methods.client.session.update, params });
     })
     .onRequest(

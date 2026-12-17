@@ -37,6 +37,8 @@ export class Inbox {
   private latest = new Map<string, { at: string; by: string | null }>();
   private queue: Promise<unknown> = Promise.resolve();
 
+  private listed = "";
+
   constructor(private readonly context: InboxContext) {}
 
   async load(): Promise<void> {
@@ -44,7 +46,15 @@ export class Inbox {
   }
 
   joined(listener: Subscriber): void {
-    listener.send({ v: 1, type: "people.listed", people: this.people() });
+    const people = this.people();
+    const listed = JSON.stringify(people);
+    const message = { v: 1, type: "people.listed", people } as const;
+    const told = new Set([
+      listener,
+      ...(listed === this.listed ? [] : this.context.tabs()),
+    ]);
+    this.listed = listed;
+    for (const tab of told) tab.send(message);
     this.sendSoon(listener.userId);
   }
 

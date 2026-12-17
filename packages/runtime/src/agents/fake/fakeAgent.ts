@@ -16,7 +16,12 @@ import {
 } from "@agentclientprotocol/sdk";
 import { fakeAuth, type FakeSignIn } from "./fakeSignIn";
 import { callMcpTool, type ToolResult } from "./mcpCall";
-import { fakeCommands, permissionCall, sessionUpdateFor } from "./fakeUpdates";
+import {
+  fakeCommands,
+  inThreadOf,
+  permissionCall,
+  sessionUpdateFor,
+} from "./fakeUpdates";
 import {
   sessionRecordSchema,
   type Scenario,
@@ -462,7 +467,7 @@ export function fakeAgent({
             client,
             params.sessionId,
             session,
-            step,
+            inThreadOf(text, step),
             turn.signal,
           );
           if (stopReason !== undefined) return { stopReason };

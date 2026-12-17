@@ -232,3 +232,28 @@ test("a mention typed into a page tells the person mentioned", async () => {
   assert.equal(inbox(bo).items.length, 1);
   await host.close();
 });
+
+test("someone who joins later is offered to those already here", async () => {
+  const members = [{ userId: "ana", name: "Ana" }];
+  const folder = await makeWorkspace({ "Plan.md": "Plan\n" });
+  const host = await WorkspaceHost.open(folder, {
+    ...never,
+    people: () => members,
+  });
+  const ana = new TestClient(host, "ana-tab", "Ana", "ana");
+  await ana.joined;
+  assert.deepEqual(ana.last("people.listed")?.people, members);
+  members.push({ userId: "cy", name: "Cy" });
+  const cy = new TestClient(host, "cy-tab", "Cy", "cy");
+  await cy.joined;
+  const listed = await eventually(() =>
+    ana.last("people.listed")?.people.length === 2
+      ? ana.last("people.listed")
+      : null,
+  );
+  assert.deepEqual(
+    listed?.people.map((person) => person.name),
+    ["Ana", "Cy"],
+  );
+  await host.close();
+});
