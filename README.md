@@ -34,16 +34,19 @@ npx conotes connect notes.example.com
 
 ## Host a team server
 
-In a clone of this repository, Docker Compose runs CoNotes behind Caddy, which gets the HTTPS certificate:
+Docker Compose runs the image `ghcr.io/javalosr2004/conotes` behind Caddy, which gets the HTTPS certificate. Only the compose file is needed:
 
 ```sh
+curl -O https://raw.githubusercontent.com/javalosr2004/conotes/main/docker-compose.yml
 CONOTES_DOMAIN=notes.example.com docker compose up -d
 ```
+
+Set `CONOTES_VERSION` to pin a release, such as `0.1.0`; it defaults to `latest`. Without Compose, `docker run -d -p 4747:4747 -v conotes-data:/data -e CONOTES_SETUP_CODE=<code> ghcr.io/javalosr2004/conotes` runs it on port 4747, and you open `/setup#<code>`.
 
 A new server prints a one-time setup link in its logs. Open it to make the owner account.
 
 - **Tailscale:** run `tailscale serve --bg 4747`, then `CONOTES_TRUSTED_PROXY=127.0.0.1 npx conotes serve --team ~/team-data`. Only your own devices can reach it, over HTTPS.
-- **Render:** [deploy it in one click](https://render.com/deploy?repo=https://github.com/javalosr2004/conotes). Render makes the setup code; it is `CONOTES_SETUP_CODE` under Environment, and you open `/setup#<code>` with it.
+- **Render:** [deploy it in one click](https://render.com/deploy?repo=https://github.com/javalosr2004/conotes). Render makes the setup code; it is `CONOTES_SETUP_CODE` under Environment, and you open `/setup#<code>` with it. Render does not pass on each visitor's address, so all visitors share one limit of 10 failed sign-in attempts a minute; someone guessing passwords can make others wait up to a minute.
 - **Fly.io:** from a clone, run `fly launch --copy-config --no-deploy`, `fly secrets set CONOTES_SETUP_CODE=<code>` and `fly deploy`, then open `/setup#<code>`.
 - **Railway:** deploy the repository, add a volume at `/data`, and set `CONOTES_SETUP_CODE`, `CONOTES_CLIENT_IP_HEADER=X-Real-IP` and `CONOTES_PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}`.
 - **Backups:** `conotes backup --team <data folder> <backup folder>` copies a server's data while it runs. To restore, start a server on the copy.
