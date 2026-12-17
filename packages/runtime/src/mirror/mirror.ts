@@ -20,6 +20,7 @@ import { hashText, idOf, readForSync } from "../watch/folderState";
 import type { KnownFile } from "../watch/folderState";
 import { watchFolder } from "../watch/watchFolder";
 import type { FileReport, FolderWatcher } from "../watch/watchFolder";
+import { Explained } from "../sentErrors";
 import { copyName } from "./copyName";
 import { MirrorState } from "./mirrorState";
 
@@ -318,9 +319,13 @@ export class Mirror implements FolderWatcher {
       this.watcher = watcher;
       catchUp.finish();
     } catch (error) {
+      console.error(
+        `The mirror in ${this.options.folder} could not catch up with the server`,
+        error,
+      );
       catchUp.fail(
-        new Error(
-          `The mirror in ${this.options.folder} could not catch up with the server: ${String(error)}`,
+        new Explained(
+          "This computer's copy of the workspace could not catch up with the server",
         ),
       );
     }

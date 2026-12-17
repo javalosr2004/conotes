@@ -290,3 +290,19 @@ test("allowing workspace changes also allows changes inside the chat's folders",
   harness.send({ v: 1, type: "turn.cancel", chatId, turnId: outside });
   await harness.wait("turn.ended", (m) => m.turnId === outside);
 });
+
+test("a turn that cannot read places.json tells the server a fixed message, never the path or its contents", async () => {
+  const { harness } = await computer();
+  await mkdir(join(harness.home, ".conotes"), { recursive: true });
+  await writeFile(
+    join(harness.home, ".conotes", "places.json"),
+    '{"servers":{"local":{"w":{"chats":{"c":[{"kind":"folder","path":"/Users/ana/clients/acme-merger"}]}}}}, oops',
+    { mode: 0o600 },
+  );
+  const turnId = harness.startTurn(randomUUID(), "fake", { pages: [] });
+  const ended = await harness.wait("turn.ended", (m) => m.turnId === turnId);
+  assert.deepEqual(ended.result, {
+    kind: "failed",
+    error: "This computer could not read where its agents work",
+  });
+});

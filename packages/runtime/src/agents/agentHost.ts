@@ -20,6 +20,7 @@ import {
   type StopReason,
 } from "@agentclientprotocol/sdk";
 import { z } from "zod";
+import { errorText } from "../sentErrors";
 import { rawMessageMethod, streamToolInput } from "../turns/toolDrafts";
 import type { AgentCommand, SessionMeta } from "./catalog";
 
@@ -82,11 +83,6 @@ function signInMethodsOf(methods: readonly AuthMethod[]): SignInMethod[] {
       },
     ];
   });
-}
-
-export function errorText(error: unknown): string {
-  if (error instanceof Error && error.message !== "") return error.message;
-  return "The agent stopped unexpectedly";
 }
 
 function processEnv(extra: Record<string, string>): Record<string, string> {

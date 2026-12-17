@@ -15,7 +15,8 @@ import type {
   ServerToRuntimeMessage,
 } from "@conotes/protocol";
 import { z } from "zod";
-import { errorText, isAuthRequired } from "./agentHost";
+import { errorText } from "../sentErrors";
+import { isAuthRequired } from "./agentHost";
 import type { AgentHost, SignInMethod } from "./agentHost";
 
 type SignInMessage = Extract<

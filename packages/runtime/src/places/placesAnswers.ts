@@ -6,11 +6,12 @@ import type {
   PlacesShowRequest,
   PlacesShown,
 } from "@conotes/protocol";
-import { errorText } from "../agents/agentHost";
+import { errorText } from "../sentErrors";
 import { labelOf, viewOf } from "./placeFacts";
 import type { PlacesStore } from "./placesStore";
 import { changePlaces, resolvePlaces, workspacePlaces } from "./resolvePlaces";
 import type { PlacesScope } from "./resolvePlaces";
+import { unreadablePlaces } from "./turnPlaces";
 import type { RuntimePlaces } from "./turnPlaces";
 
 function failed(error: unknown): { kind: "failed"; message: string } {
@@ -62,10 +63,7 @@ export async function showPlaces(
     return { kind: "shown", ...resolved, places: views.map(labelOf) };
   } catch (error) {
     console.error("Could not show where this computer's agents work", error);
-    return {
-      kind: "failed",
-      message: "This computer could not read where its agents work",
-    };
+    return { kind: "failed", message: unreadablePlaces };
   }
 }
 

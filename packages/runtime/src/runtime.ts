@@ -8,7 +8,6 @@ import type {
   RuntimeToServerMessage,
   ServerToRuntimeMessage,
 } from "@conotes/protocol";
-import { errorText } from "./agents/agentHost";
 import { AgentHosts } from "./agents/agentHosts";
 import { SignIns } from "./agents/signIns";
 import { installCatalogAgent, resolveAgents } from "./agents/agentStates";
@@ -22,6 +21,7 @@ import {
   conotesHome,
 } from "./settings/runtimeSettings";
 import { localKeyPair } from "./settings/runtimeKey";
+import { errorText } from "./sentErrors";
 import { ConotesMcp } from "./tools/conotesMcp";
 import type { ToolBridge } from "./tools/toolBridge";
 import { callConotesTool } from "./tools/conotesTools";
@@ -30,7 +30,12 @@ import { promptText, systemPrompt } from "./turns/turnPrompt";
 import { TurnRun } from "./turns/turnRun";
 import { deliverToTurn } from "./turns/turnMessages";
 import { placesShownFor } from "./places/placesAnswers";
-import { forgetChatPlaces, turnPlace, whereNote } from "./places/turnPlaces";
+import {
+  forgetChatPlaces,
+  turnPlace,
+  turnPlaceError,
+  whereNote,
+} from "./places/turnPlaces";
 import type { RuntimePlaces, SessionWhere } from "./places/turnPlaces";
 import type { Mirror } from "./mirror/mirror";
 import { withMirror } from "./mirror/personMirrors";
@@ -341,7 +346,7 @@ export class Runtime {
         chatId,
         turnId,
         type: "turn.ended",
-        result: { kind: "failed", error: errorText(error) },
+        result: { kind: "failed", error: turnPlaceError(error) },
       });
       return null;
     });

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
 import { access, mkdir } from "node:fs/promises";
-import { delimiter, isAbsolute, join } from "node:path";
+import { basename, delimiter, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import type { SessionConfigOption } from "@agentclientprotocol/sdk";
 import type {
@@ -10,7 +10,6 @@ import type {
   RuntimeSettingsFile,
 } from "@conotes/protocol";
 import { conotesHome } from "../settings/runtimeSettings";
-import { errorText } from "./agentHost";
 import type { AgentCommand, CatalogAgent } from "./catalog";
 
 type Choice = AgentStatus["models"][number];
@@ -130,7 +129,7 @@ async function findCustomAgent(
     name: entry.name,
     custom: true,
     installable: false,
-    missing: found === null ? `${program} was not found` : null,
+    missing: found === null ? `${basename(program)} was not found` : null,
     command: found === null ? null : { command: found, args, env: {} },
   };
 }
@@ -208,9 +207,10 @@ export async function installCatalogAgent(
     await installAdapter(home, entry.adapter.package);
     setProblem(null);
   } catch (error) {
+    console.error(`Could not install ${entry.name}`, error);
     setProblem({
       state: "failed",
-      message: `The install failed: ${errorText(error)}`.slice(0, 2000),
+      message: "The install failed. The terminal running CoNotes says why.",
     });
   }
 }

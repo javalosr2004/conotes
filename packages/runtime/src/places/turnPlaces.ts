@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 import { basename } from "node:path";
 import type { Place } from "@conotes/protocol";
 import type { PersonMirrors } from "../mirror/personMirrors";
+import { Explained } from "../sentErrors";
 import type { FolderWatcher } from "../watch/watchFolder";
 import type { PlacesStore } from "./placesStore";
 import { resolvePlaces, withList, workspacePlaces } from "./resolvePlaces";
@@ -89,7 +90,7 @@ export async function whereOf(
     cwd !== workspace &&
     !(await stat(cwd).catch(() => null))?.isDirectory()
   ) {
-    throw new Error(
+    throw new Explained(
       `The folder “${basename(cwd)}” is gone. Choose another for this chat in its folder chip.`,
     );
   }
@@ -120,6 +121,15 @@ export function whereNote(where: SessionWhere, workspace: string): string {
   ].join("");
 }
 
+export const unreadablePlaces =
+  "This computer could not read where its agents work";
+
+export function turnPlaceError(error: unknown): string {
+  if (error instanceof Explained) return error.message;
+  console.error("Could not work out where a turn runs", error);
+  return unreadablePlaces;
+}
+
 export interface TurnPlace {
   folder: string;
   watcher: FolderWatcher | null;
@@ -147,7 +157,7 @@ export async function turnPlace(
 ): Promise<TurnPlace> {
   const { mirror } = turn;
   if (mirror !== undefined && computer.people === undefined) {
-    throw new Error("This computer keeps no mirrors for other people");
+    throw new Explained("This computer keeps no mirrors for other people");
   }
   const confined = mirror !== undefined && !computer.unlimited();
   const opened =
@@ -158,7 +168,7 @@ export async function turnPlace(
       ? []
       : await stickPlaces(computer.places, turn.chatId, turn.pages ?? []);
   if (!confined && mirror !== undefined && !computer.unlimited()) {
-    throw new Error(
+    throw new Explained(
       "Members' agents no longer run without limits on this computer",
     );
   }
