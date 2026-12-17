@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { bridgeTools, toolsUrlEnv } from "@conotes/runtime";
 import { ApiRefusal, requestBackup } from "@conotes/server";
+import { computerCommand, computerUsage } from "./computerCommand";
 import { connect } from "./connect";
 import { newOpenLink } from "./home/localAddress";
 import type { LocalApp } from "./home/localApp";
@@ -35,6 +36,7 @@ const usage = `Usage:
   conotes connect <server address> [--folder <mirror folder>] [--name <computer name>]
       Pairs this computer with a team server so your agents work in its
       workspaces. The mirror defaults to ~/CoNotes/<workspace name>.
+${computerUsage}
   conotes mcp
       The CoNotes tools for an agent, with the session's tools address in
       ${toolsUrlEnv}.
@@ -182,6 +184,7 @@ async function main(args: string[]): Promise<void> {
       team: { type: "string" },
       folder: { type: "string" },
       name: { type: "string" },
+      yes: { type: "boolean", short: "y" },
       open: { type: "boolean", default: true },
     },
     allowNegative: true,
@@ -205,6 +208,16 @@ async function main(args: string[]): Promise<void> {
     if (values.open && process.env.CI === undefined) {
       openBrowser((await newOpenLink(home)) ?? link);
     }
+    return;
+  }
+  if (command === "computer") {
+    const outcome = await computerCommand(
+      home,
+      positionals.slice(1),
+      values.yes === true,
+    );
+    if (outcome === "usage") console.error(usage);
+    if (outcome !== "done") process.exitCode = 1;
     return;
   }
   if (command === "connect" && folder !== undefined) {
