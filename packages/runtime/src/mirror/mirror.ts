@@ -297,7 +297,7 @@ export class Mirror implements FolderWatcher {
       this.state.caughtUp(message.epoch, message.seq);
       await this.state.flush();
       if (this.closed) return;
-      this.watcher = await watchFolder(
+      const watcher = await watchFolder(
         this.options.folder,
         (file) => {
           this.report(file);
@@ -310,6 +310,12 @@ export class Mirror implements FolderWatcher {
           },
         },
       );
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+      if (this.closed) {
+        watcher.close();
+        return;
+      }
+      this.watcher = watcher;
       catchUp.finish();
     } catch (error) {
       catchUp.fail(
