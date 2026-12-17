@@ -10,15 +10,17 @@ export interface AgentOption {
   agent: AgentStatus;
 }
 
-function runtimeRank(runtime: RuntimeSummary): number {
-  return (runtime.online ? 0 : 2) + (runtime.local ? 0 : 1);
+function runtimeRank(runtime: RuntimeSummary, me: string | null): number {
+  const others = me !== null && runtime.owner !== me ? 4 : 0;
+  return others + (runtime.online ? 0 : 2) + (runtime.local ? 0 : 1);
 }
 
 export function agentOptions(
   runtimes: ReadonlyMap<string, RuntimeSummary>,
+  me: string | null = null,
 ): AgentOption[] {
   return [...runtimes.values()]
-    .toSorted((a, b) => runtimeRank(a) - runtimeRank(b))
+    .toSorted((a, b) => runtimeRank(a, me) - runtimeRank(b, me))
     .flatMap((runtime) =>
       runtime.agents
         .filter((agent) => agent.state === "ready")

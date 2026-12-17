@@ -6,6 +6,7 @@ export interface SidePanel {
   listing: boolean;
   draftAgent: AgentChoice | null;
   focus: number;
+  jobForm: { jobId: string | null } | null;
 }
 
 export const closedPanel: SidePanel = {
@@ -14,6 +15,7 @@ export const closedPanel: SidePanel = {
   listing: false,
   draftAgent: null,
   focus: 0,
+  jobForm: null,
 };
 
 export function toggled(panel: SidePanel): SidePanel {
@@ -29,5 +31,10 @@ export function showChat(panel: SidePanel, chatId: string | null): SidePanel {
     focus: panel.focus + 1,
     chatId,
     listing: false,
+    jobForm: null,
   };
+}
+
+export function showJobForm(panel: SidePanel, jobId: string | null): SidePanel {
+  return { ...panel, open: true, listing: false, jobForm: { jobId } };
 }

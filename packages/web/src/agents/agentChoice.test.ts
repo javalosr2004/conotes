@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AgentStatus, RuntimeSummary } from "@conotes/protocol";
-import { signInWait } from "./agentChoice";
+import { agentOptions, signInWait } from "./agentChoice";
 
 const agent: AgentStatus = {
   id: "codex",
@@ -51,4 +51,17 @@ test("a turn on an agent that needs sign-in says where to sign in", () => {
   );
   assert.equal(signInWait(runtimeWith("ready", false), choice), null);
   assert.equal(signInWait(new Map(), choice), null);
+});
+
+test("computers others share come after your own", () => {
+  const ready = runtimeWith("ready", false).get("mac");
+  assert.ok(ready !== undefined);
+  const runtimes = new Map([
+    ["shared", { ...ready, id: "shared", owner: "ana", shared: true }],
+    ["mine", { ...ready, id: "mine", owner: "ben", online: false }],
+  ]);
+  const order = (me: string | null): string[] =>
+    agentOptions(runtimes, me).map((option) => option.runtime.id);
+  assert.deepEqual(order("ben"), ["mine", "shared"]);
+  assert.deepEqual(order(null), ["shared", "mine"]);
 });

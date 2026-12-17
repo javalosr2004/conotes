@@ -191,3 +191,32 @@ test("a caret is placed at the version it was sent from and moves with later edi
   ben.close();
   await close();
 });
+
+test("a refused job request names the job it was about", async () => {
+  const { url, close } = await setup();
+  const tab = await openTab(url, `conotes_key=${key}`);
+  const workspaceId = (await tab.next("workspaces.listed")).workspaces[0]?.id;
+  tab.send({
+    v: 1,
+    type: "workspace.join",
+    workspaceId: workspaceId ?? "",
+    clientId: "ana",
+  });
+  await tab.next("workspace.joined");
+  const jobId = "00000000-0000-4000-8000-000000000101";
+  tab.send({
+    v: 1,
+    type: "job.create",
+    jobId,
+    chatId: "00000000-0000-4000-8000-000000000102",
+    agent: { runtimeId: "nowhere", agent: "fake" },
+    name: "Digest",
+    prompt: "Summarize.",
+    schedule: null,
+  });
+  const refused = await tab.next("error");
+  assert.equal(refused.request, "job.create");
+  assert.equal(refused.id, jobId);
+  tab.close();
+  await close();
+});

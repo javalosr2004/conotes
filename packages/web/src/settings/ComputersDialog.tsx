@@ -5,6 +5,7 @@ import { Icon } from "../ui/icons";
 import { Modal } from "../ui/Modal";
 import { openDialog } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
+import { signedInUser } from "../workspace/workspaceUser";
 import { RuntimeCard } from "./RuntimeCard";
 
 export function ComputersDialog(): ReactElement {
@@ -13,9 +14,12 @@ export function ComputersDialog(): ReactElement {
   const close = (): void => {
     openDialog(workspace, null);
   };
+  const me = signedInUser(workspace);
   const sorted = [...runtimes.values()].toSorted(
     (a, b) => Number(b.local) - Number(a.local) || a.name.localeCompare(b.name),
   );
+  const mine = sorted.filter((runtime) => me === null || runtime.owner === me);
+  const shared = sorted.filter((runtime) => !mine.includes(runtime));
   return (
     <Modal label="Computers" className="computers" onClose={close}>
       <div className="modal-head">
@@ -35,16 +39,50 @@ export function ComputersDialog(): ReactElement {
           this workspace for its agents. Turn agents on or off and choose what
           they may do without asking.
         </p>
-        {sorted.length === 0 ? (
+        {mine.length === 0 ? (
           <p className="modal-empty">
             No computer is connected. Run <code>npx conotes</code> on your
             computer, or <code>conotes connect</code> to pair one with this
             server.
           </p>
         ) : (
-          sorted.map((runtime) => (
-            <RuntimeCard key={runtime.id} runtime={runtime} />
+          mine.map((runtime) => (
+            <RuntimeCard
+              key={runtime.id}
+              runtime={runtime}
+              shareable={me !== null && !runtime.local}
+            />
           ))
+        )}
+        {shared.length > 0 && (
+          <section aria-labelledby="shared-computers">
+            <h3 id="shared-computers" className="runtime-label">
+              Shared with you
+            </h3>
+            <ul className="shared-computers">
+              {shared.map((runtime) => (
+                <li key={runtime.id} className="shared-computer">
+                  <span
+                    className="runtime-dot"
+                    data-online={runtime.online}
+                    aria-hidden="true"
+                  />
+                  <span className="runtime-name">{runtime.name}</span>
+                  <span className="runtime-meta">
+                    {runtime.online ? "Online" : "Offline"} ·{" "}
+                    {runtime.agents
+                      .filter(
+                        (agent) =>
+                          agent.state !== "off" &&
+                          agent.state !== "not-installed",
+                      )
+                      .map((agent) => agent.name)
+                      .join(", ") || "No agents turned on"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
       </div>
     </Modal>

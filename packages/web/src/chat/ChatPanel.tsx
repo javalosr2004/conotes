@@ -5,6 +5,10 @@ import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { defaultChoice } from "../agents/agentChoice";
 import { useAgents } from "../agents/useAgents";
+import { JobBar } from "../jobs/JobBar";
+import { JobForm } from "../jobs/JobForm";
+import { jobOfChat } from "../jobs/jobs";
+import { useJobs } from "../jobs/useJobs";
 import { MenuButton } from "../menus/MenuButton";
 import { showChat } from "../side/panelState";
 import { useSide } from "../side/useSide";
@@ -18,10 +22,12 @@ import { Conversation } from "./Conversation";
 
 function DeleteChat({
   title,
+  job,
   onDelete,
   onClose,
 }: {
   title: string;
+  job: boolean;
   onDelete: () => void;
   onClose: () => void;
 }): ReactElement {
@@ -31,8 +37,10 @@ function DeleteChat({
         <h2 className="modal-title">Delete “{title}”?</h2>
       </div>
       <p className="confirm-text">
-        The chat and its history are removed. Changes the agent made to pages
-        stay.
+        {job
+          ? "The job stops, and its chat and run history are removed. "
+          : "The chat and its history are removed. "}
+        Changes the agent made to pages stay.
       </p>
       <div className="confirm-actions">
         <button type="button" className="button" onClick={onClose}>
@@ -53,6 +61,7 @@ function ChatView(): ReactElement {
   const draftAgent = useSide((panel) => panel.draftAgent);
   const focus = useSide((panel) => panel.focus);
   const state = useAgents((all) => all);
+  const job = useJobs((jobs) => jobOfChat(jobs, chatId));
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const summary = chatId === null ? undefined : state.chats.get(chatId);
@@ -145,6 +154,7 @@ function ChatView(): ReactElement {
           </MenuButton>
         )}
       </div>
+      {job !== null && <JobBar job={job} />}
       <Conversation chatId={chatId} chat={chat} agent={choice} />
       <Composer
         key={chatId ?? "new"}
@@ -163,6 +173,7 @@ function ChatView(): ReactElement {
       {deleting && chatId !== null && (
         <DeleteChat
           title={title}
+          job={job !== null}
           onClose={() => {
             setDeleting(false);
           }}
@@ -179,5 +190,7 @@ function ChatView(): ReactElement {
 
 export function ChatPanel(): ReactElement {
   const listing = useSide((panel) => panel.listing);
+  const jobForm = useSide((panel) => panel.jobForm);
+  if (jobForm !== null) return <JobForm jobId={jobForm.jobId} />;
   return listing ? <ChatList /> : <ChatView />;
 }

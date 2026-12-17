@@ -1,6 +1,8 @@
 import { agentName } from "../agents/agentChoice";
 import { createAgents } from "../agents/agents";
 import type { Agents } from "../agents/agents";
+import { createJobs } from "../jobs/jobs";
+import type { Jobs } from "../jobs/jobs";
 import { canEditAs } from "@conotes/core";
 import type { Session } from "@conotes/protocol";
 import type { SocketClient } from "../connection/socketClient";
@@ -53,6 +55,7 @@ export interface Workspace {
   ui: Store<WorkspaceUi>;
   side: Store<SidePanel>;
   agents: Agents;
+  jobs: Jobs;
   pages: PageSessions;
 }
 
@@ -99,6 +102,7 @@ export function createWorkspace(
     ui: createStore(initialUi),
     side,
     agents,
+    jobs: createJobs({ send: client.send, newId: () => crypto.randomUUID() }),
     pages: createPageSessions(
       client,
       {

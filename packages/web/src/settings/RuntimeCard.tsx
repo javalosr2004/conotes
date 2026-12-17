@@ -146,8 +146,10 @@ function RemoveComputer({
 
 export function RuntimeCard({
   runtime,
+  shareable,
 }: {
   runtime: RuntimeSummary;
+  shareable: boolean;
 }): ReactElement {
   const { agents } = useWorkspace();
   const groupId = useId();
@@ -191,6 +193,29 @@ export function RuntimeCard({
           />
         )}
       </header>
+      {shareable && (
+        <label className="runtime-share">
+          <span>
+            <span className="permission-label">Share with this workspace</span>
+            <span className="permission-detail">
+              Members can run its agents, and their jobs can run here. Each turn
+              acts as whoever started it. Settings and sign-in stay yours.
+            </span>
+          </span>
+          <span className="switch">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={runtime.shared}
+              aria-label={`Share ${runtime.name}`}
+              onChange={(event) => {
+                agents.share(runtime.id, event.target.checked);
+              }}
+            />
+            <span aria-hidden="true" />
+          </span>
+        </label>
+      )}
       <h4 className="runtime-label">Agents</h4>
       <ul className="agent-list">
         {runtime.agents.map((agent) => (

@@ -66,6 +66,7 @@ function decode(data: unknown): ClientMessage {
 
 function idOf(request: ClientMessage): { id?: string } {
   if ("requestId" in request) return { id: request.requestId };
+  if ("jobId" in request) return { id: request.jobId };
   if ("questionId" in request) return { id: request.questionId };
   if ("commentId" in request) return { id: request.commentId };
   if ("turnId" in request) return { id: request.turnId };

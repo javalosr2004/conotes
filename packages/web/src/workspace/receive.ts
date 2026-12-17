@@ -63,6 +63,7 @@ export function receiveMessage(
   urlPath: string,
 ): void {
   workspace.agents.receive(message);
+  workspace.jobs.receive(message);
   showPage(workspace, message);
   if (message.type === "error") {
     workspace.pages.receive(message);

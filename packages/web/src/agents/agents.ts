@@ -52,6 +52,7 @@ export interface Agents {
   dismissRefusal: (turnId: string, editId: string | null) => void;
   configure: (runtimeId: string, change: RuntimeChange) => void;
   forget: (runtimeId: string) => void;
+  share: (runtimeId: string, shared: boolean) => void;
   signIn: (runtimeId: string, agent: string, methodId: string) => void;
   answerSignIn: (
     runtime: Pick<RuntimeSummary, "id" | "publicKey">,
@@ -194,6 +195,9 @@ export function createAgents(transport: AgentsTransport): Agents {
     },
     forget: (runtimeId) => {
       send({ type: "runtime.forget", runtimeId });
+    },
+    share: (runtimeId, shared) => {
+      send({ type: "runtime.share", runtimeId, shared });
     },
     signIn: (runtimeId, agent, methodId) => {
       send({ type: "agent.signIn", runtimeId, agent, methodId });

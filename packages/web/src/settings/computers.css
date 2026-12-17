@@ -323,3 +323,43 @@
   color: var(--muted);
   font-size: 12.5px;
 }
+
+.runtime-share {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.runtime-share > span:first-child {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+}
+
+.shared-computers {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  list-style: none;
+}
+
+.shared-computer {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.shared-computer .runtime-dot {
+  margin-top: 0;
+}
+
+.shared-computer .runtime-meta {
+  grid-column: 2;
+}

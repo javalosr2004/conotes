@@ -91,6 +91,9 @@ const nativeWrite: Scenario = {
   ],
 };
 
+export const digestReply = "Digest written: Roadmap changed yesterday.";
+export const issueReply = "Filed issue 42 on the Roadmap page.";
+
 export const claudeLikeAgent: FakeAgent = {
   directWrites: true,
   claudeCode: true,
@@ -106,6 +109,10 @@ export const fakeAgent: FakeAgent = {
     "Only think about Q2": fakeScenarios.longEditOnlyThinking,
     "Mention the chat": fakeScenarios.edit,
     "Rewrite the Q1 line": liveEdit,
+    "Write the morning digest": {
+      steps: [{ type: "text", text: digestReply }],
+    },
+    "Issue 42": { steps: [{ type: "text", text: issueReply }] },
     "Ask before": fakeScenarios.permission,
     "Look something up": fakeScenarios.toolCalls,
     "Show a picture": {

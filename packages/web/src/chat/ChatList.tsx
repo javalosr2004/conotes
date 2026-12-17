@@ -1,12 +1,15 @@
+import { canEditAs } from "@conotes/core";
 import type { ChatSummary } from "@conotes/protocol";
 import type { ReactElement } from "react";
 import { agentName, signInWait, waitingFor } from "../agents/agentChoice";
 import { useAgents } from "../agents/useAgents";
-import { showChat } from "../side/panelState";
+import { jobWords } from "../jobs/scheduleChoice";
+import { useJobs } from "../jobs/useJobs";
+import { showChat, showJobForm } from "../side/panelState";
 import { useSide } from "../side/useSide";
 import { Icon } from "../ui/icons";
 import { WorkingDots } from "../ui/WorkingDots";
-import { useWorkspace } from "../workspace/WorkspaceContext";
+import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";
 
 const timeFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -41,6 +44,13 @@ function statusText(
 export function ChatList(): ReactElement {
   const workspace = useWorkspace();
   const chats = useAgents((state) => state.chats);
+  const jobs = useJobs((state) => state.jobs);
+  const mayAddJobs = useWorkspaceState(
+    (state) =>
+      canEditAs(state.access.role) &&
+      workspace.account?.session.kind !== "guest",
+  );
+  const jobByChat = new Map([...jobs.values()].map((job) => [job.chatId, job]));
   const runtimes = useAgents((state) => state.runtimes);
   const current = useSide((panel) => panel.chatId);
   const now = new Date();
@@ -54,6 +64,18 @@ export function ChatList(): ReactElement {
     <div className="chat-list-view">
       <div className="chat-head">
         <h2 className="chat-title">Chats</h2>
+        {mayAddJobs && (
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              workspace.side.update((panel) => showJobForm(panel, null));
+            }}
+          >
+            <Icon name="clock" />
+            New job
+          </button>
+        )}
         <button
           type="button"
           className="button"
@@ -69,32 +91,39 @@ export function ChatList(): ReactElement {
         <p className="chat-list-empty">No chats yet.</p>
       ) : (
         <ul className="chat-list" aria-label="Chats">
-          {sorted.map((chat) => (
-            <li key={chat.id}>
-              <button
-                type="button"
-                className="chat-row"
-                aria-current={chat.id === current ? "true" : undefined}
-                onClick={() => {
-                  open(chat.id);
-                }}
-              >
-                <span className="chat-row-title">{chat.title}</span>
-                <span className="chat-row-meta" data-status={chat.status}>
-                  {(chat.status === "running" || chat.status === "asking") && (
-                    <WorkingDots />
-                  )}
-                  {agentName(runtimes, chat.agent)} ·{" "}
-                  {statusText(
-                    chat,
-                    waitingFor(runtimes, chat.agent),
-                    signInWait(runtimes, chat.agent) !== null,
-                    now,
-                  )}
-                </span>
-              </button>
-            </li>
-          ))}
+          {sorted.map((chat) => {
+            const job = jobByChat.get(chat.id);
+            return (
+              <li key={chat.id}>
+                <button
+                  type="button"
+                  className="chat-row"
+                  aria-current={chat.id === current ? "true" : undefined}
+                  onClick={() => {
+                    open(chat.id);
+                  }}
+                >
+                  <span className="chat-row-title">
+                    {job !== undefined && <Icon name="clock" />}
+                    {chat.title}
+                  </span>
+                  <span className="chat-row-meta" data-status={chat.status}>
+                    {(chat.status === "running" ||
+                      chat.status === "asking") && <WorkingDots />}
+                    {agentName(runtimes, chat.agent)} ·{" "}
+                    {job !== undefined && chat.status === "idle"
+                      ? jobWords(job)
+                      : statusText(
+                          chat,
+                          waitingFor(runtimes, chat.agent),
+                          signInWait(runtimes, chat.agent) !== null,
+                          now,
+                        )}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

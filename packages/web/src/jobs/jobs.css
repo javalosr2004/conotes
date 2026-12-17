@@ -1,0 +1,197 @@
+.job-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.job-form-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 4px 16px 16px;
+  overflow-y: auto;
+}
+
+.job-intro {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.job-prompt {
+  height: auto;
+  min-height: 110px;
+  padding: 10px 12px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.job-schedule {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  border: 0;
+}
+
+.job-schedule legend {
+  margin-bottom: 6px;
+}
+
+.job-schedule-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.job-schedule .select {
+  height: 36px;
+}
+
+.job-time {
+  width: auto;
+  height: 36px;
+}
+
+.job-cron {
+  font-family: var(--mono);
+}
+
+.job-zone {
+  width: 100%;
+}
+
+.job-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.job-check > span {
+  display: grid;
+  gap: 2px;
+}
+
+.job-check input {
+  margin-top: 3px;
+  accent-color: var(--ink);
+}
+
+.job-form-actions {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.job-bar {
+  flex: none;
+  margin: 0 10px 4px;
+  padding: 6px 6px 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.job-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--soft);
+}
+
+.job-bar-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.job-bar-text[data-paused="true"] {
+  color: var(--muted);
+}
+
+.job-webhook {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.job-webhook summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.job-webhook summary:hover {
+  color: var(--ink);
+}
+
+.job-webhook-body {
+  display: grid;
+  gap: 8px;
+  padding: 6px 4px 4px 0;
+}
+
+.job-webhook-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.job-run {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.job-run-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.job-run-name {
+  color: var(--soft);
+  font-weight: 500;
+}
+
+.job-run-prompt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: pre-wrap;
+}
+
+.job-payload summary {
+  cursor: pointer;
+}
+
+.job-payload summary:hover {
+  color: var(--ink);
+}
+
+.job-payload pre {
+  max-height: 240px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: 8px;
+  color: var(--soft);
+  background: var(--hover);
+  font: 12px/1.45 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-row-title .icon {
+  margin-right: 6px;
+  vertical-align: -3px;
+  color: var(--muted);
+}

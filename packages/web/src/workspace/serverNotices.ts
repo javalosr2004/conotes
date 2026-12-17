@@ -34,7 +34,14 @@ const attempts: Record<string, string> = {
   "thread.resolve": "change the thread",
   "runtime.configure": "change that computer's settings",
   "runtime.forget": "remove that computer",
+  "runtime.share": "change who can use that computer",
+  "job.pause": "change the job",
+  "job.webhook": "change the job's webhook",
+  "job.runNow": "start the job",
+  "job.delete": "delete the job",
 };
+
+const shownInForm = new Set(["job.create", "job.edit"]);
 
 const nextSteps: Record<ErrorMessage["code"], string> = {
   "bad-message": "Reload the app and try again.",
@@ -48,6 +55,7 @@ const nextSteps: Record<ErrorMessage["code"], string> = {
 
 export function errorNotice(message: ErrorMessage): Omit<Notice, "id"> | null {
   if (message.code === "not-subscribed") return null;
+  if (shownInForm.has(message.request ?? "")) return null;
   const attempt =
     message.request === undefined ? undefined : attempts[message.request];
   return {

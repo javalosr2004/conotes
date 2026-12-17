@@ -7,6 +7,7 @@ import type { MenuItem } from "../menus/Menu";
 import { Icon } from "../ui/icons";
 import { openDialog } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
+import { signedInUser } from "../workspace/workspaceUser";
 
 function same(a: AgentChoice | null, b: AgentChoice): boolean {
   return (
@@ -27,28 +28,29 @@ export function AgentPicker({
   const workspace = useWorkspace();
   const runtimes = useAgents((state) => state.runtimes);
   const several = runtimes.size > 1;
-  const items: MenuItem[] = agentOptions(runtimes).flatMap(
-    ({ runtime, agent }) => {
-      const where = several ? ` on ${runtime.name}` : "";
-      const offline = runtime.online ? "" : " · offline";
-      const base = { runtimeId: runtime.id, agent: agent.id };
-      const models: { choice: AgentChoice; name: string }[] =
-        agent.models.length === 0
-          ? [{ choice: base, name: agent.name }]
-          : agent.models.map((model) => ({
-              choice: { ...base, model: model.id },
-              name: `${agent.name} · ${model.name}`,
-            }));
-      return models.map((model) => ({
-        id: `${runtime.id}/${agent.id}/${model.choice.model ?? ""}`,
-        label: `${model.name}${where}${offline}`,
-        checked: same(choice, model.choice),
-        onSelect: () => {
-          onChoose(model.choice);
-        },
-      }));
-    },
-  );
+  const items: MenuItem[] = agentOptions(
+    runtimes,
+    signedInUser(workspace),
+  ).flatMap(({ runtime, agent }) => {
+    const where = several ? ` on ${runtime.name}` : "";
+    const offline = runtime.online ? "" : " · offline";
+    const base = { runtimeId: runtime.id, agent: agent.id };
+    const models: { choice: AgentChoice; name: string }[] =
+      agent.models.length === 0
+        ? [{ choice: base, name: agent.name }]
+        : agent.models.map((model) => ({
+            choice: { ...base, model: model.id },
+            name: `${agent.name} · ${model.name}`,
+          }));
+    return models.map((model) => ({
+      id: `${runtime.id}/${agent.id}/${model.choice.model ?? ""}`,
+      label: `${model.name}${where}${offline}`,
+      checked: same(choice, model.choice),
+      onSelect: () => {
+        onChoose(model.choice);
+      },
+    }));
+  });
   const found = choice === null ? null : findAgent(runtimes, choice);
   const efforts: MenuItem[] =
     choice === null

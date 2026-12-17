@@ -85,13 +85,55 @@ export function TriggerView({
       );
     case "job":
     case "webhook":
-      return (
-        <div className="you is-job">
-          <p className="you-text">
-            {trigger.kind === "job" ? "Scheduled job" : "Webhook"}:{" "}
-            {trigger.job}
-          </p>
-        </div>
-      );
+      return <JobRun trigger={trigger} />;
   }
+}
+
+const runTime = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+function runLabel(trigger: Extract<TurnTrigger, { kind: "job" | "webhook" }>) {
+  if (trigger.kind === "webhook") return "called by its webhook";
+  return trigger.scheduledFor === null
+    ? "started by hand"
+    : `scheduled for ${runTime.format(Date.parse(trigger.scheduledFor))}`;
+}
+
+function payloadSize(payload: string): string {
+  const bytes = new TextEncoder().encode(payload).length;
+  return bytes < 1024
+    ? `${String(bytes)} bytes`
+    : `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+function JobRun({
+  trigger,
+}: {
+  trigger: Extract<TurnTrigger, { kind: "job" | "webhook" }>;
+}): ReactElement {
+  return (
+    <div className="job-run">
+      <p className="job-run-head">
+        <Icon name={trigger.kind === "job" ? "clock" : "link"} />
+        <span>
+          <span className="job-run-name">{trigger.job}</span>{" "}
+          {runLabel(trigger)}
+        </span>
+      </p>
+      <p className="job-run-prompt">{trigger.prompt}</p>
+      {trigger.kind === "webhook" &&
+        (trigger.payload === "" ? (
+          <p>No payload</p>
+        ) : (
+          <details className="job-payload">
+            <summary>Payload · {payloadSize(trigger.payload)}</summary>
+            <pre>{trigger.payload}</pre>
+          </details>
+        ))}
+    </div>
+  );
 }

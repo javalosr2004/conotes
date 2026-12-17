@@ -1,0 +1,203 @@
+import type { Locator, Page } from "@playwright/test";
+import { digestReply } from "../support/fakeAgent";
+import { createJob, openChatPanel, sidePanel } from "../support/jobSteps";
+import { computerName, teamStartsAt } from "../support/startTeam";
+import type { Team } from "../support/startTeam";
+import { expectAccessible } from "../support/test";
+import { expect, teamTest } from "../support/teamTest";
+import type { People } from "../support/teamTest";
+import {
+  createInvitation,
+  fillAccount,
+  newPage,
+  newTeamspace,
+  openShare,
+  pairComputer,
+  setUpOwner,
+  showSidebar,
+  switcher,
+} from "../support/teamSteps";
+
+const ben = {
+  name: "Ben Ito",
+  email: "ben@example.com",
+  password: "another long one",
+};
+
+async function ownerWithRoadmap(page: Page, team: Team): Promise<void> {
+  await setUpOwner(page, team.setupLink);
+  await newTeamspace(page, "Studio");
+  await newPage(page, "Roadmap", "Ship the editor.");
+}
+
+async function inviteBen(ana: Page, people: People): Promise<Page> {
+  const invitation = await createInvitation(await openShare(ana));
+  await ana.keyboard.press("Escape");
+  const page = await people.open(1024, 768);
+  await page.clock.setFixedTime(teamStartsAt);
+  await page.goto(invitation);
+  await fillAccount(page, ben);
+  await page.getByRole("button", { name: "Create account and join" }).click();
+  await expect(switcher(page)).toContainText("Studio");
+  return page;
+}
+
+async function openComputers(page: Page): Promise<Locator> {
+  await showSidebar(page);
+  await page.getByRole("button", { name: "Computers" }).click();
+  return page.getByRole("dialog", { name: "Computers" });
+}
+
+async function ask(page: Page, text: string): Promise<void> {
+  await openChatPanel(page);
+  const composer = sidePanel(page).getByRole("textbox", { name: /^Message/ });
+  await composer.fill(text);
+  await composer.press("Enter");
+}
+
+teamTest(
+  "@team a scheduled job runs on a shared, always-on computer and its chat shows the run",
+  async ({ team, people }) => {
+    const ana = await people.open(1440, 900);
+    await teamTest.step(
+      "the owner pairs a computer and shares it",
+      async () => {
+        await ownerWithRoadmap(ana, team);
+        await pairComputer(ana, team, "Studio");
+        const dialog = await openComputers(ana);
+        const share = dialog.getByRole("switch", {
+          name: `Share ${computerName}`,
+        });
+        await expect(share).not.toBeChecked();
+        await share.click();
+        await expect(share).toBeChecked();
+        await expectAccessible(ana);
+        await ana.keyboard.press("Escape");
+      },
+    );
+
+    const benPage = await teamTest.step("an editor joins", () =>
+      inviteBen(ana, people),
+    );
+
+    await teamTest.step(
+      "the editor sees the shared computer but cannot change it",
+      async () => {
+        const dialog = await openComputers(benPage);
+        await expect(
+          dialog.getByRole("heading", { name: "Shared with you" }),
+        ).toBeVisible();
+        await expect(dialog).toContainText(computerName);
+        await expect(dialog.getByRole("switch")).toHaveCount(0);
+        await benPage.keyboard.press("Escape");
+      },
+    );
+
+    await teamTest.step(
+      "the editor schedules a weekday digest on the shared computer",
+      async () => {
+        const bar = await createJob(benPage, {
+          name: "Morning digest",
+          prompt: "Write the morning digest from yesterday's changes.",
+          repeat: "Weekdays",
+          time: "09:00",
+        });
+        await expect(bar).toContainText(
+          "Weekdays at 9:00 AM · next today at 9:00 AM",
+        );
+        await expect(sidePanel(benPage).locator(".job-run")).toHaveCount(0);
+        await expectAccessible(benPage);
+      },
+    );
+
+    await teamTest.step(
+      "at nine the job runs and its chat shows the run",
+      async () => {
+        team.clock.set("2027-01-04T09:00:00.000Z");
+        const run = sidePanel(benPage).locator(".job-run");
+        await expect(run).toHaveCount(1);
+        await expect(run).toContainText(
+          "Morning digest scheduled for Jan 4, 9:00 AM",
+        );
+        await expect(sidePanel(benPage).getByText(digestReply)).toBeVisible();
+        await benPage.clock.setFixedTime("2027-01-04T09:01:00.000Z");
+        await expect(
+          sidePanel(benPage).getByRole("region", { name: "Job" }),
+        ).toContainText("next tomorrow at 9:00 AM");
+      },
+    );
+
+    await teamTest.step("pausing stops the next run", async () => {
+      const bar = sidePanel(benPage).getByRole("region", { name: "Job" });
+      await bar.getByRole("button", { name: "Job actions" }).click();
+      await benPage.getByRole("menuitem", { name: "Pause" }).click();
+      await expect(bar).toContainText("Paused · Weekdays at 9:00 AM");
+      team.clock.set("2027-01-05T09:00:00.000Z");
+      await bar.getByRole("button", { name: "Resume" }).waitFor();
+      await expect(sidePanel(benPage).locator(".job-run")).toHaveCount(1);
+    });
+  },
+);
+
+teamTest(
+  "@team a turn waits for its offline computer, can be cancelled, and runs when the computer is back",
+  async ({ team, people }) => {
+    const ana = await people.open(1440, 900);
+    let computer = await teamTest.step(
+      "the owner pairs a computer",
+      async () => {
+        await ownerWithRoadmap(ana, team);
+        return pairComputer(ana, team, "Studio");
+      },
+    );
+
+    await teamTest.step("a chat runs while the computer is on", async () => {
+      await ask(ana, "Say hello");
+      await expect(
+        sidePanel(ana).getByText("Here is a streamed reply."),
+      ).toBeVisible();
+    });
+
+    await teamTest.step(
+      "with the computer off, a turn says what it waits for",
+      async () => {
+        await computer.close();
+        await expect(
+          sidePanel(ana).getByRole("button", {
+            name: "Fake agent",
+            exact: true,
+          }),
+        ).toBeVisible();
+        await ask(ana, "Say hello while it is off");
+        await expect(
+          sidePanel(ana).getByText(`Waiting for ${computerName}`),
+        ).toBeVisible();
+        await expectAccessible(ana);
+      },
+    );
+
+    await teamTest.step("the waiting turn can be cancelled", async () => {
+      await sidePanel(ana).getByRole("button", { name: "Cancel" }).click();
+      await expect(
+        sidePanel(ana).getByText("Stopped.", { exact: true }),
+      ).toBeVisible();
+    });
+
+    await teamTest.step(
+      "a turn queued while off runs when the computer is back",
+      async () => {
+        await ask(ana, "Say hello once it is back");
+        await expect(
+          sidePanel(ana).getByText(`Waiting for ${computerName}`),
+        ).toBeVisible();
+        computer = await team.reconnect(computer);
+        await expect(
+          sidePanel(ana).getByText("Here is a streamed reply."),
+        ).toHaveCount(2);
+        await expect(
+          sidePanel(ana).getByText(`Waiting for ${computerName}`),
+        ).toHaveCount(0);
+      },
+    );
+  },
+);
