@@ -34,7 +34,7 @@ Environment:
   CONOTES_SETUP_CODE     The one-time setup code of a new team server.
   CONOTES_PUBLIC_URL     The address people open, such as
                          https://notes.example.com, for the setup link.
-  CONOTES_TRUSTED_PROXY  The address of the reverse proxy whose
+  CONOTES_TRUSTED_PROXY  The IP address of the reverse proxy whose
                          X-Forwarded-For names the client.
   CONOTES_CLIENT_IP_HEADER
                          The header in which the host's proxy names the

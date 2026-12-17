@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { chmod, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { readOrCreateSecret } from "../accounts/linkSecret";
-import { RateLimit } from "../accounts/rateLimit";
+import { checkClientAddressSource, RateLimit } from "../accounts/rateLimit";
 import { ApiRefusal, sendRefusal } from "../http/apiMessages";
 import type { RunningServer } from "../http/startServer";
 import { respondWithWebApp } from "../http/webAppFiles";
@@ -63,14 +63,11 @@ function newSetupCode(): string {
 export async function startTeamServer(
   options: TeamServerOptions,
 ): Promise<RunningTeamServer> {
-  if (
-    options.trustedProxy !== undefined &&
-    options.clientIpHeader !== undefined
-  ) {
-    throw new Error(
-      "Set CONOTES_TRUSTED_PROXY or CONOTES_CLIENT_IP_HEADER, not both",
-    );
-  }
+  const clientAddresses = {
+    trustedProxy: options.trustedProxy ?? null,
+    clientIpHeader: options.clientIpHeader ?? null,
+  };
+  checkClientAddressSource(clientAddresses);
   const publicOrigin =
     options.publicUrl === undefined ? null : originOf(options.publicUrl);
   const dataFolder = resolve(options.dataFolder);
@@ -127,10 +124,7 @@ export async function startTeamServer(
       accept: new RateLimit(10, 60_000),
       pairing: new RateLimit(30, 60_000),
     },
-    clientAddresses: {
-      trustedProxy: options.trustedProxy ?? null,
-      clientIpHeader: options.clientIpHeader ?? null,
-    },
+    clientAddresses,
     pairings: new Pairings(options.now ?? Date.now),
     runtimeLinks: runtimeLinks(store, open),
     open,

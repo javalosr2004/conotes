@@ -1,4 +1,5 @@
 import type { IncomingMessage } from "node:http";
+import { isIP } from "node:net";
 
 export class RateLimit {
   private readonly attempts = new Map<
@@ -37,24 +38,54 @@ export interface ClientAddressSource {
   clientIpHeader: string | null;
 }
 
+const forwardingHeaders = new Set(["x-forwarded-for", "forwarded"]);
+
+function plainAddress(address: string): string {
+  return address.trim().replace(/^::ffff:/i, "");
+}
+
+export function checkClientAddressSource(source: ClientAddressSource): void {
+  if (source.trustedProxy !== null && source.clientIpHeader !== null) {
+    throw new Error(
+      "Set CONOTES_TRUSTED_PROXY or CONOTES_CLIENT_IP_HEADER, not both",
+    );
+  }
+  if (source.trustedProxy !== null && isIP(source.trustedProxy) === 0) {
+    throw new Error(
+      `CONOTES_TRUSTED_PROXY must be an IP address such as 127.0.0.1, not ${source.trustedProxy}`,
+    );
+  }
+  if (
+    source.clientIpHeader !== null &&
+    forwardingHeaders.has(source.clientIpHeader.trim().toLowerCase())
+  ) {
+    throw new Error(
+      `CONOTES_CLIENT_IP_HEADER cannot be ${source.clientIpHeader}: clients write it themselves. Set CONOTES_TRUSTED_PROXY to the proxy's address instead`,
+    );
+  }
+}
+
+function addressOrNull(value: string | undefined): string | null {
+  const address = plainAddress(value ?? "");
+  return isIP(address) === 0 ? null : address;
+}
+
 export function clientAddress(
   request: IncomingMessage,
   source: ClientAddressSource,
 ): string {
-  const peer = (request.socket.remoteAddress ?? "unknown").replace(
-    /^::ffff:/,
-    "",
-  );
+  const peer = plainAddress(request.socket.remoteAddress ?? "unknown");
   if (source.clientIpHeader !== null) {
-    const given = request.headers[source.clientIpHeader.toLowerCase()];
-    return typeof given === "string" && given.trim() !== ""
-      ? given.trim()
-      : peer;
+    const given = request.headers[source.clientIpHeader.trim().toLowerCase()];
+    return (typeof given === "string" ? addressOrNull(given) : null) ?? peer;
   }
   const forwarded = request.headers["x-forwarded-for"];
-  if (peer !== source.trustedProxy || typeof forwarded !== "string") {
+  if (
+    source.trustedProxy === null ||
+    peer !== plainAddress(source.trustedProxy) ||
+    typeof forwarded !== "string"
+  ) {
     return peer;
   }
-  const last = forwarded.split(",").at(-1)?.trim() ?? "";
-  return last === "" ? peer : last;
+  return addressOrNull(forwarded.split(",").at(-1)) ?? peer;
 }

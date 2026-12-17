@@ -95,6 +95,22 @@ test("a server refuses to trust both a proxy address and a client header", async
   );
 });
 
+test("a server refuses a trusted proxy that is not an IP address", async () => {
+  await assert.rejects(
+    startTestTeam({ trustedProxy: "caddy" }),
+    /CONOTES_TRUSTED_PROXY must be an IP address/,
+  );
+});
+
+test("a server refuses a client header that clients write themselves", async () => {
+  for (const header of ["X-Forwarded-For", "forwarded"]) {
+    await assert.rejects(
+      startTestTeam({ clientIpHeader: header }),
+      /CONOTES_CLIENT_IP_HEADER cannot be/,
+    );
+  }
+});
+
 test("accepting invitations is rate-limited and checks the token first", async () => {
   const team = await startTestTeam();
   await signUpOwner(team);
