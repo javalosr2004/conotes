@@ -25,6 +25,7 @@ import {
   selectBlock,
 } from "../plugins/blockSelection";
 import { checkedAttr } from "../schema/attrs";
+import { selectWider } from "../commands/selectAll";
 
 const item = schema.nodes.list_item;
 
@@ -94,6 +95,7 @@ export function editorKeymaps(): Plugin[] {
       "Mod-e": markCommands.code,
       Tab: chainCommands(indentCode, indent),
       "Shift-Tab": chainCommands(outdentCode, outdent),
+      "Mod-a": selectWider,
       Escape: chainCommands(selectBlock, leaveEditor),
       "Shift-ArrowUp": extendBlocks(-1),
       "Shift-ArrowDown": extendBlocks(1),
