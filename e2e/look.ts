@@ -8,6 +8,7 @@ import { fileSlug, newRunFolder } from "./support/evidence";
 import { screenFor, screens } from "./support/screens";
 import { signInStates } from "./support/signInStates";
 import AxeBuilder from "@axe-core/playwright";
+import { homeLooks, lookAtHome } from "./support/homeLooks";
 import { startApp } from "./support/startApp";
 import { startTeam } from "./support/startTeam";
 import { openContextPage, teamLooks } from "./support/teamLooks";
@@ -112,7 +113,11 @@ function readArgs(args: string[]): {
   if (widths.some((width) => !Number.isInteger(width) || width < 200)) {
     throw new Error(`${usage}\nA width is a whole number of at least 200`);
   }
-  const known = [...Object.keys(states), ...Object.keys(teamLooks)];
+  const known = [
+    ...Object.keys(states),
+    ...Object.keys(teamLooks),
+    ...Object.keys(homeLooks),
+  ];
   if (stateName !== null && !known.includes(stateName)) {
     throw new Error(`${usage}\nKnown states: ${known.join(", ")}`);
   }
@@ -175,6 +180,20 @@ async function look(args: string[]): Promise<void> {
     for (const width of widths) {
       if (stateName !== null && stateName in teamLooks) {
         await lookAtTeam(browser, stateName, width, folder);
+        continue;
+      }
+      if (stateName !== null && stateName in homeLooks) {
+        const page = await openContextPage(browser, screenFor(width));
+        const { shown, close } = await lookAtHome(browser, stateName, page);
+        await shown.evaluate(async () => {
+          await document.fonts.ready;
+        });
+        const file = join(folder, `${stateName}-${width}.png`);
+        await shown.screenshot({ path: file, animations: "disabled" });
+        await reportAxe(shown, width);
+        console.log(file);
+        await close();
+        await page.context().close();
         continue;
       }
       const app = await startApp(fixture);

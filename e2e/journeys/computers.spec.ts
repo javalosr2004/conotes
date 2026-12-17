@@ -188,10 +188,6 @@ teamTest(
       "Sign in says whose computer keeps the sign-in",
       async () => {
         await chatPanel(ana).getByRole("button", { name: "Sign in" }).click();
-        const card = ana
-          .getByRole("dialog", { name: "Computers" })
-          .getByRole("region", { name: computerName });
-        await card.getByRole("button", { name: "Sign in" }).click();
         await expect(panel).toContainText(
           `On ${computerName}, your computer. The sign-in is kept there, not on the CoNotes server.`,
         );

@@ -1,11 +1,16 @@
 import type { TurnState } from "@conotes/core";
 import type { ReactElement } from "react";
-import { agentName, signInWait, waitingFor } from "../agents/agentChoice";
+import {
+  agentName,
+  findAgent,
+  signInWait,
+  waitingFor,
+} from "../agents/agentChoice";
+import { openSignIn } from "../settings/openSignIn";
 import type { UndoRefusal } from "../agents/agentsState";
 import { useAgents } from "../agents/useAgents";
 import { Icon } from "../ui/icons";
 import { WorkingDots } from "../ui/WorkingDots";
-import { openDialog } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { EditCard, fileTitle } from "./parts/EditCard";
 import { ArtifactView } from "./parts/Artifacts";
@@ -77,7 +82,8 @@ function Status({
             type="button"
             className="button turn-sign-in-button"
             onClick={() => {
-              openDialog(workspace, { kind: "computers" });
+              const found = findAgent(runtimes, turn.agent);
+              if (found !== null) openSignIn(workspace, found);
             }}
           >
             Sign in

@@ -16,7 +16,10 @@ export function SidebarDrawer({
   useEffect(() => {
     const element = dialog.current;
     if (element === null) return;
-    if (open && !element.open) element.showModal();
+    if (open && !element.open) {
+      element.showModal();
+      element.querySelector<HTMLElement>(".sidebar-close")?.focus();
+    }
     if (!open && element.open) element.close();
   }, [open]);
 

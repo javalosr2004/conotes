@@ -28,6 +28,21 @@ export function agentOptions(
     );
 }
 
+export function signInOptions(
+  runtimes: ReadonlyMap<string, RuntimeSummary>,
+  me: string | null,
+): AgentOption[] {
+  return [...runtimes.values()]
+    .filter(
+      (runtime) => runtime.online && (me === null || runtime.owner === me),
+    )
+    .flatMap((runtime) =>
+      runtime.agents
+        .filter((agent) => agent.state === "needs-sign-in")
+        .map((agent) => ({ runtime, agent })),
+    );
+}
+
 export function findAgent(
   runtimes: ReadonlyMap<string, RuntimeSummary>,
   choice: AgentChoice,

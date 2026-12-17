@@ -10,11 +10,13 @@ export function Connected({
   session,
   onEnded,
   onSignOut,
+  onHome,
 }: {
   client: SocketClient;
   session: Exclude<Session, { kind: "signed-out" }>;
   onEnded: () => void;
   onSignOut: () => void;
+  onHome: () => void;
 }): ReactElement {
   useEffect(() => {
     if (session.kind === "local") return;
@@ -38,5 +40,12 @@ export function Connected({
     });
   }, [client, session, onEnded]);
 
-  return <App client={client} session={session} onSignOut={onSignOut} />;
+  return (
+    <App
+      client={client}
+      session={session}
+      onSignOut={onSignOut}
+      onHome={onHome}
+    />
+  );
 }

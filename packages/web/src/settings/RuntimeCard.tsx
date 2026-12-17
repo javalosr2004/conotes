@@ -148,9 +148,11 @@ function RemoveComputer({
 export function RuntimeCard({
   runtime,
   shareable,
+  signingIn,
 }: {
   runtime: RuntimeSummary;
   shareable: boolean;
+  signingIn: string | null;
 }): ReactElement {
   const { agents } = useWorkspace();
   const groupId = useId();
@@ -203,6 +205,7 @@ export function RuntimeCard({
             runtime={runtime}
             agent={agent}
             configure={configure}
+            signingIn={signingIn === agent.id}
           />
         ))}
       </ul>

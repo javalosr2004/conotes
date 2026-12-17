@@ -35,8 +35,10 @@ export async function startApp(
       join(temporary, "agent"),
     ),
   });
+  const root = new URL(server.link);
+  root.search = "";
   return {
-    url: server.url,
+    url: root.href,
     link: server.link,
     folder,
     close: async () => {

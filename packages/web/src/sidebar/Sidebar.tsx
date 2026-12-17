@@ -19,7 +19,6 @@ export function Sidebar({
   const workspace = useWorkspace();
   const name = useWorkspaceState((state) => state.name);
   const canEdit = useWorkspaceState((state) => canEditAs(state.access.role));
-  const account = workspace.account;
   const findShortcut = /Mac|iPhone|iPad/.test(navigator.userAgent)
     ? "⌘K"
     : "Ctrl K";
@@ -27,15 +26,15 @@ export function Sidebar({
     <div className="sidebar">
       <div className="sidebar-top">
         <Logo size={20} />
-        {account === null ? (
+        {workspace.account === null && workspace.home === null ? (
           <span className="workspace-name">{name || "CoNotes"}</span>
         ) : (
-          <WorkspaceSwitcher account={account} name={name || "CoNotes"} />
+          <WorkspaceSwitcher name={name || "CoNotes"} />
         )}
         {onClose && (
           <button
             type="button"
-            className="button icon"
+            className="button icon sidebar-close"
             aria-label="Close sidebar"
             onClick={onClose}
           >

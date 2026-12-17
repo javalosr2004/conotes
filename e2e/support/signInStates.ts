@@ -49,12 +49,6 @@ async function needed(page: Page): Promise<void> {
 
 async function methods(page: Page): Promise<void> {
   await needed(page);
-  await page
-    .getByRole("dialog", { name: "Computers" })
-    .getByRole("listitem")
-    .filter({ hasText: "Fake locked" })
-    .getByRole("button", { name: "Sign in" })
-    .click();
   await signIn(page)
     .getByRole("button", { name: /API key/ })
     .waitFor();

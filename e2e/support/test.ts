@@ -25,7 +25,7 @@ export const test = base.extend<{
     await app.close();
   },
   baseURL: async ({ app }, use) => {
-    await use(app.url);
+    await use(`${app.url}/`);
   },
   context: async ({ context, app }, use) => {
     const page = await context.newPage();

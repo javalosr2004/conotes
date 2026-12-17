@@ -29,7 +29,7 @@ export function Dialogs(): ReactElement | null {
     case "file":
       return <FileViewer path={dialog.path} />;
     case "computers":
-      return <ComputersDialog />;
+      return <ComputersDialog signIn={dialog.signIn ?? null} />;
     case "share":
       return <ShareDialog pageId={dialog.pageId} />;
     case "newTeamspace":

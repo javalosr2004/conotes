@@ -33,16 +33,21 @@ export interface Place {
   startPage: string | null;
 }
 
-export const localPlace: Place = {
-  pageRoot: "",
-  filesRoot: "/files/",
-  startPage: null,
-};
-
 export interface Account {
   session: Extract<Session, { kind: "user" | "guest" }>;
   switchTo: (workspaceId: string) => void;
   signOut: () => void;
+}
+
+export interface HomeLink {
+  switchTo: (workspaceId: string) => void;
+  showAll: () => void;
+}
+
+export interface Where {
+  place: Place;
+  account: Account | null;
+  home: HomeLink | null;
 }
 
 export interface Workspace {
@@ -50,6 +55,7 @@ export interface Workspace {
   client: SocketClient;
   place: Place;
   account: Account | null;
+  home: HomeLink | null;
   state: Store<WorkspaceState>;
   tabs: Store<TabsState>;
   ui: Store<WorkspaceUi>;
@@ -64,10 +70,7 @@ const warmPages = 4;
 export function createWorkspace(
   id: string,
   client: SocketClient,
-  where: { place: Place; account: Account | null } = {
-    place: localPlace,
-    account: null,
-  },
+  where: Where,
   mount: MountEditor = mountEditor,
 ): Workspace {
   const state = createStore(emptyWorkspace);
@@ -97,6 +100,7 @@ export function createWorkspace(
     client,
     place: where.place,
     account: where.account,
+    home: where.home,
     state,
     tabs: createStore(noTabs),
     ui: createStore(initialUi),

@@ -5,35 +5,14 @@ import { useStore } from "../state/store";
 import { Icon } from "../ui/icons";
 import { openDialog } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
-import type { Account } from "../workspace/workspace";
+import type { Workspace } from "../workspace/workspace";
 
-export function WorkspaceSwitcher({
-  account,
-  name,
-}: {
-  account: Account;
-  name: string;
-}): ReactElement {
-  const workspace = useWorkspace();
-  const workspaces = useStore(
-    workspace.client.workspaces,
-    (list) => list ?? [],
-  );
+function accountItems(workspace: Workspace): MenuItem[] {
+  const { account } = workspace;
+  if (account === null) return [];
   const signedInAs =
     account.session.kind === "user" ? account.session.user.email : "";
-  const items: MenuItem[] = [
-    ...[...workspaces]
-      .sort((a, b) => Number(b.private) - Number(a.private))
-      .map((item): MenuItem => ({
-        id: item.id,
-        label: item.name,
-        icon: item.private ? "lock" : "people",
-        ...(item.private ? {} : { section: "Teamspaces" }),
-        checked: item.id === workspace.id,
-        onSelect: () => {
-          if (item.id !== workspace.id) account.switchTo(item.id);
-        },
-      })),
+  return [
     {
       id: "new-teamspace",
       label: "New teamspace…",
@@ -50,6 +29,47 @@ export function WorkspaceSwitcher({
       section: signedInAs,
       onSelect: account.signOut,
     },
+  ];
+}
+
+function homeItems(workspace: Workspace): MenuItem[] {
+  const { home } = workspace;
+  if (home === null) return [];
+  return [
+    {
+      id: "all-workspaces",
+      label: "All workspaces…",
+      icon: "list",
+      section: "This computer",
+      onSelect: home.showAll,
+    },
+  ];
+}
+
+export function WorkspaceSwitcher({ name }: { name: string }): ReactElement {
+  const workspace = useWorkspace();
+  const workspaces = useStore(
+    workspace.client.workspaces,
+    (list) => list ?? [],
+  );
+  const switchTo =
+    workspace.account?.switchTo ?? workspace.home?.switchTo ?? null;
+  const local = workspace.home !== null;
+  const items: MenuItem[] = [
+    ...[...workspaces]
+      .sort((a, b) => Number(b.private) - Number(a.private))
+      .map((item): MenuItem => ({
+        id: item.id,
+        label: item.name,
+        ...(local ? {} : { icon: item.private ? "lock" : "people" }),
+        ...(item.private ? {} : { section: "Teamspaces" }),
+        checked: item.id === workspace.id,
+        onSelect: () => {
+          if (item.id !== workspace.id) switchTo?.(item.id);
+        },
+      })),
+    ...accountItems(workspace),
+    ...homeItems(workspace),
   ];
   return (
     <MenuButton

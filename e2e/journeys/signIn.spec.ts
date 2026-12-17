@@ -52,7 +52,6 @@ test("a turn waits for sign-in on this computer, the person signs in from the we
   await step("Sign in opens the computer's ways to sign in", async () => {
     await chatPanel(page).getByRole("button", { name: "Sign in" }).click();
     await expect(lockedRow(page)).toContainText("Needs sign-in");
-    await lockedRow(page).getByRole("button", { name: "Sign in" }).click();
     await expect(signInPanel(page)).toContainText("On this computer.");
     await expect(
       signInPanel(page).getByRole("button", { name: /Use an API key/ }),
