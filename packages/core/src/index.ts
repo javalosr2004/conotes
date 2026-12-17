@@ -22,6 +22,7 @@ export { ignoreFileNames, ignoreRule } from "./tree/ignoreRule";
 export { isMarkdownName, withoutMarkdownExtension } from "./tree/markdownName";
 export { isStatePath, stateFolderName } from "./tree/statePath";
 export { conflictName } from "./tree/conflictName";
+export { isTemplatePath, templatesFolder } from "./tree/templates";
 export type { IgnoreRule } from "./tree/ignoreRule";
 export { stepsBetween } from "./blocks/docSteps";
 export {

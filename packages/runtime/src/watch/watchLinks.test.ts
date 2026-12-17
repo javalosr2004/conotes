@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -112,3 +113,23 @@ test(
     assert.deepEqual(leaked(messages), []);
   },
 );
+
+test("CoNotes temp files are never reported, wherever they are staged", async () => {
+  const { folder } = await folderBesideSecrets();
+  const temp = (where: string) =>
+    join(folder, where, `.conotes-${randomUUID()}.tmp`);
+  await writeFile(join(folder, ".gitignore"), "!*.tmp\n!.conotes-*\n");
+  await writeFile(temp("docs"), "before\n");
+  const messages: RuntimeToServerMessage[] = [];
+  const watcher = await watchFolder(folder, (m) => messages.push(m), 20);
+  for (const where of ["", "docs", ".conotes/tmp"]) {
+    await writeFile(temp(where), "staged\n");
+  }
+  await writeFile(join(folder, "Plan.md"), "plan\n");
+  await watcher.settled();
+  watcher.close();
+  assert.deepEqual(
+    messages.map((message) => ("path" in message ? message.path : "")),
+    ["Plan.md"],
+  );
+});

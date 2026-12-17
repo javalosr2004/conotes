@@ -2,9 +2,10 @@ import { isMarkdownName } from "@conotes/core";
 import { mkdir, readdir, rename, writeFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 import type { OrderFile } from "@conotes/protocol";
+import type { WorkspaceAccess } from "../access/workspaceAccess";
 import type { StateFiles } from "../disk/stateFiles";
 import type { LivePages } from "../sync/livePages";
-import { withFrontmatterField } from "../workspace/frontmatter";
+import { frontmatterOf, withFrontmatterField } from "../workspace/frontmatter";
 import { readOrder, writeOrder } from "../workspace/order";
 import { childrenFolder, joinPath, pageFilePath } from "../workspace/scanTree";
 import type { FileCache, Tree, TreeItem } from "../workspace/scanTree";
@@ -21,6 +22,7 @@ export interface OperationsContext {
   pages: LivePages;
   rescan: () => Promise<void>;
   wrote: (path: string, content: string) => void;
+  access: WorkspaceAccess;
 }
 
 export function itemAt(tree: Tree, path: string): TreeItem {
@@ -89,26 +91,40 @@ export async function createPage(
   pageId: string,
   parent: string | null,
   title: string,
+  source = "",
+): Promise<void> {
+  const folder = folderOf(context.tree(), parent);
+  await writeNewPage(context, pageId, folder, title, source);
+}
+
+export async function writeNewPage(
+  context: OperationsContext,
+  pageId: string,
+  folder: string,
+  title: string,
+  source: string,
 ): Promise<void> {
   const tree = context.tree();
   if (tree.byId.has(pageId)) {
     throw new RequestError("bad-message", "That page id is taken");
   }
-  const folder = folderOf(tree, parent);
+  const head = frontmatterOf(source);
+  const body = source.slice(head.length);
   const taken = await takenNames(context.root, folder);
   await mkdir(join(context.root, folder), { recursive: true });
   for (let attempt = 0; ; attempt += 1) {
     const stem = freeStem(title, taken);
     const name = `${stem}.md`;
-    const frontmatter = withFrontmatterField(
-      withFrontmatterField("", "id", pageId),
-      "title",
-      titleField(stem, title),
-    );
+    const text =
+      withFrontmatterField(
+        withFrontmatterField(head, "id", pageId),
+        "title",
+        titleField(stem, title),
+      ) + body;
     const path = joinPath(folder, name);
-    context.wrote(path, frontmatter);
+    context.wrote(path, text);
     try {
-      await writeFile(join(context.root, path), frontmatter, { flag: "wx" });
+      await writeFile(join(context.root, path), text, { flag: "wx" });
     } catch (error) {
       const exists =
         error instanceof Error && "code" in error && error.code === "EEXIST";
@@ -161,6 +177,17 @@ export async function persistPageById(
   if (item === undefined) throw new RequestError("not-found", "No such page");
   await persistPage(context, item, undefined);
   return item;
+}
+
+export async function persistRenumbered(
+  context: OperationsContext,
+  pageIds: readonly string[],
+): Promise<void> {
+  for (const pageId of pageIds) {
+    await persistPageById(context, pageId).catch((error: unknown) => {
+      console.error("Could not write a copied page's own id", error);
+    });
+  }
 }
 
 function pathMove(from: string, to: string): PathMove {

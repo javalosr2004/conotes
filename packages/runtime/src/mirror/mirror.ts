@@ -213,14 +213,10 @@ export class Mirror implements FolderWatcher {
   }
 
   private async write(path: string, content: string | Buffer): Promise<void> {
+    const target = await this.target(path);
     const root = await realpath(this.options.folder);
-    const scratch = join(root, stateFolderName, "tmp");
-    await replaceCheckedFile(
-      await this.target(path),
-      content,
-      () => undefined,
-      scratch,
-    );
+    const scratch = { root, folder: join(root, stateFolderName, "tmp") };
+    await replaceCheckedFile(scratch, target, content);
   }
 
   private async readHere(path: string): Promise<Buffer | null> {

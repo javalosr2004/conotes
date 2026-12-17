@@ -11,10 +11,10 @@ import { answerHistory } from "../history/historyRequests";
 import { PageHistory } from "../history/pageHistory";
 import { Backlinks } from "../pages/backlinks";
 import { folderPagesLinkedFrom } from "../pages/links";
-import { persistPageById } from "../pages/pageOperations";
+import { persistPageById, persistRenumbered } from "../pages/pageOperations";
 import type { OperationsContext } from "../pages/pageOperations";
 import { trashContent } from "../pages/trash";
-import { answerTreeRequest } from "../pages/treeRequests";
+import { answerTreeRequest, isTreeRequest } from "../pages/treeRequests";
 import { searchPages } from "../search/searchPages";
 import { PageTexts } from "../search/pageTexts";
 import type { LivePage } from "../sync/livePage";
@@ -189,6 +189,7 @@ export class WorkspaceHost {
       pages: this.pages,
       rescan: () => this.rescanNow(),
       wrote: wroteFile,
+      access: this.access,
     };
     this.links = new Backlinks(this.operations, this.tabs, this.access);
   }
@@ -277,6 +278,15 @@ export class WorkspaceHost {
       await this.agents.handle(listener, message);
       return;
     }
+    if (isTreeRequest(message)) {
+      await answerTreeRequest(
+        this.operations,
+        (work) => this.operate(work),
+        listener,
+        message,
+      );
+      return;
+    }
     switch (message.type) {
       case "workspace.join":
         throw new RequestError("bad-message", "Already joined");
@@ -303,20 +313,6 @@ export class WorkspaceHost {
           const at = mapSelection(message.selection, since);
           this.broadcast(this.presence.update(page.id, listener, at));
         });
-        return;
-      case "page.create":
-      case "page.rename":
-      case "page.setIcon":
-      case "page.move":
-      case "page.trash":
-      case "trash.restore":
-      case "trash.list":
-        await answerTreeRequest(
-          this.operations,
-          (work) => this.operate(work),
-          listener,
-          message,
-        );
         return;
       case "favorite.set":
         this.favorites = await this.operate(() =>
@@ -437,6 +433,7 @@ export class WorkspaceHost {
     }
     this.pages.syncPaths();
     this.links.sync();
+    await persistRenumbered(this.operations, scanned.renumbered);
     this.feed.refreshSoon();
   }
 

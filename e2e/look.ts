@@ -128,6 +128,20 @@ const states: Record<string, (page: Page) => Promise<void>> = {
       element.scrollIntoView({ block: "center" });
     });
   },
+  "template-menu": async (page) => {
+    await showSidebar(page);
+    await page
+      .getByRole("treeitem", { name: "Reading list" })
+      .click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Save as template" }).click();
+    await page.getByRole("treeitem", { name: "Templates" }).waitFor();
+    await showSidebar(page);
+    await page
+      .getByRole("navigation", { name: "Workspace" })
+      .getByRole("button", { name: "New page", exact: true })
+      .click();
+    await page.getByRole("menu", { name: "New page" }).waitFor();
+  },
   trash: async (page) => {
     await showSidebar(page);
     await page.getByRole("button", { name: "Trash", exact: true }).click();

@@ -10,6 +10,7 @@ import { placeClientMessageSchemas } from "./placeMessages";
 import { inboxClientMessageSchemas } from "./inboxMessages";
 import { versionField } from "./envelope";
 import { pageIconSchema } from "./treeEntry";
+import { timeZoneSchema } from "../jobs/job";
 
 const parentSchema = workspacePathSchema.nullable();
 const titleSchema = z.string().trim().min(1).max(200);
@@ -58,6 +59,20 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     pageId: pageIdSchema,
     parent: parentSchema,
     title: titleSchema,
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("page.fromTemplate"),
+    pageId: pageIdSchema,
+    template: workspacePathSchema,
+    parent: parentSchema,
+    timeZone: timeZoneSchema.nullable(),
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("page.saveAsTemplate"),
+    pageId: pageIdSchema,
+    path: workspacePathSchema,
   }),
   z.strictObject({
     ...versionField,

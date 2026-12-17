@@ -1,104 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { constants } from "node:fs";
 import {
-  lstat,
-  mkdir,
-  open,
-  readFile,
-  readlink,
-  rename,
-  rm,
-  stat,
-} from "node:fs/promises";
+  constants,
+  lstatSync,
+  mkdirSync,
+  renameSync,
+  unlinkSync,
+} from "node:fs";
+import type { Stats } from "node:fs";
+import { lstat, readFile } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { changed, codeOf, inFolder, pinFolder } from "./pinnedFolder";
+import type { PinnedFolder } from "./pinnedFolder";
 
-const noLinkAnywhereOnDarwin = 0x20000000;
-const darwin = process.platform === "darwin";
-const linux = process.platform === "linux";
+const pinned = process.platform === "darwin" || process.platform === "linux";
+const readFlags = constants.O_RDONLY | constants.O_NONBLOCK;
 
-interface PinnedFolder {
-  at: (name: string) => string;
-  noLinks: number;
-  dev: bigint | null;
-  close: () => Promise<void>;
-}
-
-function codeOf(error: unknown): unknown {
-  return error instanceof Error && "code" in error ? error.code : undefined;
-}
-
-function changed(): Error {
-  return Object.assign(new Error("The path changed while it was opened"), {
-    code: "ECHANGED",
-  });
-}
-
-function refuseLoop(error: unknown): never {
-  throw codeOf(error) === "ELOOP" ? changed() : error;
-}
-
-async function procFolder(handle: FileHandle, real: string) {
-  const opened = `/proc/self/fd/${String(handle.fd)}`;
-  const where = await readlink(opened).catch(() => null);
-  if (where !== null && where !== real) throw changed();
-  return where === null ? null : opened;
-}
-
-async function volumeFolder(dev: bigint, ino: bigint) {
-  const byId = `/.vol/${String(dev)}/${String(ino)}`;
-  const found = await stat(byId, { bigint: true }).catch(() => null);
-  if (found?.dev === dev && found.ino === ino) return byId;
-  const volumeRoot = `/.vol/${String(dev)}/2`;
-  if ((await stat(volumeRoot).catch(() => null)) !== null) throw changed();
-  return null;
-}
-
-async function pinFolder(real: string): Promise<PinnedFolder> {
-  if (!darwin && !linux) {
-    const at = (name: string) => join(real, name);
-    return { at, noLinks: 0, dev: null, close: () => Promise.resolve() };
-  }
-  const anywhere = darwin ? noLinkAnywhereOnDarwin : 0;
-  const handle = await open(
-    real,
-    constants.O_RDONLY | constants.O_DIRECTORY | anywhere,
-  ).catch(refuseLoop);
-  try {
-    const { dev, ino } = await handle.stat({ bigint: true });
-    const byId = linux
-      ? await procFolder(handle, real)
-      : await volumeFolder(dev, ino);
-    const noLinks = byId === null && darwin ? anywhere : constants.O_NOFOLLOW;
-    const at = (name: string) => join(byId ?? real, name);
-    return { at, noLinks, dev, close: () => handle.close() };
-  } catch (error) {
-    await handle.close();
-    throw error;
-  }
-}
-
-async function inFolder<T>(
-  real: string,
-  work: (folder: PinnedFolder) => Promise<T>,
-): Promise<T> {
-  const folder = await pinFolder(real);
-  try {
-    return await work(folder);
-  } finally {
-    await folder.close();
-  }
-}
-
-function openIn(
-  folder: PinnedFolder,
-  name: string,
-  flags: number,
-): Promise<FileHandle> {
-  return open(folder.at(name), flags | folder.noLinks, 0o666).catch(refuseLoop);
-}
-
-async function closing<T>(
+export async function closing<T>(
   handle: FileHandle,
   work: (handle: FileHandle) => Promise<T>,
 ): Promise<T> {
@@ -111,9 +29,12 @@ async function closing<T>(
 
 export function readCheckedFile(real: string): Promise<Buffer> {
   return inFolder(dirname(real), async (folder) =>
-    closing(await openIn(folder, basename(real), constants.O_RDONLY), (file) =>
-      file.readFile(),
-    ),
+    closing(await folder.open(basename(real), readFlags), async (file) => {
+      if (!(await file.stat()).isFile()) {
+        throw new Error(`${real} is not a file`);
+      }
+      return file.readFile();
+    }),
   );
 }
 
@@ -145,10 +66,9 @@ export function readCheckedEntry(
   real: string,
   limit: number,
 ): Promise<CheckedEntry | null> {
-  if (!darwin && !linux) return entryByPath(real, limit);
-  const flags = constants.O_RDONLY | constants.O_NONBLOCK;
+  if (!pinned) return entryByPath(real, limit);
   return inFolder(dirname(real), async (folder) =>
-    closing(await openIn(folder, basename(real), flags), async (file) => {
+    closing(await folder.open(basename(real), readFlags), async (file) => {
       const info = await file.stat();
       if (info.isDirectory()) return { kind: "folder" };
       if (!info.isFile()) return null;
@@ -158,70 +78,143 @@ export function readCheckedEntry(
   );
 }
 
-export function writeCheckedFile(real: string, content: string): Promise<void> {
-  const flags = constants.O_WRONLY | constants.O_CREAT;
-  return inFolder(dirname(real), async (folder) =>
-    closing(await openIn(folder, basename(real), flags), async (file) => {
-      await file.truncate(0);
-      await file.writeFile(content);
-    }),
-  );
+export function entryIn(folder: PinnedFolder, name: string): Stats | undefined {
+  return folder.act((here) => lstatSync(here(name), { throwIfNoEntry: false }));
 }
 
-export function inCheckedFolder<T>(
-  real: string,
-  work: (at: (name: string) => string) => Promise<T>,
+export function scratchName(): string {
+  return `.conotes-${randomUUID()}.tmp`;
+}
+
+export function discard(folder: PinnedFolder, name: string): void {
+  try {
+    folder.act((here) => {
+      unlinkSync(here(name));
+    });
+  } catch {
+    return;
+  }
+}
+
+export async function withTemporary<T>(
+  holder: PinnedFolder,
+  content: string | Buffer,
+  replaced: Stats | undefined,
+  work: (temporary: string) => Promise<T> | T,
 ): Promise<T> {
-  return inFolder(real, (folder) => work(folder.at));
+  const temporary = scratchName();
+  const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL;
+  try {
+    await closing(await holder.open(temporary, flags), async (file) => {
+      await file.writeFile(content);
+      if (replaced?.isFile() === true) await file.chmod(replaced.mode & 0o7777);
+      await file.datasync();
+    });
+    return await work(temporary);
+  } finally {
+    discard(holder, temporary);
+  }
 }
 
-async function scratchBeside(
+export function moveInto(
   folder: PinnedFolder,
-  scratch: string | undefined,
+  holder: PinnedFolder,
+  from: string,
+  to: string,
+): void {
+  folder.act((here) => {
+    renameSync(holder === folder ? here(from) : holder.path(from), here(to));
+  });
+}
+
+export function writeCheckedFile(real: string, content: string): Promise<void> {
+  const name = basename(real);
+  return inFolder(dirname(real), async (folder) => {
+    const now = entryIn(folder, name);
+    if (now?.isSymbolicLink() === true) throw changed();
+    if (now?.isFile() === true && (now.mode & 0o200) === 0) {
+      throw Object.assign(new Error(`${real} is read-only`), {
+        code: "EACCES",
+      });
+    }
+    await withTemporary(folder, content, now, (temporary) => {
+      moveInto(folder, folder, temporary, name);
+    });
+  });
+}
+
+export interface Scratch {
+  root: string;
+  folder: string;
+}
+
+async function scratchFor(
+  { root, folder: real }: Scratch,
+  folder: PinnedFolder,
 ): Promise<PinnedFolder | null> {
-  if (scratch === undefined) return null;
-  const pinned = await pinFolder(scratch).catch(() => null);
-  if (pinned === null || pinned.dev === folder.dev) return pinned;
-  await pinned.close();
+  const made = await makeCheckedFolders(root, real).then(
+    () => true,
+    () => false,
+  );
+  const scratch = made ? await pinFolder(real).catch(() => null) : null;
+  if (scratch === null || scratch.dev === folder.dev) return scratch;
+  await scratch.close();
   return null;
 }
 
+export async function withScratch<T>(
+  staging: Scratch,
+  folder: PinnedFolder,
+  work: (holder: PinnedFolder) => Promise<T>,
+): Promise<T> {
+  const scratch = await scratchFor(staging, folder);
+  try {
+    return await work(scratch ?? folder);
+  } finally {
+    await scratch?.close();
+  }
+}
+
 export function replaceCheckedFile(
+  staging: Scratch,
   real: string,
   content: string | Buffer,
   replacing: () => void = () => undefined,
-  scratch?: string,
 ): Promise<void> {
-  const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL;
-  const temporary = `.conotes-${randomUUID()}.tmp`;
-  return inFolder(dirname(real), async (folder) => {
-    const pinned = await scratchBeside(folder, scratch);
-    const holder = pinned ?? folder;
-    try {
-      await closing(await openIn(holder, temporary, flags), async (file) => {
-        await file.writeFile(content);
-        await file.datasync();
-      });
-      replacing();
-      await rename(holder.at(temporary), folder.at(basename(real)));
-    } catch (error) {
-      await rm(holder.at(temporary), { force: true });
-      throw error;
-    } finally {
-      await pinned?.close();
-    }
-  });
+  const name = basename(real);
+  return inFolder(dirname(real), (folder) =>
+    withScratch(staging, folder, (holder) =>
+      withTemporary(holder, content, entryIn(folder, name), (temporary) => {
+        replacing();
+        moveInto(folder, holder, temporary, name);
+      }),
+    ),
+  );
 }
 
 export async function moveCheckedFile(
   from: string,
   to: string,
 ): Promise<boolean> {
+  const aside = scratchName();
   try {
     await inFolder(dirname(from), (source) =>
-      inFolder(dirname(to), (target) =>
-        rename(source.at(basename(from)), target.at(basename(to))),
-      ),
+      inFolder(dirname(to), (target) => {
+        moveInto(source, source, basename(from), aside);
+        try {
+          moveInto(target, source, aside, basename(to));
+        } catch (error) {
+          try {
+            moveInto(source, source, aside, basename(from));
+          } catch {
+            throw new Error(
+              `${from} could not be moved or put back; it is kept at ${join(source.real, aside)}`,
+              { cause: error },
+            );
+          }
+          throw codeOf(error) === "ENOENT" ? changed() : error;
+        }
+      }),
     );
     return true;
   } catch (error) {
@@ -232,9 +225,11 @@ export async function moveCheckedFile(
 
 export async function removeCheckedFile(real: string): Promise<void> {
   try {
-    await inFolder(dirname(real), (folder) =>
-      rm(folder.at(basename(real)), { force: true }),
-    );
+    await inFolder(dirname(real), (folder) => {
+      folder.act((here) => {
+        unlinkSync(here(basename(real)));
+      });
+    });
   } catch (error) {
     if (codeOf(error) !== "ENOENT") throw error;
   }
@@ -242,7 +237,7 @@ export async function removeCheckedFile(real: string): Promise<void> {
 
 async function folderExists(real: string): Promise<boolean> {
   try {
-    await inFolder(real, () => Promise.resolve());
+    await inFolder(real, () => undefined);
     return true;
   } catch (error) {
     if (codeOf(error) === "ENOENT") return false;
@@ -261,11 +256,15 @@ export async function makeCheckedFolders(
   if (await folderExists(folder)) return;
   let current = root;
   for (const part of inside.split(sep)) {
-    await inFolder(current, (parent) =>
-      mkdir(parent.at(part)).catch((error: unknown) => {
-        if (codeOf(error) !== "EEXIST") throw error;
-      }),
-    );
+    await inFolder(current, (parent) => {
+      parent.act((here) => {
+        try {
+          mkdirSync(here(part));
+        } catch (error) {
+          if (codeOf(error) !== "EEXIST") throw error;
+        }
+      });
+    });
     current = join(current, part);
   }
 }

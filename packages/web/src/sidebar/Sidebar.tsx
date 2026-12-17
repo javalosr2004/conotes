@@ -2,11 +2,12 @@ import "./sidebar.css";
 import type { ReactElement } from "react";
 import { Logo } from "../brand/Logo";
 import { Icon } from "../ui/icons";
-import { createPage, openDialog, showTrash } from "../workspace/actions";
+import { openDialog, showTrash } from "../workspace/actions";
 import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";
 import { canEditAs } from "@conotes/core";
 import { WorkspaceSwitcher } from "../team/WorkspaceSwitcher";
 import { Favorites } from "./Favorites";
+import { NewPageButton } from "./NewPageButton";
 import { PageTree } from "./PageTree";
 
 export function Sidebar({
@@ -52,19 +53,6 @@ export function Sidebar({
           <span>Search</span>
           <kbd aria-hidden="true">{findShortcut}</kbd>
         </button>
-        {canEdit && (
-          <button
-            type="button"
-            className="button sidebar-link"
-            onClick={() => {
-              createPage(workspace, null);
-              onNavigate();
-            }}
-          >
-            <Icon name="plus" />
-            <span>New page</span>
-          </button>
-        )}
       </div>
       <nav className="sidebar-scroll" aria-label="Workspace">
         <Favorites onNavigate={onNavigate} />
@@ -72,18 +60,13 @@ export function Sidebar({
           <div className="sidebar-heading">
             <h2 className="sidebar-label">Pages</h2>
             {canEdit && (
-              <button
-                type="button"
+              <NewPageButton
                 className="button icon sidebar-heading-action"
-                aria-label="New page"
-                title="New page"
-                onClick={() => {
-                  createPage(workspace, null);
-                  onNavigate();
-                }}
+                showLabel={false}
+                onCreate={onNavigate}
               >
                 <Icon name="plus" />
-              </button>
+              </NewPageButton>
             )}
           </div>
           <PageTree onNavigate={onNavigate} />

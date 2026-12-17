@@ -7,6 +7,7 @@ import {
   removeCheckedFile,
   replaceCheckedFile,
 } from "@conotes/disk";
+import type { Scratch } from "@conotes/disk";
 import { missingAsNull } from "./files";
 
 export const stateRefusal =
@@ -87,6 +88,13 @@ export async function pageTarget(
   return { kind: "file", absolute: join(root, path), root };
 }
 
+export function scratchOf(target: FileTarget): Scratch {
+  return {
+    root: target.root,
+    folder: join(target.root, stateFolderName, "tmp"),
+  };
+}
+
 export async function putFile(
   target: FileTarget,
   content: string | Buffer | null,
@@ -98,6 +106,10 @@ export async function putFile(
     return;
   }
   await makeCheckedFolders(target.root, dirname(target.absolute));
-  const scratch = join(target.root, stateFolderName, "tmp");
-  await replaceCheckedFile(target.absolute, content, replacing, scratch);
+  await replaceCheckedFile(
+    scratchOf(target),
+    target.absolute,
+    content,
+    replacing,
+  );
 }

@@ -158,7 +158,7 @@ function assignIds(
   candidates: Candidate[],
   previous: Tree | null,
   held: ReadonlyMap<string, string>,
-): void {
+): string[] {
   const claims = new Map<string, Candidate[]>();
   for (const candidate of candidates) {
     if (candidate.claimedId === null) continue;
@@ -179,6 +179,7 @@ function assignIds(
     keeper.item.entry.id = id;
     keeper.item.persisted = true;
   }
+  const renumbered: string[] = [];
   for (const { item, claimedId } of candidates) {
     if (item.entry.kind !== "page" || item.entry.id !== null) continue;
     const heldId = claimedId === null ? held.get(item.entry.path) : undefined;
@@ -186,7 +187,9 @@ function assignIds(
       heldId !== undefined && !claims.has(heldId)
         ? heldId
         : derivedPageId(workspaceId, item.entry.path);
+    if (claimedId !== null) renumbered.push(item.entry.id);
   }
+  return renumbered;
 }
 
 export function pageAtPath(
@@ -225,7 +228,7 @@ export async function scanTree(
   cache: FileCache,
   previous: Tree | null,
   held: ReadonlyMap<string, string> = new Map(),
-): Promise<Tree> {
+): Promise<Tree & { renumbered: string[] }> {
   const context: ScanContext = {
     root,
     workspaceId,
@@ -240,7 +243,7 @@ export async function scanTree(
   for (const path of cache.keys()) {
     if (!context.seenFiles.has(path)) cache.delete(path);
   }
-  assignIds(workspaceId, context.candidates, previous, held);
+  const renumbered = assignIds(workspaceId, context.candidates, previous, held);
   const items = context.candidates.map((candidate) => candidate.item);
   const byId = new Map<string, TreeItem>();
   for (const item of items) {
@@ -251,5 +254,6 @@ export async function scanTree(
     byPath: new Map(items.map((item) => [item.entry.path, item])),
     byId,
     order: context.order,
+    renumbered,
   };
 }
