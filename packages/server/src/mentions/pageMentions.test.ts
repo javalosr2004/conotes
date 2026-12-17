@@ -105,11 +105,17 @@ test("an agent writing the page keeps its mentions and starts only new ones", as
     });
     before = content;
   };
-  await write(`${other} Plan for the whole week\n`, "rewrite");
+  await write(
+    `${other} Plan for the week\n\nAll of the whole week\n`,
+    "rewrite",
+  );
   await eventually(() => ana.text().includes("whole week"));
   assert.deepEqual(mentionIds(ana), ["m1"]);
   const third = mentionMarkdown("third", agent("third"));
-  await write(`${other} Plan for the whole week\n\nAsk ${third}\n`, "add");
+  await write(
+    `${other} Plan for the week\n\nAll of the whole week\n\nAsk ${third}\n`,
+    "add",
+  );
   const handed = await runtime.waitFor(
     "turn.start",
     (message) => message.agent.agent === "third",

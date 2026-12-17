@@ -163,6 +163,14 @@ export function mentionRange(
   return span === undefined ? null : { from: span.from, to: span.to };
 }
 
+function sameMention(mention: Mention): string {
+  return JSON.stringify([
+    mentionKey(mention.target),
+    mention.label,
+    mention.context,
+  ]);
+}
+
 export function keepMentionIds(
   before: Node,
   after: Node,
@@ -171,27 +179,18 @@ export function keepMentionIds(
   const spans = mentionSpans(after);
   const bare = spans.filter((span) => span.mention.id === null);
   if (bare.length === 0) return after;
-  const kept = new Set(spans.flatMap((span) => span.mention.id ?? []));
-  const unnamed = new Map<string, number>();
-  const gone = new Map<string, string[]>();
+  const present = new Set(spans.flatMap((span) => span.mention.id ?? []));
+  const earlier = new Map<string, (string | null)[]>();
   for (const { mention } of mentionSpans(before)) {
-    const key = mentionKey(mention.target);
-    if (mention.id === null) unnamed.set(key, (unnamed.get(key) ?? 0) + 1);
-    else if (!kept.has(mention.id)) {
-      kept.add(mention.id);
-      gone.set(key, [...(gone.get(key) ?? []), mention.id]);
-    }
+    if (mention.id !== null && present.has(mention.id)) continue;
+    const key = sameMention(mention);
+    earlier.set(key, [...(earlier.get(key) ?? []), mention.id]);
   }
   const transform = new Transform(after);
   for (const span of bare) {
-    const key = mentionKey(span.mention.target);
-    const left = unnamed.get(key) ?? 0;
-    if (left > 0) {
-      unnamed.set(key, left - 1);
-      continue;
-    }
-    const id = gone.get(key)?.shift() ?? freshId();
-    const href = mentionHref(span.mention.target, id);
+    const match = earlier.get(sameMention(span.mention))?.shift();
+    if (match === null) continue;
+    const href = mentionHref(span.mention.target, match ?? freshId());
     transform.removeMark(span.from, span.to, span.mark);
     transform.addMark(
       span.from,
