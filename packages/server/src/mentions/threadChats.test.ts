@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { mentionMarkdown } from "@conotes/core";
 import { TestClient } from "../testing/testClient";
@@ -110,5 +111,53 @@ test("a page mention inside text that has a thread joins that thread", async () 
     .filter((message) => message.thread.id === threadId)
     .at(-1);
   assert.equal(thread?.thread.comments.length, 2);
+  await host.close();
+});
+
+test("a comment for an agent that its thread turns away opens no chat", async () => {
+  const { host, ana, runtime, pageId } = await openMentions();
+  await ana.open(pageId);
+  const toAgent = { agent: { runtimeId: "ana-computer", agent: "other" } };
+  const threadId = randomUUID();
+  const create = {
+    v: 1 as const,
+    type: "comment.create" as const,
+    pageId,
+    threadId,
+    commentId: randomUUID(),
+    anchor: { quote: "Plan", before: "", after: "" },
+    body: "Look",
+    toAgent: null,
+  };
+  await ana.request(create);
+  await assert.rejects(
+    ana.request({ ...create, commentId: randomUUID(), toAgent }),
+    /already exists/,
+  );
+  await assert.rejects(
+    ana.request({
+      v: 1,
+      type: "comment.reply",
+      pageId,
+      threadId: randomUUID(),
+      commentId: randomUUID(),
+      body: "Look",
+      toAgent,
+    }),
+    /No such thread/,
+  );
+  await settle(host);
+  assert.deepEqual(ana.of("chat.changed"), []);
+  const sent = { ...create, threadId: randomUUID(), commentId: randomUUID() };
+  await ana.request({ ...sent, toAgent });
+  const start = await runtime.waitFor("turn.start");
+  await ana.request({ ...sent, toAgent });
+  await settle(host);
+  assert.equal(starts(runtime).length, 1);
+  assert.equal(
+    new Set(ana.of("chat.changed").map((message) => message.chat.id)).size,
+    1,
+  );
+  assert.equal(threadOf(start), sent.threadId);
   await host.close();
 });

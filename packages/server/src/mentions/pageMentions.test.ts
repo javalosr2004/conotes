@@ -14,7 +14,7 @@ import {
 } from "../testing/mentionHost";
 import type { TurnStart } from "../testing/mentionHost";
 import type { FakeRuntime } from "../testing/fakeRuntime";
-import { eventually } from "../testing/workspaceFolder";
+import { eventually, makeWorkspace } from "../testing/workspaceFolder";
 
 function ended(runtime: FakeRuntime, start: TurnStart): Promise<void> {
   return runtime.receive({
@@ -86,6 +86,24 @@ test("an undo after a restart starts nothing again", async () => {
   await host.close();
 });
 
+test("a mention already on a page when it loads never starts, even with no record of it", async () => {
+  const folder = await makeWorkspace({
+    "Plan.md": "[@other](mention:agent/other#m1) Plan for the week\n",
+  });
+  const { host, ana, runtime, pageId } = await openMentions(10, folder);
+  await ana.open(pageId);
+  await edit(ana, (state) => state.tr.delete(1, 7));
+  await mentionAt(ana, "other", 1, "m1");
+  await mentionAt(ana, "third", 1, "m2");
+  await runtime.waitFor("turn.start");
+  await settle(host);
+  assert.deepEqual(
+    starts(runtime).map((start) => start.agent.agent),
+    ["third"],
+  );
+  await host.close();
+});
+
 test("an agent writing the page keeps its mentions and starts only new ones", async () => {
   const { host, ana, runtime, pageId } = await openMentions();
   await ana.open(pageId);
@@ -105,11 +123,17 @@ test("an agent writing the page keeps its mentions and starts only new ones", as
     });
     before = content;
   };
-  await write(`${other} Plan for the whole week\n`, "rewrite");
+  await write(
+    `${other} Plan for the week\n\nAll of the whole week\n`,
+    "rewrite",
+  );
   await eventually(() => ana.text().includes("whole week"));
   assert.deepEqual(mentionIds(ana), ["m1"]);
   const third = mentionMarkdown("third", agent("third"));
-  await write(`${other} Plan for the whole week\n\nAsk ${third}\n`, "add");
+  await write(
+    `${other} Plan for the week\n\nAll of the whole week\n\nAsk ${third}\n`,
+    "add",
+  );
   const handed = await runtime.waitFor(
     "turn.start",
     (message) => message.agent.agent === "third",

@@ -309,16 +309,6 @@ export class Comments {
     message: Of<"comment.create"> | Of<"comment.reply">,
     place: (threads: Thread[], page: LivePage, comment: Comment) => Thread,
   ): Promise<void> {
-    const chatId =
-      message.toAgent === null
-        ? null
-        : await this.inbox.chatFor(
-            listener,
-            message.toAgent,
-            { pageId: message.pageId, threadId: message.threadId },
-            message.body,
-          );
-    const turnId = randomUUID();
     const comment: Comment = {
       id: message.commentId,
       author: {
@@ -328,33 +318,44 @@ export class Comments {
       },
       body: message.body,
       createdAt: now(),
-      ...(chatId === null ? {} : { sentTo: { chatId, turnId } }),
     };
-    const sent: { turnId: string | null; fresh: boolean } = {
-      turnId: chatId === null ? null : turnId,
-      fresh: true,
-    };
-    const thread = await this.change(message.pageId, (threads, page) => {
+    const sent: { to: NonNullable<Comment["sentTo"]> | null; fresh: boolean } =
+      {
+        to: null,
+        fresh: true,
+      };
+    const thread = await this.change(message.pageId, async (threads, page) => {
       const known = threads.find((thread) =>
         thread.comments.some((item) => item.id === message.commentId),
       );
-      if (known === undefined) {
-        return Promise.resolve(place(threads, page, comment));
+      if (known !== undefined) {
+        const earlier = known.comments.find(
+          (item) => item.id === message.commentId,
+        );
+        sent.to = earlier?.sentTo ?? null;
+        sent.fresh = false;
+        return known;
       }
-      const earlier = known.comments.find(
-        (item) => item.id === message.commentId,
-      );
-      sent.turnId = earlier?.sentTo?.turnId ?? null;
-      sent.fresh = false;
-      return Promise.resolve(known);
+      const placed = place(threads, page, comment);
+      if (message.toAgent !== null) {
+        const chatId = await this.inbox.chatFor(
+          listener,
+          message.toAgent,
+          { pageId: message.pageId, threadId: message.threadId },
+          message.body,
+        );
+        comment.sentTo = { chatId, turnId: randomUUID() };
+        sent.to = comment.sentTo;
+      }
+      return placed;
     });
-    if (sent.turnId !== null && chatId !== null) {
-      await this.inbox.send(listener, chatId, {
+    if (sent.to !== null && message.toAgent !== null) {
+      await this.inbox.send(listener, sent.to.chatId, {
         pageId: message.pageId,
         threadId: message.threadId,
         commentId: message.commentId,
         body: message.body,
-        turnId: sent.turnId,
+        turnId: sent.to.turnId,
       });
     }
     if (thread !== null && sent.fresh) {

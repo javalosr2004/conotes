@@ -3,6 +3,7 @@ import type { StateFiles } from "../disk/stateFiles";
 
 const seenFile = "mentions.json";
 const keptMs = 30 * 24 * 60 * 60_000;
+const keptPerPage = 2000;
 
 export class SeenMentions {
   private pages = new Map<string, Map<string, number>>();
@@ -24,7 +25,10 @@ export class SeenMentions {
     const since = this.now() - keptMs;
     this.pages = new Map(
       Object.entries(file.success ? file.data : {}).flatMap(([pageId, ids]) => {
-        const kept = Object.entries(ids).filter(([, at]) => at > since);
+        const kept = Object.entries(ids)
+          .filter(([, at]) => at > since)
+          .sort(([, a], [, b]) => a - b)
+          .slice(-keptPerPage);
         return kept.length === 0 ? [] : [[pageId, new Map(kept)] as const];
       }),
     );
@@ -35,9 +39,12 @@ export class SeenMentions {
     const known = this.pages.get(pageId) ?? new Map<string, number>();
     const fresh = [...new Set(ids)].filter((id) => !known.has(id));
     let changed = fresh.length > 0;
-    for (const id of ids) known.set(id, now);
+    for (const id of ids) {
+      known.delete(id);
+      known.set(id, now);
+    }
     for (const [id, at] of known) {
-      if (now - at <= keptMs) continue;
+      if (now - at <= keptMs && known.size <= keptPerPage) break;
       known.delete(id);
       changed = true;
     }
