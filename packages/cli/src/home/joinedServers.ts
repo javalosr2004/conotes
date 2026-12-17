@@ -1,7 +1,7 @@
 import { connectionsFileSchema } from "@conotes/protocol";
 import type { ConnectionsFile, JoinedServer } from "@conotes/protocol";
 import { conotesHome, forgetConnection, readOwnerOnly } from "@conotes/runtime";
-import type { CatalogAgent, ToolBridge } from "@conotes/runtime";
+import type { CatalogAgent, PlacesStore, ToolBridge } from "@conotes/runtime";
 import { ApiRefusal } from "@conotes/server";
 import { join } from "node:path";
 import { connect } from "../connect";
@@ -14,6 +14,7 @@ export interface JoinOptions {
   catalog?: readonly CatalogAgent[] | undefined;
   pollMs?: number | undefined;
   openBrowser: (url: string) => void;
+  places: PlacesStore;
 }
 
 type Joining =
@@ -127,6 +128,7 @@ export class JoinedServers {
       home: this.options.home,
       mirrorRoot: this.options.mirrorRoot,
       toolBridge: this.options.toolBridge,
+      places: this.options.places,
       signal: stop.signal,
       ...(this.options.catalog === undefined
         ? {}

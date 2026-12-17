@@ -3,6 +3,7 @@ import type { Connection, RuntimeToServerMessage } from "@conotes/protocol";
 import {
   Mirror,
   PersonMirrors,
+  PlacesStore,
   Runtime,
   conotesHome,
   forgetConnection,
@@ -34,6 +35,7 @@ export interface ConnectOptions {
   settleMs?: number;
   signal?: AbortSignal;
   showPairing: (prompt: PairingPrompt) => void;
+  places?: PlacesStore;
 }
 
 export interface ConnectedRuntime {
@@ -171,6 +173,11 @@ export async function connect(
     id: connection.runtimeId,
     mirror,
     people,
+    places: {
+      store: options.places ?? new PlacesStore(options.home),
+      server: new URL(connection.server).origin,
+      workspaceId: connection.workspaceId,
+    },
     keys: {
       publicKey: connection.publicKey,
       privateKey: connection.privateKey,

@@ -23,6 +23,7 @@ import { snapshotBeforeTurn } from "./turnHistory";
 import { Turns } from "./turns";
 import { TurnUndo } from "./undoTurn";
 import { plainInput } from "./turnInput";
+import { PlacesRelay } from "./placesRelay";
 import type { Clock } from "../jobs/clock";
 import { isJobRequest, Jobs } from "../jobs/jobs";
 
@@ -44,6 +45,7 @@ export type AgentRequest = Extract<
       | "agent.signInSecret"
       | "agent.signInCancel"
       | "folders.list"
+      | "places.show"
       | `job.${string}`;
   }
 >;
@@ -60,6 +62,7 @@ const agentRequestTypes = new Set<string>([
   "agent.signInSecret",
   "agent.signInCancel",
   "folders.list",
+  "places.show",
 ]);
 
 export function isAgentRequest(
@@ -74,6 +77,7 @@ export function isAgentRequest(
 
 export class AgentWork {
   readonly runtimes: Runtimes;
+  private readonly places: PlacesRelay;
   private readonly changes = new TurnChanges();
   private readonly writes: AgentWrites;
   private readonly longEdits: LongEdits;
@@ -102,6 +106,7 @@ export class AgentWork {
       base.isMember,
       (runtimeId) => this.turns.onRuntime(runtimeId).length,
     );
+    this.places = new PlacesRelay(this.runtimes);
     const context = { ...base, chats: this.chats, runtimes: this.runtimes };
     this.context = context;
     this.writes = new AgentWrites(context, this.changes);
@@ -154,6 +159,7 @@ export class AgentWork {
       },
       this.feed,
       this.people,
+      this.places,
     );
   }
 
@@ -383,6 +389,9 @@ export class AgentWork {
         return;
       case "folders.list":
         this.runtimes.listFolders(listener, message);
+        return;
+      case "places.show":
+        this.places.show(listener, message);
         return;
     }
   }

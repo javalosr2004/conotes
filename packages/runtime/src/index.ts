@@ -39,3 +39,6 @@ export { linkToServer, type ServerLink } from "./connect/serverLink";
 export { listFolder } from "./folders/listFolder";
 export { readOwnerOnly } from "./settings/jsonFile";
 export { writeOwnerOnly } from "./connect/connections";
+export { PlacesStore } from "./places/placesStore";
+export { answerPlaces } from "./places/placesAnswers";
+export type { RuntimePlaces } from "./places/turnPlaces";

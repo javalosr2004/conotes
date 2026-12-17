@@ -4,7 +4,7 @@ import {
 } from "@conotes/protocol";
 import type { ServerToRuntimeMessage } from "@conotes/protocol";
 import { Runtime } from "@conotes/runtime";
-import type { CatalogAgent, ToolBridge } from "@conotes/runtime";
+import type { CatalogAgent, PlacesStore, ToolBridge } from "@conotes/runtime";
 import { WorkspaceHost, localPerson } from "@conotes/server";
 import type { HostOptions } from "@conotes/server";
 
@@ -13,6 +13,7 @@ export interface LocalWorkspaceOptions {
   toolBridge: ToolBridge;
   catalog?: readonly CatalogAgent[] | undefined;
   hostOptions?: HostOptions | undefined;
+  places: PlacesStore;
 }
 
 export interface LocalWorkspace {
@@ -41,6 +42,7 @@ export async function openLocalWorkspace(
       folder,
       home: options.home,
       toolBridge: options.toolBridge,
+      places: { store: options.places, server: "local", workspaceId: host.id },
       send: (message) => {
         link
           .receive(runtimeToServerMessageSchema.parse(message))

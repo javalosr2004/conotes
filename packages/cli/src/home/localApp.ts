@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readdir, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { HomeView } from "@conotes/protocol";
-import { listFolder } from "@conotes/runtime";
+import { listFolder, PlacesStore } from "@conotes/runtime";
 import type { CatalogAgent, Runtime, ToolBridge } from "@conotes/runtime";
 import { ApiRefusal, startServer } from "@conotes/server";
 import type { HostOptions, LocalHome, RunningServer } from "@conotes/server";
@@ -48,6 +48,7 @@ export async function startLocalApp(
 ): Promise<LocalApp> {
   const defaultLocation = join(options.home, "CoNotes");
   const list = await WorkspaceList.load(options.home);
+  const places = new PlacesStore(options.home);
   const opened = new Map<string, Promise<LocalWorkspace>>();
   const servers = new JoinedServers({
     home: options.home,
@@ -56,6 +57,7 @@ export async function startLocalApp(
     catalog: options.catalog,
     pollMs: options.pollMs,
     openBrowser: options.openBrowser ?? (() => undefined),
+    places,
   });
   const openFolder = async (folder: string): Promise<LocalWorkspace> => {
     const known = opened.get(folder);
@@ -65,6 +67,7 @@ export async function startLocalApp(
       toolBridge: options.toolBridge,
       catalog: options.catalog,
       hostOptions: options.hostOptions,
+      places,
     });
     opened.set(folder, opening);
     opening.catch(() => opened.delete(folder));
