@@ -1,4 +1,5 @@
-import { isAbsolute, join, relative } from "node:path";
+import { readdir } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import type { Connection, RuntimeToServerMessage } from "@conotes/protocol";
 import {
   Mirror,
@@ -10,11 +11,11 @@ import {
   loadConnection,
   loadSettings,
   pair,
+  recordMirrorFolder,
   saveConnection,
   saveSettings,
   withMirror,
 } from "@conotes/runtime";
-import { workspaceIdIn } from "./home/workspaceFolders";
 import type {
   CatalogAgent,
   PairingPrompt,
@@ -72,6 +73,14 @@ export function mirrorFolderIn(
   return folder;
 }
 
+async function emptyOrMissing(folder: string): Promise<boolean> {
+  try {
+    return (await readdir(folder)).length === 0;
+  } catch (error) {
+    return error instanceof Error && "code" in error && error.code === "ENOENT";
+  }
+}
+
 async function freeMirrorFolder(
   mirrorRoot: string,
   connection: Connection,
@@ -83,9 +92,28 @@ async function freeMirrorFolder(
       count === 1
         ? plain
         : `${plain} (${host}${count === 2 ? "" : ` ${String(count - 1)}`})`;
-    const holder = await workspaceIdIn(folder);
-    if (holder === null || holder === connection.workspaceId) return folder;
+    if (await emptyOrMissing(folder)) return folder;
   }
+}
+
+async function mirrorFolderOf(
+  options: ConnectOptions,
+  connection: Connection,
+): Promise<string> {
+  const chosen =
+    options.folder === undefined ? undefined : resolve(options.folder);
+  if (chosen === undefined || chosen === connection.folder) {
+    return (
+      connection.folder ??
+      (await freeMirrorFolder(options.mirrorRoot, connection))
+    );
+  }
+  if (!(await emptyOrMissing(chosen))) {
+    throw new Error(
+      `${chosen} already holds files. Choose a new or empty folder for the copy of ${connection.workspaceName}`,
+    );
+  }
+  return chosen;
 }
 
 function fileUrl(connection: Connection, path: string): string {
@@ -158,10 +186,10 @@ export async function connect(
     "mirrors",
     connection.runtimeId,
   );
+  const mirrorFolder = await mirrorFolderOf(options, connection);
+  await recordMirrorFolder(options.home, connection.server, mirrorFolder);
   const mirror = await Mirror.open({
-    folder:
-      options.folder ??
-      (await freeMirrorFolder(options.mirrorRoot, connection)),
+    folder: mirrorFolder,
     stateFolder: stateRoot,
     ...mirrorOptions(undefined),
   });

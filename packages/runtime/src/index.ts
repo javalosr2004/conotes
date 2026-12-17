@@ -33,6 +33,8 @@ export {
   forgetConnection,
   loadConnection,
   loadConnections,
+  newKeyPair,
+  recordMirrorFolder,
   saveConnection,
 } from "./connect/connections";
 export { pair, type PairingPrompt } from "./connect/pairing";

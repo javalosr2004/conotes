@@ -97,3 +97,15 @@ export function forgetConnection(home: string, server: string): Promise<void> {
   );
 }
 
+export function recordMirrorFolder(
+  home: string,
+  server: string,
+  folder: string,
+): Promise<void> {
+  const origin = serverOrigin(server);
+  return changeConnections(home, (connections) => {
+    const known = connections[origin];
+    if (known === undefined || known.folder === folder) return null;
+    return { ...connections, [origin]: { ...known, folder } };
+  });
+}

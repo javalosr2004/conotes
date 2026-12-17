@@ -11,6 +11,7 @@ export const connectionSchema = z.strictObject({
   owner: personNameSchema,
   publicKey: z.base64().min(16).max(1000),
   privateKey: z.base64().min(16).max(2000),
+  folder: z.string().min(1).max(4096).optional(),
 });
 
 export const connectionsFileSchema = z.record(z.string(), connectionSchema);
