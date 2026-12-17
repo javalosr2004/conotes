@@ -115,7 +115,9 @@ async function serveLocal(
   try {
     return await serveHome({ ...options, folder });
   } catch (error) {
-    if (!(error instanceof ApiRefusal)) throw error;
+    if (!(error instanceof ApiRefusal) || error.code === "conflict") {
+      throw error;
+    }
     console.error(error.message);
     return serveHome(options);
   }

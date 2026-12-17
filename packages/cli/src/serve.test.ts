@@ -125,7 +125,10 @@ test("a second process on the same folder is refused", async () => {
   });
   const code = await new Promise((resolve) => child.once("exit", resolve));
   assert.equal(code, 1);
-  assert.match(errors, /Another CoNotes process/);
+  assert.match(
+    errors,
+    /Another CoNotes \(process \d+\) has this workspace open/,
+  );
   await server.close();
 });
 

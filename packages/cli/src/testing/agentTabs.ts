@@ -69,7 +69,10 @@ export async function copyAsCrashed(place: Place): Promise<Place> {
   const folder = join(place.root, `Crashed-${randomUUID()}`);
   await cp(place.folder, folder, { recursive: true });
   await rm(join(folder, ".conotes", "lock"), { force: true });
-  return { ...place, folder };
+  const home = join(place.root, `Home-${randomUUID()}`);
+  await cp(place.home, home, { recursive: true });
+  await rm(join(home, ".conotes", "workspaces.json"), { force: true });
+  return { ...place, folder, home };
 }
 
 export async function serveAgents(
