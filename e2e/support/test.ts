@@ -14,13 +14,15 @@ export type Step = (name: string, body: () => Promise<void>) => Promise<void>;
 
 export const test = base.extend<{
   fixture: string;
+  agents: "fake" | "to set up";
   app: App;
   socket: SocketTap;
   step: Step;
 }>({
   fixture: ["notebook", { option: true }],
-  app: async ({ fixture }, use) => {
-    const app = await startApp(fixture);
+  agents: ["fake", { option: true }],
+  app: async ({ fixture, agents }, use) => {
+    const app = await startApp(fixture, {}, agents);
     await use(app);
     await app.close();
   },

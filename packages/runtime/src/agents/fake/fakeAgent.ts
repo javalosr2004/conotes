@@ -40,6 +40,7 @@ interface FakeAgentOptions {
   mcpOverHttp?: boolean;
   claudeCode?: boolean;
   extraFolders?: boolean;
+  reportsSignIn?: boolean;
   signIn?: FakeSignIn;
   modes?: { current: string; available: string[] };
 }
@@ -98,6 +99,7 @@ export function fakeAgent({
   mcpOverHttp = true,
   claudeCode = false,
   extraFolders = true,
+  reportsSignIn = false,
   signIn,
   modes,
 }: FakeAgentOptions): AgentApp {
@@ -364,6 +366,7 @@ export function fakeAgent({
             ? { sessionCapabilities: { additionalDirectories: {} } }
             : {}),
           mcpCapabilities: { http: mcpOverHttp, sse: false },
+          ...(reportsSignIn ? { auth: { status: {} } } : {}),
           ...(claudeCode
             ? { _meta: { claudeCode: { promptQueueing: true } } }
             : {}),
@@ -372,6 +375,7 @@ export function fakeAgent({
         agentInfo: { name: "conotes-fake-agent", version: "0.0.0" },
       };
     })
+    .onRequest(methods.agent.auth.status, () => ({ state: auth.state() }))
     .onRequest(
       methods.agent.authenticate,
       async ({ params, client, requestId }) => {

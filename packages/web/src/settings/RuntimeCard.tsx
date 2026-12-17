@@ -1,10 +1,22 @@
-import type { RuntimeChange, RuntimeSummary } from "@conotes/protocol";
+import type {
+  AgentStatus,
+  RuntimeChange,
+  RuntimeSummary,
+} from "@conotes/protocol";
 import { useId, useState } from "react";
 import type { ReactElement } from "react";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { AgentRow } from "./AgentRow";
 import { ComputerRules } from "./ComputerRules";
 import { permissionChoices } from "./permissionChoices";
+
+function isFeatured(agent: AgentStatus): boolean {
+  return (
+    agent.install !== undefined ||
+    agent.custom ||
+    agent.state !== "not-installed"
+  );
+}
 
 function agentIdOf(name: string): string {
   return (
@@ -128,9 +140,13 @@ export function RuntimeCard({
   signingIn: string | null;
 }): ReactElement {
   const { agents } = useWorkspace();
+  const [checkedAt, setCheckedAt] = useState<RuntimeSummary | null>(null);
   const configure = (change: RuntimeChange): void => {
     agents.configure(runtime.id, change);
   };
+  const featured = runtime.agents.filter(isFeatured);
+  const others = runtime.agents.filter((agent) => !isFeatured(agent));
+  const otherNames = others.map((agent) => agent.name).join(", ");
   return (
     <section className="runtime" aria-label={runtime.name}>
       <header className="runtime-head">
@@ -168,9 +184,22 @@ export function RuntimeCard({
           />
         )}
       </header>
-      <h4 className="runtime-label">Agents</h4>
+      <div className="agents-head">
+        <h4 className="runtime-label">Agents</h4>
+        <button
+          type="button"
+          className="button agents-check"
+          disabled={!runtime.online}
+          onClick={() => {
+            setCheckedAt(runtime);
+            configure({ kind: "agents.check" });
+          }}
+        >
+          {checkedAt === runtime ? "Checking…" : "Check again"}
+        </button>
+      </div>
       <ul className="agent-list">
-        {runtime.agents.map((agent) => (
+        {featured.map((agent) => (
           <AgentRow
             key={agent.id}
             runtime={runtime}
@@ -180,6 +209,24 @@ export function RuntimeCard({
           />
         ))}
       </ul>
+      {others.length > 0 && (
+        <details className="more-agents">
+          <summary>
+            Other agents <span className="more-agents-names">{otherNames}</span>
+          </summary>
+          <ul className="agent-list">
+            {others.map((agent) => (
+              <AgentRow
+                key={agent.id}
+                runtime={runtime}
+                agent={agent}
+                configure={configure}
+                signingIn={signingIn === agent.id}
+              />
+            ))}
+          </ul>
+        </details>
+      )}
       {!runtime.local && <ComputerRules runtime={runtime} />}
       {runtime.local && (
         <AddAgent online={runtime.online} configure={configure} />

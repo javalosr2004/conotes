@@ -11,6 +11,9 @@ export interface CatalogAgent {
   name: string;
   finds: string;
   adapter?: { package: string; bin: string };
+  install?: { command: string; page: string };
+  signInCommand?: string;
+  reportsSignIn?: boolean;
   askingMode?: string;
   sessionMetaForOthers?: SessionMeta;
   launch: (found: string, adapter: string | null) => AgentCommand;
@@ -39,6 +42,15 @@ export const catalog: readonly CatalogAgent[] = [
       package: "@agentclientprotocol/claude-agent-acp",
       bin: "claude-agent-acp",
     },
+    install: {
+      command:
+        process.platform === "win32"
+          ? "irm https://claude.ai/install.ps1 | iex"
+          : "curl -fsSL https://claude.ai/install.sh | bash",
+      page: "https://code.claude.com/docs/en/setup",
+    },
+    signInCommand: "claude auth login",
+    reportsSignIn: true,
     askingMode: "default",
     sessionMetaForOthers: { claudeCode: { options: { settingSources: [] } } },
     launch: throughAdapter((found) => ({ CLAUDE_CODE_EXECUTABLE: found })),
@@ -48,6 +60,12 @@ export const catalog: readonly CatalogAgent[] = [
     name: "Codex",
     finds: "codex",
     adapter: { package: "@agentclientprotocol/codex-acp", bin: "codex-acp" },
+    install: {
+      command: "npm install -g @openai/codex",
+      page: "https://github.com/openai/codex",
+    },
+    signInCommand: "codex login",
+    reportsSignIn: true,
     launch: throughAdapter((found) => ({ CODEX_PATH: found })),
   },
   { id: "copilot", name: "Copilot", finds: "copilot", launch: speaks("--acp") },

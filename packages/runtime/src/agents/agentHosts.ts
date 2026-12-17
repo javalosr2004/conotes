@@ -5,6 +5,7 @@ import type { AgentCommand } from "./catalog";
 export interface AgentHostsOptions {
   commandOf: (agent: string) => AgentCommand | null | undefined;
   stopped: (agent: string) => void;
+  signInChanged: (agent: string, state: string) => void;
 }
 
 export class AgentHosts {
@@ -22,7 +23,9 @@ export class AgentHosts {
         new Error(`${agent} is not available on this computer`),
       );
     }
-    const starting = AgentHost.start(command);
+    const starting = AgentHost.start(command, (state) => {
+      this.options.signInChanged(agent, state);
+    });
     this.hosts.set(agent, starting);
     starting.then(
       (host) => {
@@ -38,6 +41,17 @@ export class AgentHosts {
       },
     );
     return starting;
+  }
+
+  async checkSignIns(agents: readonly string[]): Promise<void> {
+    await Promise.all(
+      agents.map(async (agent) => {
+        const host = await this.get(agent).catch(() => null);
+        if (host === null) return;
+        const state = await host.signInState().catch(() => "unknown");
+        this.options.signInChanged(agent, state ?? "authenticated");
+      }),
+    );
   }
 
   running(agent: string): Promise<AgentHost> | undefined {

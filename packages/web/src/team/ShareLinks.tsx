@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import type { PageRole } from "@conotes/protocol";
 import { shareUrl } from "../accounts/routes";
 import { useWorkspace } from "../workspace/WorkspaceContext";
-import { CopyField } from "./CopyField";
+import { CopyField } from "../ui/CopyField";
 import { pageRoles, roleLabels } from "./roleWords";
 import type { AccessList } from "./useAccessList";
 

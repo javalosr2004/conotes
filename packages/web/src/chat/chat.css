@@ -116,6 +116,11 @@
   font: 400 22px/1.3 var(--serif);
 }
 
+.button.chat-empty-action {
+  min-height: 34px;
+  padding: 0 14px;
+}
+
 .suggestions {
   display: flex;
   flex-direction: column;

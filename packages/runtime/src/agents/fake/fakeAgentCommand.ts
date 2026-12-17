@@ -12,6 +12,7 @@ export const claudeCodeEnv = "CONOTES_FAKE_AGENT_CLAUDE_CODE";
 export const signInEnv = "CONOTES_FAKE_AGENT_SIGN_IN";
 export const modesEnv = "CONOTES_FAKE_AGENT_MODES";
 export const noExtraFoldersEnv = "CONOTES_FAKE_AGENT_NO_EXTRA_FOLDERS";
+export const reportsSignInEnv = "CONOTES_FAKE_AGENT_REPORTS_SIGN_IN";
 
 export interface FakeAgent {
   scenario: Scenario;
@@ -24,6 +25,13 @@ export interface FakeAgent {
   modes?: { current: string; available: string[] };
   askingMode?: string;
   sessionMetaForOthers?: SessionMeta;
+  reportsSignIn?: boolean;
+  catalog?: Partial<
+    Pick<
+      CatalogAgent,
+      "name" | "finds" | "adapter" | "install" | "signInCommand"
+    >
+  >;
 }
 
 export function fakeAgentCommand(
@@ -47,6 +55,7 @@ export function fakeAgentCommand(
       ...(agent.mcpOverHttp === false ? { [noHttpMcpEnv]: "1" } : {}),
       ...(agent.claudeCode === true ? { [claudeCodeEnv]: "1" } : {}),
       ...(agent.extraFolders === false ? { [noExtraFoldersEnv]: "1" } : {}),
+      ...(agent.reportsSignIn === true ? { [reportsSignInEnv]: "1" } : {}),
       ...(agent.signIn === undefined
         ? {}
         : { [signInEnv]: JSON.stringify(agent.signIn) }),
@@ -66,6 +75,8 @@ export function fakeCatalog(
     name: `Fake ${id}`,
     finds: process.execPath,
     launch: () => fakeAgentCommand(agent, stateDir),
+    ...(agent.reportsSignIn === true ? { reportsSignIn: true } : {}),
+    ...agent.catalog,
     ...(agent.askingMode === undefined ? {} : { askingMode: agent.askingMode }),
     ...(agent.sessionMetaForOthers === undefined
       ? {}

@@ -91,6 +91,7 @@ interface Found {
   installable: boolean;
   missing: string | null;
   command: AgentCommand | null;
+  help: Pick<AgentStatus, "install" | "signInCommand">;
 }
 
 async function findCatalogAgent(
@@ -116,6 +117,12 @@ async function findCatalogAgent(
     missing,
     command:
       found === null || missing !== null ? null : entry.launch(found, adapter),
+    help: {
+      ...(entry.install === undefined ? {} : { install: entry.install }),
+      ...(entry.signInCommand === undefined
+        ? {}
+        : { signInCommand: entry.signInCommand }),
+    },
   };
 }
 
@@ -131,6 +138,7 @@ async function findCustomAgent(
     installable: false,
     missing: found === null ? `${basename(program)} was not found` : null,
     command: found === null ? null : { command: found, args, env: {} },
+    help: {},
   };
 }
 
@@ -172,6 +180,7 @@ export async function resolveAgents(
       ...(message === undefined ? {} : { message }),
       installable: agent.installable,
       custom: agent.custom,
+      ...agent.help,
       models: options?.models ?? [],
       ...(options?.defaultModel == null
         ? {}

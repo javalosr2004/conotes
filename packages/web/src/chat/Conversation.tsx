@@ -7,6 +7,7 @@ import { useAgents } from "../agents/useAgents";
 import { Icon } from "../ui/icons";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { useSendMessage } from "./chatContext";
+import { NoAgent } from "./NoAgent";
 import { ContextLine, sameContext } from "./TriggerView";
 import { TurnView } from "./TurnView";
 import { useAnnouncement } from "./useAnnouncement";
@@ -136,7 +137,11 @@ export function Conversation({
   return (
     <div ref={scroller} className="conversation">
       <div ref={content} className="conversation-content">
-        {empty && <Suggestions agent={agent} />}
+        {empty && (
+          <NoAgent>
+            <Suggestions agent={agent} />
+          </NoAgent>
+        )}
         {chatId !== null && chat === undefined && mine.length === 0 && (
           <p className="chat-loading">Opening the chat…</p>
         )}

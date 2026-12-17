@@ -8,6 +8,7 @@ import { useState } from "react";
 import type { ReactElement } from "react";
 import { WorkingDots } from "../ui/WorkingDots";
 import { useWorkspace } from "../workspace/WorkspaceContext";
+import { AgentSetup, setupShown } from "./AgentSetup";
 import { AgentSignIn } from "./AgentSignIn";
 
 const stateLabels: Record<AgentState, string> = {
@@ -34,8 +35,9 @@ export function AgentRow({
   const [signingIn, setSigningIn] = useState(opened);
   const online = runtime.online;
   const enabled = agent.state !== "off";
-  const canToggle =
-    online && agent.state !== "not-installed" && agent.state !== "installing";
+  const missing = agent.state === "not-installed" || agent.state === "failed";
+  const canToggle = online && !missing && agent.state !== "installing";
+  const setup = setupShown(agent);
   const methods = agent.signInMethods ?? [];
   const step = agent.signIn?.step.kind;
   const showSignIn =
@@ -52,7 +54,7 @@ export function AgentRow({
             {agent.state === "installing" && <WorkingDots />}
             {signedIn ? "Signed in" : stateLabels[agent.state]}
           </span>
-          {agent.message !== undefined && (
+          {agent.message !== undefined && setup === null && (
             <span className="agent-message">{agent.message}</span>
           )}
         </div>
@@ -101,7 +103,7 @@ export function AgentRow({
           <input
             type="checkbox"
             role="switch"
-            checked={enabled && agent.state !== "not-installed"}
+            checked={enabled && !missing}
             disabled={!canToggle}
             aria-label={`Use ${agent.name}`}
             onChange={(event) => {
@@ -115,6 +117,13 @@ export function AgentRow({
           <span aria-hidden="true" />
         </label>
       </div>
+      <AgentSetup
+        runtime={runtime}
+        agent={agent}
+        check={() => {
+          configure({ kind: "agents.check" });
+        }}
+      />
       {showSignIn && (
         <AgentSignIn
           runtime={runtime}

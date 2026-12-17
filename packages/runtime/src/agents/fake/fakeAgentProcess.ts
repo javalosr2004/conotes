@@ -9,6 +9,7 @@ import {
   modesEnv,
   noExtraFoldersEnv,
   noHttpMcpEnv,
+  reportsSignInEnv,
   scenarioEnv,
   signInEnv,
   stateDirEnv,
@@ -38,6 +39,7 @@ const connection = fakeAgent({
   mcpOverHttp: process.env[noHttpMcpEnv] !== "1",
   claudeCode: process.env[claudeCodeEnv] === "1",
   extraFolders: process.env[noExtraFoldersEnv] !== "1",
+  reportsSignIn: process.env[reportsSignInEnv] === "1",
   ...(process.env[modesEnv] === undefined
     ? {}
     : {

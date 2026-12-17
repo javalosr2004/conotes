@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -507,4 +507,46 @@ test("an agent without MCP over HTTP gets the tools through a stdio bridge bound
   const late = await client.callTool({ name: "edit_end", arguments: {} });
   assert.equal(late.isError, true);
   assert.match(JSON.stringify(late.content), /No turn is running/);
+});
+
+test("an agent installed while CoNotes runs is found on the next check, with how to install it until then", async () => {
+  const harness = await RuntimeHarness.start({});
+  const program = join(harness.stateDir, "claude");
+  const install = {
+    command: "npm install -g fake-claude",
+    page: "https://example.com/install",
+  };
+  await harness.restart({
+    claude: {
+      scenario: fakeScenarios.reply,
+      catalog: { name: "Claude Code", finds: program, install },
+    },
+  });
+  const hello = await harness.wait("runtime.hello", (m) =>
+    m.status.agents.some((agent) => agent.id === "claude"),
+  );
+  assert.deepEqual(hello.status.agents[0], {
+    id: "claude",
+    name: "Claude Code",
+    state: "not-installed",
+    message: `Install ${program} on this computer`,
+    installable: false,
+    custom: false,
+    install,
+    models: [],
+    efforts: [],
+  });
+  await writeFile(program, "#!/bin/sh\n", { mode: 0o755 });
+  const checking = harness.messages.length;
+  harness.send({
+    v: 1,
+    type: "runtime.configure",
+    change: { kind: "agents.check" },
+  });
+  await harness.wait(
+    "runtime.status",
+    (m) =>
+      harness.messages.indexOf(m) >= checking &&
+      m.status.agents[0]?.state === "ready",
+  );
 });

@@ -3,7 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "conotes";
 import { fakeCatalog, sourceToolBridge } from "@conotes/runtime";
-import { claudeLikeAgent, fakeAgent, lockedAgent } from "./fakeAgent";
+import {
+  agentsToSetUp,
+  claudeLikeAgent,
+  fakeAgent,
+  lockedAgent,
+} from "./fakeAgent";
 
 type HostOptions = NonNullable<Parameters<typeof serve>[0]["hostOptions"]>;
 
@@ -20,6 +25,7 @@ export const fixtureFolder = (fixture: string): string =>
 export async function startApp(
   fixture: string,
   hostOptions: HostOptions = {},
+  agents: "fake" | "to set up" = "fake",
 ): Promise<App> {
   const temporary = await mkdtemp(join(tmpdir(), "conotes-e2e-"));
   const folder = join(temporary, fixture);
@@ -32,7 +38,9 @@ export async function startApp(
     command: "conotes",
     toolBridge: sourceToolBridge(),
     catalog: fakeCatalog(
-      { agent: fakeAgent, claude: claudeLikeAgent, locked: lockedAgent },
+      agents === "fake"
+        ? { agent: fakeAgent, claude: claudeLikeAgent, locked: lockedAgent }
+        : agentsToSetUp(temporary),
       join(temporary, "agent"),
     ),
   });

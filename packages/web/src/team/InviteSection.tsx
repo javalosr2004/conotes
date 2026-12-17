@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import type { Role } from "@conotes/protocol";
 import { inviteUrl } from "../accounts/routes";
 import { useWorkspace } from "../workspace/WorkspaceContext";
-import { CopyField } from "./CopyField";
+import { CopyField } from "../ui/CopyField";
 import { roleLabels, workspaceRoles } from "./roleWords";
 import type { AccessList, CreatedSecret } from "./useAccessList";
 

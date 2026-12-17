@@ -43,6 +43,13 @@ export const agentStatusSchema = z.strictObject({
   models: z.array(configChoiceSchema),
   defaultModel: configValueSchema.optional(),
   efforts: z.array(configChoiceSchema),
+  install: z
+    .strictObject({
+      command: z.string().min(1).max(500),
+      page: z.url({ protocol: /^https$/ }).max(500),
+    })
+    .optional(),
+  signInCommand: z.string().min(1).max(500).optional(),
   signInMethods: z.array(configChoiceSchema).optional(),
   signIn: signInSchema.optional(),
   extraFolders: z.boolean().optional(),
@@ -105,6 +112,7 @@ export const runtimeChangeSchema = z.discriminatedUnion("kind", [
     permissionDefault: permissionDefaultSchema,
   }),
   z.strictObject({ kind: z.literal("members"), unlimited: z.boolean() }),
+  z.strictObject({ kind: z.literal("agents.check") }),
 ]);
 
 export type AgentState = z.infer<typeof agentStateSchema>;

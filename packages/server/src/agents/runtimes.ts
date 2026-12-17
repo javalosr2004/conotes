@@ -216,8 +216,7 @@ export class Runtimes {
     }
     if (
       record.mirrored &&
-      change.kind !== "agent.install" &&
-      change.kind !== "agent.enable"
+      !["agent.install", "agent.enable", "agents.check"].includes(change.kind)
     ) {
       throw new RequestError(
         "forbidden",

@@ -1,0 +1,18 @@
+.copy-field {
+  display: flex;
+  gap: 8px;
+}
+
+.copy-value {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  color: var(--soft);
+  font: 12.5px var(--mono);
+}
+
+@media (max-width: 759px) {
+  .copy-value {
+    height: 38px;
+  }
+}

@@ -327,3 +327,63 @@ test("the local runtime keeps its own key pair, readable only by its owner", asy
     first,
   );
 });
+
+test("an agent that reports its sign-in shows it before any turn, and a check finds a terminal sign-in", async () => {
+  const harness = await RuntimeHarness.start({});
+  const terminalFile = join(harness.stateDir, "logged-in");
+  await harness.restart({
+    [agentId]: {
+      scenario: fakeScenarios.reply,
+      signIn: { terminalFile },
+      reportsSignIn: true,
+      catalog: { signInCommand: "fake login" },
+    },
+  });
+  const needs = await harness.wait(
+    "runtime.status",
+    (m) => agentIn(m)?.state === "needs-sign-in",
+  );
+  assert.equal(agentIn(needs)?.signInCommand, "fake login");
+  assert.match(agentIn(needs)?.message ?? "", /in a terminal on this computer/);
+  await writeFile(terminalFile, "ok");
+  const checking = harness.messages.length;
+  harness.send({
+    v: 1,
+    type: "runtime.configure",
+    change: { kind: "agents.check" },
+  });
+  await harness.wait(
+    "runtime.status",
+    (m) =>
+      harness.messages.indexOf(m) >= checking && agentIn(m)?.state === "ready",
+  );
+});
+
+test("a check clears a sign-in problem the agent cannot report, so the next turn tries again", async () => {
+  const harness = await RuntimeHarness.start({});
+  const terminalFile = join(harness.stateDir, "logged-in");
+  await harness.restart({
+    [agentId]: { scenario: fakeScenarios.reply, signIn: { terminalFile } },
+  });
+  const hello = await harness.wait("runtime.hello", (m) =>
+    m.status.agents.some((agent) => agent.id === agentId),
+  );
+  assert.equal(hello.status.agents[0]?.state, "ready");
+  const first = harness.startTurn(randomUUID(), agentId);
+  await harness.wait(
+    "runtime.status",
+    (m) => agentIn(m)?.state === "needs-sign-in",
+  );
+  await writeFile(terminalFile, "ok");
+  harness.send({
+    v: 1,
+    type: "runtime.configure",
+    change: { kind: "agents.check" },
+  });
+  const ended = await harness.wait(
+    "turn.ended",
+    (m) => m.turnId === first,
+    5000,
+  );
+  assert.deepEqual(ended.result, { kind: "finished", stopReason: "end_turn" });
+});

@@ -25,6 +25,7 @@ export const fakeSignInPage = "https://sign-in.example/device";
 
 export interface FakeAuth {
   authMethods: AuthMethod[];
+  state: () => "authenticated" | "unauthenticated";
   required: () => void;
   authenticate: (
     client: AgentContext,
@@ -65,6 +66,12 @@ async function ask(
 export function fakeAuth(signIn: FakeSignIn | undefined): FakeAuth {
   let signedIn = signIn === undefined;
   const web = signIn !== undefined && "key" in signIn ? signIn : undefined;
+  const state = () => {
+    const file = signIn?.terminalFile;
+    return signedIn || (file !== undefined && existsSync(file))
+      ? ("authenticated" as const)
+      : ("unauthenticated" as const);
+  };
   const terminal = {
     type: "terminal",
     id: "terminal",
@@ -90,10 +97,9 @@ export function fakeAuth(signIn: FakeSignIn | undefined): FakeAuth {
               },
               terminal,
             ],
+    state,
     required: () => {
-      const file = signIn?.terminalFile;
-      if (signedIn || (file !== undefined && existsSync(file))) return;
-      throw RequestError.authRequired();
+      if (state() === "unauthenticated") throw RequestError.authRequired();
     },
     authenticate: async (client, requestId, methodId) => {
       if (signIn === undefined) return;

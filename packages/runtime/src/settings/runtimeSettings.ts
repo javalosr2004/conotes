@@ -51,7 +51,10 @@ export async function loadSettings(home: string): Promise<RuntimeSettingsFile> {
 
 export function changedSettings(
   settings: RuntimeSettingsFile,
-  change: Exclude<RuntimeChange, { kind: "agent.install" | "members" }>,
+  change: Exclude<
+    RuntimeChange,
+    { kind: "agent.install" | "members" | "agents.check" }
+  >,
 ): RuntimeSettingsFile {
   switch (change.kind) {
     case "agent.enable":

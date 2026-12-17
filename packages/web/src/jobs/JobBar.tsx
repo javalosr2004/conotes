@@ -4,7 +4,7 @@ import type { ReactElement } from "react";
 import { canEditAs } from "@conotes/core";
 import { MenuButton } from "../menus/MenuButton";
 import { showJobForm } from "../side/panelState";
-import { CopyField } from "../team/CopyField";
+import { CopyField } from "../ui/CopyField";
 import { Icon } from "../ui/icons";
 import type { IconName } from "../ui/icons";
 import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";

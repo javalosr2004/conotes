@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { fakeScenarios, nativeCall } from "@conotes/runtime";
 import type { FakeAgent, Scenario } from "@conotes/runtime";
 
@@ -136,3 +137,42 @@ export const lockedAgent: FakeAgent = {
   scenario: fakeScenarios.reply,
   signIn: { key: lockedKey, code: lockedCode },
 };
+
+export function agentsToSetUp(root: string): Record<string, FakeAgent> {
+  const program = (name: string): string => join(root, "bin", name);
+  return {
+    "claude-code": {
+      scenario: fakeScenarios.reply,
+      reportsSignIn: true,
+      signIn: { terminalFile: join(root, "claude-signed-in") },
+      catalog: {
+        name: "Claude Code",
+        finds: program("claude"),
+        install: {
+          command: "curl -fsSL https://claude.ai/install.sh | bash",
+          page: "https://code.claude.com/docs/en/setup",
+        },
+        signInCommand: "claude auth login",
+      },
+    },
+    codex: {
+      scenario: fakeScenarios.reply,
+      catalog: {
+        name: "Codex",
+        finds: program("codex"),
+        adapter: {
+          package: "@agentclientprotocol/codex-acp",
+          bin: "codex-acp",
+        },
+        install: {
+          command: "npm install -g @openai/codex",
+          page: "https://github.com/openai/codex",
+        },
+      },
+    },
+    gemini: {
+      scenario: fakeScenarios.reply,
+      catalog: { name: "Gemini", finds: program("gemini") },
+    },
+  };
+}

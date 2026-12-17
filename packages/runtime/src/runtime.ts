@@ -43,7 +43,8 @@ import type { PersonMirrors } from "./mirror/personMirrors";
 import { holdToAsking, modeChoiceOf } from "./agents/askingMode";
 import type { ModeChoice } from "./agents/askingMode";
 import { configureSession, openSession } from "./turns/openSession";
-import { attributeToTurns } from "./turns/turnWrites";
+import { reportToTurns } from "./turns/turnWrites";
+import { ChatSessions } from "./turns/chatSessions";
 import { watchFolder } from "./watch/watchFolder";
 import { homeRelative } from "./settings/homeRelative";
 import type { FileReport, FolderWatcher } from "./watch/watchFolder";
@@ -67,21 +68,22 @@ export interface RuntimeOptions {
   places?: RuntimePlaces;
 }
 
-interface ChatSession {
-  agent: string;
-  sessionId: string | null;
-  where: string;
-  notes: string[];
-}
-
 export class Runtime {
   private readonly hosts: AgentHosts;
   private readonly signIns: SignIns;
-  private readonly chats = new Map<string, ChatSession>();
+  private readonly chats = new ChatSessions();
   private readonly turns = new Map<string, TurnRun>();
-  private readonly problems = new AgentProblems(() => {
-    void this.announce();
-  });
+  private readonly problems = new AgentProblems(
+    () => {
+      void this.announce();
+    },
+    (agent) => ({
+      name:
+        this.agents.find((item) => item.status.id === agent)?.status.name ??
+        agent,
+      fromTheWeb: this.hosts.signInMethods(agent).length > 0,
+    }),
+  );
   private readonly learned = new Map<string, AgentOptions>();
   private readonly sessionModes = new Map<string, ModeChoice | null>();
   private readonly extraFolders = new Map<string, boolean>();
@@ -102,6 +104,10 @@ export class Runtime {
         this.agents.find((item) => item.status.id === agent)?.command,
       stopped: (agent) => {
         this.tools?.forget({ agent });
+      },
+      signInChanged: (agent, state) => {
+        this.problems.reported(agent, state);
+        if (state !== "unauthenticated") this.signIns.retryNow(agent);
       },
     });
     this.signIns = new SignIns({
@@ -128,14 +134,7 @@ export class Runtime {
       options.catalog ?? defaultCatalog,
       options.keys ?? (await localKeyPair(options.home)),
     );
-    const report = (mirror: string | undefined, file: FileReport): void => {
-      const turns = [...runtime.turns.values()].filter(
-        (turn) => turn.mirror === mirror,
-      );
-      for (const message of attributeToTurns(file, turns)) {
-        runtime.options.send(withMirror(message, mirror));
-      }
-    };
+    const report = reportToTurns(() => runtime.turns.values(), options.send);
     const owners = (file: FileReport): void => {
       report(undefined, file);
     };
@@ -151,6 +150,7 @@ export class Runtime {
       void runtime.settingsChanged();
     });
     runtime.hello();
+    void runtime.checkSignIns(false);
     return runtime;
   }
 
@@ -222,7 +222,7 @@ export class Runtime {
       case "comment.acted":
       case "file.result":
         deliverToTurn(this.turns, message, (chatId, text) => {
-          this.chat(chatId).notes.push(text);
+          this.chats.of(chatId).notes.push(text);
         });
         return;
       case "runtime.configure":
@@ -281,14 +281,6 @@ export class Runtime {
     await this.hosts.close();
   }
 
-  private chat(chatId: string): ChatSession {
-    const existing = this.chats.get(chatId);
-    if (existing !== undefined) return existing;
-    const created = { agent: "", sessionId: null, where: "", notes: [] };
-    this.chats.set(chatId, created);
-    return created;
-  }
-
   private async refresh(): Promise<void> {
     this.agents = await resolveAgents(
       this.catalog,
@@ -313,9 +305,14 @@ export class Runtime {
     const fromServer = this.options.server !== undefined;
     if (
       fromServer &&
-      !["agent.install", "agent.enable"].includes(change.kind)
+      !["agent.install", "agent.enable", "agents.check"].includes(change.kind)
     ) {
       this.report();
+      return;
+    }
+    if (change.kind === "agents.check") {
+      await this.announce();
+      await this.checkSignIns(true);
       return;
     }
     if (change.kind === "agent.install") {
@@ -328,6 +325,17 @@ export class Runtime {
     if (change.kind === "members") return;
     if (change.kind === "agent.remove") await this.hosts.stop(change.agent);
     await this.computer.change((settings) => changedSettings(settings, change));
+  }
+
+  private async checkSignIns(signedOutToo: boolean): Promise<void> {
+    const checked = this.agents.filter(
+      ({ status, command }) =>
+        command !== null &&
+        (this.catalog.find((entry) => entry.id === status.id)?.reportsSignIn ===
+          true ||
+          (signedOutToo && status.state === "needs-sign-in")),
+    );
+    await this.hosts.checkSignIns(checked.map(({ status }) => status.id));
   }
 
   private async runTurn(message: TurnStart): Promise<void> {
@@ -353,7 +361,7 @@ export class Runtime {
     });
     if (place === null) return;
     const { watcher } = place;
-    const chat = this.chat(message.chatId);
+    const chat = this.chats.of(message.chatId);
     const turn = new TurnRun(chatId, turnId, {
       folder: place.folder,
       mirror: place.mirror,
@@ -404,14 +412,9 @@ export class Runtime {
       message.mirror === undefined ? {} : (entry?.sessionMetaForOthers ?? {});
     const signedIn = <T>(work: () => Promise<T>): Promise<T | null> =>
       this.signIns.untilSignedIn(agent, turn.cancelSignal, work, () => {
-        const name = this.agents.find((item) => item.status.id === agent)
-          ?.status.name;
-        const fromTheWeb = this.hosts.signInMethods(agent).length > 0;
-        if (this.problems.needsSignIn(agent, name ?? agent, fromTheWeb)) {
-          this.signIns.forgetEnded(agent);
-        }
+        if (this.problems.needsSignIn(agent)) this.signIns.forgetEnded(agent);
       });
-    const chat = this.chat(message.chatId);
+    const chat = this.chats.of(message.chatId);
     const whereKey = JSON.stringify(where);
     const opened = await signedIn(async () => {
       const host = await this.hosts.get(agent);

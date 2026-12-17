@@ -3,7 +3,13 @@ import type { AgentProblem } from "./agentStates";
 export class AgentProblems {
   readonly known = new Map<string, AgentProblem>();
 
-  constructor(private readonly changed: () => void) {}
+  constructor(
+    private readonly changed: () => void,
+    private readonly describe: (agent: string) => {
+      name: string;
+      fromTheWeb: boolean;
+    },
+  ) {}
 
   set(agent: string, problem: AgentProblem | null): void {
     if (problem === null) this.known.delete(agent);
@@ -17,8 +23,9 @@ export class AgentProblems {
     }
   }
 
-  needsSignIn(agent: string, name: string, fromTheWeb: boolean): boolean {
+  needsSignIn(agent: string): boolean {
     if (this.known.get(agent)?.state === "needs-sign-in") return false;
+    const { name, fromTheWeb } = this.describe(agent);
     this.set(
       agent,
       fromTheWeb
@@ -29,6 +36,17 @@ export class AgentProblems {
           },
     );
     return true;
+  }
+
+  reported(agent: string, state: string): void {
+    if (state === "unauthenticated") {
+      this.needsSignIn(agent);
+    } else if (
+      (state === "authenticated" || state === "not_required") &&
+      this.known.get(agent)?.state === "needs-sign-in"
+    ) {
+      this.set(agent, null);
+    }
   }
 
   started(agent: string): void {

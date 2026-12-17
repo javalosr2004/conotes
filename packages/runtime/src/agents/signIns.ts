@@ -231,6 +231,10 @@ export class SignIns {
     if (attempt !== undefined && ended(attempt)) this.attempts.delete(agent);
   }
 
+  retryNow(agent: string): void {
+    this.wake(agent);
+  }
+
   private generation(agent: string): number {
     return this.wakes.get(agent) ?? 0;
   }

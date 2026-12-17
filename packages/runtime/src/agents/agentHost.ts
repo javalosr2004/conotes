@@ -102,16 +102,21 @@ export class AgentHost {
   speaksMcpOverHttp = false;
   streamsToolInput = false;
   extraFolders = false;
+  reportsSignIn = false;
   readonly stopped: Promise<string>;
 
   private constructor(
     private readonly child: ReturnType<typeof spawn>,
     stopped: Promise<string>,
+    private readonly signInChanged: (state: string) => void,
   ) {
     this.stopped = stopped;
   }
 
-  static async start(command: AgentCommand): Promise<AgentHost> {
+  static async start(
+    command: AgentCommand,
+    signInChanged: (state: string) => void = () => undefined,
+  ): Promise<AgentHost> {
     const child = spawn(command.command, command.args, {
       env: processEnv(command.env),
       stdio: ["pipe", "pipe", "inherit"],
@@ -122,7 +127,7 @@ export class AgentHost {
       ),
       once(child, "error").then(([error]) => errorText(error)),
     ]);
-    const host = new AgentHost(child, stopped);
+    const host = new AgentHost(child, stopped, signInChanged);
     const { stdin, stdout } = child;
     host.connection = host
       .app()
@@ -146,7 +151,14 @@ export class AgentHost {
         ?.additionalDirectories != null;
     host.streamsToolInput =
       typeof initialized.agentCapabilities?._meta?.claudeCode === "object";
+    host.reportsSignIn = initialized.agentCapabilities?.auth?.status != null;
     return host;
+  }
+
+  async signInState(): Promise<string | null> {
+    if (!this.reportsSignIn) return null;
+    const { state } = await this.agent().request(methods.agent.auth.status, {});
+    return state;
   }
 
   async newSession(
@@ -305,6 +317,9 @@ export class AgentHost {
           ? this.signingIn.elicit(params)
           : { action: "decline" },
       )
+      .onNotification(methods.client.auth.statusUpdate, ({ params }) => {
+        this.signInChanged(params.state);
+      })
       .onNotification(methods.client.elicitation.complete, () => {
         this.signingIn?.completed();
       })

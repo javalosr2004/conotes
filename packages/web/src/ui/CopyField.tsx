@@ -1,6 +1,7 @@
+import "./copyField.css";
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import { Icon } from "../ui/icons";
+import { Icon } from "./icons";
 
 export function CopyField({
   label,
@@ -42,7 +43,7 @@ export function CopyField({
           );
         }}
       >
-        <Icon name={copied ? "check" : "link"} />
+        <Icon name={copied ? "check" : "copy"} />
         <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
       </button>
     </div>

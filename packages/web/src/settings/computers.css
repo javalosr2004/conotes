@@ -135,10 +135,77 @@
   font-weight: 500;
 }
 
+.agents-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.button.agents-check {
+  min-height: 26px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
 .agent-list {
   display: flex;
   flex-direction: column;
   list-style: none;
+}
+
+.agent-setup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 2px 0 6px;
+}
+
+.agent-setup .copy-field {
+  align-self: stretch;
+}
+
+.agent-setup-lead {
+  color: var(--soft);
+  font-size: 12.5px;
+}
+
+.agent-setup-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.agent-setup-link:hover {
+  color: var(--ink);
+}
+
+.button.agent-setup-done {
+  border: 1px solid var(--line);
+}
+
+.more-agents summary {
+  overflow: hidden;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.more-agents-names {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.more-agents[open] .more-agents-names {
+  display: none;
 }
 
 .agent-row {
