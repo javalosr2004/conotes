@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { mentionMarkdown, ownerAccess, schema } from "@conotes/core";
@@ -344,4 +344,23 @@ test("seen marks only pages that exist and forget pages that are gone", async ()
   await host.close();
   const file = inboxFileSchema.parse(await inboxOnDisk(folder));
   assert.deepEqual(Object.keys(file.seen), [`page:${plan}`]);
+});
+
+test("a comment is kept when telling people about it fails", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  const folder = await makeWorkspace({ "Plan.md": "Plan for the week\n" });
+  await mkdir(join(folder, ".conotes"), { recursive: true });
+  await writeFile(join(folder, ".conotes", "inbox"), "not a folder");
+  const host = await WorkspaceHost.open(folder, {
+    ...never,
+    people: () => people,
+  });
+  const ana = new TestClient(host, "ana-tab", "Ana", "ana");
+  await ana.joined;
+  const pageId = pageIdAt(host, "Plan.md");
+  await ana.open(pageId);
+  const bob = mentionMarkdown("Bo", { kind: "person", id: "bo" });
+  await ana.request(comment(pageId, `Look ${bob}`));
+  assert.equal(ana.last("thread.changed")?.thread.comments.length, 1);
+  await host.close();
 });
