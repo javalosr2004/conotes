@@ -66,6 +66,7 @@ export function rejectionNote(path: string, reason: string): string {
 }
 
 type ToolResult = Pick<Message<"tool.result">, "text" | "isError">;
+type ToolReply = (result: ToolResult) => void;
 
 export class TurnRun {
   private readonly tools = new Map<string, ToolState>();
@@ -81,10 +82,7 @@ export class TurnRun {
     (answer: string | null) => void
   >();
   private readonly results = new Map<string, (result: FileResult) => void>();
-  private readonly serverTools = new Map<
-    string,
-    (result: ToolResult) => void
-  >();
+  private readonly serverTools = new Map<string, ToolReply>();
   private latestEdit: string | null = null;
   readonly longEdit = new LongEdit({
     address: () => this.address(),
@@ -340,7 +338,8 @@ export class TurnRun {
   }
 
   serverToolResult(message: Message<"tool.result">): void {
-    this.serverTools.get(message.requestId)?.(message);
+    const { text, isError } = message;
+    this.serverTools.get(message.requestId)?.({ text, isError });
     this.serverTools.delete(message.requestId);
   }
 
