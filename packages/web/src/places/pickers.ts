@@ -1,8 +1,9 @@
 import { pickerHint } from "./placesWhere";
 
-const key = "conotes:pickers";
+const confirmedKey = "conotes:pickers";
+const offeredKey = "conotes:pickers-offered";
 
-function stored(): Record<string, string> {
+function stored(key: string): Record<string, string> {
   try {
     const value: unknown = JSON.parse(window.localStorage.getItem(key) ?? "{}");
     return typeof value === "object" && value !== null
@@ -17,21 +18,35 @@ function stored(): Record<string, string> {
   }
 }
 
-export function pickerFor(runtimeId: string): string | null {
-  const picker = stored()[runtimeId];
+function loopbackPicker(runtimeId: string, picker: string | undefined) {
   return picker === undefined
     ? null
     : (pickerHint(`#computer=${runtimeId}&picker=${encodeURIComponent(picker)}`)
         ?.picker ?? null);
 }
 
+function originOf(url: string | undefined): string | null {
+  return url !== undefined && URL.canParse(url) ? new URL(url).origin : null;
+}
+
+export function pickerFor(
+  runtimeId: string,
+  reported: string | undefined,
+): string | null {
+  const offered = loopbackPicker(runtimeId, stored(offeredKey)[runtimeId]);
+  if (offered !== null && offered === originOf(reported)) return offered;
+  return loopbackPicker(runtimeId, stored(confirmedKey)[runtimeId]);
+}
+
 export function takePickerHint(): void {
   const hint = pickerHint(window.location.hash);
   if (hint === null) return;
   try {
+    const known = stored(confirmedKey)[hint.runtimeId];
+    const key = known === undefined ? confirmedKey : offeredKey;
     window.localStorage.setItem(
       key,
-      JSON.stringify({ ...stored(), [hint.runtimeId]: hint.picker }),
+      JSON.stringify({ ...stored(key), [hint.runtimeId]: hint.picker }),
     );
   } catch {
     return;

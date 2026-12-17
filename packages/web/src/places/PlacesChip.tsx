@@ -101,11 +101,13 @@ function LocalChip({
 
 function TeamChip({
   runtimeId,
+  localApp,
   chatId,
   pages,
   onlyFirst,
 }: {
   runtimeId: string;
+  localApp: string | undefined;
   chatId: string;
   pages: readonly string[];
   onlyFirst: string | null;
@@ -113,7 +115,7 @@ function TeamChip({
   const workspace = useWorkspace();
   const shown = useShownPlaces(workspace.client, runtimeId, chatId, pages);
   const [explained, setExplained] = useState(false);
-  const picker = pickerFor(runtimeId);
+  const picker = pickerFor(runtimeId, localApp);
   const text =
     shown === null
       ? "…"
@@ -208,6 +210,7 @@ export function PlacesChip({
   return (
     <TeamChip
       runtimeId={runtime.id}
+      localApp={runtime.localApp}
       chatId={chatId}
       pages={pages}
       onlyFirst={onlyFirst}
