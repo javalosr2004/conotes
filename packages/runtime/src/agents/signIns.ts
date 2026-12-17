@@ -168,9 +168,9 @@ export class SignIns {
       );
       if (this.attempts.get(agent) !== attempt || ended(attempt)) return;
       await this.options.signedIn(agent);
-      if (!this.finish(agent, attempt, { kind: "done" })) return;
       this.signedInCount.set(agent, this.generation(agent) + 1);
       for (const wake of [...(this.waiters.get(agent) ?? [])]) wake();
+      this.finish(agent, attempt, { kind: "done" });
     } catch (error) {
       this.finish(agent, attempt, {
         kind: "failed",
