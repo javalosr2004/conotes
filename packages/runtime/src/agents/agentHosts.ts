@@ -15,10 +15,14 @@ export interface AgentHostsOptions {
 export class AgentHosts {
   private readonly hosts = new Map<string, Promise<AgentHost>>();
   private readonly methods = new Map<string, SignInMethod[]>();
+  private closed = false;
 
   constructor(private readonly options: AgentHostsOptions) {}
 
   get(agent: string): Promise<AgentHost> {
+    if (this.closed) {
+      return Promise.reject(new Error("This computer has disconnected"));
+    }
     const existing = this.hosts.get(agent);
     if (existing !== undefined) return existing;
     const command = this.options.commandOf(agent);
@@ -93,6 +97,7 @@ export class AgentHosts {
   }
 
   async close(): Promise<void> {
+    this.closed = true;
     const hosts = await Promise.allSettled(this.hosts.values());
     for (const host of hosts) {
       if (host.status === "fulfilled") host.value.close();
