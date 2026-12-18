@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { pluginFilesSchema, pluginLimit } from "@conotes/protocol";
 import type { Manifest } from "@conotes/protocol";
+import type { Panel } from "../app/api";
 import { MountedPanel } from "../side/SidePanel";
 import { useStore } from "../state/store";
 import { Modal } from "../ui/Modal";
@@ -68,6 +69,21 @@ function PluginDetails({ manifest }: { manifest: Manifest }): ReactElement {
   );
 }
 
+function PluginSettings({ panel }: { panel: Panel }): ReactElement {
+  const [opened, setOpened] = useState(false);
+  return (
+    <details
+      className="plugins-settings"
+      onToggle={() => {
+        setOpened(true);
+      }}
+    >
+      <summary>Settings</summary>
+      {opened && <MountedPanel panel={panel} />}
+    </details>
+  );
+}
+
 function PluginItem({
   row,
   confirmingRemove,
@@ -88,7 +104,6 @@ function PluginItem({
   onCancelRemove: () => void;
 }): ReactElement {
   const { manifest, enabled, error, settings } = row;
-  const [settingsOpen, setSettingsOpen] = useState(false);
   return (
     <section className="plugins-item">
       <div className="plugins-head">
@@ -110,15 +125,7 @@ function PluginItem({
         </p>
       )}
       {settings !== undefined && (
-        <details
-          className="plugins-settings"
-          onToggle={(event) => {
-            setSettingsOpen(event.currentTarget.open);
-          }}
-        >
-          <summary>Settings</summary>
-          {settingsOpen && <MountedPanel panel={settings} />}
-        </details>
+        <PluginSettings key={row.root} panel={settings} />
       )}
       {confirmingRemove ? (
         <div className="plugins-actions">

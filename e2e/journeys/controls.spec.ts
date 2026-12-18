@@ -8,6 +8,7 @@ import {
   installFolder,
   linksPlugin,
   openPagePicker,
+  openPluginsDialog,
   showPanel,
 } from "../support/dialogLooks";
 import { expect, expectAccessible, test } from "../support/test";
@@ -40,7 +41,13 @@ async function loudPlugin(): Promise<string> {
   const source = await readFile(join(controlsPlugin, "main.js"), "utf8");
   await writeFile(
     join(folder, "main.js"),
-    source.replace('"Controls"', '"Loud"').replace('["bed"]', '["loud"]'),
+    source
+      .replace('"Controls"', '"Loud"')
+      .replace('["bed"]', '["loud"]')
+      .replace(
+        "element.innerHTML = markup;",
+        'element.className = "loud-root"; element.innerHTML = markup;',
+      ),
   );
   await writeFile(
     join(folder, "manifest.json"),
@@ -57,8 +64,10 @@ async function loudPlugin(): Promise<string> {
     `@keyframes loud { to { opacity: 0.9 } }
 @media (min-width: 1px) { input { border-radius: 1px } }
 body, .shell, h2 { letter-spacing: 3px }
-button { color: rgb(1, 2, 3); background: rgb(4, 5, 6); animation: loud 1s }
+button { color: rgb(1, 2, 3); background: rgb(4, 5, 6); animation: loud 1s infinite }
 button:hover { background: rgb(7, 8, 9) }
+@font-face { font-family: Loud; src: local("Arial") }
+.loud-root { color: rgb(9, 8, 7); font-family: Loud }
 `,
   );
   return folder;
@@ -143,6 +152,18 @@ test.describe("bare controls", () => {
       await expect(save).toHaveCSS("background-color", "rgb(4, 5, 6)");
       await expect(save).toHaveCSS("animation-name", "loud");
       await expect(save).toHaveCSS("border-color", line);
+      expect(
+        await save.evaluate((button) => button.getAnimations().length),
+      ).toBeGreaterThan(0);
+      await expect(loud.locator(".loud-root")).toHaveCSS(
+        "color",
+        "rgb(9, 8, 7)",
+      );
+      expect(
+        await page.evaluate(() =>
+          [...document.fonts].some((font) => font.family === "Loud"),
+        ),
+      ).toBe(true);
       await save.hover();
       await expect(save).toHaveCSS("background-color", "rgb(7, 8, 9)");
       const name = loud.getByRole("textbox", { name: "Name" });
@@ -178,4 +199,44 @@ test("a plugin's dialog outside its panel keeps the native look", async ({
     paper,
   );
   await expectAccessible(page);
+});
+
+test("plugin settings keep what was typed until the plugin is turned off", async ({
+  page,
+}) => {
+  await openApp(page, "/Garden");
+  await installFolder(page, controlsPlugin);
+  const dialog = await openPluginsDialog(page);
+  const summary = dialog.getByText("Settings", { exact: true });
+  const name = dialog.locator('input[placeholder="South bed"]');
+  await expect(name).toHaveCount(0);
+  await summary.click();
+  await name.fill("North bed");
+  await summary.click();
+  await expect(name).toBeHidden();
+  await summary.click();
+  await expect(name).toHaveValue("North bed");
+  await summary.click();
+  const power = dialog.getByRole("switch", { name: "Controls" });
+  await power.click();
+  await expect(summary).toHaveCount(0);
+  await power.click();
+  await expect(summary).toBeVisible();
+  await expect(name).toHaveCount(0);
+  await summary.click();
+  await expect(name).toHaveValue("");
+});
+
+test("controls stay readable in forced colors", async ({ page, step }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await openApp(page, "/Garden");
+  await installFolder(page, controlsPlugin);
+  const dialog = await openPluginsDialog(page);
+  await expect(dialog.getByRole("switch")).toHaveCSS("appearance", "auto");
+  await dialog.getByText("Settings", { exact: true }).click();
+  await step("settings in forced colors", async () => {
+    await dialog.getByLabel("Sun").scrollIntoViewIfNeeded();
+    await expect(dialog.getByLabel("Sun")).toHaveCSS("appearance", "auto");
+    await expect(dialog.getByLabel("Mulched")).toHaveCSS("appearance", "auto");
+  });
 });
