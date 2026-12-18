@@ -153,6 +153,7 @@
 
 .conotes-prose a {
   color: inherit;
+  cursor: pointer;
   text-decoration-color: var(--edge);
   text-underline-offset: 3px;
   transition: text-decoration-color var(--hover-time, 120ms);

@@ -2,6 +2,7 @@ import { canEditAs, parseMarkdown, schema, writeMarkdown } from "@conotes/core";
 import { clientMessageSchema, protocolVersion } from "@conotes/protocol";
 import type { ServerMessage, TreeEntry } from "@conotes/protocol";
 import { linkedPath, workspaceFileUrl } from "../files/fileUrl";
+import { fileHref, saveFile } from "../files/saveFile";
 import { viewerKind } from "../files/viewerKind";
 import { openPageById, openEntry } from "../workspace/actions";
 import { entryById, folderOf, nameOf, parentOf } from "../workspace/pageTree";
@@ -81,7 +82,9 @@ export function linksOf(
 export function content(
   w: Workspace,
   track: (stop: Dispose) => Dispose,
-): Pick<App, "pages" | "files" | "editor"> {
+): Pick<App, "pages" | "files"> & {
+  editor: Omit<App["editor"], "onFiles" | "onLink">;
+} {
   const get = (id: string) =>
     describe(w.state.get(), entryById(w.state.get(), id));
   const active = () => get(w.tabs.get().active ?? "");
@@ -232,6 +235,12 @@ export function content(
       open: (path) => {
         openEntry(w, file(path));
       },
+      async save(data, { name, page } = {}) {
+        const { path: from } = requirePage(page ?? w.tabs.get().active ?? "");
+        const given = name ?? (data instanceof File ? data.name : "");
+        const path = await saveFile(w.place.filesRoot, from, given, data);
+        return { path, href: fileHref(from, path) };
+      },
     },
     editor: {
       selection() {
@@ -245,6 +254,7 @@ export function content(
         const page = active();
         return !!page?.canEdit && !!editor(page.id)?.insertMarkdown(markdown);
       },
+      place: (label) => editor(active()?.id ?? "")?.holdPlace(label) ?? null,
     },
   };
 }

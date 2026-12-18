@@ -34,9 +34,14 @@ export function activeMarks(state: EditorState): MarkKind[] {
 }
 
 export function currentLink(state: EditorState): string | null {
-  const { $from, $to, empty } = state.selection;
-  const marks = empty ? $from.marks() : ($from.marksAcross($to) ?? []);
-  const link = schema.marks.link.isInSet(marks);
+  const { $from, from, to, empty } = state.selection;
+  let link = empty ? schema.marks.link.isInSet($from.marks()) : undefined;
+  if (!empty) {
+    state.doc.nodesBetween(from, to, (node) => {
+      link ??= schema.marks.link.isInSet(node.marks);
+      return link === undefined;
+    });
+  }
   return link === undefined ? null : stringAttr(link.attrs, "href");
 }
 

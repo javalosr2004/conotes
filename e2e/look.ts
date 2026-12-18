@@ -74,6 +74,21 @@ const states: Record<string, (page: Page) => Promise<void>> = {
     await selectFirstWords(page);
     await page.getByRole("toolbar", { name: "Selection" }).waitFor();
   },
+  "link-form": async (page) => {
+    await states.selection?.(page);
+    await page.getByRole("button", { name: "Link", exact: true }).click();
+    await page.getByRole("textbox", { name: "Link address" }).waitFor();
+  },
+  picture: async (page) => {
+    await states.slash?.(page);
+    await page.keyboard.type("image");
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("option", { name: "Image" }).click();
+    await (
+      await chooser
+    ).setFiles(join(import.meta.dirname, "fixtures/notebook/Garden/beds.svg"));
+    await page.getByRole("img", { name: "beds" }).last().waitFor();
+  },
   slash: async (page) => {
     const editor = page.locator(".page-view:not([hidden]) .conotes-prose");
     await editor.click();

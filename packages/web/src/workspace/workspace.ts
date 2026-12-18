@@ -75,6 +75,24 @@ export interface Workspace {
 
 const warmPages = 4;
 
+const slugOf = (text: string): string =>
+  text
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
+    .replace(/\s+/g, "-");
+
+function showHeading(workspace: Workspace, pageId: string, href: string): void {
+  const page = workspace.pages.sessions.get().get(pageId)?.state.get();
+  const wanted = slugOf(
+    new URLSearchParams(`to=${href.slice(1)}`).get("to") ?? "",
+  );
+  const heading = page?.snapshot?.headings.find(
+    ({ text }) => slugOf(text) === wanted,
+  );
+  if (heading !== undefined) page?.editor?.scrollToBlock(heading.id);
+}
+
 export function createWorkspace(
   id: string,
   client: SocketClient,
@@ -186,9 +204,24 @@ export function createWorkspace(
           ),
         openLink: (pageId, href) => {
           if (href.startsWith("mention:")) return;
+          const { app, links } = workspace.runtime;
+          const page = app.pages.get(pageId);
+          if (page !== null && links.offer({ page, href })) return;
           const entry = linkedEntry(folderOfPage(pageId), href);
           if (entry !== undefined) openEntry(workspace, entry);
-          else window.open(href, "_blank", "noopener,noreferrer");
+          else if (href.startsWith("#")) showHeading(workspace, pageId, href);
+          else if (/^(?:https?|mailto|tel):/i.test(href))
+            window.open(href, "_blank", "noopener,noreferrer");
+          else
+            app.ui.notice({
+              title: "This link goes nowhere",
+              detail: `Nothing in this workspace is at ${href}.`,
+            });
+        },
+        takeFiles: (pageId, files) => {
+          const { app, files: takers } = workspace.runtime;
+          const page = app.pages.get(pageId);
+          return page?.canEdit === true && takers.offer({ page, files });
         },
         describeTurn,
         showThread: (pageId, threadId) => {

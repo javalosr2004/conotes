@@ -1,0 +1,7 @@
+.conotes-prose .held-place {
+  padding: 1px 8px;
+  border-radius: 6px;
+  color: var(--muted);
+  background: var(--hover);
+  font: 13px/1.6 var(--sans);
+}

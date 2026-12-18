@@ -61,10 +61,14 @@ function fakeWorkspace(): Workspace {
       list: () => [],
       url: (path) => `/files/ws-1/${path}`,
       open: () => undefined,
+      save: () => Promise.reject(new Error("unused")),
     },
     editor: {
       selection: () => null,
       insert: () => false,
+      place: () => null,
+      onFiles: () => () => undefined,
+      onLink: () => () => undefined,
     },
     agents: {
       list: () => [],

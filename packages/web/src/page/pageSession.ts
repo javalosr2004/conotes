@@ -38,6 +38,7 @@ export interface PageLinks {
   ) => () => void;
   remoteImages: RemoteImages;
   openLink: (pageId: string, href: string) => void;
+  takeFiles?(pageId: string, files: readonly File[]): boolean;
   describeTurn: (turnId: string) => TurnLabel | null;
   showThread: (pageId: string, threadId: string) => void;
   readOnly: (pageId: string) => boolean;
@@ -162,6 +163,7 @@ export function createPageSession(
       onOpenLink: (href) => {
         links.openLink(pageId, href);
       },
+      onFiles: (files) => links.takeFiles?.(pageId, files) === true,
       onThreadClick: (threadId) => {
         links.showThread(pageId, threadId);
       },

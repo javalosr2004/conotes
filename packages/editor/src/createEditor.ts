@@ -48,6 +48,14 @@ import { tableCaretPlugin } from "./nodes/table/tableView";
 import { blockSelectionPlugin, blocksInBox } from "./plugins/blockSelection";
 import { togglePlugin } from "./nodes/toggle/toggle";
 import { arrivalPlugin } from "./plugins/arrival";
+import {
+  heldPlacesPlugin,
+  holdPlace,
+  insertedSlice,
+  keepPlaces,
+} from "./plugins/heldPlaces";
+import { incomingFilesPlugin } from "./plugins/incomingFiles";
+import { linkClicksPlugin } from "./plugins/linkClicks";
 import { blockIdsPlugin } from "./plugins/blockIds";
 import {
   commentHighlightsPlugin,
@@ -96,6 +104,7 @@ export interface EditorOptions extends Partial<Omit<FileLinks, "openLink">> {
   onChange?: (snapshot: EditorSnapshot) => void;
   onTitleChange?: (title: string) => void;
   onOpenLink?: (href: string) => void;
+  onFiles?: (files: readonly File[]) => boolean;
   onFollowChange?: (clientId: string | null) => void;
   onKeyDown?: (event: KeyboardEvent) => boolean;
   onThreadClick?: (threadId: string) => void;
@@ -201,6 +210,9 @@ export function createEditor(
       options.renderers,
     ),
     cardSlotPlugin,
+    heldPlacesPlugin,
+    linkClicksPlugin(links.openLink),
+    incomingFilesPlugin((files) => options.onFiles?.(files) === true),
     ...(options.renderers === undefined
       ? []
       : [inlineMatchesPlugin(options.renderers.inline, links)]),
@@ -262,15 +274,6 @@ export function createEditor(
           return true;
         }
         return false;
-      },
-      handleClick(_current, _pos, event) {
-        const target = event.target;
-        if (!(target instanceof Element) || !(event.metaKey || event.ctrlKey))
-          return false;
-        const href = target.closest("a[href]")?.getAttribute("href");
-        if (href == null) return false;
-        links.openLink(href);
-        return true;
       },
       dispatchTransaction(tr) {
         const previous = view.state.selection;
@@ -338,7 +341,9 @@ export function createEditor(
         state = state.apply(tr);
       }
       agentEdits.forget();
-      view.updateState(state.apply(setPeers(state.tr, peers)));
+      view.updateState(
+        state.apply(keepPlaces(view.state, setPeers(state.tr, peers))),
+      );
       outbox.resend(view.state);
       publish(null);
     },
@@ -413,11 +418,7 @@ export function createEditor(
     },
     insertMarkdown(text) {
       if (!editable) return false;
-      const parsed = parseMarkdown(text).doc;
-      const slice =
-        parsed.childCount === 1 && parsed.firstChild?.type.name === "paragraph"
-          ? Slice.maxOpen(parsed.content)
-          : new Slice(parsed.content, 0, 0);
+      const slice = insertedSlice(text);
       view.dispatch(closeHistory(view.state.tr.replaceSelection(slice)));
       view.dispatch(closeHistory(view.state.tr));
       view.focus();
@@ -452,11 +453,7 @@ export function createEditor(
         view.dispatch(tr);
       });
     },
-    insertImage(src, alt) {
-      const image = schema.nodes.image.create({ src, alt });
-      view.dispatch(view.state.tr.replaceSelectionWith(image).scrollIntoView());
-      return true;
-    },
+    holdPlace: (label) => (editable ? holdPlace(view, label) : null),
     selectionRect() {
       return selectionRect(view);
     },

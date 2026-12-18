@@ -14,15 +14,20 @@ import { withNotice } from "../workspace/workspaceUi";
 import { createPluginManager } from "../plugins/manager";
 import type { PluginManager } from "../plugins/manager";
 import { agentApi } from "./agents";
-import type { BaseApp as App, Panel } from "./api";
+import type { BaseApp as App, IncomingFiles, OpenedLink, Panel } from "./api";
 import { commands } from "./commands";
 import { content } from "./content";
 import { eventBus, watchEvents } from "./events";
+import { addFileInserting } from "./fileInserting";
+import { handlers } from "./handlers";
+import type { Handlers } from "./handlers";
 
 type Tab = Panel | (Omit<Panel, "mount"> & { Component: ComponentType });
 interface Runtime {
   app: App;
   events: ReturnType<typeof watchEvents>;
+  files: Handlers<IncomingFiles>;
+  links: Handlers<OpenedLink>;
   renderers: Renderers;
   panels: Store<readonly Tab[]>;
   items: ReturnType<typeof commands>["items"];
@@ -38,6 +43,8 @@ export function createRuntime(w: Workspace): Runtime {
     () => ({ page: data.pages.active(), selection: data.editor.selection() }),
     track,
   );
+  const files = handlers<IncomingFiles>();
+  const links = handlers<OpenedLink>();
   const panels = createStore<readonly Tab[]>([]);
   function register(tab: Tab) {
     if (panels.get().some((p) => p.id === tab.id))
@@ -56,6 +63,11 @@ export function createRuntime(w: Workspace): Runtime {
       return { id: w.id, name: w.state.get().name };
     },
     ...data,
+    editor: {
+      ...data.editor,
+      onFiles: (take) => track(files.add(take)),
+      onLink: (open) => track(links.add(open)),
+    },
     agents: agentApi(w),
     commands: registry.api,
     ui: {
@@ -112,10 +124,13 @@ export function createRuntime(w: Workspace): Runtime {
       },
     });
   }
+  addFileInserting(app);
   const events = watchEvents(w, app, bus.emit, track);
   return {
     app,
     events,
+    files,
+    links,
     renderers,
     panels,
     items: registry.items,

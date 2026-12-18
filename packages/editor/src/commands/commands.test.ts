@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { schema } from "@conotes/core";
+import { parseMarkdown, schema } from "@conotes/core";
 import { TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { isToggleOpen } from "../nodes/toggle/toggle";
@@ -83,6 +83,15 @@ test("mark commands toggle marks and the snapshot reports them", () => {
   assert.deepEqual(snapshotOf(view.state, []).marks, ["bold", "italic"]);
   run(view, "bold");
   assert.deepEqual(snapshotOf(view.state, []).marks, ["italic"]);
+});
+
+test("a fully selected link is the selection's link", () => {
+  const { doc } = parseMarkdown("See [the garden](Garden.md) now");
+  const view = mountView(doc);
+  view.dispatch(
+    view.state.tr.setSelection(TextSelection.create(view.state.doc, 5, 15)),
+  );
+  assert.equal(snapshotOf(view.state, []).link, "Garden.md");
 });
 
 test("a link is set on the selection and changed or removed from the caret", () => {

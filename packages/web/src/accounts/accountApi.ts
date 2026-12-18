@@ -15,21 +15,50 @@ const unreachable: ApiError = {
   message: "Could not reach the server. Check your connection and try again",
 };
 
-export async function askServer<T>(
+export function askServer<T>(
   path: string,
   body: unknown,
+  schema: Schema<T>,
+): Promise<Answer<T>> {
+  return body === undefined
+    ? ask(path, { method: "GET" }, schema)
+    : ask(
+        path,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+        schema,
+      );
+}
+
+export function sendFile<T>(
+  path: string,
+  file: Blob,
+  schema: Schema<T>,
+): Promise<Answer<T>> {
+  return ask(path, { method: "POST", body: file }, schema);
+}
+
+async function ask<T>(
+  path: string,
+  request: {
+    method: string;
+    headers?: Record<string, string>;
+    body?: BodyInit;
+  },
   schema: Schema<T>,
 ): Promise<Answer<T>> {
   const key = localKey();
   try {
     const response = await fetch(path, {
-      method: body === undefined ? "GET" : "POST",
+      ...request,
       credentials: "same-origin",
       headers: {
         ...(key === null ? {} : { "X-CoNotes-Key": key }),
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...request.headers,
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const json: unknown = await response.json().catch(() => ({}));
     if (!response.ok) {

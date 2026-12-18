@@ -1,4 +1,5 @@
 import { answerPlugins, pruneRemovedUserPlugins } from "../http/plugins";
+import { answerAddedFile } from "../http/addedFile";
 import { Plugins } from "../plugins/plugins";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
@@ -330,6 +331,11 @@ export async function startTeamServer(
         pathname.split("/").slice(3),
       );
       response.writeHead(204).end();
+      return;
+    }
+    if (paired === null && request.method === "POST") {
+      const prefix = `/files/${workspaceId}/`;
+      await answerAddedFile(host, userId, request, response, prefix);
       return;
     }
     const reader = mirror?.ownerId ?? userId;

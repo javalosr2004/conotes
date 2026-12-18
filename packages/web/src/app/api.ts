@@ -39,6 +39,22 @@ export interface Events {
   "inbox.changed": null;
   "comment.added": { pageId: string; threadId: string; commentId: string };
 }
+export interface IncomingFiles {
+  page: Page;
+  files: readonly File[];
+}
+export interface OpenedLink {
+  page: Page;
+  href: string;
+}
+export interface SavedFile {
+  path: string;
+  href: string;
+}
+export interface Place {
+  insert(markdown: string): boolean;
+  release(): void;
+}
 export interface Context {
   page: Page | null;
   selection: Selection | null;
@@ -111,8 +127,18 @@ export interface BaseApp {
     list(): { path: string; name: string; kind: "image" | "app" | "other" }[];
     url(path: string): string;
     open(path: string): void;
+    save(
+      data: Blob,
+      options?: { name?: string; page?: string },
+    ): Promise<SavedFile>;
   };
-  editor: { selection(): Selection | null; insert(markdown: string): boolean };
+  editor: {
+    selection(): Selection | null;
+    insert(markdown: string): boolean;
+    place(label: string): Place | null;
+    onFiles(take: (incoming: IncomingFiles) => boolean): Dispose;
+    onLink(open: (link: OpenedLink) => boolean): Dispose;
+  };
   agents: {
     list(): {
       id: string;

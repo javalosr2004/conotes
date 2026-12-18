@@ -1,6 +1,7 @@
 import type { CommentAnchor, StepJson } from "@conotes/protocol";
 import type { PreviewStart, StepOrigin } from "./agentEdits";
 import type { EditorCommand } from "./commands/editorCommands";
+import type { HeldPlace } from "./plugins/heldPlaces";
 import type { CardSlot } from "./plugins/cardSlot";
 import type { Box } from "./plugins/blockSelection";
 import type { HighlightRange } from "./plugins/commentHighlights";
@@ -39,7 +40,7 @@ export interface EditorHandle {
   chooseSlash(command?: EditorCommand): boolean;
   chooseMention(label: string, href: string): boolean;
   setLink(href: string | null): boolean;
-  insertImage(src: string, alt: string): boolean;
+  holdPlace(label: string): HeldPlace | null;
   selectionRect(): Rect | null;
   blockElement(id: string): HTMLElement | null;
   scrollToBlock(id: string): void;

@@ -54,6 +54,20 @@ export function Shell(): ReactElement {
     };
   }, [workspace, guest]);
 
+  useEffect(() => {
+    const keepAppOpen = (event: DragEvent): void => {
+      if (event.dataTransfer?.types.includes("Files") === true) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("dragover", keepAppOpen);
+    window.addEventListener("drop", keepAppOpen);
+    return () => {
+      window.removeEventListener("dragover", keepAppOpen);
+      window.removeEventListener("drop", keepAppOpen);
+    };
+  }, []);
+
   return (
     <div className="shell">
       {guest ? null : narrow ? (

@@ -68,3 +68,13 @@
     width: 40px;
   }
 }
+
+.link-form {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.link-form .field-input {
+  width: min(260px, 60vw);
+}

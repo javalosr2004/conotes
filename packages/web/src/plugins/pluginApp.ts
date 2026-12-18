@@ -50,6 +50,20 @@ export function createPluginApp(
     }
   }
 
+  function answering<T>(
+    name: string,
+    run: (value: T) => boolean,
+  ): (value: T) => boolean {
+    return (value) => {
+      try {
+        return run(value);
+      } catch (error) {
+        fail(name, error);
+        return false;
+      }
+    };
+  }
+
   function panelOf(panel: Panel): Panel {
     return {
       ...panel,
@@ -88,7 +102,11 @@ export function createPluginApp(
     pages: guard({ ...base.pages }),
     files: guard({ ...base.files }),
     agents: guard({ ...base.agents }),
-    editor: guard({ ...base.editor }),
+    editor: guard({
+      ...base.editor,
+      onFiles: (take) => track(base.editor.onFiles(answering("Files", take))),
+      onLink: (open) => track(base.editor.onLink(answering("Links", open))),
+    }),
     storage: {
       mine: guard(createPluginStorage(workspace, id, "mine", track, call)),
       shared: guard(createPluginStorage(workspace, id, "shared", track, call)),

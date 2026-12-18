@@ -125,6 +125,8 @@ Personal plugins extend CoNotes for you alone across all your workspaces on a se
 
 You can also ask an agent in a chat to make or change a plugin, such as "make me a checklist block". It shows a card with the plugin's files, and the plugin runs once you press **Install**.
 
+Links, pictures and files work without a plugin: click or tap a link to open it, select text and press **Link** to change one, and paste, drop or insert pictures and files of up to 20 MB. They are saved in the page's folder. Plugins can do the same through `app.files.save`, `app.editor.place`, `app.editor.onFiles` and `app.editor.onLink`.
+
 To write a plugin:
 
 ```sh

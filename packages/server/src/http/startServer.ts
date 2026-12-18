@@ -1,4 +1,5 @@
 import type { Plugins } from "../plugins/plugins";
+import { answerAddedFile } from "./addedFile";
 import { answerPlugins } from "./plugins";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -70,12 +71,19 @@ export async function startServer(options: {
         ? await home.open(workspaceId)
         : null;
       if (host === null) throw new ApiRefusal("not-found", "No such file");
-      await respondWithWorkspaceFile(
-        host.folder,
-        request,
-        response,
-        `/files/${workspaceId}/${capability}/`,
-      );
+      const prefix = `/files/${workspaceId}/${capability}/`;
+      if (request.method === "POST") {
+        if (!door.hasKey(request)) throw new ApiRefusal("signed-out", onlyHere);
+        await answerAddedFile(
+          host,
+          localPerson.userId,
+          request,
+          response,
+          prefix,
+        );
+        return;
+      }
+      await respondWithWorkspaceFile(host.folder, request, response, prefix);
     } else if (!pathname.startsWith("/api/")) {
       await respondWithWebApp(webAppFolder, request, response);
     } else if (pathname === "/api/local/key") {

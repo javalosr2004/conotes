@@ -21,7 +21,7 @@ import type { LivePage } from "../sync/livePage";
 import { LivePages } from "../sync/livePages";
 import { WrittenStore } from "../sync/writtenStore";
 import { hostMirrors } from "../mirror/hostMirrors";
-import type { MirrorFeed } from "../mirror/mirrorFeed";
+import type { MirrorWrites } from "../mirror/mirrorWrites";
 import { MirrorIndex } from "../mirror/mirrorIndex";
 import { markFavorite, readFavorites } from "./favorites";
 import { loadIgnoreRule } from "./ignoreRules";
@@ -60,7 +60,7 @@ export class WorkspaceHost {
   private readonly operations: OperationsContext;
   readonly links: Backlinks;
   private readonly texts: PageTexts;
-  private readonly feed: MirrorFeed;
+  readonly files: MirrorWrites;
   readonly computers: Computers;
   private readonly open: OpenPages;
   readonly access: WorkspaceAccess;
@@ -146,7 +146,7 @@ export class WorkspaceHost {
       wrote: wroteFile,
       rescan: () => this.rescanSoon(),
     });
-    this.feed = mirrors.feed;
+    this.files = mirrors.writes;
     this.agents = new AgentWork(
       {
         folder,
@@ -395,7 +395,7 @@ export class WorkspaceHost {
     const tabs = await this.tabs.end();
     await Promise.allSettled(tabs.map((tab) => this.leave(tab)));
     await this.ops.catch(() => undefined);
-    this.feed.close();
+    this.files.feed.close();
     this.agents.close();
     await this.pages.closeAll();
     await this.agents.idle();
@@ -438,7 +438,7 @@ export class WorkspaceHost {
     this.pages.syncPaths();
     this.links.sync();
     await persistRenumbered(this.operations, scanned.renumbered);
-    this.feed.refreshSoon();
+    this.files.feed.refreshSoon();
   }
 
   private async settleMissing(pageId: string): Promise<void> {
@@ -490,7 +490,7 @@ export class WorkspaceHost {
       content,
       version,
     });
-    this.feed.wrote(path, content, version);
+    this.files.feed.wrote(path, content, version);
   }
 
   private broadcast(message: ServerMessage): void {
