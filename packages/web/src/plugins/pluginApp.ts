@@ -153,9 +153,9 @@ export function createPluginApp(
                 const drawing = renderer.create(doc);
                 return {
                   element: drawing.element,
-                  async show(source, animate) {
+                  async show(source, animate, replace) {
                     try {
-                      return await drawing.show(source, animate);
+                      return await drawing.show(source, animate, replace);
                     } catch (error) {
                       fail("Block", error);
                       return String(error);

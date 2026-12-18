@@ -61,6 +61,7 @@ export interface Panel {
   icon: string;
   mount: ((element: HTMLElement) => void) | ((element: HTMLElement) => Dispose);
 }
+export type Replace = (text: string) => boolean;
 export interface Renderer {
   languages: readonly string[];
   create(document: Document): {
@@ -68,6 +69,7 @@ export interface Renderer {
     show(
       source: string,
       animate: boolean,
+      replace: Replace | null,
     ): string | null | Promise<string | null>;
     destroy(): void;
   };

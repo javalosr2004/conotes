@@ -59,7 +59,7 @@ export function createNodeViews(
       const renderer = find(stringAttr(node.attrs, "language"));
       return renderer === null
         ? codeBlockNodeView(node, view, getPos, find)
-        : drawnBlockView(renderer, node, view, getPos, find);
+        : drawnBlockView(renderer, node, view, getPos, links, find);
     },
     list_item: taskItemNodeView,
     toggle: toggleNodeView,
