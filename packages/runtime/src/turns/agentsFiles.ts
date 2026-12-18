@@ -22,12 +22,17 @@ function placesFor(folder: string, input: TurnInput): string[] {
   return places;
 }
 
-async function instructionsIn(folder: string, path: string): Promise<string> {
+async function instructionsIn(
+  folder: string,
+  path: string,
+): Promise<{ text: string; size: number }> {
   const root = await realOf(folder);
   const real = await realOf(join(folder, path));
-  if (root === null || real === null || within(root, real) === null) return "";
+  if (root === null || real === null || within(root, real) === null)
+    return { text: "", size: 0 };
   const bytes = await readCheckedFile(real).catch(() => null);
-  return pageBody(bytes?.toString("utf8") ?? "", true).trim();
+  const text = pageBody(bytes?.toString("utf8") ?? "", true).trim();
+  return { text, size: bytes?.length ?? 0 };
 }
 
 export async function agentsNote(
@@ -35,14 +40,16 @@ export async function agentsNote(
   resumed: boolean,
   folder: string,
   input: TurnInput,
+  loadsItselfUpTo: number,
 ): Promise<string> {
   const told = chat.toldAgentsFiles;
   if (!resumed) told.clear();
   let note = "";
   for (const path of placesFor(folder, input)) {
-    const text = await instructionsIn(folder, path);
+    const { text, size } = await instructionsIn(folder, path);
     if (text === (told.get(path) ?? "")) continue;
     told.set(path, text);
+    if (!resumed && path === fileName && size <= loadsItselfUpTo) continue;
     note +=
       text === ""
         ? `${quotedText(path)} no longer holds instructions.\n\n`

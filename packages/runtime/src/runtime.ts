@@ -461,7 +461,7 @@ export class Runtime {
       sessionId: session.sessionId,
       resumed: session.resumed,
     });
-    const notes = await turnNotes(chat, session, turn.folder, message.input);
+    const notes = await turnNotes(chat, session, where, turn, message.input);
     if (turn.cancelled) return "cancelled";
     const prompt =
       (session.resumed ? "" : systemPrompt(!host.streamsToolInput)) +
