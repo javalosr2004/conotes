@@ -54,9 +54,11 @@ export function createPluginApp(
     return {
       ...panel,
       id: `${id}:${panel.id}`,
-      mount(element) {
+      mount(host) {
         if (!active) return () => undefined;
-        element.dataset.plugin = id;
+        host.dataset.plugin = id;
+        const element = host.ownerDocument.createElement("div");
+        host.replaceChildren(element);
         try {
           const stop = panel.mount(element);
           if (typeof stop === "function") {
