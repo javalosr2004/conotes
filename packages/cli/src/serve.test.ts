@@ -61,7 +61,7 @@ async function servedTab(folder: string, web: string, home: string) {
     toolBridge: sourceToolBridge(),
   });
   after(() => server.close());
-  const key = await localKeyFrom(server.openLink());
+  const key = await localKeyFrom(server.url);
   const socket = new WebSocket(`${server.url.replace("http", "ws")}/socket`);
   after(() => {
     socket.close();
@@ -215,7 +215,7 @@ test("conotes with no command opens the home, or the nearest workspace it runs i
   );
   assert.match(
     plain.output,
-    /^CoNotes is running\nOpen http:\/\/127\.0\.0\.1:\d+\/#open=[\w-]{32}\nPress Ctrl-C to stop\nCoNotes stopped\n$/,
+    /^CoNotes is running\nOpen http:\/\/127\.0\.0\.1:\d+\/\nPress Ctrl-C to stop\nCoNotes stopped\n$/,
   );
   assert.equal(await stat(join(folder, ".conotes")).catch(() => null), null);
   await mkdir(join(folder, ".conotes"));
@@ -236,7 +236,7 @@ test("conotes with no command opens the home, or the nearest workspace it runs i
   );
   assert.match(
     inside.output,
-    /^CoNotes is serving ~\/Notes\nOpen http:\/\/127\.0\.0\.1:\d+\/w\/9b2f7c0e-3d4a-4f6b-8a1c-2e5d7f9a0b11#open=[\w-]{32}\nPress Ctrl-C to stop\n/,
+    /^CoNotes is serving ~\/Notes\nOpen http:\/\/127\.0\.0\.1:\d+\/w\/9b2f7c0e-3d4a-4f6b-8a1c-2e5d7f9a0b11\nPress Ctrl-C to stop\n/,
   );
   const help = await runUntil(
     ["--help"],
@@ -246,7 +246,7 @@ test("conotes with no command opens the home, or the nearest workspace it runs i
   assert.match(help.output, /anywhere else it shows your\s+workspaces/);
 });
 
-test("conotes open prints a new single-use link to the running app, or says it is not running", async () => {
+test("conotes open prints the running app's address, or says it is not running", async () => {
   const { web, home } = await workspace();
   const env = { ...process.env, CONOTES_HOME: home };
   const stopped = await runUntil(
@@ -261,25 +261,12 @@ test("conotes open prints a new single-use link to the running app, or says it i
     home,
     toolBridge: sourceToolBridge(),
   });
-  const links: string[] = [];
-  for (const run of [1, 2]) {
-    const opened = await runUntil(
-      ["open", "--no-open"],
-      { cwd: home, env },
-      /\n/,
-    );
-    const link = /^Open (\S+)\n$/.exec(opened.output)?.[1] ?? "";
-    assert.match(
-      link,
-      /^http:\/\/127\.0\.0\.1:\d+\/#open=[\w-]{32}$/,
-      String(run),
-    );
-    links.push(link);
-  }
-  assert.notEqual(links[0], links[1]);
-  const key = await localKeyFrom(links[0] ?? "");
-  await assert.rejects(localKeyFrom(links[0] ?? ""));
-  assert.equal(await localKeyFrom(links[1] ?? ""), key);
+  const opened = await runUntil(
+    ["open", "--no-open"],
+    { cwd: home, env },
+    /\n/,
+  );
+  assert.equal(opened.output, `Open ${app.url}/\n`);
   await app.close();
   const after = await runUntil(
     ["open", "--no-open"],
@@ -305,7 +292,7 @@ test("starting conotes while it runs points to the running app, and hands it the
   );
   assert.match(
     again.output,
-    /^CoNotes is already running on this computer\nOpen http:\/\/127\.0\.0\.1:\d+\/#open=[\w-]{32}\n$/,
+    /^CoNotes is already running on this computer\nOpen http:\/\/127\.0\.0\.1:\d+\/\n$/,
   );
   assert.equal(again.errors, "");
   const handed = await runUntil(
@@ -313,10 +300,10 @@ test("starting conotes while it runs points to the running app, and hands it the
     { cwd: home, env: { ...process.env, CONOTES_HOME: home } },
     /never/,
   );
-  const opened = /\/w\/([\w-]{36})#open=[\w-]{32}\n$/.exec(handed.output)?.[1];
+  const opened = /\/w\/([\w-]{36})\n$/.exec(handed.output)?.[1];
   assert.match(
     handed.output,
-    /^Opened ~\/Notes in the CoNotes already running on this computer\nOpen http:\/\/127\.0\.0\.1:\d+\/w\/[\w-]{36}#open=[\w-]{32}\n$/,
+    /^Opened ~\/Notes in the CoNotes already running on this computer\nOpen http:\/\/127\.0\.0\.1:\d+\/w\/[\w-]{36}\n$/,
   );
   assert.equal(handed.errors, "");
   assert.notEqual(await app.runtimeOf(opened ?? ""), null);
@@ -347,7 +334,7 @@ test("a folder that cannot be served falls back to the home without claiming to 
   const missing = await runUntil(
     ["serve", join(home, "missing"), "--port", "0", "--no-open"],
     { cwd: home, env: { ...process.env, CONOTES_HOME: home } },
-    /#open=[\w-]{32}\n/,
+    /Open \S+\n/,
   );
   assert.equal(missing.errors, "That folder does not exist\n");
   assert.match(missing.output, /^CoNotes is running\nOpen /);

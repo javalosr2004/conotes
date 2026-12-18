@@ -22,8 +22,8 @@ const usage = `Usage:
       workspaces, where you can make one, open a folder of notes or join a
       team server.
   conotes open [--no-open]
-      Prints a new link to the CoNotes running on this computer, and opens it.
-      Each link works once, for ten minutes.
+      Prints the address of the CoNotes running on this computer, and opens
+      it. Any browser on this computer can open it.
   conotes serve <folder> [--port <number>] [--no-open]
       Opens a folder of Markdown pages for you alone, on this computer.
   conotes serve --team <data folder> [--port <number>] [--host <address>]

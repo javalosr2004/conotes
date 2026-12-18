@@ -44,7 +44,7 @@ test("two people typing at once end with the same page, saved to disk", async ({
     colorScheme: "dark",
   });
   const second = await other.newPage();
-  await second.goto(app.link);
+  await second.goto(app.url);
 
   await step("both open the Garden page", async () => {
     await openApp(page, "/Garden");

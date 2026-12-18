@@ -64,13 +64,12 @@ async function open(where: Place, folder?: string): Promise<Opened> {
     home: where.home,
     here: where.here,
     webAppFolder: where.web,
-    command: "conotes",
     toolBridge: sourceToolBridge(),
     hostOptions: { saveDelayMs: 20 },
     ...(folder === undefined ? {} : { folder }),
   });
   after(() => app.close());
-  const key = await localKeyFrom(app.openLink());
+  const key = await localKeyFrom(app.url);
   const post = (path: string, body: unknown): Promise<Response> =>
     fetch(`${app.url}${path}`, {
       method: "POST",
@@ -117,7 +116,7 @@ test("a first run shows an empty home, suggests a name and a place, and turns no
     workspaces: [],
     servers: [],
   });
-  assert.equal(app.start, "/");
+  assert.equal(app.link, `${app.url}/`);
   assert.equal(await exists(join(where.here, ".conotes")), false);
   const key = join(where.home, ".conotes", "browser-key");
   assert.equal((await stat(key)).mode & 0o777, 0o600);
@@ -268,7 +267,7 @@ test("a folder given at start opens directly and its link goes to it", async () 
   const { app, view } = await open(where, notes);
   const [listed] = (await view()).workspaces;
   assert.equal(listed?.folder, notes);
-  assert.equal(app.start, `/w/${listed.id}`);
+  assert.equal(app.link, `${app.url}/w/${listed.id}`);
 });
 
 test("conotes opens the nearest workspace at or above the folder it runs in, never the home folder", async () => {

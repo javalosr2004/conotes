@@ -78,12 +78,11 @@ async function door(): Promise<Door> {
     home,
     here: home,
     webAppFolder: web,
-    command: "conotes",
     toolBridge: sourceToolBridge(),
     openBrowser: (url) => opened.push(url),
   });
   after(() => app.close());
-  const key = await localKeyFrom(app.openLink());
+  const key = await localKeyFrom(app.url);
   return {
     app,
     home,
@@ -104,9 +103,7 @@ async function door(): Promise<Door> {
 
 test("no answer ever sets a cookie, and a key in the address opens nothing", async () => {
   const { app, key, post } = await door();
-  const link = app.openLink();
-  assert.doesNotMatch(link, new RegExp(key));
-  assert.doesNotMatch(link, /[?]/);
+  assert.doesNotMatch(app.link, new RegExp(key));
   for (const answer of [
     await sent(`${app.url}/?key=${key}`, "GET", {}),
     await sent(`${app.url}/w/x`, "GET", {}),
@@ -119,12 +116,9 @@ test("no answer ever sets a cookie, and a key in the address opens nothing", asy
   ]) {
     assert.equal(answer.cookie, undefined);
   }
-  const claimed = await sent(
-    `${app.url}/api/local/key`,
-    "POST",
-    { Origin: app.url, "Content-Type": "application/json" },
-    JSON.stringify({ code: new URL(app.openLink()).hash.slice(6) }),
-  );
+  const claimed = await sent(`${app.url}/api/local/key`, "POST", {
+    Origin: app.url,
+  });
   assert.equal(claimed.status, 200);
   assert.equal(claimed.cookie, undefined);
   const withCookie = await sent(`${app.url}/api/home`, "GET", {
@@ -149,6 +143,8 @@ test("the key works only from this app's own address and origin", async () => {
       401,
       JSON.stringify(headers),
     );
+    const claimed = await sent(`${app.url}/api/local/key`, "POST", headers);
+    assert.equal(claimed.status, 401, JSON.stringify(headers));
   }
   const socket = `ws://127.0.0.1:${port}/socket`;
   assert.equal(

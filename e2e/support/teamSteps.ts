@@ -168,7 +168,7 @@ export async function onThisComputer(
   computer: ConnectedRuntime,
 ): Promise<Locator> {
   const app = await team.openOnComputer(computer);
-  await page.goto(app.openLink());
+  await page.goto(app.link);
   const host = new URL(team.url).host;
   await page.getByRole("button", { name: `More for ${host}` }).click();
   await page

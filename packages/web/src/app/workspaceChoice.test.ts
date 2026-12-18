@@ -31,7 +31,7 @@ test("a guest opens only the workspace of its link", () => {
 });
 
 test("on this computer only the workspace in the address opens, never another one", () => {
-  const local = { kind: "local" as const, command: "conotes" as const };
+  const local = { kind: "local" as const };
   assert.equal(chooseWorkspace([own, team], local, ["b", "a"])?.id, "b");
   assert.equal(chooseWorkspace([own, team], local, ["gone", "a"]), null);
   assert.equal(chooseWorkspace([own, team], local, [null]), null);

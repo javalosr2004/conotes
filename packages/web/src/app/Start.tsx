@@ -10,7 +10,7 @@ import type { ReactElement } from "react";
 import type { Session } from "@conotes/protocol";
 import { AccountCard } from "../accounts/AccountCard";
 import { readSession } from "../accounts/accountApi";
-import { claimOpenCode, forgetLocalKey, localKey } from "../accounts/localKey";
+import { localKey } from "../accounts/localKey";
 import { InviteScreen } from "../accounts/InviteScreen";
 import { PairScreen } from "../accounts/PairScreen";
 import { routeOf, workspaceInPath, workspaceRoot } from "../accounts/routes";
@@ -72,16 +72,14 @@ export function Start(): ReactElement {
 
   const load = useCallback(
     (notice: string | null) => {
-      claimOpenCode()
-        .then(readSession)
-        .then(
-          (session) => {
-            show(session, notice);
-          },
-          () => {
-            show(null, null);
-          },
-        );
+      readSession().then(
+        (session) => {
+          show(session, notice);
+        },
+        () => {
+          show(null, null);
+        },
+      );
     },
     [show],
   );
@@ -89,16 +87,6 @@ export function Start(): ReactElement {
   useEffect(() => {
     load(null);
   }, [load]);
-
-  useEffect(() => {
-    const opened = (): void => {
-      if (window.location.hash.startsWith("#open=")) window.location.reload();
-    };
-    window.addEventListener("hashchange", opened);
-    return () => {
-      window.removeEventListener("hashchange", opened);
-    };
-  }, []);
 
   const localSession =
     boot.kind === "ready" && boot.session.kind === "local"
@@ -187,12 +175,11 @@ export function Start(): ReactElement {
     );
   }
   if (route.kind === "places" && session.kind === "local") {
-    return <PlacesPage command={session.command} />;
+    return <PlacesPage />;
   }
   if (session.kind === "local" && client === null) {
     return (
       <Home
-        command={session.command}
         onOpen={(workspaceId) => {
           window.history.pushState(null, "", workspaceRoot(workspaceId));
           show(session, null);
@@ -224,7 +211,6 @@ export function Start(): ReactElement {
         client={client}
         session={session}
         onEnded={() => {
-          if (session.kind === "local") forgetLocalKey();
           readSession().then(
             (next) => {
               show(

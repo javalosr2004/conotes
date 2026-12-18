@@ -64,7 +64,7 @@ test("two people typing in a code block and its language converge", async ({
   step,
 }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
-  const second = await secondPerson(browser, app.link);
+  const second = await secondPerson(browser, app.url);
 
   await step("one person adds a code block, the other sees it", async () => {
     await openApp(page, "/Garden");
@@ -132,7 +132,7 @@ test("two people editing a task list, a toggle and a table converge", async ({
   await page.setViewportSize({ width: 1024, height: 768 });
   const garden = join(app.folder, "Garden.md");
   await writeFile(garden, `${await readFile(garden, "utf8")}\n${blocks}\n`);
-  const second = await secondPerson(browser, app.link);
+  const second = await secondPerson(browser, app.url);
 
   await step("both open a page with a task, a toggle and a table", async () => {
     await openApp(page, "/Garden");
@@ -186,7 +186,7 @@ test("a person who opens a page just as the last one leaves still edits it live"
   step,
 }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
-  const second = await secondPerson(browser, app.link);
+  const second = await secondPerson(browser, app.url);
   await openApp(page, "/Garden");
   await openApp(second, "/Welcome");
 

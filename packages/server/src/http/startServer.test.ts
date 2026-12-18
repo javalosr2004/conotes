@@ -19,7 +19,6 @@ async function webApp(): Promise<{ folder: string; server: RunningServer }> {
     port: 0,
     home: homeOf([]),
     key: "test-key",
-    command: "conotes",
   });
   return { folder, server };
 }

@@ -143,7 +143,7 @@ test("rows and columns are added and arranged from clear controls", async ({
   step,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const second = await secondPerson(browser, app.link);
+  const second = await secondPerson(browser, app.url);
   const tableMenu = page.getByRole("button", { name: "Table" });
 
   await step(

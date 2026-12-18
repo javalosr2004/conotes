@@ -32,7 +32,6 @@ const test = homeTest.extend<{ inside: Inside }>({
         port: 0,
         home,
         folder,
-        command: "conotes",
         toolBridge: sourceToolBridge(),
       });
       await app.close();

@@ -6,6 +6,7 @@ import type { HomeLook, Look } from "./homeLooks";
 import { approveFromHome, createFirstWorkspace } from "./homeSteps";
 import { openContextPage } from "./teamLooks";
 import { newPage, newTeamspace, setUpOwner, showSidebar } from "./teamSteps";
+import { localHeaders } from "./startHome";
 
 export function chatPanel(page: Page): Locator {
   return page.locator(".side-panel, .side-sheet");
@@ -131,10 +132,7 @@ async function teamChat(
   await page.getByText(/^Waiting for approval on/).waitFor();
   await approveFromHome(owner, home.opened[0] ?? "", "Studio");
   await page.getByText("Connected").waitFor();
-  const key = await page.evaluate(() =>
-    window.localStorage.getItem("conotes:local-key"),
-  );
-  const headers = { "X-CoNotes-Key": key ?? "" };
+  const headers = await localHeaders(home.url);
   const view = homeViewSchema.parse(
     await (await page.request.get(`${home.url}/api/home`, { headers })).json(),
   );
@@ -261,21 +259,6 @@ export const placesLooks: Record<string, HomeLook> = {
       .getByText("Pick folders on the computer that runs your agents")
       .waitFor();
     return owner;
-  },
-  "places-pick-locked": async ({ home, browser, page }) => {
-    const stranger = await openContextPage(
-      browser,
-      page.viewportSize() ?? { width: 1440, height: 900 },
-    );
-    const params = new URLSearchParams({
-      server: "https://team.example",
-      workspace: crypto.randomUUID(),
-      chat: crypto.randomUUID(),
-      pages: "",
-    });
-    await stranger.goto(`${home.url}/places#${params.toString()}`);
-    await stranger.getByRole("heading", { name: /from its link/ }).waitFor();
-    return stranger;
   },
   "places-pick-page": async (look) => {
     const { owner } = await teamChat(look);

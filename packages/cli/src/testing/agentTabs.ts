@@ -119,7 +119,7 @@ export class Tab {
   }
 
   static async open(server: Served): Promise<Tab> {
-    const key = await localKeyFrom(server.openLink("/"));
+    const key = await localKeyFrom(server.url);
     const tab = Tab.local(server.url, key, server.sockets);
     const listed = await tab.wait("workspaces.listed");
     await tab.join(listed.workspaces[0]?.id ?? "");

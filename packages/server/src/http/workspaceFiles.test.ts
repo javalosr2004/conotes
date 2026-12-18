@@ -40,16 +40,12 @@ async function serving(): Promise<{
     port: 0,
     home: homeOf([host]),
     key: "files-test-key-0123456789",
-    command: "conotes",
   });
   after(async () => {
     await server.close();
     await host.close();
   });
-  const tab = await openLocalTab(
-    server.url,
-    await claimLocalKey(server.openLink("/")),
-  );
+  const tab = await openLocalTab(server.url, await claimLocalKey(server.url));
   const listed = await tab.next("workspaces.listed");
   tab.close();
   const filesRoot = listed.workspaces[0]?.filesRoot ?? "";

@@ -19,7 +19,7 @@ for (const width of [390, 1440]) {
       await step(
         "a failed request says what failed and what to do",
         async () => {
-          await page.goto(quickApp.link);
+          await page.goto(quickApp.url);
           await openApp(page, `${quickApp.url}/Garden`);
           socket.sendToServer({
             v: 1,

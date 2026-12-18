@@ -1,11 +1,9 @@
 import { localKeyAnswerSchema } from "@conotes/protocol";
 
-export async function localKeyFrom(link: string): Promise<string> {
-  const { origin, hash } = new URL(link);
-  const answer = await fetch(`${origin}/api/local/key`, {
+export async function localKeyFrom(url: string): Promise<string> {
+  const answer = await fetch(`${url}/api/local/key`, {
     method: "POST",
-    headers: { Origin: origin, "Content-Type": "application/json" },
-    body: JSON.stringify({ code: hash.slice("#open=".length) }),
+    headers: { Origin: url },
   });
   return localKeyAnswerSchema.parse(await answer.json()).key;
 }

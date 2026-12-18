@@ -1,9 +1,8 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 
 export const localKeyHeader = "x-conotes-key";
 
-const codeLifetimeMs = 10 * 60_000;
 const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 function same(expected: string, given: unknown): boolean {
@@ -28,24 +27,12 @@ function ownOrigin(request: IncomingMessage): string {
 }
 
 export class LocalDoor {
-  private readonly codes = new Map<string, number>();
-
   constructor(private readonly key: string) {}
 
-  openLink(url: string, path: string): string {
-    this.forgetExpired();
-    const code = randomBytes(24).toString("base64url");
-    this.codes.set(code, Date.now() + codeLifetimeMs);
-    return `${url}${path}#open=${code}`;
-  }
-
-  fromThisPage(request: IncomingMessage): boolean {
-    return loopback(request) && request.headers.origin === ownOrigin(request);
-  }
-
-  claim(code: string): string | null {
-    this.forgetExpired();
-    return this.codes.delete(code) ? this.key : null;
+  keyForPage(request: IncomingMessage): string | null {
+    return loopback(request) && request.headers.origin === ownOrigin(request)
+      ? this.key
+      : null;
   }
 
   fromThisApp(request: IncomingMessage): boolean {
@@ -75,12 +62,5 @@ export class LocalDoor {
 
   mayReadFiles(workspaceId: string, capability: string): boolean {
     return same(this.filesCapability(workspaceId), capability);
-  }
-
-  private forgetExpired(): void {
-    const now = Date.now();
-    for (const [code, expires] of this.codes) {
-      if (expires <= now) this.codes.delete(code);
-    }
   }
 }

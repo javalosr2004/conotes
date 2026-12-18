@@ -1,7 +1,6 @@
 import { folderListRequestSchema, folderListingSchema } from "./folders";
 import {
   homeViewSchema,
-  localCodeClaimSchema,
   localKeyMessageSchema,
   newWorkspaceRequestSchema,
   openFolderRequestSchema,
@@ -98,11 +97,6 @@ testExamples("server settings request", serverSettingsRequestSchema, {
     { server: "https://team.example", settings: { shared: "yes" } },
     { server: "https://team.example", settings: { ...settings, extra: 1 } },
   ],
-});
-
-testExamples("local code claim", localCodeClaimSchema, {
-  accepts: [{ code: "k3E2b0Qw-x_9aZyLmN4pQrSt" }],
-  rejects: [{ code: "short" }, { code: "has spaces in it ok?" }, {}],
 });
 
 testExamples("local key message", localKeyMessageSchema, {

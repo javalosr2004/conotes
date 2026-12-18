@@ -2,7 +2,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   apiErrorSchema,
-  localLinkAnswerSchema,
+  sessionSchema,
   workspaceRefSchema,
 } from "@conotes/protocol";
 import { conotesHome } from "@conotes/runtime";
@@ -63,17 +63,14 @@ export async function linkFromRunningApp(
     }).catch(() => null);
     return response?.json().catch(() => null) ?? null;
   };
-  const opened =
-    folder === null ? { refused: null } : await openInRunningApp(ask, folder);
-  const answer = localLinkAnswerSchema.safeParse(
-    await ask(
-      "/api/local/link",
-      opened.workspaceId === undefined
-        ? {}
-        : { workspaceId: opened.workspaceId },
-    ),
-  );
-  return answer.success
-    ? { link: answer.data.link, refused: opened.refused }
-    : null;
+  const session = await fetch(`${url}/api/session`)
+    .then((response) => response.json())
+    .catch(() => null);
+  if (sessionSchema.safeParse(session).data?.kind !== "local") return null;
+  if (folder === null) return { link: `${url}/`, refused: null };
+  const opened = await openInRunningApp(ask, folder);
+  return {
+    link: `${url}${opened.workspaceId === undefined ? "/" : `/w/${opened.workspaceId}`}`,
+    refused: opened.refused,
+  };
 }

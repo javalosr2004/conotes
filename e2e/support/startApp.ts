@@ -14,7 +14,6 @@ type HostOptions = NonNullable<Parameters<typeof serve>[0]["hostOptions"]>;
 
 export interface App {
   url: string;
-  link: string;
   folder: string;
   close: () => Promise<void>;
 }
@@ -35,7 +34,6 @@ export async function startApp(
     port: 0,
     hostOptions,
     home: join(temporary, "home"),
-    command: "conotes",
     toolBridge: sourceToolBridge(),
     catalog: fakeCatalog(
       agents === "fake"
@@ -45,10 +43,7 @@ export async function startApp(
     ),
   });
   return {
-    url: `${server.url}${server.start}`,
-    get link() {
-      return server.openLink();
-    },
+    url: server.link,
     folder,
     close: async () => {
       await server.close();

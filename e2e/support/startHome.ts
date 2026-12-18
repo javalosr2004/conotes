@@ -1,3 +1,4 @@
+import { localKeyAnswerSchema } from "@conotes/protocol";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,7 +27,6 @@ export async function startHome(): Promise<HomeApp> {
     port: 0,
     home,
     here,
-    command: "conotes",
     toolBridge: sourceToolBridge(),
     catalog: fakeCatalog(
       {
@@ -41,9 +41,7 @@ export async function startHome(): Promise<HomeApp> {
   });
   return {
     url: app.url,
-    get link() {
-      return app.openLink();
-    },
+    link: app.link,
     home,
     here,
     opened,
@@ -52,4 +50,15 @@ export async function startHome(): Promise<HomeApp> {
       await rm(temporary, { recursive: true, force: true });
     },
   };
+}
+
+export async function localHeaders(
+  url: string,
+): Promise<Record<string, string>> {
+  const answer = await fetch(`${url}/api/local/key`, {
+    method: "POST",
+    headers: { Origin: url },
+  });
+  const { key } = localKeyAnswerSchema.parse(await answer.json());
+  return { "X-CoNotes-Key": key };
 }

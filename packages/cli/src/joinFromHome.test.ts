@@ -42,7 +42,6 @@ async function startHome(team: RemoteTeam, home?: string): Promise<Home> {
     home: root,
     here: root,
     webAppFolder: web,
-    command: "conotes",
     toolBridge: sourceToolBridge(),
     catalog: fakeCatalog(
       { agent: { scenario: fakeScenarios.reply } },
@@ -52,7 +51,7 @@ async function startHome(team: RemoteTeam, home?: string): Promise<Home> {
     openBrowser: (url) => opened.push(url),
   });
   team.cleanups.push(() => app.close());
-  const key = await localKeyFrom(app.openLink());
+  const key = await localKeyFrom(app.url);
   return {
     app,
     home: root,

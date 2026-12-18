@@ -6,7 +6,6 @@ import { startTeamServer } from "@conotes/server";
 import type { RunningTeamServer, TeamServerOptions } from "@conotes/server";
 import { startLocalApp } from "./home/localApp";
 import type { LocalApp, LocalAppOptions } from "./home/localApp";
-import { launchCommand } from "./start/launchCommand";
 
 const builtWebApp = fileURLToPath(new URL("../dist/web", import.meta.url));
 
@@ -25,20 +24,15 @@ export async function serveTeam(
   return startTeamServer({ ...options, webAppFolder });
 }
 
-export type HomeOptions = Omit<
-  LocalAppOptions,
-  "webAppFolder" | "here" | "command"
-> & {
+export type HomeOptions = Omit<LocalAppOptions, "webAppFolder" | "here"> & {
   webAppFolder?: string;
   here?: string;
-  command?: LocalAppOptions["command"];
 };
 
 export function serveHome(options: HomeOptions): Promise<LocalApp> {
   return startLocalApp({
     ...options,
     here: options.here ?? process.cwd(),
-    command: options.command ?? launchCommand(),
     webAppFolder: options.webAppFolder ?? builtWebApp,
     requireWebApp,
   });
@@ -51,7 +45,7 @@ export async function serve(
     throw new Error(`${options.folder} is not a folder`);
   }
   const app = await serveHome(options);
-  const workspaceId = app.start.split("/")[2] ?? "";
+  const workspaceId = new URL(app.link).pathname.split("/")[2] ?? "";
   const runtime = await app.runtimeOf(workspaceId);
   if (runtime === null) {
     await app.close();

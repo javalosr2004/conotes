@@ -3,9 +3,8 @@ import "../ui/button.css";
 import "../ui/field.css";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import type { HomeView, LaunchCommand } from "@conotes/protocol";
-import { LocalLocked } from "../accounts/LocalLocked";
-import { forgetLocalKey, localKey, lockedReason } from "../accounts/localKey";
+import type { HomeView } from "@conotes/protocol";
+import { AccountCard } from "../accounts/AccountCard";
 import { Logo } from "../brand/Logo";
 import { Starting } from "../app/Starting";
 import { CreateWorkspace } from "./CreateWorkspace";
@@ -16,7 +15,7 @@ import { listFolders, readHome, workspaceFrom } from "./homeApi";
 
 type Loaded =
   | { kind: "loading" }
-  | { kind: "locked"; message: string }
+  | { kind: "failed"; message: string }
   | { kind: "ready"; view: HomeView };
 
 export type HomeOpen = "none" | "create" | "browse" | "join";
@@ -33,10 +32,8 @@ function openInUrl(): HomeOpen {
 }
 
 export function Home({
-  command,
   onOpen,
 }: {
-  command: LaunchCommand;
   onOpen: (workspaceId: string) => void;
 }): ReactElement {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
@@ -48,15 +45,13 @@ export function Home({
     new URLSearchParams(window.location.search).get("server"),
   );
 
-  const [held] = useState(() => localKey() !== null);
   const refresh = useCallback(
     () =>
       readHome().then((answer) => {
-        if (!answer.ok && answer.error.code === "signed-out") forgetLocalKey();
         setLoaded(
           answer.ok
             ? { kind: "ready", view: answer.value }
-            : { kind: "locked", message: answer.error.message },
+            : { kind: "failed", message: answer.error.message },
         );
       }),
     [],
@@ -67,7 +62,6 @@ export function Home({
     view?.servers.some((server) => server.state === "approving") ?? false;
 
   useEffect(() => {
-    if (!held) return;
     void refresh();
     const timer = window.setInterval(
       () => void refresh(),
@@ -76,12 +70,18 @@ export function Home({
     return () => {
       window.clearInterval(timer);
     };
-  }, [held, refresh, approving]);
+  }, [refresh, approving]);
 
-  if (!held) return <LocalLocked command={command} lead={lockedReason()} />;
   if (loaded.kind === "loading") return <Starting />;
-  if (loaded.kind === "locked") {
-    return <LocalLocked command={command} lead={loaded.message} />;
+  if (loaded.kind === "failed") {
+    return (
+      <AccountCard
+        title="Your workspaces are not available"
+        lead={loaded.message}
+      >
+        {null}
+      </AccountCard>
+    );
   }
   const { view: home } = loaded;
   const firstRun = home.workspaces.length === 0 && home.servers.length === 0;

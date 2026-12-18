@@ -1,6 +1,6 @@
 import { apiErrorSchema, sessionSchema } from "@conotes/protocol";
 import type { ApiError, Session } from "@conotes/protocol";
-import { localKey } from "./localKey";
+import { claimLocalKey, localKey } from "./localKey";
 
 interface Schema<T> {
   safeParse: (
@@ -47,7 +47,9 @@ export async function askServer<T>(
 
 export async function readSession(): Promise<Session | null> {
   const answer = await askServer("/api/session", undefined, sessionSchema);
-  return answer.ok ? answer.value : null;
+  if (!answer.ok) return null;
+  if (answer.value.kind === "local") await claimLocalKey();
+  return answer.value;
 }
 
 export const anything: Schema<object> = {

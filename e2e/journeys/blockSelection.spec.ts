@@ -47,7 +47,7 @@ test("dragging a box from the margin selects whole blocks to delete", async ({
   step,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const second = await secondPerson(browser, app.link);
+  const second = await secondPerson(browser, app.url);
 
   await step(
     "a box from the margin highlights the blocks it touches",

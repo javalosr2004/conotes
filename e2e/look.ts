@@ -284,7 +284,7 @@ async function look(args: string[]): Promise<void> {
         timezoneId: "UTC",
       });
       const page = await context.newPage();
-      await page.goto(app.link);
+      await page.goto(app.url);
       page.on("console", (message) => {
         if (message.type() === "error") {
           console.error(`console error at ${width}: ${message.text()}`);

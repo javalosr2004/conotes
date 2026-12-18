@@ -30,12 +30,7 @@ export async function showRunning(
     );
   }
   console.log(`Open ${running.link}`);
-  if (opensBrowser(start.open)) {
-    const opening = running.refused === null ? folder : null;
-    openBrowser(
-      (await linkFromRunningApp(home, opening))?.link ?? running.link,
-    );
-  }
+  if (opensBrowser(start.open)) openBrowser(running.link);
   return true;
 }
 
@@ -73,7 +68,7 @@ export async function startLocal(start: LocalStart): Promise<void> {
       ? "CoNotes is running"
       : `CoNotes is serving ${shownPath(served, start.home)}`,
   );
-  console.log(`Open ${app.openLink()}`);
-  if (opensBrowser(start.open)) openBrowser(app.openLink());
+  console.log(`Open ${app.link}`);
+  if (opensBrowser(start.open)) openBrowser(app.link);
   runUntilStopped(app.close);
 }

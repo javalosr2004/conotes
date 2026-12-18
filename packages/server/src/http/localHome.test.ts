@@ -3,11 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import {
-  localCodeRefusalSchema,
-  localKeyAnswerSchema,
-  localLinkAnswerSchema,
-} from "@conotes/protocol";
+import { localKeyAnswerSchema } from "@conotes/protocol";
 import type { HomeView } from "@conotes/protocol";
 import { claimLocalKey } from "../testing/localKey";
 import { openLocalTab, openTab } from "../testing/socketTab";
@@ -93,7 +89,6 @@ async function setUp() {
     host: "127.0.0.1",
     port: 0,
     key: appKey,
-    command: "conotes",
     home,
   });
   after(async () => {
@@ -101,7 +96,7 @@ async function setUp() {
     await garden.close();
     await kitchen.close();
   });
-  const key = await claimLocalKey(server.openLink("/"));
+  const key = await claimLocalKey(server.url);
   const post = (path: string, body: unknown, headers = {}) =>
     fetch(`${server.url}${path}`, {
       method: "POST",
@@ -120,7 +115,6 @@ test("the home answers only a browser holding the key", async () => {
   const session = await fetch(`${server.url}/api/session`);
   assert.deepEqual(await session.json(), {
     kind: "local",
-    command: "conotes",
   });
   assert.equal((await fetch(`${server.url}/api/home`)).status, 401);
   const home = await fetch(`${server.url}/api/home`, {
@@ -133,70 +127,24 @@ test("the home answers only a browser holding the key", async () => {
   assert.equal(cookie.status, 401);
 });
 
-test("an open code gives the key once, only to this app's page, and expires", async (context) => {
-  const { server } = await setUp();
-  const claim = (code: string, origin: string | null) =>
-    fetch(`${server.url}/api/local/key`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(origin === null ? {} : { Origin: origin }),
-      },
-      body: JSON.stringify({ code }),
-    });
-  const codeOf = (link: string) => new URL(link).hash.slice("#open=".length);
-  const link = server.openLink("/w/somewhere");
-  assert.match(
-    link,
-    /^http:\/\/127\.0\.0\.1:\d+\/w\/somewhere#open=[\w-]{32}$/,
-  );
-  assert.doesNotMatch(link, /[?]/);
-  const code = codeOf(link);
-  assert.equal((await claim(code, "https://evil.example")).status, 403);
-  assert.equal((await claim(code, null)).status, 401);
-  const first = await claim(code, server.url);
-  assert.equal(first.status, 200);
-  const { key } = localKeyAnswerSchema.parse(await first.json());
-  const used = await claim(code, server.url);
-  assert.equal(used.status, 200);
-  assert.deepEqual(localCodeRefusalSchema.parse(await used.json()), {
-    refused: "This link was used or is too old.",
-  });
-  assert.notEqual(codeOf(server.openLink("/")), code);
-  const again = localKeyAnswerSchema.parse(
-    await (await claim(codeOf(server.openLink("/")), server.url)).json(),
-  );
-  assert.equal(again.key, key);
-  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  const late = codeOf(server.openLink("/"));
-  context.mock.timers.tick(10 * 60_000 + 1);
-  assert.ok(
-    "refused" in
-      localCodeRefusalSchema.parse(
-        await (await claim(late, server.url)).json(),
-      ),
-  );
-});
-
-test("a new link comes only to whoever holds the key, to the home or to one workspace", async () => {
-  const { server, key, garden } = await setUp();
-  const asked = (headers: Record<string, string>, body: unknown = {}) =>
-    fetch(`${server.url}/api/local/link`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify(body),
-    });
-  assert.equal((await asked({})).status, 401);
-  const answer = await asked({ "X-CoNotes-Key": key });
-  const { link } = localLinkAnswerSchema.parse(await answer.json());
-  assert.match(link, /:\d+\/#open=/);
-  assert.equal(await claimLocalKey(link), key);
-  const toGarden = localLinkAnswerSchema.parse(
-    await (
-      await asked({ "X-CoNotes-Key": key }, { workspaceId: garden.id })
-    ).json(),
-  );
-  assert.match(toGarden.link, new RegExp(`/w/${garden.id}#open=`));
+test("any browser on this computer gets the key, and no other site does", async () => {
+  const { server, key } = await setUp();
+  const claim = (headers: Record<string, string>) =>
+    fetch(`${server.url}/api/local/key`, { method: "POST", headers });
+  for (let browser = 0; browser < 2; browser += 1) {
+    const answer = await claim({ Origin: server.url });
+    assert.equal(localKeyAnswerSchema.parse(await answer.json()).key, key);
+  }
+  for (const headers of [
+    {},
+    { Origin: "null" },
+    { Origin: "https://evil.example" },
+    { Origin: "http://127.0.0.1:1" },
+  ]) {
+    const refused = await claim(headers);
+    assert.equal(refused.status, 401, JSON.stringify(headers));
+    assert.doesNotMatch(await refused.text(), new RegExp(key));
+  }
 });
 
 test("one local server serves every workspace by id, over the socket and /files", async () => {

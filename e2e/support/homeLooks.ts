@@ -10,6 +10,7 @@ import type { Team } from "./startTeam";
 import { placesLooks } from "./placesLooks";
 import { openContextPage } from "./teamLooks";
 import { newTeamspace, openSwitcher, setUpOwner } from "./teamSteps";
+import { localHeaders } from "./startHome";
 
 export interface Look {
   page: Page;
@@ -35,10 +36,7 @@ async function withWorkspaces(look: Look): Promise<Page> {
   const { home } = look;
   await createFirstWorkspace(page, "Garden");
   const old = join(home.here, "Old notes");
-  const key = await page.evaluate(() =>
-    window.localStorage.getItem("conotes:local-key"),
-  );
-  const headers = { "X-CoNotes-Key": key ?? "" };
+  const headers = await localHeaders(home.url);
   await page.request.post(`${home.url}/api/home/workspaces`, {
     headers,
     data: { name: "Old notes", location: home.here },
@@ -129,33 +127,6 @@ export const homeLooks: Record<string, HomeLook> = {
   },
   "home-approving": async (look) => (await joining(look)).page,
   "home-joined": joined,
-  "home-locked": async ({ home, browser, page }) => {
-    const stranger = await openContextPage(
-      browser,
-      page.viewportSize() ?? {
-        width: 1440,
-        height: 900,
-      },
-    );
-    await stranger.goto(home.url);
-    await stranger.getByRole("heading", { name: /from its link/ }).waitFor();
-    return stranger;
-  },
-  "home-link-used": async ({ home, browser, page }) => {
-    const link = home.link;
-    const claimed = page.waitForResponse((response) =>
-      response.url().endsWith("/api/local/key"),
-    );
-    await page.goto(link);
-    await claimed;
-    const stranger = await openContextPage(
-      browser,
-      page.viewportSize() ?? { width: 1440, height: 900 },
-    );
-    await stranger.goto(link);
-    await stranger.getByText(/was used or is too old/).waitFor();
-    return stranger;
-  },
   ...placesLooks,
   "home-switcher": async (look) => {
     const page = await withWorkspaces(look);

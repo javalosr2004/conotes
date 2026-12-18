@@ -89,7 +89,6 @@ export async function startTeam(): Promise<Team> {
         port: 0,
         home,
         here: home,
-        command: "conotes",
         toolBridge: sourceToolBridge(),
         catalog: catalogIn(home),
         pollMs: 100,

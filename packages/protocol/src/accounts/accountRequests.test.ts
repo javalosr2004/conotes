@@ -47,8 +47,7 @@ testExamples("sign-in request", signInRequestSchema, {
 
 testExamples("session", sessionSchema, {
   accepts: [
-    { kind: "local", command: "conotes" },
-    { kind: "local", command: "npx conotes" },
+    { kind: "local" },
     { kind: "signed-out", setupNeeded: true },
     {
       kind: "user",
@@ -63,8 +62,6 @@ testExamples("session", sessionSchema, {
     },
   ],
   rejects: [
-    { kind: "local" },
-    { kind: "local", command: "pnpm dlx conotes" },
     { kind: "signed-out" },
     { kind: "user", user: { id: "u1", name: "Ana" } },
     {
