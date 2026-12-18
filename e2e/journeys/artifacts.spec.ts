@@ -28,7 +28,7 @@ test("an HTML artifact runs its own script, walled off from the app", async ({
   await step("the script cannot reach the app or its cookies", async () => {
     const frame = page
       .frames()
-      .find((each) => each.url().endsWith("Chart.html"));
+      .find((each) => new URL(each.url()).pathname.endsWith("Chart.html"));
     expect(frame).toBeDefined();
     const origin = await frame?.evaluate(() => window.origin);
     expect(origin).toBe("null");
