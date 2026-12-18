@@ -15,7 +15,7 @@ export interface LatestRelease {
 
 export interface ServerUpdates {
   running: string;
-  latest: () => Promise<LatestRelease>;
+  latest: (fresh: boolean) => Promise<LatestRelease>;
   install: (version: string) => Promise<void>;
   restart: () => void;
 }
@@ -29,9 +29,12 @@ export type AnswerUpdate = (
 export const updatePath = "/api/server/update";
 const keptBackups = 2;
 
-async function stateOf(updates: ServerUpdates): Promise<ServerUpdate> {
+async function stateOf(
+  updates: ServerUpdates,
+  fresh: boolean,
+): Promise<ServerUpdate> {
   const { running } = updates;
-  const latest = await updates.latest().catch((error: unknown) => {
+  const latest = await updates.latest(fresh).catch((error: unknown) => {
     console.error("Could not look up the newest CoNotes", error);
     return null;
   });
@@ -72,9 +75,12 @@ export function updateRoutes(
       signedInUser(team, request),
     );
     if (request.method === "GET") {
+      const { searchParams } = new URL(request.url ?? "/", "http://localhost");
       sendJson(
         response,
-        owner && updates !== null ? await stateOf(updates) : null,
+        owner && updates !== null
+          ? await stateOf(updates, searchParams.has("fresh"))
+          : null,
       );
       return;
     }

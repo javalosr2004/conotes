@@ -17,20 +17,25 @@ interface FakeUpdates {
   updates: ServerUpdates;
   installed: string[];
   restarts: () => number;
+  looks: boolean[];
 }
 
 function fakeUpdates(latest: LatestRelease | Error): FakeUpdates {
   const installed: string[] = [];
   let restarts = 0;
+  const looks: boolean[] = [];
   return {
+    looks,
     installed,
     restarts: () => restarts,
     updates: {
       running: "0.2.0",
-      latest: () =>
-        latest instanceof Error
+      latest: (fresh) => {
+        looks.push(fresh);
+        return latest instanceof Error
           ? Promise.reject(latest)
-          : Promise.resolve(latest),
+          : Promise.resolve(latest);
+      },
       install: (version) => {
         if (version === "9.9.9") {
           return Promise.reject(new Error("No such release"));
@@ -71,6 +76,8 @@ test("only the server's owner sees its version and whether a newer one is out", 
     running: "0.2.0",
     latest: "0.3.0",
   });
+  await team.call(`${updatePath}?fresh`, undefined, cookie);
+  assert.deepEqual(fake.looks, [false, true]);
   const ana = await joinedTab(team, cookie, workspaceId, "ana");
   const ben = await member(team, ana, "owner", {
     name: "Ben",

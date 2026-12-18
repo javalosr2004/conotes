@@ -16,6 +16,7 @@ import {
   showSidebar,
   switcher,
 } from "./teamSteps";
+import { serveUpdates } from "./updateSteps";
 
 export async function openContextPage(
   browser: Browser,
@@ -98,6 +99,25 @@ export const teamLooks: Record<string, TeamLook> = {
     await ownerWithPage(owner, team);
     await openSwitcher(owner);
     await owner.getByRole("menu", { name: "Workspaces" }).waitFor();
+    return owner;
+  },
+  "team-update-menu": async (owner, team) => {
+    (await serveUpdates(owner)).publish();
+    await ownerWithPage(owner, team);
+    await openSwitcher(owner);
+    await owner.getByRole("menuitem", { name: "Check for updates…" }).click();
+    await owner.getByRole("button", { name: /^Update to/ }).waitFor();
+    await owner.keyboard.press("Escape");
+    await openSwitcher(owner);
+    await owner.getByRole("menuitem", { name: /^Update available/ }).waitFor();
+    return owner;
+  },
+  "team-update-available": async (owner, team) => {
+    (await serveUpdates(owner)).publish();
+    await ownerWithPage(owner, team);
+    await openSwitcher(owner);
+    await owner.getByRole("menuitem", { name: "Check for updates…" }).click();
+    await owner.getByRole("button", { name: /^Update to/ }).waitFor();
     return owner;
   },
   "team-share": async (owner, team) => {

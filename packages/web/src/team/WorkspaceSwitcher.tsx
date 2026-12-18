@@ -8,7 +8,11 @@ import type { MenuItem } from "../menus/Menu";
 import { useStore } from "../state/store";
 import { Icon } from "../ui/icons";
 import { openDialog } from "../workspace/actions";
-import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";
+import {
+  useUi,
+  useWorkspace,
+  useWorkspaceState,
+} from "../workspace/WorkspaceContext";
 import type { Workspace } from "../workspace/workspace";
 import { useServerUpdate } from "./serverUpdateApi";
 
@@ -23,7 +27,7 @@ function updateItems(
   return [
     {
       id: "server-update",
-      label: available ? "Update CoNotes…" : "Server updates…",
+      label: available ? "Update available" : "Check for updates…",
       icon: "server",
       section,
       ...(available ? { detail: update.latest, unread: true } : {}),
@@ -170,7 +174,10 @@ export function WorkspaceSwitcher({
     workspace.account?.switchTo ?? workspace.home?.switchTo ?? null;
   const local = workspace.home !== null;
   const servers = useJoinedServers(local);
-  const update = useServerUpdate(workspace.account?.session.kind === "user");
+  const update = useServerUpdate(
+    workspace.account?.session.kind === "user",
+    useUi((ui) => ui.dialog?.kind === "serverUpdate"),
+  );
   const items: MenuItem[] = [
     ...[...workspaces]
       .sort((a, b) => Number(b.private) - Number(a.private))
