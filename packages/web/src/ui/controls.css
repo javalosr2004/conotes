@@ -5,86 +5,6 @@
     accent-color: var(--accent);
   }
 
-  input:where([type="checkbox"], [type="radio"]) {
-    display: inline-grid;
-    flex: none;
-    place-content: center;
-    width: 18px;
-    height: 18px;
-    margin: 0;
-    border: 1px solid var(--edge);
-    border-radius: 6px;
-    background: var(--paper);
-    appearance: none;
-    cursor: pointer;
-    transition:
-      background-color var(--hover-time),
-      border-color var(--hover-time);
-  }
-
-  input[type="radio"] {
-    border-radius: 50%;
-  }
-
-  input:where([type="checkbox"], [type="radio"]):hover:enabled {
-    border-color: var(--ink);
-  }
-
-  input:where([type="checkbox"], [type="radio"])::before {
-    width: 10px;
-    height: 10px;
-    content: "";
-  }
-
-  input[type="checkbox"]::before {
-    clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 37% 70%);
-  }
-
-  input[type="radio"]::before {
-    clip-path: circle(3px);
-  }
-
-  input:where([type="checkbox"], [type="radio"]):checked {
-    border-color: var(--accent);
-    background: var(--accent);
-  }
-
-  input:where([type="checkbox"], [type="radio"]):checked::before {
-    background: var(--paper);
-  }
-
-  input:where([type="checkbox"], [type="radio"]):disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-
-  input[type="checkbox"][role="switch"] {
-    place-content: center start;
-    width: 34px;
-    height: 20px;
-    padding: 0 3px;
-    border: 0;
-    border-radius: 10px;
-  }
-
-  input[role="switch"]:not(:checked) {
-    background: var(--bar);
-  }
-
-  input[type="checkbox"][role="switch"]::before {
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: light-dark(var(--paper), var(--ink));
-    clip-path: none;
-    transition: translate var(--hover-time) var(--ease-out);
-  }
-
-  input[type="checkbox"][role="switch"]:checked::before {
-    background: var(--paper);
-    translate: 14px;
-  }
-
   select {
     appearance: none;
   }
@@ -133,81 +53,6 @@
     }
   }
 
-  ::-webkit-calendar-picker-indicator {
-    box-sizing: border-box;
-    width: 16px;
-    height: 16px;
-    padding: 0;
-    background: var(--muted);
-    mask: var(--calendar) center / contain no-repeat;
-    cursor: pointer;
-  }
-
-  input[type="time"]::-webkit-calendar-picker-indicator {
-    mask-image: var(--clock);
-  }
-
-  ::-webkit-calendar-picker-indicator:hover {
-    background: var(--ink);
-  }
-
-  ::-webkit-datetime-edit-year-field:focus,
-  ::-webkit-datetime-edit-month-field:focus,
-  ::-webkit-datetime-edit-day-field:focus,
-  ::-webkit-datetime-edit-hour-field:focus,
-  ::-webkit-datetime-edit-minute-field:focus,
-  ::-webkit-datetime-edit-ampm-field:focus {
-    border-radius: 4px;
-    color: var(--paper);
-    background: var(--accent);
-  }
-
-  input[type="number"] {
-    appearance: textfield;
-  }
-
-  ::-webkit-inner-spin-button {
-    appearance: none;
-  }
-
-  input[type="range"] {
-    height: 18px;
-    margin: 0;
-    background: none;
-    appearance: none;
-    cursor: pointer;
-  }
-
-  ::-webkit-slider-runnable-track {
-    height: 4px;
-    border-radius: 2px;
-    background: var(--bar);
-  }
-
-  ::-moz-range-track {
-    height: 4px;
-    border-radius: 2px;
-    background: var(--bar);
-  }
-
-  ::-webkit-slider-thumb {
-    width: 18px;
-    height: 18px;
-    margin-top: -7px;
-    border: 0;
-    border-radius: 50%;
-    background: var(--accent);
-    appearance: none;
-  }
-
-  ::-moz-range-thumb {
-    width: 18px;
-    height: 18px;
-    border: 0;
-    border-radius: 50%;
-    background: var(--accent);
-  }
-
   input[type="file"] {
     max-width: 100%;
     color: var(--muted);
@@ -253,9 +98,160 @@
     background: var(--pressed);
   }
 
-  @media (forced-colors: active) {
+  @media (forced-colors: none) {
     input:where([type="checkbox"], [type="radio"]) {
-      appearance: auto;
+      display: inline-grid;
+      flex: none;
+      place-content: center;
+      width: 18px;
+      height: 18px;
+      margin: 0;
+      border: 1px solid var(--edge);
+      border-radius: 6px;
+      background: var(--paper);
+      appearance: none;
+      cursor: pointer;
+      transition:
+        background-color var(--hover-time),
+        border-color var(--hover-time);
+    }
+
+    input[type="radio"] {
+      border-radius: 50%;
+    }
+
+    input:where([type="checkbox"], [type="radio"]):hover:enabled {
+      border-color: var(--ink);
+    }
+
+    input:where([type="checkbox"], [type="radio"])::before {
+      width: 10px;
+      height: 10px;
+      content: "";
+    }
+
+    input[type="checkbox"]::before {
+      clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 37% 70%);
+    }
+
+    input[type="radio"]::before {
+      clip-path: circle(3px);
+    }
+
+    input:where([type="checkbox"], [type="radio"]):checked {
+      border-color: var(--accent);
+      background: var(--accent);
+    }
+
+    input:where([type="checkbox"], [type="radio"]):checked::before {
+      background: var(--paper);
+    }
+
+    input:where([type="checkbox"], [type="radio"]):disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    input[type="checkbox"][role="switch"] {
+      place-content: center start;
+      width: 34px;
+      height: 20px;
+      padding: 0 3px;
+      border: 0;
+      border-radius: 10px;
+    }
+
+    input[role="switch"]:not(:checked) {
+      background: var(--bar);
+    }
+
+    input[type="checkbox"][role="switch"]::before {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: light-dark(var(--paper), var(--ink));
+      clip-path: none;
+      transition: translate var(--hover-time) var(--ease-out);
+    }
+
+    input[type="checkbox"][role="switch"]:checked::before {
+      background: var(--paper);
+      translate: 14px;
+    }
+
+    ::-webkit-calendar-picker-indicator {
+      box-sizing: border-box;
+      width: 16px;
+      height: 16px;
+      padding: 0;
+      background: var(--muted);
+      mask: var(--calendar) center / contain no-repeat;
+      cursor: pointer;
+    }
+
+    input[type="time"]::-webkit-calendar-picker-indicator {
+      mask-image: var(--clock);
+    }
+
+    ::-webkit-calendar-picker-indicator:hover {
+      background: var(--ink);
+    }
+
+    ::-webkit-datetime-edit-year-field:focus,
+    ::-webkit-datetime-edit-month-field:focus,
+    ::-webkit-datetime-edit-day-field:focus,
+    ::-webkit-datetime-edit-hour-field:focus,
+    ::-webkit-datetime-edit-minute-field:focus,
+    ::-webkit-datetime-edit-ampm-field:focus {
+      border-radius: 4px;
+      color: var(--paper);
+      background: var(--accent);
+    }
+
+    input[type="number"] {
+      appearance: textfield;
+    }
+
+    ::-webkit-inner-spin-button {
+      appearance: none;
+    }
+
+    input[type="range"] {
+      height: 18px;
+      margin: 0;
+      background: none;
+      appearance: none;
+      cursor: pointer;
+    }
+
+    ::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 2px;
+      background: var(--bar);
+    }
+
+    ::-moz-range-track {
+      height: 4px;
+      border-radius: 2px;
+      background: var(--bar);
+    }
+
+    ::-webkit-slider-thumb {
+      width: 18px;
+      height: 18px;
+      margin-top: -7px;
+      border: 0;
+      border-radius: 50%;
+      background: var(--accent);
+      appearance: none;
+    }
+
+    ::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border: 0;
+      border-radius: 50%;
+      background: var(--accent);
     }
   }
 

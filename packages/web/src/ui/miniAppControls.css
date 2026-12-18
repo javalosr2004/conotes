@@ -52,13 +52,15 @@
     outline-offset: 1px;
   }
 
-  ::-webkit-calendar-picker-indicator {
-    background: var(--muted);
-    mask: var(--calendar) center / contain no-repeat;
-  }
+  @media (forced-colors: none) {
+    ::-webkit-calendar-picker-indicator {
+      background: var(--muted);
+      mask: var(--calendar) center / contain no-repeat;
+    }
 
-  input[type="time"]::-webkit-calendar-picker-indicator {
-    mask-image: var(--clock);
+    input[type="time"]::-webkit-calendar-picker-indicator {
+      mask-image: var(--clock);
+    }
   }
 
   fieldset {
