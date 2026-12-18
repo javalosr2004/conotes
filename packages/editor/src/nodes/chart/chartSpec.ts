@@ -42,7 +42,8 @@ export interface Chart {
   layers: Layer[];
 }
 
-export type ChartReading = { chart: Chart } | { problem: string };
+export type ChartReading =
+  { chart: Chart } | { problem: string } | { beyond: object };
 
 const channel = z.object({
   field: z.string().optional(),
@@ -93,7 +94,8 @@ const oldSchema = z.object({
   data: z.array(z.object({ label: z.string(), value: z.number() })),
 });
 
-const unsupportedTop = [
+const viewKeys = ["mark", "layer"];
+const beyondTop = [
   "transform",
   "facet",
   "repeat",
@@ -104,7 +106,7 @@ const unsupportedTop = [
   "selection",
 ];
 const channels = ["x", "y", "y2", "color", "text", "tooltip"];
-const unsupportedChannelKeys = ["aggregate", "bin", "timeUnit"];
+const beyondChannelKeys = ["aggregate", "bin", "timeUnit", "condition"];
 const plainScales = ["linear", "time", "utc", "band", "point", "ordinal"];
 const maxSeries = 8;
 const datePattern = /^\d{4}-\d{2}(?:-\d{2})?(?:[T ][\d:.]+Z?)?$/;
@@ -115,40 +117,42 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
-function unsupportedMark(mark: unknown): string | null {
-  const name = typeof mark === "string" ? mark : record(mark).type;
-  if (typeof name !== "string") return null;
-  return markKinds.some((kind) => kind === name) ? null : name;
-}
-
-function unsupportedChannel(value: unknown): string | null {
+function beyondChannel(value: unknown): boolean {
   const slot = record(value);
-  const key = unsupportedChannelKeys.find((item) => item in slot);
-  if (key !== undefined) return key;
-  const scale = record(slot.scale).type;
-  if (typeof scale === "string" && !plainScales.includes(scale)) {
-    return `${scale} scale`;
-  }
-  return typeof slot.stack === "string" && slot.stack !== "zero"
-    ? `stack ${slot.stack}`
-    : null;
+  const scale = record(slot.scale);
+  return (
+    beyondChannelKeys.some((key) => key in slot) ||
+    (slot.sort !== undefined && slot.sort !== null) ||
+    scale.domain !== undefined ||
+    scale.range !== undefined ||
+    scale.scheme !== undefined ||
+    (typeof scale.type === "string" && !plainScales.includes(scale.type)) ||
+    (typeof slot.stack === "string" && slot.stack !== "zero")
+  );
 }
 
-function unsupportedIn(raw: unknown): string | null {
-  const spec = record(raw);
-  const top = unsupportedTop.find((key) => key in spec);
-  if (top !== undefined) return top;
-  const layers = Array.isArray(spec.layer) ? spec.layer : [];
-  for (const part of [spec, ...layers.map(record)]) {
-    const mark = unsupportedMark(part.mark);
-    if (mark !== null) return mark;
-    for (const [name, value] of Object.entries(record(part.encoding))) {
-      if (!channels.includes(name)) return name;
-      const blocked = unsupportedChannel(value);
-      if (blocked !== null) return blocked;
-    }
-  }
-  return null;
+function beyondPart(part: Record<string, unknown>): boolean {
+  return Object.entries(record(part.encoding)).some(
+    ([name, value]) => !channels.includes(name) || beyondChannel(value),
+  );
+}
+
+function isBeyond(spec: Record<string, unknown>): boolean {
+  const layers = Array.isArray(spec.layer) ? spec.layer.map(record) : [];
+  return (
+    beyondTop.some((key) => key in spec) ||
+    [spec, ...layers].some(beyondPart) ||
+    (viewKeys.some((key) => key in spec) && !specSchema.safeParse(spec).success)
+  );
+}
+
+function bringsItsOwnData(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const data = record(record(value).data);
+  if ("url" in data || "sequence" in data) return true;
+  return Object.entries(value).some(
+    ([key, item]) => key !== "values" && bringsItsOwnData(item),
+  );
 }
 
 function fromOld(old: z.infer<typeof oldSchema>): Chart {
@@ -315,12 +319,11 @@ function partsOf(spec: Spec): Part[] | string {
 export function readChart(raw: unknown): ChartReading {
   const old = oldSchema.safeParse(raw);
   if (old.success) return { chart: fromOld(old.data) };
-  const blocked = unsupportedIn(raw);
-  if (blocked !== null) {
-    return {
-      problem: `Charts here don't draw "${blocked}" yet. Draw this one as an svg block.`,
-    };
+  const spec = record(raw);
+  if (bringsItsOwnData(spec)) {
+    return { problem: "Write this chart's numbers into data.values." };
   }
+  if (isBeyond(spec)) return { beyond: spec };
   const parsed = specSchema.safeParse(raw);
   if (!parsed.success) {
     return {
@@ -340,22 +343,16 @@ export function readChart(raw: unknown): ChartReading {
   );
   const layers = parts.map((part) => layerFrom(part, scale));
   if (layers.every((layer) => layer.series.length === 0)) {
-    return {
-      problem: parts.some((part) => part.values.length > 0)
-        ? "This chart needs numbers on its y axis."
-        : "This chart has no data yet.",
-    };
+    return parts.some((part) => part.values.length > 0)
+      ? { beyond: spec }
+      : { problem: "This chart has no data yet." };
   }
   const names = [
     ...new Set(
       layers.flatMap((layer) => layer.series.map((item) => item.name)),
     ),
   ].filter((name) => name !== "");
-  if (names.length > maxSeries) {
-    return {
-      problem: `This chart has ${String(names.length)} series. Keep it to ${String(maxSeries)} and group the rest as "Other".`,
-    };
-  }
+  if (names.length > maxSeries) return { beyond: spec };
   const categories = new Map<string, string>();
   if (scale === "band") {
     for (const x of xs) {

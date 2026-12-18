@@ -168,3 +168,48 @@ test("math and diagrams load when a page has them and draw in the page", async (
     expect(asked.filter((url) => url.includes("example.com"))).toEqual([]);
   });
 });
+
+const share = (mark: object, encoding: object): string =>
+  fence(
+    "chart",
+    JSON.stringify({
+      mark,
+      encoding,
+      data: {
+        values: [
+          { model: "7B", hours: 40 },
+          { model: "13B", hours: 35 },
+        ],
+      },
+    }),
+  );
+const model = { field: "model", type: "nominal" };
+const hours = { field: "hours", type: "quantitative" };
+const otherCharts = [
+  "Compute.",
+  "",
+  share({ type: "arc" }, { theta: hours, color: model }),
+  share({ type: "bar" }, { x: hours, y: model }),
+  share(
+    { type: "image" },
+    { x: hours, y: hours, url: { value: "https://example.com/i.png" } },
+  ),
+].join("\n");
+
+test("charts beyond the native ones draw too, without reaching outside", async ({
+  page,
+  app,
+}) => {
+  const outside: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("example.com")) outside.push(request.url());
+  });
+  await writeFile(join(app.folder, "Compute.md"), otherCharts);
+  await openApp(page, "/Compute");
+  const canvas = editor(page).locator(".chart .svg-canvas");
+  await expect(canvas).toHaveCount(3);
+  await expect(canvas.nth(0).locator(".mark-arc path")).toHaveCount(2);
+  await expect(canvas.nth(1).locator(".mark-rect path")).toHaveCount(2);
+  await expect(canvas.nth(1)).toContainText("13B");
+  expect(outside).toEqual([]);
+});

@@ -7,7 +7,7 @@ const whole =
 
 function pointsIn(text: string): number | null {
   const reading = readPartialChart(text);
-  if ("problem" in reading) return null;
+  if (!("chart" in reading)) return null;
   return reading.chart.layers[0]?.series[0]?.rows.length ?? 0;
 }
 

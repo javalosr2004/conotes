@@ -83,31 +83,41 @@ test("charts written in the old shape still read, repeated labels included", () 
   );
 });
 
-test("what a chart can't draw is named instead of drawn wrong", () => {
+test("a chart beyond the native marks is handed on, never drawn wrong", () => {
   const spec = { mark: "line", data: { values }, encoding: xy };
-  assert.match(problemOf({ ...spec, mark: "arc" }), /"arc"/);
-  assert.match(problemOf({ ...spec, transform: [] }), /"transform"/);
-  const log = { ...xy, y: { field: "loss", scale: { type: "log" } } };
-  assert.match(problemOf({ ...spec, encoding: log }), /"log scale"/);
-  const mean = { ...xy, y: { field: "loss", aggregate: "mean" } };
-  assert.match(problemOf({ ...spec, encoding: mean }), /"aggregate"/);
-  assert.match(problemOf({ ...spec, encoding: { x: xy.x } }), /needs a y/);
-  const sideways = { x: xy.y, y: xy.x };
-  assert.match(
-    problemOf({ ...spec, encoding: sideways }),
-    /numbers on its y axis/,
-  );
+  const loss = (more: object): object => ({
+    ...spec,
+    encoding: { ...xy, y: { field: "loss", ...more } },
+  });
   const many = Array.from({ length: 9 }, (_, n) => ({
     day: 1,
     loss: n,
     run: n,
   }));
-  assert.match(
-    problemOf({
+  const beyond = [
+    { ...spec, mark: "arc" },
+    { ...spec, transform: [] },
+    loss({ scale: { type: "log" } }),
+    loss({ scale: { domain: [1, 2] } }),
+    loss({ aggregate: "mean" }),
+    { ...spec, encoding: { x: xy.y, y: xy.x } },
+    {
       ...spec,
       data: { values: many },
       encoding: { ...xy, color: { field: "run" } },
-    }),
-    /9 series/,
-  );
+    },
+  ];
+  for (const each of beyond) {
+    assert.ok("beyond" in readChart(each), JSON.stringify(each));
+  }
+});
+
+test("a chart that can't be drawn says what it needs", () => {
+  const spec = { mark: "line", data: { values }, encoding: xy };
+  assert.match(problemOf({ ...spec, encoding: { x: xy.x } }), /needs a y/);
+  assert.match(problemOf({}), /needs a mark/);
+  const linked = { url: "https://example.com/a.csv" };
+  assert.match(problemOf({ ...spec, data: linked }), /data\.values/);
+  const nested = { hconcat: [{ ...spec, data: { sequence: { stop: 9e9 } } }] };
+  assert.match(problemOf(nested), /data\.values/);
 });

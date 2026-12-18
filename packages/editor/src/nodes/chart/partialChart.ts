@@ -48,7 +48,7 @@ export function readPartialChart(text: string): ChartReading {
   for (const cut of wholeValueCuts(text).slice(-triedCuts).toReversed()) {
     const json = parsed(text.slice(0, cut.end) + cut.closers);
     const reading = json === null ? null : readChart(json.value);
-    if (reading !== null && "chart" in reading) return reading;
+    if (reading !== null && !("problem" in reading)) return reading;
   }
   return { problem: "This chart's JSON isn't complete." };
 }

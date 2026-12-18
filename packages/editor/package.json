@@ -29,6 +29,9 @@
     "prosemirror-tables": "1.8.5",
     "prosemirror-transform": "1.12.8",
     "prosemirror-view": "1.44.2",
+    "vega": "6.4.2",
+    "vega-interpreter": "2.3.2",
+    "vega-lite": "6.5.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
