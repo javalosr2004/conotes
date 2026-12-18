@@ -11,8 +11,18 @@ export function chatPanel(page: Page): Locator {
   return page.locator(".side-panel, .side-sheet");
 }
 
-export function placesChip(page: Page): Locator {
-  return chatPanel(page).locator(".places-chip").first();
+export function placeNames(page: Page): Locator {
+  return chatPanel(page).locator(".place-chip-name");
+}
+
+export function addFolderMenu(page: Page): Locator {
+  return chatPanel(page).getByRole("button", { name: "Add a folder" });
+}
+
+export async function openPlaces(page: Page): Promise<void> {
+  await addFolderMenu(page).click();
+  await page.getByRole("menuitem", { name: "Where this chat works…" }).click();
+  await placesDialog(page).waitFor();
 }
 
 export function placesDialog(page: Page): Locator {
@@ -34,7 +44,9 @@ async function openChat(page: Page): Promise<void> {
   if ((await toggle.getAttribute("aria-expanded")) !== "true") {
     await toggle.click();
   }
-  await placesChip(page).waitFor();
+  await chatPanel(page)
+    .getByRole("textbox", { name: /^Message/ })
+    .waitFor();
 }
 
 export async function pickFolder(
@@ -72,7 +84,7 @@ async function localChat({ page, home }: Look): Promise<Page> {
 
 async function editing(look: Look): Promise<Page> {
   const page = await localChat(look);
-  await placesChip(page).click();
+  await openPlaces(page);
   await placesDialog(page).getByText("Add folder…").waitFor();
   return page;
 }
@@ -146,7 +158,7 @@ async function teamChat(
   await showSidebar(owner);
   await owner.getByRole("treeitem", { name: "Roadmap" }).click();
   await openChat(owner);
-  await placesChip(owner).getByText("in app · main").waitFor();
+  await placeNames(owner).getByText("app", { exact: true }).waitFor();
   return { owner, runtimeId: joined.runtimeId };
 }
 
@@ -202,7 +214,14 @@ export const placesLooks: Record<string, HomeLook> = {
   "places-chip": async (look) => {
     const page = await several(look);
     await closeEditor(page);
-    await placesChip(page).getByText("in app · main +2").waitFor();
+    await chatPanel(page).getByRole("button", { name: "1 more" }).waitFor();
+    return page;
+  },
+  "places-menu": async (look) => {
+    const page = await several(look);
+    await closeEditor(page);
+    await addFolderMenu(page).click();
+    await page.getByRole("menu").waitFor();
     return page;
   },
   "places-gone": async (look) => {
@@ -211,7 +230,7 @@ export const placesLooks: Record<string, HomeLook> = {
     await rm(join(look.home.home, "code", "app"), { recursive: true });
     await page.reload();
     await openChat(page);
-    await placesChip(page).getByText("app is gone").waitFor();
+    await chatPanel(page).locator('.place-chip[data-note="true"]').waitFor();
     return page;
   },
   "places-only-first": async (look) => {
@@ -225,8 +244,8 @@ export const placesLooks: Record<string, HomeLook> = {
     await chatPanel(page)
       .getByText(/^Working in /)
       .waitFor();
-    await chatPanel(page).locator('.places-chip[data-note="true"]').waitFor();
-    await placesChip(page).click();
+    await chatPanel(page).locator('.place-chip[data-note="true"]').waitFor();
+    await chatPanel(page).locator(".place-chip .chip-open").first().click();
     await placesDialog(page)
       .getByText(/can only work in the first folder/)
       .waitFor();
@@ -235,7 +254,9 @@ export const placesLooks: Record<string, HomeLook> = {
   "places-team": async (look) => (await teamChat(look)).owner,
   "places-team-elsewhere": async (look) => {
     const { owner } = await teamChat(look);
-    await placesChip(owner).click();
+    await chatPanel(owner)
+      .getByRole("button", { name: "Choose folders" })
+      .click();
     await owner
       .getByText("Pick folders on the computer that runs your agents")
       .waitFor();

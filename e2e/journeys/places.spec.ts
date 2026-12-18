@@ -8,10 +8,12 @@ import {
   homeTest,
 } from "../support/homeSteps";
 import {
+  addFolderMenu,
   chatPanel,
   makeCode,
+  openPlaces,
   pickFolder,
-  placesChip,
+  placeNames,
   placesDialog,
 } from "../support/placesLooks";
 import { startHome } from "../support/startHome";
@@ -32,7 +34,14 @@ async function ask(page: Page, text: string): Promise<void> {
 
 async function openChat(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await expect(placesChip(page)).toBeVisible();
+  await expect(
+    chatPanel(page).getByRole("textbox", { name: /^Message/ }),
+  ).toBeVisible();
+}
+
+async function chooseFolder(page: Page): Promise<void> {
+  await addFolderMenu(page).click();
+  await page.getByRole("menuitem", { name: "Choose a folder…" }).click();
 }
 
 homeTest(
@@ -47,17 +56,14 @@ homeTest(
       await page.goto(homeApp.link);
       await createFirstWorkspace(page, "Garden");
       await openChat(page);
-      await expect(placesChip(page)).toHaveText("in this workspace");
+      await expect(placeNames(page)).toHaveCount(0);
     });
 
     await homeTest.step(
       "the home folder, hidden and system folders cannot be picked",
       async () => {
         await mkdir(join(homeApp.home, ".ssh"), { recursive: true });
-        await placesChip(page).click();
-        await placesDialog(page)
-          .getByRole("button", { name: "Add folder…" })
-          .click();
+        await chooseFolder(page);
         const browser = page.getByRole("dialog", { name: "Add a folder" });
         const add = browser.getByRole("button", { name: "Add this folder" });
         await expect(add).toBeDisabled();
@@ -74,23 +80,31 @@ homeTest(
         );
         await expectAccessible(page);
         await browser.getByRole("button", { name: "Close" }).click();
-        await expect(placesDialog(page).getByText("~/.ssh")).toHaveCount(0);
+        await expect(placeNames(page)).toHaveCount(0);
       },
     );
 
     await homeTest.step(
       "the first folder picked becomes the workspace's, and that can be undone",
       async () => {
-        await pickFolder(page, ["code", "app"]);
-        const dialog = placesDialog(page);
-        await expect(dialog.getByRole("status")).toHaveText(
-          /New chats in this workspace start here too/,
-        );
-        await expect(dialog.getByLabel("This workspace")).toBeChecked();
+        await chooseFolder(page);
+        const browser = page.getByRole("dialog", { name: "Add a folder" });
+        await browser
+          .getByRole("button", { name: "code", exact: true })
+          .click();
+        await browser.getByRole("button", { name: "app", exact: true }).click();
+        await browser.getByRole("button", { name: "Add this folder" }).click();
+        await expect(placeNames(page)).toHaveText(["app"]);
+        const made = chatPanel(page)
+          .getByRole("status")
+          .filter({ hasText: "Also for new chats here" });
+        await expect(made).toBeVisible();
         await expectAccessible(page);
-        await dialog.getByRole("button", { name: "Undo" }).click();
+        await made.getByRole("button", { name: "Undo" }).click();
+        await expect(made).toHaveCount(0);
+        await openPlaces(page);
+        const dialog = placesDialog(page);
         await expect(dialog.getByLabel("This workspace")).not.toBeChecked();
-        await expect(dialog.getByRole("status")).toHaveCount(0);
       },
     );
 
@@ -104,7 +118,7 @@ homeTest(
           dialog.getByRole("listitem").filter({ hasText: "Starts here" }),
         ).toContainText("site");
         await dialog.getByRole("button", { name: "Close" }).click();
-        await expect(placesChip(page)).toHaveText("in site +1");
+        await expect(placeNames(page)).toHaveText(["site", "app"]);
       },
     );
 
@@ -117,7 +131,33 @@ homeTest(
             new RegExp(`^Working in ${site} with ${app}, .+Garden$`),
           ),
         ).toBeVisible();
-        await expect(placesChip(page)).toHaveText("in site +1");
+        await expect(placeNames(page)).toHaveText(["site", "app"]);
+      },
+    );
+
+    await homeTest.step(
+      "a file is attached from the composer, and a place is removed from its chip",
+      async () => {
+        await chatPanel(page)
+          .getByRole("button", { name: "Add a file" })
+          .click();
+        const browser = page.getByRole("dialog", { name: "Add a file" });
+        await browser
+          .getByRole("button", { name: "code", exact: true })
+          .click();
+        await browser.getByRole("button", { name: "brief.md" }).click();
+        await browser.waitFor({ state: "detached" });
+        await expect(placeNames(page)).toHaveText(["site", "app"]);
+        await expect(
+          chatPanel(page).getByRole("button", { name: "1 more" }),
+        ).toBeVisible();
+        await chatPanel(page)
+          .getByRole("button", { name: "Remove app" })
+          .click();
+        await expect(placeNames(page)).toHaveText(["site", "brief.md"]);
+        await expect(
+          chatPanel(page).getByRole("button", { name: "1 more" }),
+        ).toHaveCount(0);
       },
     );
 
@@ -125,11 +165,11 @@ homeTest(
       "the chat keeps its folders, and a new chat starts in the workspace",
       async () => {
         await chatPanel(page).getByRole("button", { name: "New chat" }).click();
-        await expect(placesChip(page)).toHaveText("in this workspace");
-        await placesChip(page).click();
-        await placesDialog(page)
-          .getByRole("button", { name: "Add site" })
-          .click();
+        await expect(placeNames(page)).toHaveCount(0);
+        await addFolderMenu(page).click();
+        await page.getByRole("menuitem", { name: /^site/ }).click();
+        await expect(placeNames(page)).toHaveText(["site"]);
+        await openPlaces(page);
         await expect(placesDialog(page).getByText("~/code/site")).toBeVisible();
         await placesDialog(page).getByLabel("This workspace").click();
         await expect(
@@ -137,14 +177,14 @@ homeTest(
         ).toBeChecked();
         await placesDialog(page).getByRole("button", { name: "Close" }).click();
         await chatPanel(page).getByRole("button", { name: "New chat" }).click();
-        await expect(placesChip(page)).toHaveText("in site");
+        await expect(placeNames(page)).toHaveText(["site"]);
         await chatPanel(page)
           .getByRole("button", { name: "All chats" })
           .click();
         await chatPanel(page)
           .getByRole("button", { name: /Where are you/ })
           .click();
-        await expect(placesChip(page)).toHaveText("in site +1");
+        await expect(placeNames(page)).toHaveText(["site", "brief.md"]);
       },
     );
   },
@@ -193,17 +233,19 @@ teamTest(
           await showSidebar(page);
           await page.getByRole("treeitem", { name: "Roadmap" }).click();
           await openChat(page);
-          await expect(placesChip(page)).toHaveText("in this workspace");
+          await expect(placeNames(page)).toHaveCount(0);
           return page;
         },
       );
 
       let placesUrl = "";
       await teamTest.step(
-        "the chip opens this computer's local app to pick",
+        "the folder button opens this computer's local app to pick",
         async () => {
           const opened = studio.context().waitForEvent("page");
-          await placesChip(studio).click();
+          await chatPanel(studio)
+            .getByRole("button", { name: "Choose folders" })
+            .click();
           const picker = await opened;
           await expect(picker).toHaveURL(new RegExp(`^${home.url}/places#`));
           placesUrl = picker.url();
@@ -226,7 +268,7 @@ teamTest(
           await picker.close();
           await studio.bringToFront();
           await studio.evaluate(() => window.dispatchEvent(new Event("focus")));
-          await expect(placesChip(studio)).toHaveText("in app · main");
+          await expect(placeNames(studio)).toHaveText(["app"]);
           await expect(studio.getByText(app)).toHaveCount(0);
         },
       );
@@ -267,8 +309,10 @@ teamTest(
           });
           await studio.reload();
           await openChat(studio);
-          await expect(placesChip(studio)).toHaveText("in app · main");
-          await placesChip(studio).click();
+          await expect(placeNames(studio)).toHaveText(["app"]);
+          await chatPanel(studio)
+            .getByRole("button", { name: "Choose folders" })
+            .click();
           await expect(
             chatPanel(studio).getByText(
               "Pick folders on the computer that runs your agents",

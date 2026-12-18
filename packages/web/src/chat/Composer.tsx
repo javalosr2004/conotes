@@ -11,7 +11,7 @@ import { useAgents } from "../agents/useAgents";
 import { Icon } from "../ui/icons";
 import { openDialog } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
-import { PlacesChip } from "../places/PlacesChip";
+import { ComposerPlaces } from "../places/ComposerPlaces";
 import { AgentPicker } from "./AgentPicker";
 import { useChatContext, useSendMessage } from "./chatContext";
 import { ContextLine } from "./TriggerView";
@@ -130,78 +130,87 @@ export function Composer({
   }
 
   return (
-    <form
-      className="composer"
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
-      }}
+    <ComposerPlaces
+      chatId={chatId ?? draftId}
+      choice={choice}
+      pageId={shown?.pageId ?? null}
     >
-      {shown !== null && (
-        <div className="composer-context">
-          <ContextLine context={shown} />
-          <button
-            type="button"
-            className="button icon"
-            aria-label="Leave the page out of this message"
-            title="Leave out"
-            onClick={() => {
-              if (picked !== null) setPicked(null);
-              else setLeftOut(shown.pageId);
+      {({ linked, add }) => (
+        <form
+          className="composer"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          {(shown !== null || linked !== null) && (
+            <div className="composer-context">
+              {shown !== null && (
+                <span className="context-chip removable-chip">
+                  <ContextLine context={shown} />
+                  <button
+                    type="button"
+                    className="chip-remove"
+                    aria-label="Leave the page out of this message"
+                    title="Leave out"
+                    onClick={() => {
+                      if (picked !== null) setPicked(null);
+                      else setLeftOut(shown.pageId);
+                    }}
+                  >
+                    <Icon name="close" />
+                  </button>
+                </span>
+              )}
+              {linked}
+            </div>
+          )}
+          <textarea
+            ref={area}
+            value={text}
+            rows={2}
+            aria-label={name === null ? "Message" : `Message ${name}`}
+            placeholder={
+              chatId === null && name !== null ? `Ask ${name}…` : "Reply…"
+            }
+            onChange={(event) => {
+              setText(event.target.value);
             }}
-          >
-            <Icon name="close" />
-          </button>
-        </div>
-      )}
-      <textarea
-        ref={area}
-        value={text}
-        rows={2}
-        aria-label={name === null ? "Message" : `Message ${name}`}
-        placeholder={
-          chatId === null && name !== null ? `Ask ${name}…` : "Reply…"
-        }
-        onChange={(event) => {
-          setText(event.target.value);
-        }}
-        onKeyDown={onKeyDown}
-        onSelect={picker.track}
-        onFocus={picker.track}
-        onBlur={picker.track}
-      />
-      {picker.menu}
-      <div className="composer-bar">
-        <div className="composer-tools">
-          <AgentPicker choice={choice} onChoose={onChoose} />
-          <PlacesChip
-            chatId={chatId ?? draftId}
-            choice={choice}
-            pageId={shown?.pageId ?? null}
+            onKeyDown={onKeyDown}
+            onSelect={picker.track}
+            onFocus={picker.track}
+            onBlur={picker.track}
           />
-        </div>
-        {onStop !== null && text.trim() === "" ? (
-          <button
-            type="button"
-            className="button icon send is-stop"
-            aria-label="Stop"
-            title="Stop"
-            onClick={onStop}
-          >
-            <Icon name="stop" />
-          </button>
-        ) : (
-          <button
-            type="submit"
-            className="button icon send"
-            aria-label="Send"
-            title="Send"
-            disabled={text.trim() === "" || !ready}
-          >
-            <Icon name="send" />
-          </button>
-        )}
-      </div>
-    </form>
+          {picker.menu}
+          <div className="composer-bar">
+            <div className="composer-tools">
+              {add}
+              <AgentPicker choice={choice} onChoose={onChoose} />
+            </div>
+            {onStop !== null && text.trim() === "" ? (
+              <button
+                type="button"
+                className="button icon send is-stop"
+                aria-label="Stop"
+                title="Stop"
+                onClick={onStop}
+              >
+                <Icon name="stop" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                className="button icon send"
+                aria-label="Send"
+                title="Send"
+                disabled={text.trim() === "" || !ready}
+              >
+                <Icon name="send" />
+              </button>
+            )}
+          </div>
+        </form>
+      )}
+    </ComposerPlaces>
   );
 }

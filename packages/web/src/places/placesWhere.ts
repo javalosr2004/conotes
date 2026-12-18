@@ -1,5 +1,5 @@
 import { placesRequestSchema, runtimeIdSchema } from "@conotes/protocol";
-import type { PlaceLabel, PlaceView } from "@conotes/protocol";
+import type { Place, PlaceLabel, PlaceView } from "@conotes/protocol";
 import { ancestorsOf, entryById } from "../workspace/pageTree";
 import type { TreeSource } from "../workspace/pageTree";
 
@@ -19,25 +19,23 @@ export function pagesAt(tree: TreeSource, pageId: string | null): string[] {
   return [entry.id, ...above.toReversed()];
 }
 
-export function chipText(places: readonly PlaceLabel[]): string {
-  const first = places.find((place) => place.kind === "folder");
-  const more = places.length - (first === undefined ? 0 : 1);
-  if (first?.missing === true) return `${first.name} is gone`;
-  const where =
-    first === undefined
-      ? "in this workspace"
-      : `in ${first.name}${first.branch === null ? "" : ` · ${first.branch}`}`;
-  return more === 0 ? where : `${where} +${String(more)}`;
+export function placeNotes(
+  places: readonly PlaceLabel[],
+  onlyFirst: string | null,
+): (string | null)[] {
+  const firstFolder = places.findIndex((place) => place.kind === "folder");
+  return places.map((place, index) => {
+    if (place.missing) return `${place.name} is gone`;
+    return onlyFirst !== null &&
+      place.kind === "folder" &&
+      index !== firstFolder
+      ? `${onlyFirst} can only work in the first folder`
+      : null;
+  });
 }
 
-export function onlyFirstNote(
-  places: readonly PlaceLabel[],
-  agent: string | null,
-): string | null {
-  const folders = places.filter((place) => place.kind === "folder").length;
-  return agent === null || folders < 2
-    ? null
-    : `${agent} can only work in the first folder`;
+export function placeOf(view: PlaceView): Place {
+  return { kind: view.kind, path: view.path };
 }
 
 export function labelOfView(view: PlaceView): PlaceLabel {
