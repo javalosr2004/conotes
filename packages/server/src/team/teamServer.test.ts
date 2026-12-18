@@ -75,9 +75,21 @@ test("the owner's private workspace starts on a welcome page, and setup is annou
     join(team.data, "workspaces", own.id, "Welcome.md"),
     "utf8",
   );
-  assert.match(welcome, /Invite people/);
+  assert.match(welcome, /New teamspace/);
   assert.match(welcome, /Connect a computer/);
   assert.ok(pageIdAt(await team.server.workspace(own.id), "Welcome.md"));
+});
+
+test("a new teamspace starts on a page that says how to invite people", async () => {
+  const team = await startTestTeam();
+  const cookie = await signUpOwner(team);
+  const id = await teamspace(team, cookie, {});
+  const welcome = await readFile(
+    join(team.data, "workspaces", id, "Welcome.md"),
+    "utf8",
+  );
+  assert.match(welcome, /Invite people/);
+  assert.ok(pageIdAt(await team.server.workspace(id), "Welcome.md"));
 });
 
 test("a setup code given by the host works like a printed one", async () => {

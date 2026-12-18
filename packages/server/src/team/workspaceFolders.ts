@@ -1,4 +1,4 @@
-import { mkdir, readdir } from "node:fs/promises";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Store } from "../store/store";
 
@@ -36,8 +36,14 @@ export async function makeWorkspaceFolder(
   store: Store,
   dataFolder: string,
   workspaceId: string,
+  welcomePage: string,
 ): Promise<void> {
-  await mkdir(workspaceFolder(dataFolder, workspaceId), { mode: 0o700 });
+  const folder = workspaceFolder(dataFolder, workspaceId);
+  await mkdir(folder, { mode: 0o700 });
+  await writeFile(join(folder, "Welcome.md"), welcomePage, {
+    flag: "wx",
+    mode: 0o600,
+  });
   store.workspaces.markFolderMade(workspaceId);
 }
 

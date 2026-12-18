@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { readOrCreateSecret } from "../accounts/linkSecret";
 import {
@@ -42,7 +42,7 @@ import {
   workspacesWithJobs,
 } from "./workspaceFolders";
 import type { Team } from "./team";
-import { teamWelcomePage } from "./teamWelcome";
+import { privateWelcomePage, teamspaceWelcomePage } from "./teamWelcome";
 
 export interface TeamServerOptions {
   dataFolder: string;
@@ -173,7 +173,12 @@ export async function startTeamServer(
           throw new ApiRefusal("conflict", error.message);
         }
       })();
-      await makeWorkspaceFolder(store, dataFolder, workspace.id);
+      await makeWorkspaceFolder(
+        store,
+        dataFolder,
+        workspace.id,
+        teamspaceWelcomePage,
+      );
       return workspace;
     },
     ownerSetUp: async (owner) => {
@@ -181,11 +186,11 @@ export async function startTeamServer(
         .of(owner.id)
         .find((workspace) => workspace.private);
       if (own !== undefined) {
-        await makeWorkspaceFolder(store, dataFolder, own.id);
-        await writeFile(
-          join(workspaceFolder(dataFolder, own.id), "Welcome.md"),
-          teamWelcomePage,
-          { flag: "wx", mode: 0o600 },
+        await makeWorkspaceFolder(
+          store,
+          dataFolder,
+          own.id,
+          privateWelcomePage,
         );
       }
       options.onOwnerSetUp?.({ name: owner.name, email: owner.email });
