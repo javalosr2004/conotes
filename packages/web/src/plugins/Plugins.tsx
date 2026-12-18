@@ -88,6 +88,7 @@ function PluginItem({
   onCancelRemove: () => void;
 }): ReactElement {
   const { manifest, enabled, error, settings } = row;
+  const [settingsOpen, setSettingsOpen] = useState(false);
   return (
     <section className="plugins-item">
       <div className="plugins-head">
@@ -109,9 +110,15 @@ function PluginItem({
         </p>
       )}
       {settings !== undefined && (
-        <div className="plugins-settings">
-          <MountedPanel panel={settings} />
-        </div>
+        <details
+          className="plugins-settings"
+          onToggle={(event) => {
+            setSettingsOpen(event.currentTarget.open);
+          }}
+        >
+          <summary>Settings</summary>
+          {settingsOpen && <MountedPanel panel={settings} />}
+        </details>
       )}
       {confirmingRemove ? (
         <div className="plugins-actions">
@@ -138,7 +145,11 @@ function PluginItem({
         </div>
       ) : (
         <div className="plugins-actions">
-          <button type="button" className="button" onClick={onStartRemove}>
+          <button
+            type="button"
+            className="button outlined"
+            onClick={onStartRemove}
+          >
             Remove
           </button>
         </div>
@@ -302,7 +313,7 @@ export function Plugins(): ReactElement | null {
             />
             <div className="plugins-actions">
               <button
-                className="button"
+                className="button outlined"
                 type="button"
                 onClick={() => {
                   input.current?.click();

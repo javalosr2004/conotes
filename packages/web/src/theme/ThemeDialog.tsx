@@ -53,14 +53,10 @@ export function ThemeDialog(): ReactElement {
         className="modal-body modal-form"
         style={{ overflowWrap: "anywhere" }}
       >
-        <div
-          role="radiogroup"
-          aria-label="Theme for this browser"
-          className="field"
-        >
+        <div role="radiogroup" aria-label="Theme for this browser">
           {(["dark", "light", "system", "custom"] as const).map((value) =>
             value === "custom" && !custom ? null : (
-              <label key={value} style={{ paddingBlock: 6, cursor: "pointer" }}>
+              <label key={value} className="choice">
                 <input
                   type="radio"
                   name="theme"
@@ -68,7 +64,7 @@ export function ThemeDialog(): ReactElement {
                   onChange={() => {
                     choose({ choice: value, custom });
                   }}
-                />{" "}
+                />
                 {
                   {
                     dark: "Dark",
@@ -84,7 +80,7 @@ export function ThemeDialog(): ReactElement {
         {custom && (
           <button
             type="button"
-            className="button"
+            className="button outlined"
             onClick={() => {
               choose({
                 choice: choice === "custom" ? custom.base : choice,
@@ -100,7 +96,6 @@ export function ThemeDialog(): ReactElement {
           <input
             type="file"
             accept=".json,application/json"
-            style={{ maxWidth: "100%" }}
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
