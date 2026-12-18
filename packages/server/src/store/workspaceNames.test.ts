@@ -33,7 +33,7 @@ test("upgrading a server renames later teamspaces that share a name", async () =
   const { folder } = await openTempStore();
   const path = join(folder, "older.db");
   const older = new DatabaseSync(path);
-  const before = migrations.length - 1;
+  const before = 2;
   for (const step of migrations.slice(0, before)) {
     if (typeof step === "string") older.exec(step);
   }
