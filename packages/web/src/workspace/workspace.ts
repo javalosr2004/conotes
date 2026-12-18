@@ -7,6 +7,7 @@ import { canEditAs } from "@conotes/core";
 import type { Session } from "@conotes/protocol";
 import type { HomeOpen } from "../home/Home";
 import type { SocketClient } from "../connection/socketClient";
+import { mountApp } from "../files/appStorage";
 import { linkedPath, workspaceFileUrl } from "../files/fileUrl";
 import { remoteImagesFor } from "../files/remoteImages";
 import { mountEditor } from "../page/editorBoundary";
@@ -143,6 +144,8 @@ export function createWorkspace(
           const entry = entryOf(pageId);
           if (entry !== undefined) renamePage(workspace, entry, title);
         },
+        mountApp: (frame, url) =>
+          mountApp(client, where.place.filesRoot, frame, url),
         watchFileUrl: (pageId, href, show) =>
           watchLinked(() => linkedUrl(pageId, href), show),
         remoteImages: remoteImagesFor(id),

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { shownInline } from "@conotes/core";
 import type { Node } from "prosemirror-model";
 import type { EditorView, NodeView } from "prosemirror-view";
@@ -19,10 +20,11 @@ function button(doc: Document, label: string, run: () => void): HTMLElement {
 
 const frameHeight = { min: 80, max: 1600 };
 
+const heightSchema = z.strictObject({ conotesHeight: z.number() });
 function heightOf(data: unknown): number | null {
-  if (typeof data !== "object" || data === null) return null;
-  const height: unknown = Reflect.get(data, "conotesHeight");
-  if (typeof height !== "number" || !Number.isFinite(height)) return null;
+  const parsed = heightSchema.safeParse(data);
+  if (!parsed.success) return null;
+  const height = parsed.data.conotesHeight;
   return Math.min(frameHeight.max, Math.max(frameHeight.min, height));
 }
 
@@ -38,8 +40,11 @@ function inlineFrame(
   frame.loading = "lazy";
   frame.setAttribute("sandbox", artifactSandbox(href));
   frame.setAttribute("referrerpolicy", "no-referrer");
+  let unmount: (() => void) | undefined;
   const stopWatching = links.watchFileUrl(href, (url) => {
-    frame.src = embeddedUrl(url);
+    unmount?.();
+    if (links.mountApp) unmount = links.mountApp(frame, embeddedUrl(url));
+    else frame.src = embeddedUrl(url);
   });
   const onMessage = (event: MessageEvent): void => {
     if (event.source !== frame.contentWindow) return;
@@ -51,6 +56,7 @@ function inlineFrame(
   return {
     frame,
     stop: () => {
+      unmount?.();
       stopWatching();
       window?.removeEventListener("message", onMessage);
     },

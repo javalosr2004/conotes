@@ -1,0 +1,131 @@
+import { join } from "node:path";
+import { readCheckedEntry, replaceCheckedFileIfUnchanged } from "@conotes/disk";
+import {
+  appDataPath,
+  storageLimit,
+  storedValueSchema,
+} from "@conotes/protocol";
+import type { ClientMessage } from "@conotes/protocol";
+import { scratchOf, writableFile } from "../disk/realTarget";
+import type { OperationsContext } from "../pages/pageOperations";
+import { RequestError } from "./requestError";
+import type { Listener } from "./tabs";
+
+type Request = Extract<ClientMessage, { type: "storage.request" }>;
+
+function invalid(): never {
+  throw new RequestError(
+    "bad-message",
+    "Fix the app’s data file first. It must contain a valid JSON object.",
+  );
+}
+
+function tooLarge(): never {
+  throw new RequestError("too-large", "The app’s data file must fit in 1 MB.");
+}
+
+function checkKey(key: string): void {
+  if (key.length > 200)
+    throw new RequestError(
+      "bad-message",
+      "Storage keys can have at most 200 characters.",
+    );
+}
+
+function parse(text: string) {
+  try {
+    return storedValueSchema.parse(JSON.parse(text));
+  } catch {
+    return invalid();
+  }
+}
+
+async function direct(root: string, path: string) {
+  const target = await writableFile(root, path);
+  if (
+    target.absolute !== join(target.root, path) ||
+    path.split("/").some((part) => part.startsWith("."))
+  ) {
+    throw new RequestError(
+      "forbidden",
+      "App storage needs a regular workspace file.",
+    );
+  }
+  return target;
+}
+
+async function readData(absolute: string) {
+  const entry = await readCheckedEntry(absolute, storageLimit).catch(
+    (error: unknown) => {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT")
+        return undefined;
+      throw error;
+    },
+  );
+  if (entry === undefined) return null;
+  if (entry?.kind !== "file") return invalid();
+  if (entry.bytes === null || entry.bytes.length > storageLimit)
+    return tooLarge();
+  if (!entry.bytes.equals(Buffer.from(entry.bytes.toString())))
+    return invalid();
+  return entry.bytes;
+}
+
+export async function answerStorage(
+  context: OperationsContext,
+  listener: Listener,
+  message: Request,
+): Promise<void> {
+  const { path, operation, id } = message;
+  const check = () => {
+    context.access.check(listener.userId, message);
+  };
+  check();
+  const app = await direct(context.root, path);
+  const data = appDataPath(path);
+  const target = await direct(context.root, data);
+  for (let attempt = 0; attempt < 8; attempt++) {
+    if ((await readCheckedEntry(app.absolute, 0))?.kind !== "file")
+      throw new RequestError("not-found", "This app is no longer available.");
+    const before = await readData(target.absolute);
+    const source = before?.toString() ?? "{}";
+    const object = parse(source);
+    if (!object || typeof object !== "object" || Array.isArray(object))
+      return invalid();
+    const values = new Map(Object.entries(object));
+    for (const key of values.keys()) checkKey(key);
+    if (operation.op !== "read") {
+      checkKey(operation.key);
+      if (operation.op === "delete") values.delete(operation.key);
+      else values.set(operation.key, parse(operation.json));
+      const sorted = Object.fromEntries(
+        [...values.keys()].sort().map((key) => [key, values.get(key)]),
+      );
+      const content = JSON.stringify(sorted, null, 2) + "\n";
+      if (Buffer.byteLength(content) > storageLimit) return tooLarge();
+      const saved = await replaceCheckedFileIfUnchanged(
+        scratchOf(target),
+        target.absolute,
+        content,
+        (bytes) =>
+          bytes === null ? before === null : before?.equals(bytes) === true,
+        check,
+      );
+      if (!saved) continue;
+      context.wrote(data, content);
+      await context.rescan();
+    }
+    check();
+    listener.send({
+      v: 1,
+      type: "storage.result",
+      id,
+      result: { json: JSON.stringify(Object.fromEntries(values)) },
+    });
+    return;
+  }
+  throw new RequestError(
+    "server-error",
+    "The data file keeps changing. Try saving again.",
+  );
+}

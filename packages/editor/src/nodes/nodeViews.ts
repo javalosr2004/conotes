@@ -18,6 +18,8 @@ import { taskItemNodeView } from "./taskItem/taskItemView";
 import { toggleNodeView, toggleSummaryNodeView } from "./toggle/toggleView";
 
 export interface FileLinks {
+  mountApp?:
+    ((frame: HTMLIFrameElement, url: string) => () => void) | undefined;
   watchFileUrl(href: string, show: (url: string) => void): () => void;
   openLink(href: string): void;
   watchPageIcon(href: string, show: (icon: string | null) => void): () => void;

@@ -32,9 +32,12 @@ import type {
 import { setLink } from "./commands/marks";
 import { markdownInputRules } from "./input/inputRules";
 import { editorKeymaps } from "./input/keymap";
-import { createMarkViews, createNodeViews } from "./nodes/nodeViews";
+import {
+  createMarkViews,
+  createNodeViews,
+  type FileLinks,
+} from "./nodes/nodeViews";
 import { noRemoteImages } from "./nodes/image/remoteImage";
-import type { RemoteImages } from "./nodes/image/remoteImage";
 import { drawnBlockEditing } from "./nodes/codeBlock/drawnBlockView";
 import { cardSlotPlugin, setCardSlot } from "./plugins/cardSlot";
 import type { CardSlot } from "./plugins/cardSlot";
@@ -82,7 +85,7 @@ import { clipboardSerializer } from "./schema/domSpecs";
 import { domParser } from "./schema/domParser";
 import { createTitleField } from "./title/titleField";
 
-export interface EditorOptions {
+export interface EditorOptions extends Partial<Omit<FileLinks, "openLink">> {
   doc: unknown;
   version: number;
   clientId: string;
@@ -95,12 +98,6 @@ export interface EditorOptions {
   onKeyDown?: (event: KeyboardEvent) => boolean;
   onThreadClick?: (threadId: string) => void;
   onSendMention?: (mentionId: string) => void;
-  watchFileUrl?: (href: string, show: (url: string) => void) => () => void;
-  watchPageIcon?: (
-    href: string,
-    show: (icon: string | null) => void,
-  ) => () => void;
-  remoteImages?: RemoteImages;
   readOnly?: boolean;
 }
 
@@ -188,6 +185,7 @@ export function createEditor(
   const root = doc.createElement("div");
   root.className = "conotes-editor";
   const links = {
+    mountApp: options.mountApp,
     watchFileUrl:
       options.watchFileUrl ??
       ((href: string, show: (url: string) => void) => {

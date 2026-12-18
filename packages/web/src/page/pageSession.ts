@@ -22,6 +22,8 @@ export interface PageTransport {
 export interface PageLinks {
   titleOf: (pageId: string) => string;
   rename: (pageId: string, title: string) => void;
+  mountApp?:
+    ((frame: HTMLIFrameElement, url: string) => () => void) | undefined;
   watchFileUrl: (
     pageId: string,
     href: string,
@@ -163,6 +165,7 @@ export function createPageSession(
         unsentMentions.push(mentionId);
         sendMentions();
       },
+      mountApp: links.mountApp,
       watchFileUrl: (href, show) => links.watchFileUrl(pageId, href, show),
       watchPageIcon: (href, show) => links.watchPageIcon(pageId, href, show),
       remoteImages: links.remoteImages,

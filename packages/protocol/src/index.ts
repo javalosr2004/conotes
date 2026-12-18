@@ -334,3 +334,9 @@ export {
   type Person,
   type SeenTarget,
 } from "./inbox/inbox";
+export {
+  appDataPath,
+  storageLimit,
+  storageOperationSchema,
+  storedValueSchema,
+} from "./socket/storage";

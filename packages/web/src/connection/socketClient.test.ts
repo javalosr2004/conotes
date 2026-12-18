@@ -128,3 +128,88 @@ test("a socket closed because access ended stops reconnecting", () => {
   assert.equal(client.status.get(), "ended");
   assert.throws(() => timer(0));
 });
+
+test("only the mounted document can connect to its app data and a rejoin refreshes it", async (t) => {
+  const { mountApp } = await import("../files/appStorage");
+  const { client, socket, timer } = harness();
+  socket(0).handlers.open();
+  const host = new EventTarget();
+  const source = {};
+  const { Window } = await import("happy-dom");
+  Object.assign(globalThis, { document: new Window().document });
+  const frame = document.createElement("iframe");
+  Object.defineProperties(frame, {
+    ownerDocument: { value: { defaultView: host } },
+    contentWindow: { value: source },
+    src: { value: "", writable: true },
+  });
+  const stop = mountApp(
+    client,
+    "/files/",
+    frame,
+    "/files/Plan/My%20board.html?v=1",
+  );
+  t.after(stop);
+  const nonce = new URL(frame.src, "https://example.test").searchParams.get(
+    "bridge",
+  );
+  const hello = (sender: object, token: string | null) => {
+    const { port1, port2 } = new MessageChannel();
+    t.after(() => {
+      port1.close();
+      port2.close();
+    });
+    host.dispatchEvent(
+      Object.assign(new Event("message"), {
+        source: sender,
+        data: { conotesStorage: token },
+        ports: [port1],
+      }),
+    );
+    return port2;
+  };
+  hello({}, nonce);
+  hello(source, crypto.randomUUID());
+  assert.equal(socket(0).sent.length, 0);
+  hello(source, nonce);
+  const port = hello(source, nonce);
+  assert.equal(socket(0).sent.length, 2);
+  assert.match(socket(0).sent[0] ?? "", /"path":"Plan\/My board.html"/);
+  const rejected = new Promise<unknown>((resolve) => {
+    port.onmessage = (event) => {
+      resolve(event.data);
+    };
+  });
+  port.postMessage({
+    id: 7,
+    operation: { op: "delete", key: "x", path: "other.html" },
+  });
+  assert.deepEqual(await rejected, {
+    id: 7,
+    result: { error: "Use a string key and a JSON value." },
+  });
+  socket(0).handlers.close(1006);
+  timer(0).run();
+  socket(1).handlers.open();
+  socket(1).handlers.message(
+    JSON.stringify({
+      v: 1,
+      type: "workspace.joined",
+      workspaceId: crypto.randomUUID(),
+      name: "Test",
+      seq: 4,
+      tree: [],
+    }),
+  );
+  assert.equal(socket(1).sent.length, 1);
+  assert.match(socket(1).sent[0] ?? "", /"op":"read"/);
+  socket(1).handlers.message(
+    JSON.stringify({
+      v: 1,
+      type: "tree.changed",
+      seq: 5,
+      changes: [{ kind: "removed", path: "Plan/My board.data.json" }],
+    }),
+  );
+  assert.equal(socket(1).sent.length, 2);
+});

@@ -77,13 +77,28 @@ export class Tabs {
     message: ClientMessage,
     answer: () => Promise<void>,
   ): Promise<void> {
-    this.check(listener, message);
-    const answering = answer();
-    this.handling.add(answering);
     try {
-      await answering;
-    } finally {
-      this.handling.delete(answering);
+      this.check(listener, message);
+      const answering = answer();
+      this.handling.add(answering);
+      try {
+        await answering;
+      } finally {
+        this.handling.delete(answering);
+      }
+    } catch (error) {
+      if (message.type !== "storage.request") throw error;
+      listener.send({
+        v: 1,
+        type: "storage.result",
+        id: message.id,
+        result: {
+          error:
+            error instanceof RequestError
+              ? error.message
+              : "Could not open or save this app’s data file.",
+        },
+      });
     }
   }
 

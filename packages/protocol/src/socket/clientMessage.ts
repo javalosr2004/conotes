@@ -1,3 +1,4 @@
+import { storageRequestSchema } from "./storage";
 import { z } from "zod";
 import { pageIdSchema, workspaceIdSchema, workspacePathSchema } from "../ids";
 import { stepJsonSchema } from "../files/logLine";
@@ -31,6 +32,7 @@ const tabIdSchema = z
   );
 
 export const clientMessageSchema = z.discriminatedUnion("type", [
+  storageRequestSchema,
   z.strictObject({
     ...versionField,
     type: z.literal("workspace.join"),

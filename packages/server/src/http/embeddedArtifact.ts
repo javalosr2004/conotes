@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { storageScript } from "./storageScript";
 import { notFound } from "./staticFile";
 
 const styles = Buffer.from('<link rel="stylesheet" href="/mini-app.css">');
@@ -54,6 +55,7 @@ export async function sendEmbeddedArtifact(
   const body = Buffer.concat([
     html.subarray(0, start),
     styles,
+    storageScript,
     html.subarray(start),
     Buffer.from(`\n${heightReporter}\n`),
   ]);

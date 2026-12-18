@@ -10,6 +10,8 @@ import { readOrder, writeOrder } from "../workspace/order";
 import { childrenFolder, joinPath, pageFilePath } from "../workspace/scanTree";
 import type { FileCache, Tree, TreeItem } from "../workspace/scanTree";
 import { RequestError } from "../workspace/requestError";
+import { moveAppFiles } from "./appFiles";
+import { pageTarget } from "../disk/realTarget";
 import { freeFileName, freeStem, nameKey } from "./fileNames";
 import { hrefTargets, relinkSteps } from "./links";
 import type { PathMove } from "./links";
@@ -283,7 +285,8 @@ export async function relocate(
       childrenFolder(to),
     );
   } else {
-    await rename(join(context.root, from), join(context.root, to));
+    const source = await pageTarget(context.root, from);
+    await moveAppFiles(source.absolute, join(source.root, to));
   }
   await moveOrderKeys(context.state, childrenFolder(from), childrenFolder(to));
   await context.rescan();

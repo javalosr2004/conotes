@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, posix, relative } from "node:path";
 import { moveCheckedFile } from "@conotes/disk";
+import { moveAppFiles } from "./appFiles";
+import { pageTarget } from "../disk/realTarget";
 import { trashItemSchema } from "@conotes/protocol";
 import type { TrashItem } from "@conotes/protocol";
 import { readTextOrNull } from "../disk/files";
@@ -88,11 +90,17 @@ export async function trashItem(
   }
   const files = await newTrashItem(context.root, path, item.entry.title);
   const file = item.entry.kind === "page" ? pageFilePath(path) : path;
-  await moveIfPresent(
-    join(context.root, file),
-    join(files, posix.basename(file)),
-  );
-  if (folder !== null) {
+  if (folder === null) {
+    const source = await pageTarget(context.root, file);
+    await moveAppFiles(
+      source.absolute,
+      join(source.root, relative(context.root, files), posix.basename(file)),
+    );
+  } else {
+    await moveIfPresent(
+      join(context.root, file),
+      join(files, posix.basename(file)),
+    );
     await moveIfPresent(
       join(context.root, folder),
       join(files, posix.basename(folder)),
@@ -136,7 +144,11 @@ export async function restoreTrash(
   await mkdir(join(context.root, folder), { recursive: true });
   if (isFile) {
     const restored = freeFileName(name, taken);
-    await rename(join(files, name), join(context.root, folder, restored));
+    const target = await pageTarget(context.root, join(folder, restored));
+    await moveAppFiles(
+      join(target.root, relative(context.root, files), name),
+      target.absolute,
+    );
     await placeInOrder(context.state, context.tree(), folder, restored, null);
   } else {
     const oldStem = childrenFolder(name);

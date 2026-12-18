@@ -1,11 +1,11 @@
 import "./files.css";
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import { embeddedUrl } from "@conotes/editor";
 import { Icon } from "../ui/icons";
 import { Modal } from "../ui/Modal";
 import { openDialog } from "../workspace/actions";
 import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";
+import { useAppFrame } from "./useAppFrame";
 import { workspaceFileUrl } from "./fileUrl";
 import { viewerKind } from "./viewerKind";
 
@@ -31,6 +31,7 @@ export function FileViewer({ path }: { path: string }): ReactElement {
   const entry = useWorkspaceState((state) => state.entries.get(path));
   const title = entry?.title ?? path;
   const url = workspaceFileUrl(workspace.place.filesRoot, path, entry?.version);
+  const frame = useAppFrame(url);
   const kind = viewerKind(path);
   const close = (): void => {
     openDialog(workspace, null);
@@ -60,11 +61,7 @@ export function FileViewer({ path }: { path: string }): ReactElement {
       <div className="modal-body file-body" data-kind={kind}>
         {kind === "image" && <img src={url} alt={title} />}
         {kind === "frame" && (
-          <iframe
-            src={embeddedUrl(url)}
-            title={title}
-            sandbox="allow-scripts"
-          />
+          <iframe ref={frame} title={title} sandbox="allow-scripts" />
         )}
         {kind === "text" && <TextFile url={url} />}
         {kind === "none" && (

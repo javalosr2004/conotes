@@ -22,6 +22,7 @@ const files: Record<string, string> = {
   "Welcome.md": "Hello\n",
   "Roadmap.md": "## Q1\n\nShip it.\n",
   "Roadmap/Q1 plan.md": "Plan.\n",
+  "Roadmap/board.html": "<p>Board</p>",
   "Roadmap/chart.svg": "<svg></svg>\n",
   "Secret.md": "Only for members.\n",
 };
@@ -78,6 +79,7 @@ test("a share link can be copied again, is never stored, and opens only its page
   assert.deepEqual(tree.map((entry) => entry.path).sort(), [
     "Roadmap.md",
     "Roadmap/Q1 plan.md",
+    "Roadmap/board.html",
     "Roadmap/chart.svg",
   ]);
   assert.deepEqual(await guest.next("myAccess.changed"), {
@@ -134,6 +136,25 @@ test("a share link can be copied again, is never stored, and opens only its page
     fetch(`${team.url}/files/${workspaceId}/${path}`, {
       headers: as === null ? {} : { Cookie: as },
     }).then((response) => response.status);
+  const path = "Roadmap/board.html";
+  const storage = { v: 1, type: "storage.request", path } as const;
+  ana.send({
+    ...storage,
+    id: randomUUID(),
+    operation: { op: "set", key: "card", json: "1" },
+  });
+  const saved = await ana.next("storage.result");
+  assert.ok("json" in saved.result);
+  guest.send({ ...storage, id: randomUUID(), operation: { op: "read" } });
+  assert.deepEqual((await guest.next("storage.result")).result, saved.result);
+  guest.send({
+    ...storage,
+    id: randomUUID(),
+    operation: { op: "delete", key: "card" },
+  });
+  assert.deepEqual((await guest.next("storage.result")).result, {
+    error: "You can only read here",
+  });
   assert.equal(await file("Roadmap/chart.svg", cookie), 200);
   assert.equal(await file("Welcome.md", cookie), 404);
   assert.equal(await file("Roadmap/chart.svg", null), 404);

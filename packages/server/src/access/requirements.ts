@@ -42,6 +42,14 @@ export function requirementsOf(message: ClientMessage): Requirement[] {
         { on: "path", path: message.path, role: "viewer" },
         { on: "path", path: templatesFolder, role: "editor" },
       ];
+    case "storage.request":
+      return [
+        {
+          on: "path",
+          path: message.path,
+          role: message.operation.op === "read" ? "viewer" : "editor",
+        },
+      ];
     case "page.rename":
     case "page.setIcon":
       return [{ on: "path", path: message.path, role: "editor" }];

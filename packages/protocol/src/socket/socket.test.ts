@@ -85,6 +85,13 @@ const clientMessages = [
   { v: 1, type: "trash.list" },
   { v: 1, type: "favorite.set", pageId: ids.page, favorite: true },
   { v: 1, type: "trash.restore", trashId: ids.thread },
+  {
+    v: 1,
+    type: "storage.request",
+    id: ids.page,
+    path: "board.html",
+    operation: { op: "read" },
+  },
   { v: 1, type: "search.query", query: "march" },
   { v: 1, type: "history.list", pageId: ids.page },
   { v: 1, type: "history.read", pageId: ids.page, entryId: "h1" },
@@ -238,6 +245,12 @@ const serverMessages = [
     v: 1,
     type: "trash.listed",
     items: [{ id: ids.thread, path: "Old.md", title: "Old", at: ids.at }],
+  },
+  {
+    v: 1,
+    type: "storage.result",
+    id: ids.page,
+    result: { json: "{}" },
   },
   {
     v: 1,
