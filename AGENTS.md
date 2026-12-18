@@ -38,7 +38,7 @@ The agent catalog is `packages/runtime/src/agents/catalog.ts`. Packages depend o
 - Before saying a change works: `pnpm check`. Before merging: `pnpm e2e` as well.
 - Before saying UI is done: `pnpm look <path>` and look at the screenshots at 390, 1024 and 1440 wide.
 - Browser runs save their evidence under `.verify/<run>/`: a report, step screenshots and traces of failures.
-- `pnpm e2e --update` refreshes the baseline screenshots after an intended change.
+- `pnpm e2e --update` refreshes the baseline screenshots after an intended change, for this computer's platform only. CI (`.github/workflows/checks.yml`) runs `pnpm check` and `pnpm e2e` on Linux against the `-linux` baselines; running that workflow by hand with `baselines` uploads missing ones as an artifact.
 - A run that changes a file under `e2e/fixtures` fails. Tests start CoNotes on copies.
 - `pnpm test` and `pnpm e2e` hold one lock per computer, `~/.cache/conotes/heavy-run.lock`, so a run from another checkout waits and says which. `pnpm e2e` runs fewer workers when the computer is overloaded, unless given `--workers`.
 - Known flake: `agentUndo.test.ts` "two chats writing a page at the same moment", under heavy load. Rerun before treating it as real.
