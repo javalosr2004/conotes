@@ -21,6 +21,7 @@ async function serving(): Promise<{
     "Garden/photo.png": "png",
     "Garden/notes.py": "print('hi')",
     "Garden/chart.html": "<script>document.title = 'ran'</script>",
+    "Garden/page.html": "<!-- mine -->\n<!DOCTYPE html>\n<p>Café</p>",
     ".env": "SECRET=1",
   });
   const outside = await makeWorkspace({ "secret.txt": "outside" });
@@ -88,7 +89,16 @@ test("an artifact shown in a page also reports its height, in the same sandbox",
     headers,
   });
   const body = await shown.text();
-  assert.ok(body.startsWith("<script>document.title = 'ran'</script>"));
+  const styles = '<link rel="stylesheet" href="/mini-app.css">';
+  assert.ok(
+    body.startsWith(`${styles}<script>document.title = 'ran'</script>`),
+  );
+  const page = await fetch(`${url}/Garden/page.html?embed`, { headers });
+  assert.ok(
+    (await page.text()).startsWith(
+      `<!-- mine -->\n<!DOCTYPE html>${styles}\n<p>Café</p>`,
+    ),
+  );
   assert.match(body, /conotesHeight/);
   assert.equal(
     Number(shown.headers.get("content-length")),

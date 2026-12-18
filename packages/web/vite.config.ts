@@ -26,5 +26,18 @@ function bundledPackages(): Plugin {
 
 export default defineConfig({
   plugins: [react(), bundledPackages()],
-  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 1600 },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    chunkSizeWarningLimit: 1600,
+    rolldownOptions: {
+      input: { index: "index.html", "mini-app": "src/miniApp.css" },
+      output: {
+        assetFileNames: ({ names }) =>
+          names.includes("mini-app.css")
+            ? "mini-app.css"
+            : "assets/[name]-[hash][extname]",
+      },
+    },
+  },
 });

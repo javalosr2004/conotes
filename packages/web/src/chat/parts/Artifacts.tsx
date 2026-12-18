@@ -1,4 +1,4 @@
-import { createPreview, rendererFor } from "@conotes/editor";
+import { createPreview, embeddedUrl, rendererFor } from "@conotes/editor";
 import type { Preview } from "@conotes/editor";
 import { useLayoutEffect, useRef } from "react";
 import type { ReactElement } from "react";
@@ -51,7 +51,7 @@ export function ArtifactView({
   return (
     <iframe
       className="artifact-frame"
-      src={url}
+      src={embeddedUrl(url)}
       title={name}
       sandbox="allow-scripts"
       loading="lazy"

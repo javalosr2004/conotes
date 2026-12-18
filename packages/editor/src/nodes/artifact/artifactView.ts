@@ -3,6 +3,7 @@ import type { Node } from "prosemirror-model";
 import type { EditorView, NodeView } from "prosemirror-view";
 import { fileName, stringAttr } from "../../schema/attrs";
 import type { FileLinks } from "../nodeViews";
+import { embeddedUrl } from "./embeddedUrl";
 
 export function artifactSandbox(href: string): string {
   return /\.html?(?:[?#]|$)/i.test(href) ? "allow-scripts" : "";
@@ -17,12 +18,6 @@ function button(doc: Document, label: string, run: () => void): HTMLElement {
 }
 
 const frameHeight = { min: 80, max: 1600 };
-
-function embeddedUrl(url: string): string {
-  const [address = "", fragment] = url.split(/(?=#)/);
-  const query = address.includes("?") ? "&embed" : "?embed";
-  return `${address}${query}${fragment ?? ""}`;
-}
 
 function heightOf(data: unknown): number | null {
   if (typeof data !== "object" || data === null) return null;

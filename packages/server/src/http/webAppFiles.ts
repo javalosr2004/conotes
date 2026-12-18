@@ -81,5 +81,6 @@ export async function respondWithWebApp(
       ? "public, max-age=31536000, immutable"
       : "no-cache",
     "Content-Security-Policy": appPolicy(request.headers.host),
+    ...(extname(file) === ".woff2" && { "Access-Control-Allow-Origin": "*" }),
   });
 }

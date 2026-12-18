@@ -90,7 +90,9 @@ export async function expectAccessible(page: Page): Promise<void> {
         .map((animation) => animation.finished.catch(() => undefined)),
     ),
   );
-  const results = await new AxeBuilder({ page }).analyze();
+  const results = await new AxeBuilder({ page })
+    .options({ preload: false })
+    .analyze();
   const serious = results.violations.filter(
     (violation) =>
       violation.impact === "serious" || violation.impact === "critical",

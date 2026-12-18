@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { notFound } from "./staticFile";
 
+const styles = Buffer.from('<link rel="stylesheet" href="/mini-app.css">');
+
 const heightReporter = `<script>(() => {
   const px = (element, ...names) => names.reduce((sum, name) => sum + (parseFloat(getComputedStyle(element)[name]) || 0), 0);
   const bottomOf = (node) => {
@@ -26,6 +28,11 @@ const heightReporter = `<script>(() => {
   addEventListener("load", report);
 })();</script>`;
 
+function headStart(html: Buffer): number {
+  const opening = /^(?:\xef\xbb\xbf)?(?:\s|<!--.*?-->)*<!doctype[^>]*>/is;
+  return opening.exec(html.toString("latin1"))?.[0].length ?? 0;
+}
+
 export function wantsEmbedding(request: IncomingMessage): boolean {
   return new URL(request.url ?? "/", "http://localhost").searchParams.has(
     "embed",
@@ -43,7 +50,13 @@ export async function sendEmbeddedArtifact(
     notFound(response);
     return;
   }
-  const body = Buffer.concat([html, Buffer.from(`\n${heightReporter}\n`)]);
+  const start = headStart(html);
+  const body = Buffer.concat([
+    html.subarray(0, start),
+    styles,
+    html.subarray(start),
+    Buffer.from(`\n${heightReporter}\n`),
+  ]);
   response.writeHead(200, {
     ...headers,
     "Content-Length": body.length,

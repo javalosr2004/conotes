@@ -42,3 +42,4 @@ export type { MarkdownView } from "./markdownView/markdownView";
 export { createPreview } from "./renderers/preview";
 export type { Preview } from "./renderers/preview";
 export { rendererFor } from "./renderers/renderers";
+export { embeddedUrl } from "./nodes/artifact/embeddedUrl";
