@@ -1,19 +1,24 @@
 import type { StopReason } from "@agentclientprotocol/sdk";
-import type {
-  JoinedServerSettings,
-  RuntimeChange,
-  RuntimeKeyFile,
-  RuntimeSettingsFile,
-  RuntimeStatus,
-  RuntimeToServerMessage,
-  ServerToRuntimeMessage,
+import {
+  changesFromServer,
+  type JoinedServerSettings,
+  type RuntimeChange,
+  type RuntimeKeyFile,
+  type RuntimeSettingsFile,
+  type RuntimeStatus,
+  type RuntimeToServerMessage,
+  type ServerToRuntimeMessage,
 } from "@conotes/protocol";
 import { AgentHosts } from "./agents/agentHosts";
 import { SignIns } from "./agents/signIns";
-import { installCatalogAgent, resolveAgents } from "./agents/agentStates";
+import {
+  agentsToCheck,
+  installCatalogAgent,
+  resolveAgents,
+  type ResolvedAgent,
+} from "./agents/agentStates";
 import { LearnedOptions } from "./agents/learnedOptions";
 import { AgentProblems } from "./agents/agentProblems";
-import type { ResolvedAgent } from "./agents/agentStates";
 import { catalog as defaultCatalog } from "./agents/catalog";
 import type { CatalogAgent } from "./agents/catalog";
 import {
@@ -103,8 +108,9 @@ export class Runtime {
     this.hosts = new AgentHosts({
       commandOf: (agent) =>
         this.agents.find((item) => item.status.id === agent)?.command,
-      stopped: (agent) => {
-        this.tools?.forget({ agent });
+      sharedByChats: (agent) => this.entryOf(agent)?.sharedByChats === true,
+      stopped: (which) => {
+        this.tools?.forget(which);
       },
       signInChanged: (agent, state) => {
         this.problems.reported(agent, state);
@@ -157,6 +163,10 @@ export class Runtime {
     runtime.hello();
     void runtime.checkSignIns(false);
     return runtime;
+  }
+
+  private entryOf(agent: string): CatalogAgent | undefined {
+    return this.catalog.find((entry) => entry.id === agent);
   }
 
   private get settings(): RuntimeSettingsFile {
@@ -217,6 +227,7 @@ export class Runtime {
         return;
       case "chat.deleted":
         this.chats.delete(message.chatId);
+        this.hosts.chatDeleted(message.chatId);
         this.tools?.forget({ chatId: message.chatId });
         void forgetChatPlaces(this.options.places, message.chatId);
         return;
@@ -227,6 +238,7 @@ export class Runtime {
       case "tool.result":
       case "file.result":
       case "turn.plugins":
+      case "turn.postsReply":
         deliverToTurn(this.turns, message, this.chats);
         return;
       case "runtime.configure":
@@ -306,21 +318,20 @@ export class Runtime {
   }
 
   private async configure(change: RuntimeChange): Promise<void> {
-    const fromServer = this.options.server !== undefined;
-    if (
-      fromServer &&
-      !["agent.install", "agent.enable", "agents.check"].includes(change.kind)
-    ) {
+    const { server } = this.options;
+    if (server !== undefined && !changesFromServer.includes(change.kind)) {
       this.report();
       return;
     }
+    if (change.kind === "agent.options")
+      return this.hosts.checkSignIns([change.agent]);
     if (change.kind === "agents.check") {
       await this.announce();
       await this.checkSignIns(true);
       return;
     }
     if (change.kind === "agent.install") {
-      const entry = this.catalog.find((item) => item.id === change.agent);
+      const entry = this.entryOf(change.agent);
       await installCatalogAgent(this.options.home, entry, (problem) => {
         this.problems.set(change.agent, problem);
       });
@@ -332,14 +343,9 @@ export class Runtime {
   }
 
   private async checkSignIns(signedOutToo: boolean): Promise<void> {
-    const checked = this.agents.filter(
-      ({ status, command }) =>
-        command !== null &&
-        (this.catalog.find((entry) => entry.id === status.id)?.reportsSignIn ===
-          true ||
-          (signedOutToo && status.state === "needs-sign-in")),
+    await this.hosts.checkSignIns(
+      agentsToCheck(this.agents, this.catalog, signedOutToo),
     );
-    await this.hosts.checkSignIns(checked.map(({ status }) => status.id));
   }
 
   private async runTurn(message: TurnStart): Promise<void> {
@@ -354,13 +360,7 @@ export class Runtime {
       },
       message,
     ).catch((error: unknown) => {
-      this.options.send({
-        v: 1,
-        chatId,
-        turnId,
-        type: "turn.ended",
-        result: { kind: "failed", error: turnPlaceError(error) },
-      });
+      this.ended(message, { kind: "failed", error: turnPlaceError(error) });
       return null;
     });
     if (place === null) return;
@@ -387,22 +387,23 @@ export class Runtime {
       const stopReason = await this.promptTurn(message, turn, place.where);
       turn.finish();
       await this.settled();
-      this.options.send({
-        ...turn.address(),
-        type: "turn.ended",
-        result: { kind: "finished", stopReason },
-      });
+      this.ended(message, { kind: "finished", stopReason });
     } catch (error) {
       turn.finish();
       await this.settled().catch(() => undefined);
-      this.options.send({
-        ...turn.address(),
-        type: "turn.ended",
-        result: { kind: "failed", error: errorText(error).slice(0, 5000) },
-      });
+      const said = errorText(error).slice(0, 5000);
+      this.ended(message, { kind: "failed", error: said });
     } finally {
       this.turns.delete(message.turnId);
+      this.hosts.turnEnded(message.agent.agent, chatId);
     }
+  }
+
+  private ended(
+    { chatId, turnId }: TurnStart,
+    result: Extract<RuntimeToServerMessage, { type: "turn.ended" }>["result"],
+  ): void {
+    this.options.send({ v: 1, type: "turn.ended", chatId, turnId, result });
   }
 
   private async promptTurn(
@@ -410,8 +411,8 @@ export class Runtime {
     turn: TurnRun,
     where: SessionWhere,
   ): Promise<StopReason> {
-    const agent = message.agent.agent;
-    const entry = this.catalog.find((item) => item.id === agent);
+    const { agent } = message.agent;
+    const entry = this.entryOf(agent);
     const meta =
       message.mirror === undefined ? {} : (entry?.sessionMetaForOthers ?? {});
     const signedIn = <T>(work: () => Promise<T>): Promise<T | null> =>
@@ -421,12 +422,12 @@ export class Runtime {
     const chat = this.chats.of(message.chatId);
     const whereKey = JSON.stringify(where);
     const opened = await signedIn(async () => {
-      const host = await this.hosts.get(agent);
+      const host = await this.hosts.get(agent, message.chatId);
       this.capable(agent, host.extraFolders);
       const tools = () =>
         this.tools?.serversFor(
           host,
-          { chatId: message.chatId, agent: message.agent.agent },
+          { chatId: message.chatId, agent },
           this.options.toolBridge,
         ) ?? [];
       const resume = message.resume?.sessionId ?? null;
@@ -468,7 +469,7 @@ export class Runtime {
       notes +
       whereNote(where, turn.folder) +
       turn.takeNotes() +
-      promptText(message.input);
+      promptText(message.input, chat.replyIsPosted);
     return (
       (await signedIn(() => host.prompt(session.sessionId, prompt))) ??
       "cancelled"
@@ -491,8 +492,8 @@ export class Runtime {
     const turn = this.turns.get(turnId);
     if (turn === undefined) return;
     turn.cancel();
-    const sessionId = this.chats.get(chatId)?.sessionId ?? null;
-    const host = this.hosts.running(this.chats.get(chatId)?.agent ?? "");
+    const { agent, sessionId } = this.chats.of(chatId);
+    const host = this.hosts.running(agent, chatId);
     if (sessionId === null || host === undefined) return;
     void host.then((ready) => ready.cancel(sessionId)).catch(() => undefined);
   }

@@ -183,6 +183,7 @@ export const serverToRuntimeMessages = [
     },
     resume: null,
   },
+  { ...turn, type: "turn.postsReply" },
   {
     ...turn,
     type: "turn.plugins",

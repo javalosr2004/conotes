@@ -162,6 +162,15 @@ export function panelChats(
   return [...chats.values()].filter((chat) => chat.thread === undefined);
 }
 
+export function threadChats(
+  chats: ReadonlyMap<string, ChatSummary>,
+  threadId: string,
+): ChatSummary[] {
+  return [...chats.values()].filter(
+    (chat) => chat.thread?.threadId === threadId,
+  );
+}
+
 export function reduceAgents(
   state: AgentsState,
   message: ServerMessage,

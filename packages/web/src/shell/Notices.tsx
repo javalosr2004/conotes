@@ -14,6 +14,18 @@ export function Notices(): ReactElement {
             <div className="notice-text">
               <p className="notice-title">{notice.title}</p>
               <p className="notice-detail">{notice.detail}</p>
+              {notice.action !== undefined && (
+                <button
+                  type="button"
+                  className="button outlined notice-action"
+                  onClick={() => {
+                    notice.action?.run();
+                    workspace.ui.update((ui) => withoutNotice(ui, notice.id));
+                  }}
+                >
+                  {notice.action.label}
+                </button>
+              )}
             </div>
             <button
               type="button"

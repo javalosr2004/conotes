@@ -8,8 +8,7 @@ import type { MirrorFeed, MirrorOwner } from "../mirror/mirrorFeed";
 import type { Author, LivePage } from "../sync/livePage";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
-import { mirrorWriteRole } from "./agentContext";
-import type { AgentContext, Role } from "./agentContext";
+import { mirrorWriteRole, type AgentContext, type Role } from "./agentContext";
 import { AgentWrites } from "./agentWrites";
 import { LongEdits } from "./longEdits";
 import { PersonMirrors } from "./personMirrors";
@@ -151,8 +150,13 @@ export class AgentWork {
       (pageId, thread, comment, turn) =>
         this.mentions.commented(pageId, thread, comment, turn),
     );
-    this.turns = new Turns(context, this.longEdits, this.changes, (trigger) =>
-      Promise.resolve(turnInputOf(trigger, this.comments, context.pathOf)),
+    this.turns = new Turns(
+      context,
+      this.longEdits,
+      this.changes,
+      (trigger) =>
+        Promise.resolve(turnInputOf(trigger, this.comments, context.pathOf)),
+      (...reply) => this.comments.replyAs(...reply),
     );
     this.inboxes = new Inbox({
       state: base.state,
@@ -178,9 +182,7 @@ export class AgentWork {
         this.comments.mentionThread(pageId, mentionId, author, body),
       queue: (chatId, turnId, startedBy, trigger) =>
         this.turns.queue(chatId, turnId, startedBy, trigger),
-      replyInThread: async (turn, threadId, body) => {
-        await this.comments.act(turn, { kind: "reply", threadId, body });
-      },
+      replyInThread: (...reply) => this.comments.replyAs(...reply),
     });
     this.jobs = new Jobs({
       ...jobOptions,

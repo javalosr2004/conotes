@@ -1,4 +1,4 @@
-import { chatTitleFrom } from "@conotes/core";
+import { chatTitleFrom, closingText, threadAnswered } from "@conotes/core";
 import type { TurnState } from "@conotes/core";
 import type {
   AgentChoice,
@@ -20,6 +20,7 @@ import { HandoffBudget, chainOf } from "../mentions/handoffs";
 
 const cancelTimeoutMs = 10_000;
 const waitingOnOthersLimit = 20;
+const commentLimit = 20_000;
 
 export type InputOf = (
   trigger: TurnTrigger,
@@ -72,6 +73,11 @@ export class Turns {
     private readonly longEdits: LongEdits,
     private readonly changes: TurnChanges,
     private readonly inputOf: InputOf,
+    private readonly replyInThread: (
+      turn: RunningTurn,
+      threadId: string,
+      body: string,
+    ) => Promise<void>,
   ) {
     this.handoffs = new HandoffBudget(context);
   }
@@ -210,6 +216,9 @@ export class Turns {
     this.running.delete(turn.turnId);
     this.settle(turn);
     await this.longEdits.closeFor(turn);
+    if (ending.kind === "finished" && ending.stopReason !== "cancelled") {
+      await this.postReply(turn);
+    }
     const record = this.changes.finish(turn.turnId);
     if (record !== null) {
       await saveTurnRecord(this.context, turn.turnId, record);
@@ -237,6 +246,20 @@ export class Turns {
       });
     }
     await this.release(turn);
+  }
+
+  private async postReply(turn: RunningTurn): Promise<void> {
+    if (turn.answering === null) return;
+    const state = this.context.chats.liveTurn(turn.chatId, turn.turnId);
+    const body = state === null ? "" : closingText(state);
+    if (body === "") return;
+    await this.replyInThread(
+      turn,
+      turn.answering,
+      body.slice(0, commentLimit),
+    ).catch((error: unknown) => {
+      console.error("Could not post an agent's reply in its thread", error);
+    });
   }
 
   close(): void {
@@ -367,6 +390,7 @@ export class Turns {
         turn.trigger.kind !== "job" &&
         turn.trigger.kind !== "webhook",
       over: false,
+      answering: threadAnswered(turn.trigger),
       role,
       edits: new Set(),
       writingSteps: new Map(),
@@ -395,6 +419,14 @@ export class Turns {
       turnId: turn.turnId,
       plugins: await this.pluginsOf(turn.startedBy),
     });
+    if (input.kind === "comment") {
+      this.context.runtimes.send(running.runtimeId, {
+        v: 1,
+        type: "turn.postsReply",
+        chatId,
+        turnId: turn.turnId,
+      });
+    }
     this.context.runtimes.send(running.runtimeId, {
       v: 1,
       type: "turn.start",

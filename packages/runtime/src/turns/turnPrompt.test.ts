@@ -33,6 +33,19 @@ test("an empty webhook payload says so", () => {
   assert.match(text, /The webhook sent no payload\.$/);
 });
 
+test("a comment turn says how its answer reaches the thread", () => {
+  const input = {
+    kind: "comment" as const,
+    page: { pageId: "page", path: "Plan.md" },
+    threadId: "thread",
+    commentId: "comment",
+    anchor: { quote: "Plan", before: "", after: "" },
+    comments: [{ name: "Ana", agent: false, body: "Is it done?" }],
+  };
+  assert.match(promptText(input), /Answer in the thread with the comment tool/);
+  assert.match(promptText(input, true), /Your last message is posted/);
+});
+
 const checklist = {
   name: "Checklist",
   blocks: [

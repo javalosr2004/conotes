@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { selectText } from "./app";
+import { explainInThread } from "./fakeAgent";
 
 function panel(page: Page) {
   return page.locator(".side-panel, .side-sheet");
@@ -32,6 +33,18 @@ async function mentionOnPage(page: Page): Promise<void> {
   await page.getByText("Hello from the thread.").first().waitFor();
 }
 
+async function explainPlan(page: Page): Promise<void> {
+  await selectText(page, "Ship the editor.");
+  await page.getByRole("button", { name: "Comment", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "Comment" });
+  await field.pressSequentially("@Fake");
+  await page.getByRole("listbox", { name: "Mention" }).waitFor();
+  await field.press("Enter");
+  await field.pressSequentially(explainInThread);
+  await field.press("ControlOrMeta+Enter");
+  await page.locator('[data-live="true"] li').first().waitFor();
+}
+
 export const mentionLooks: Record<string, (page: Page) => Promise<void>> = {
   inbox: async (page) => {
     await askOnce(page, "Ask before editing", /Allow/);
@@ -57,6 +70,16 @@ export const mentionLooks: Record<string, (page: Page) => Promise<void>> = {
     await page.keyboard.press("Enter");
     await page.keyboard.type("tidy this table");
     await editor.locator(".mention-hint").waitFor();
+  },
+  "thread-live": explainPlan,
+  "thread-answer": async (page) => {
+    await explainPlan(page);
+    await page.locator('[data-live="true"]').waitFor({ state: "detached" });
+  },
+  "thread-notice": async (page) => {
+    await explainPlan(page);
+    await page.getByRole("button", { name: "Close comment" }).click();
+    await page.getByRole("button", { name: "Open thread" }).waitFor();
   },
   "thread-chat": mentionOnPage,
   "chat-list": async (page) => {

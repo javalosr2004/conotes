@@ -1,3 +1,4 @@
+import type { MentionTarget } from "@conotes/core";
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { useMentionChoices } from "../mentions/mentionChoices";
@@ -5,11 +6,22 @@ import type { MentionChoice } from "../mentions/mentionChoices";
 import { withMentions } from "../mentions/typedMentions";
 import { useTextPicker } from "../menus/useTextPicker";
 
+export interface AnswerTo {
+  commentId: string;
+  label: string;
+  target: MentionTarget;
+}
+
+function openingFor(answerTo: AnswerTo | null): string {
+  return answerTo === null ? "" : `@${answerTo.label} `;
+}
+
 export function CommentForm({
   label,
   placeholder,
   focusKey,
   agentReady,
+  answerTo = null,
   onSubmit,
   onCancel,
 }: {
@@ -17,13 +29,27 @@ export function CommentForm({
   placeholder: string;
   focusKey: number;
   agentReady: boolean | null;
+  answerTo?: AnswerTo | null;
   onSubmit: (body: string, toAgent: boolean) => void;
   onCancel: (() => void) | null;
 }): ReactElement {
-  const [body, setBody] = useState("");
-  const [picked, setPicked] = useState<MentionChoice[]>([]);
+  const [body, setBody] = useState(openingFor(answerTo));
+  const [opened, setOpened] = useState(answerTo);
+  const [picked, setPicked] = useState<Pick<AnswerTo, "label" | "target">[]>(
+    answerTo === null ? [] : [answerTo],
+  );
   const field = useRef<HTMLTextAreaElement>(null);
-  const empty = body.trim() === "";
+  const opening = openingFor(opened);
+  const untouched = body === "" || body === opening;
+  const empty = body.trim() === "" || body.trim() === opening.trim();
+  const toAnswerer = opened !== null && body.includes(opening.trim());
+  if (answerTo?.commentId !== opened?.commentId) {
+    setOpened(answerTo);
+    if (untouched) {
+      setBody(openingFor(answerTo));
+      setPicked(answerTo === null ? [] : [answerTo]);
+    }
+  }
   const mentionable = useMentionChoices();
   const picker = useTextPicker<MentionChoice>(body, setBody, [
     {
@@ -75,7 +101,7 @@ export function CommentForm({
           if (picker.keyDown(event)) return;
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
             event.preventDefault();
-            submit(event.shiftKey && agentReady === true);
+            submit(event.shiftKey && agentReady === true && !toAnswerer);
           } else if (event.key === "Escape" && onCancel !== null) {
             event.preventDefault();
             onCancel();
@@ -89,7 +115,7 @@ export function CommentForm({
             Cancel
           </button>
         )}
-        {agentReady !== null && (
+        {agentReady !== null && !toAnswerer && (
           <button
             type="button"
             className="button"

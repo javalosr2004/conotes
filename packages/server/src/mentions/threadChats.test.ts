@@ -161,3 +161,67 @@ test("a comment for an agent that its thread turns away opens no chat", async ()
   assert.equal(threadOf(start), sent.threadId);
   await host.close();
 });
+
+function says(
+  runtime: FakeRuntime,
+  start: TurnStart,
+  text: string,
+): Promise<void> {
+  return runtime.receive({
+    v: 1,
+    type: "turn.event",
+    chatId: start.chatId,
+    turnId: start.turnId,
+    event: { type: "text.delta", delta: text },
+  });
+}
+
+function bodies(ana: TestClient, threadId: string): string[] {
+  const last = ana
+    .of("thread.changed")
+    .findLast((message) => message.thread.id === threadId);
+  return last?.thread.comments.map((comment) => comment.body) ?? [];
+}
+
+test("what an agent says last becomes its comment, unless it already commented", async () => {
+  const { host, ana, runtime, pageId } = await openMentions();
+  const threadId = await commentOn(ana, pageId, `${other} is it done?`);
+  const first = await runtime.waitFor("turn.start");
+  assert.ok(
+    runtime.sent.some(
+      (message) =>
+        message.type === "turn.postsReply" && message.turnId === first.turnId,
+    ),
+  );
+  await says(runtime, first, "It is **done**.");
+  await ended(runtime, first);
+  await eventually(() => bodies(ana, threadId).length === 2);
+  assert.equal(bodies(ana, threadId)[1], "It is **done**.");
+  await commentOn(ana, pageId, `${other} and the rest?`, threadId);
+  const second = await runtime.waitFor(
+    "turn.start",
+    (message) => message.turnId !== first.turnId,
+  );
+  await agentReplies(runtime, second, "The rest too.");
+  await says(runtime, second, "I answered in the thread.");
+  await ended(runtime, second);
+  await settle(host);
+  assert.deepEqual(bodies(ana, threadId).slice(2), [
+    `${other} and the rest?`,
+    "The rest too.",
+  ]);
+  await host.close();
+});
+
+test("a plain reply to an agent's answer stays between people", async () => {
+  const { host, ana, runtime, pageId } = await openMentions();
+  const threadId = await commentOn(ana, pageId, `${other} draft it`);
+  const first = await runtime.waitFor("turn.start");
+  await says(runtime, first, "Drafted.");
+  await ended(runtime, first);
+  await eventually(() => bodies(ana, threadId).length === 2);
+  await commentOn(ana, pageId, "A note to myself", threadId);
+  await settle(host);
+  assert.equal(starts(runtime).length, 1);
+  await host.close();
+});

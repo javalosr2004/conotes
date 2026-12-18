@@ -1,7 +1,6 @@
 import type { ChatSummary } from "@conotes/protocol";
 import type { ReactElement } from "react";
 import { agentName, signInWait, waitingFor } from "../agents/agentChoice";
-import { panelChats } from "../agents/agentsState";
 import { useAgents } from "../agents/useAgents";
 import { jobWords } from "../jobs/scheduleChoice";
 import { useJobs } from "../jobs/useJobs";
@@ -9,7 +8,8 @@ import { showChat } from "../side/panelState";
 import { useSide } from "../side/useSide";
 import { Icon } from "../ui/icons";
 import { WorkingDots } from "../ui/WorkingDots";
-import { useWorkspace } from "../workspace/WorkspaceContext";
+import { entryById } from "../workspace/pageTree";
+import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";
 import { useInbox } from "../inbox/inboxState";
 
 const timeFormat = new Intl.DateTimeFormat("en-US", {
@@ -42,6 +42,11 @@ export function statusText(
   }
 }
 
+function MentionPlace({ pageId }: { pageId: string }): ReactElement {
+  const title = useWorkspaceState((state) => entryById(state, pageId)?.title);
+  return <>Mention on {title ?? "a page that is gone"} · </>;
+}
+
 export function ChatList(): ReactElement {
   const workspace = useWorkspace();
   const chats = useAgents((state) => state.chats);
@@ -51,7 +56,7 @@ export function ChatList(): ReactElement {
   const current = useSide((panel) => panel.chatId);
   const unread = useInbox((inbox) => inbox.chats);
   const now = new Date();
-  const sorted = panelChats(chats).toSorted((a, b) =>
+  const sorted = [...chats.values()].toSorted((a, b) =>
     b.updatedAt.localeCompare(a.updatedAt),
   );
   const open = (chatId: string | null): void => {
@@ -100,6 +105,9 @@ export function ChatList(): ReactElement {
                   <span className="chat-row-meta" data-status={chat.status}>
                     {(chat.status === "running" ||
                       chat.status === "asking") && <WorkingDots />}
+                    {chat.thread !== undefined && (
+                      <MentionPlace pageId={chat.thread.pageId} />
+                    )}
                     {agentName(runtimes, chat.agent)} ·{" "}
                     {job !== undefined && chat.status === "idle"
                       ? jobWords(job)

@@ -64,6 +64,7 @@ export interface RunningTurn {
   startedBy: Person;
   attended: boolean;
   over: boolean;
+  answering: string | null;
   role: Role;
   edits: Set<string>;
   writingSteps: Map<string, WritingStep>;

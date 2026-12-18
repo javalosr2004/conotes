@@ -17,6 +17,7 @@ export interface Notice {
   id: number;
   title: string;
   detail: string;
+  action?: { label: string; run: () => void };
 }
 
 export interface WorkspaceUi {

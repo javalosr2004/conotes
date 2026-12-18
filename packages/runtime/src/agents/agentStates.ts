@@ -166,8 +166,11 @@ export async function resolveAgents(
   problems: ReadonlyMap<string, AgentProblem>,
   learned: ReadonlyMap<string, AgentOptions>,
 ): Promise<ResolvedAgent[]> {
+  const replaced = new Set(settings.custom.map(({ id }) => id));
   const found = await Promise.all([
-    ...catalog.map((entry) => findCatalogAgent(entry, home)),
+    ...catalog
+      .filter(({ id }) => !replaced.has(id))
+      .map((entry) => findCatalogAgent(entry, home)),
     ...settings.custom.map(findCustomAgent),
   ]);
   return found.map((agent) => {
@@ -200,6 +203,24 @@ export async function resolveAgents(
     const runnable = state !== "off" && state !== "installing";
     return { status, command: runnable ? agent.command : null };
   });
+}
+
+export function agentsToCheck(
+  agents: readonly ResolvedAgent[],
+  catalog: readonly CatalogAgent[],
+  signedOutToo: boolean,
+): string[] {
+  const reporting = new Set(
+    catalog.filter((entry) => entry.reportsSignIn === true).map(({ id }) => id),
+  );
+  return agents
+    .filter(
+      ({ status, command }) =>
+        command !== null &&
+        (reporting.has(status.id) ||
+          (signedOutToo && status.state === "needs-sign-in")),
+    )
+    .map(({ status }) => status.id);
 }
 
 export async function installAdapter(

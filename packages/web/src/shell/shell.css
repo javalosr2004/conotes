@@ -156,6 +156,10 @@ html:has(.shell) {
   line-height: 1.45;
 }
 
+.notice-action {
+  margin-top: 8px;
+}
+
 @keyframes notice-in {
   from {
     opacity: 0;

@@ -57,7 +57,7 @@ export function changedSettings(
   settings: RuntimeSettingsFile,
   change: Exclude<
     RuntimeChange,
-    { kind: "agent.install" | "members" | "agents.check" }
+    { kind: "agent.install" | "agent.options" | "members" | "agents.check" }
   >,
 ): RuntimeSettingsFile {
   switch (change.kind) {
