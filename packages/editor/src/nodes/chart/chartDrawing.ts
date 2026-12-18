@@ -1,7 +1,7 @@
 import type { Renderer } from "../../renderers/drawing";
 import { createChart } from "./chartView";
 import type { ChartElement } from "./chartView";
-import { partialChartSpec } from "./partialChart";
+import { readPartialChart } from "./partialChart";
 
 export const chartRenderer: Renderer = {
   language: "chart",
@@ -12,13 +12,13 @@ export const chartRenderer: Renderer = {
     return {
       element,
       show(source, animate) {
-        const spec = partialChartSpec(source);
-        if (spec === null) return "This chart needs a type and some data.";
+        const reading = readPartialChart(source);
+        if ("problem" in reading) return reading.problem;
         if (chart === null) {
-          chart = createChart(doc, spec);
+          chart = createChart(doc, reading.chart);
           element.replaceChildren(chart.dom);
         } else {
-          chart.update(spec, animate);
+          chart.update(reading.chart, animate);
         }
         return null;
       },

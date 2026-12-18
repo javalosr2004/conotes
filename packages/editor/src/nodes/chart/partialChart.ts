@@ -1,5 +1,5 @@
-import type { ChartSpec } from "@conotes/protocol";
-import { chartSpecSchema } from "@conotes/protocol";
+import { readChart } from "./chartSpec";
+import type { ChartReading } from "./chartSpec";
 
 interface Cut {
   end: number;
@@ -31,23 +31,24 @@ function wholeValueCuts(text: string): Cut[] {
   return cuts;
 }
 
-function specFrom(json: string): ChartSpec | null {
+const triedCuts = 4;
+
+function parsed(json: string): { value: unknown } | null {
   try {
-    const parsed: unknown = JSON.parse(json);
-    if (typeof parsed !== "object" || parsed === null) return null;
-    const spec = chartSpecSchema.safeParse({ title: "", unit: "", ...parsed });
-    return spec.success ? spec.data : null;
+    const value: unknown = JSON.parse(json);
+    return { value };
   } catch {
     return null;
   }
 }
 
-export function partialChartSpec(text: string): ChartSpec | null {
-  const whole = specFrom(text);
-  if (whole !== null) return whole;
-  for (const cut of wholeValueCuts(text).toReversed()) {
-    const spec = specFrom(text.slice(0, cut.end) + cut.closers);
-    if (spec !== null) return spec;
+export function readPartialChart(text: string): ChartReading {
+  const whole = parsed(text);
+  if (whole !== null) return readChart(whole.value);
+  for (const cut of wholeValueCuts(text).slice(-triedCuts).toReversed()) {
+    const json = parsed(text.slice(0, cut.end) + cut.closers);
+    const reading = json === null ? null : readChart(json.value);
+    if (reading !== null && "chart" in reading) return reading;
   }
-  return null;
+  return { problem: "This chart's JSON isn't complete." };
 }

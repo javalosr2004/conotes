@@ -42,7 +42,7 @@ test("a streaming chart waits quietly for its first point, then draws each as it
   assert.equal(view.element.querySelector(".drawing-note:not([hidden])"), null);
   view.show(chart.slice(0, chart.indexOf("},") + 1), true);
   const figure = view.element.querySelector(".chart");
-  assert.equal(view.element.querySelectorAll(".chart-data dt").length, 1);
+  assert.equal(view.element.querySelectorAll(".chart-data tbody tr").length, 1);
   view.show(chart, false);
   assert.equal(view.element.querySelector(".chart"), figure);
   view.show("```chart\n{}\n```", false);
@@ -51,6 +51,6 @@ test("a streaming chart waits quietly for its first point, then draws each as it
       "",
     /needs/,
   );
-  assert.equal(view.element.querySelectorAll(".chart-data dt").length, 2);
+  assert.equal(view.element.querySelectorAll(".chart-data tbody tr").length, 2);
   view.destroy();
 });

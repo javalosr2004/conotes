@@ -1,4 +1,4 @@
-import type { ChartLayout, ChartPoint } from "./chartLayout";
+import type { ChartLayout, PathPoint } from "./chartLayout";
 
 const lerp = (from: number, to: number, k: number): number =>
   from + (to - from) * k;
@@ -6,70 +6,126 @@ const lerp = (from: number, to: number, k: number): number =>
 export const easeOut = (k: number): number => 1 - (1 - k) ** 4;
 
 function yIn(layout: ChartLayout, value: number): number {
-  const span = layout.high - layout.low || 1;
   return (
     layout.plotTop +
-    ((layout.high - value) / span) * (layout.plotBottom - layout.plotTop)
+    ((layout.high - value) / (layout.high - layout.low)) *
+      (layout.plotBottom - layout.plotTop)
   );
 }
 
-function entering(
-  from: ChartLayout,
-  to: ChartLayout,
-  point: ChartPoint,
-  line: boolean,
-): ChartPoint {
-  const last = from.points.at(-1);
-  if (line && last !== undefined) {
-    return { ...point, x: last.x, y: last.y, shown: 0 };
-  }
-  return {
-    ...point,
-    shown: 0,
-    y: to.baselineY,
-    barY: to.baselineY,
-    barHeight: 0,
-  };
+interface Keyed {
+  key: string;
 }
 
-function lerpPoint(from: ChartPoint, to: ChartPoint, k: number): ChartPoint {
-  return {
-    ...to,
-    x: lerp(from.x, to.x, k),
-    y: lerp(from.y, to.y, k),
-    barX: lerp(from.barX, to.barX, k),
-    barY: lerp(from.barY, to.barY, k),
-    barWidth: lerp(from.barWidth, to.barWidth, k),
-    barHeight: lerp(from.barHeight, to.barHeight, k),
-    shown: lerp(from.shown, to.shown, k),
-  };
+function glide<T extends Keyed>(
+  from: readonly T[],
+  to: readonly T[],
+  enter: (item: T, index: number) => T,
+  mix: (from: T, to: T) => T,
+): T[] {
+  const before = new Map(from.map((item) => [item.key, item]));
+  return to.map((item, index) =>
+    mix(before.get(item.key) ?? enter(item, index), item),
+  );
 }
 
 export function tweenLayout(
   from: ChartLayout,
   to: ChartLayout,
   k: number,
-  line: boolean,
 ): ChartLayout {
+  const points = (old: readonly PathPoint[], next: readonly PathPoint[]) => {
+    const last = old.at(-1);
+    return glide(
+      old,
+      next,
+      (point) =>
+        last === undefined
+          ? { ...point, y: to.baselineY, base: to.baselineY }
+          : { ...last, key: point.key },
+      (a, b) => ({
+        key: b.key,
+        x: lerp(a.x, b.x, k),
+        y: lerp(a.y, b.y, k),
+        base: lerp(a.base, b.base, k),
+      }),
+    );
+  };
   return {
     ...to,
     low: lerp(from.low, to.low, k),
     high: lerp(from.high, to.high, k),
     height: lerp(from.height, to.height, k),
-    plotTop: lerp(from.plotTop, to.plotTop, k),
-    plotBottom: lerp(from.plotBottom, to.plotBottom, k),
     baselineY: lerp(from.baselineY, to.baselineY, k),
     labelY: lerp(from.labelY, to.labelY, k),
     ticks: to.ticks.map((tick) => ({
       ...tick,
       y: lerp(yIn(from, tick.value), tick.y, k),
     })),
-    points: to.points.map((point, index) =>
-      lerpPoint(
-        from.points[index] ?? entering(from, to, point, line),
-        point,
-        k,
+    xTicks: glide(
+      from.xTicks,
+      to.xTicks,
+      (tick) => ({ ...tick, opacity: 0 }),
+      (a, b) => ({
+        ...b,
+        x: lerp(a.x, b.x, k),
+        opacity: lerp(a.opacity, b.opacity, k),
+      }),
+    ),
+    bars: glide(
+      from.bars,
+      to.bars,
+      (bar) => ({ ...bar, y: to.baselineY, h: 0 }),
+      (a, b) => ({
+        ...b,
+        x: lerp(a.x, b.x, k),
+        y: lerp(a.y, b.y, k),
+        w: lerp(a.w, b.w, k),
+        h: lerp(a.h, b.h, k),
+      }),
+    ),
+    dots: glide(
+      from.dots,
+      to.dots,
+      (dot) => {
+        const last = from.paths
+          .find((path) => path.key === dot.series)
+          ?.points.at(-1);
+        return last === undefined
+          ? { ...dot, y: to.baselineY }
+          : { ...dot, x: last.x, y: last.y };
+      },
+      (a, b) => ({ ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) }),
+    ),
+    paths: to.paths.map((path) => ({
+      ...path,
+      points: points(
+        from.paths.find((old) => old.key === path.key)?.points ?? [],
+        path.points,
       ),
+    })),
+    rules: glide(
+      from.rules,
+      to.rules,
+      (rule) => rule,
+      (a, b) => ({
+        ...b,
+        x1: lerp(a.x1, b.x1, k),
+        y1: lerp(a.y1, b.y1, k),
+        x2: lerp(a.x2, b.x2, k),
+        y2: lerp(a.y2, b.y2, k),
+      }),
+    ),
+    labels: glide(
+      from.labels,
+      to.labels,
+      (label) => ({ ...label, opacity: 0 }),
+      (a, b) => ({
+        ...b,
+        x: lerp(a.x, b.x, k),
+        y: lerp(a.y, b.y, k),
+        opacity: lerp(a.opacity, b.opacity, k),
+      }),
     ),
   };
 }

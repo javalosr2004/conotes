@@ -16,7 +16,110 @@
   font: 500 14px/1.4 var(--sans);
 }
 
+.chart {
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
+}
+
+.chart .slot-1 {
+  --slot: var(--series-1);
+}
+
+.chart .slot-2 {
+  --slot: var(--series-2);
+}
+
+.chart .slot-3 {
+  --slot: var(--series-3);
+}
+
+.chart .slot-4 {
+  --slot: var(--series-4);
+}
+
+.chart .slot-5 {
+  --slot: var(--series-5);
+}
+
+.chart .slot-6 {
+  --slot: var(--series-6);
+}
+
+.chart .slot-7 {
+  --slot: var(--series-7);
+}
+
+.chart .slot-8 {
+  --slot: var(--series-8);
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 10px;
+  color: var(--soft);
+  font: 12.5px/1.5 var(--sans);
+}
+
+.chart-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border-radius: 3px;
+  background: var(--slot);
+}
+
+.chart-axis-title {
+  color: var(--muted);
+  font: 11.5px/1.5 var(--sans);
+}
+
+.chart-axis-title.is-x {
+  text-align: center;
+}
+
+.chart :is(figcaption, .chart-legend, .chart-axis-title)[hidden] {
+  display: none;
+}
+
+.chart-guide {
+  position: absolute;
+  width: 1px;
+  background: var(--edge);
+  pointer-events: none;
+}
+
+.chart-tip {
+  position: absolute;
+  top: 8px;
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--shell);
+  color: var(--soft);
+  font: 12.5px/1.5 var(--sans);
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.chart-tip strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
 .chart-canvas {
+  position: relative;
   min-width: 0;
   contain: inline-size;
 }
@@ -38,21 +141,34 @@
 }
 
 .chart-bar {
-  fill: #8daed0;
+  fill: var(--slot);
+  stroke: var(--paper);
+  stroke-width: 1;
+}
+
+.chart-area {
+  fill: var(--slot);
+  opacity: 0.22;
 }
 
 .chart-line {
   fill: none;
-  stroke: #91b8de;
+  stroke: var(--slot);
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 
 .chart-dot {
-  fill: var(--paper);
-  stroke: #91b8de;
+  fill: var(--slot);
+  stroke: var(--paper);
   stroke-width: 2;
+}
+
+.chart-rule {
+  stroke: var(--slot, var(--soft));
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
 }
 
 .chart-axis {
@@ -87,27 +203,32 @@
   color: var(--ink);
 }
 
-.chart-data dl {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+.conotes-prose .chart-data table,
+.chart-data table {
+  width: 100%;
   margin: 4px 0 6px;
-}
-
-.chart-data :is(dt, dd) {
-  min-width: 0;
-  margin: 0;
-  padding: 5px 0;
-  border-top: 1px solid var(--line);
-}
-
-.chart-data dd {
-  text-align: right;
+  border-collapse: collapse;
+  font: inherit;
   font-variant-numeric: tabular-nums;
 }
 
-.chart-empty {
+.chart-data :is(th, td) {
+  padding: 5px 0 5px 12px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  font-weight: 400;
+  text-align: right;
+}
+
+.chart-data :is(th, td):first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.chart-data thead th {
+  border-top: 0;
   color: var(--muted);
-  font-size: 13px;
 }
 
 @media (max-width: 600px) {

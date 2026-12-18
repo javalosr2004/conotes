@@ -14,7 +14,6 @@ export {
   workspaceIdSchema,
   workspacePathSchema,
 } from "./ids";
-export { chartSpecSchema, type ChartSpec } from "./blocks/chartSpec";
 export { workspaceFileSchema, type WorkspaceFile } from "./files/workspaceFile";
 export { orderFileSchema, type OrderFile } from "./files/orderFile";
 export { writtenFileSchema, type WrittenFile } from "./files/writtenFile";

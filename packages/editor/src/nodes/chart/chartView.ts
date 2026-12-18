@@ -1,163 +1,17 @@
-import type { ChartSpec } from "@conotes/protocol";
-import { formatValue, layoutChart } from "./chartLayout";
+import { addHover, swatch } from "./chartHover";
+import { layoutChart } from "./chartLayout";
 import type { ChartLayout } from "./chartLayout";
+import { drawChart } from "./chartMarks";
+import { readingsOf } from "./chartReadings";
+import type { Readings } from "./chartReadings";
+import { colorSlot } from "./chartSpec";
+import type { Chart } from "./chartSpec";
 import { easeOut, tweenLayout } from "./chartTween";
-
-const svgNamespace = "http://www.w3.org/2000/svg";
 
 export interface ChartElement {
   dom: HTMLElement;
-  update(spec: ChartSpec, glide: boolean): void;
+  update(chart: Chart, glide: boolean): void;
   destroy(): void;
-}
-
-function svgElement(
-  doc: Document,
-  tag: string,
-  attrs: Record<string, string | number>,
-): SVGElement {
-  const element = doc.createElementNS(svgNamespace, tag);
-  for (const [name, value] of Object.entries(attrs)) {
-    element.setAttribute(name, String(value));
-  }
-  return element;
-}
-
-function svgText(
-  doc: Document,
-  text: string,
-  attrs: Record<string, string | number>,
-): SVGElement {
-  const element = svgElement(doc, "text", attrs);
-  element.textContent = text;
-  return element;
-}
-
-function drawMarks(
-  doc: Document,
-  svg: SVGElement,
-  spec: ChartSpec,
-  layout: ChartLayout,
-): void {
-  if (spec.type === "line") {
-    const path = layout.points
-      .map((point, index) => `${index === 0 ? "M" : "L"}${point.x},${point.y}`)
-      .join(" ");
-    svg.append(svgElement(doc, "path", { class: "chart-line", d: path }));
-    for (const point of layout.points) {
-      svg.append(
-        svgElement(doc, "circle", {
-          class: "chart-dot",
-          cx: point.x,
-          cy: point.y,
-          r: 3.5,
-        }),
-      );
-    }
-    return;
-  }
-  for (const point of layout.points) {
-    svg.append(
-      svgElement(doc, "rect", {
-        class: "chart-bar",
-        x: point.barX,
-        y: point.barY,
-        width: point.barWidth,
-        height: Math.max(1, point.barHeight),
-        rx: 3,
-      }),
-    );
-  }
-}
-
-function drawAxis(doc: Document, svg: SVGElement, layout: ChartLayout): void {
-  for (const tick of layout.ticks) {
-    svg.append(
-      svgElement(doc, "line", {
-        class: tick.label === "0" ? "chart-zero" : "chart-grid",
-        x1: layout.plotLeft,
-        x2: layout.width,
-        y1: tick.y,
-        y2: tick.y,
-      }),
-      svgText(doc, tick.label, {
-        class: "chart-axis",
-        x: layout.plotLeft - 8,
-        y: tick.y + 4,
-        "text-anchor": "end",
-      }),
-    );
-  }
-}
-
-function drawLabels(
-  doc: Document,
-  svg: SVGElement,
-  spec: ChartSpec,
-  layout: ChartLayout,
-): void {
-  for (const point of layout.points) {
-    const faded = point.shown < 1 ? { opacity: point.shown ** 3 } : {};
-    if (layout.showValues) {
-      const below = spec.type === "bar" && point.y > layout.baselineY;
-      svg.append(
-        svgText(doc, point.value, {
-          class: "chart-value",
-          x: point.x,
-          y: below ? point.y + 15 : point.y - 7,
-          "text-anchor": "middle",
-          ...faded,
-        }),
-      );
-    }
-    point.lines.forEach((line, lineIndex) => {
-      svg.append(
-        svgText(doc, line, {
-          class: "chart-axis",
-          x: point.x,
-          y: layout.labelY + lineIndex * 14,
-          "text-anchor": "middle",
-          ...faded,
-        }),
-      );
-    });
-  }
-}
-
-function drawSvg(
-  doc: Document,
-  spec: ChartSpec,
-  layout: ChartLayout,
-): SVGElement {
-  const svg = svgElement(doc, "svg", {
-    class: "chart-svg",
-    viewBox: `0 0 ${layout.width} ${layout.height}`,
-    width: layout.width,
-    height: layout.height,
-    role: "img",
-    "aria-label": spec.title === "" ? "Chart" : spec.title,
-  });
-  drawAxis(doc, svg, layout);
-  drawMarks(doc, svg, spec, layout);
-  drawLabels(doc, svg, spec, layout);
-  return svg;
-}
-
-function dataList(doc: Document, spec: ChartSpec): HTMLDetailsElement {
-  const details = doc.createElement("details");
-  details.className = "chart-data";
-  const summary = doc.createElement("summary");
-  summary.textContent = "View data";
-  const list = doc.createElement("dl");
-  for (const point of spec.data) {
-    const term = doc.createElement("dt");
-    term.textContent = point.label;
-    const value = doc.createElement("dd");
-    value.textContent = formatValue(point.value, spec.unit);
-    list.append(term, value);
-  }
-  details.append(summary, list);
-  return details;
 }
 
 const glideMs = 450;
@@ -169,45 +23,104 @@ function prefersStill(doc: Document): boolean {
   );
 }
 
-export function createChart(
+function textElement(doc: Document, tag: string, text: string): HTMLElement {
+  const element = doc.createElement(tag);
+  element.textContent = text;
+  return element;
+}
+
+function dataTable(
   doc: Document,
-  initialSpec: ChartSpec,
-): ChartElement {
+  chart: Chart,
+  readings: Readings,
+): HTMLElement {
+  const table = doc.createElement("table");
+  const head = doc.createElement("tr");
+  const body = doc.createElement("tbody");
+  for (const name of [
+    chart.xTitle,
+    ...readings.columns.map((column) => column.name),
+  ]) {
+    head.append(textElement(doc, "th", name));
+  }
+  for (const row of readings.rows) {
+    const line = doc.createElement("tr");
+    line.append(textElement(doc, "th", row.label));
+    for (const value of row.values) {
+      line.append(textElement(doc, "td", value ?? ""));
+    }
+    body.append(line);
+  }
+  const top = doc.createElement("thead");
+  top.append(head);
+  table.append(top, body);
+  return table;
+}
+
+export function createChart(doc: Document, first: Chart): ChartElement {
   const figure = doc.createElement("figure");
   figure.className = "chart";
   const caption = doc.createElement("figcaption");
+  const legend = doc.createElement("div");
+  legend.className = "chart-legend";
+  const yTitle = doc.createElement("div");
+  const xTitle = doc.createElement("div");
+  yTitle.className = "chart-axis-title";
+  xTitle.className = "chart-axis-title is-x";
   const canvas = doc.createElement("div");
   canvas.className = "chart-canvas";
-  const data = doc.createElement("div");
-  figure.append(caption, canvas, data);
+  const data = doc.createElement("details");
+  data.className = "chart-data";
+  data.append(textElement(doc, "summary", "View data"));
+  figure.append(caption, legend, yTitle, canvas, xTitle, data);
   const window = doc.defaultView;
-  let spec = initialSpec;
+  let chart = first;
+  let readings = readingsOf(chart);
   let width = 0;
   let shown: ChartLayout | null = null;
+  let drawn: SVGElement | null = null;
   let frame = 0;
+  const hover = addHover(canvas, () => ({ layout: shown, readings }));
   const draw = (layout: ChartLayout): void => {
+    const svg = drawChart(doc, layout, chart.title);
+    if (drawn === null) canvas.prepend(svg);
+    else drawn.replaceWith(svg);
+    drawn = svg;
     shown = layout;
-    canvas.replaceChildren(drawSvg(doc, spec, layout));
+  };
+  const describe = (): void => {
+    for (const [element, text] of [
+      [caption, chart.title],
+      [yTitle, chart.yTitle],
+      [xTitle, chart.xTitle],
+    ] as const) {
+      element.textContent = text;
+      element.hidden = text === "";
+    }
+    legend.hidden = chart.names.length < 2;
+    legend.replaceChildren(
+      ...chart.names.map((name) => {
+        const item = textElement(doc, "span", name);
+        item.prepend(swatch(doc, colorSlot(chart, name)));
+        return item;
+      }),
+    );
+    data.querySelector("table")?.remove();
+    data.append(dataTable(doc, chart, readings));
   };
   const render = (glide: boolean): void => {
-    caption.textContent = spec.title;
-    caption.hidden = spec.title === "";
-    const open = data.querySelector("details")?.open ?? false;
-    const list = dataList(doc, spec);
-    list.open = open;
-    data.replaceChildren(list);
-    const target = layoutChart(spec, width || 640);
+    const target = layoutChart(chart, width || 640);
     window?.cancelAnimationFrame(frame);
+    hover.clear();
     const from = shown;
     if (!glide || from === null || window === null || prefersStill(doc)) {
       draw(target);
       return;
     }
     const start = window.performance.now();
-    const line = spec.type === "line";
     const step = (now: number): void => {
-      const k = Math.min(1, (now - start) / glideMs);
-      draw(tweenLayout(from, target, easeOut(k), line));
+      const k = Math.min(1, Math.max(0, (now - start) / glideMs));
+      draw(k === 1 ? target : tweenLayout(from, target, easeOut(k)));
       if (k < 1) frame = window.requestAnimationFrame(step);
     };
     frame = window.requestAnimationFrame(step);
@@ -223,11 +136,14 @@ export function createChart(
           }
         });
   observer?.observe(canvas);
+  describe();
   render(false);
   return {
     dom: figure,
-    update(nextSpec, glide) {
-      spec = nextSpec;
+    update(next, glide) {
+      chart = next;
+      readings = readingsOf(chart);
+      describe();
       render(glide);
     },
     destroy() {

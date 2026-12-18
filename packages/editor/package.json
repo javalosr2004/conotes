@@ -26,7 +26,8 @@
     "prosemirror-state": "1.4.4",
     "prosemirror-tables": "1.8.5",
     "prosemirror-transform": "1.12.8",
-    "prosemirror-view": "1.44.2"
+    "prosemirror-view": "1.44.2",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@fontsource/inter": "5.3.1",
