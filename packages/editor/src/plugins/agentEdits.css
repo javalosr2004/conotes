@@ -13,7 +13,7 @@
   left: -14px;
   width: 2px;
   border-radius: 1px;
-  background: var(--caret-color, var(--agent, #f97316));
+  background: var(--caret-color, var(--agent));
   content: "";
   opacity: 0.6;
   animation: agent-preview-pulse var(--pulse-time, 1.6s) ease-in-out infinite;
@@ -29,7 +29,7 @@
   height: 1.05em;
   margin-left: 2px;
   vertical-align: text-bottom;
-  background: var(--caret-color, var(--agent, #f97316));
+  background: var(--caret-color, var(--agent));
   content: "";
 }
 
@@ -43,7 +43,7 @@
 
 .reveal-caret {
   margin-inline: -1px;
-  border-left: 2px solid var(--caret-color, var(--agent, #f97316));
+  border-left: 2px solid var(--caret-color, var(--agent));
 }
 
 @keyframes agent-preview-pulse {

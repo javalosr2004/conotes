@@ -1,8 +1,11 @@
-import { parseMarkdown, schema } from "@conotes/core";
-import type { CommentAnchor, StepJson } from "@conotes/protocol";
+import type { EditorHandle } from "./editorHandle";
+export type { EditorHandle } from "./editorHandle";
+import type { Renderers } from "./renderers/renderers";
+import { languageWord } from "./renderers/renderers";
+import { parseMarkdown, schema, writeMarkdown } from "@conotes/core";
 import { dropCursor } from "prosemirror-dropcursor";
 import { gapCursor } from "prosemirror-gapcursor";
-import { history } from "prosemirror-history";
+import { history, closeHistory } from "prosemirror-history";
 import { Slice } from "prosemirror-model";
 import { EditorState, Selection } from "prosemirror-state";
 import type { Plugin, Transaction } from "prosemirror-state";
@@ -10,7 +13,6 @@ import { Mapping } from "prosemirror-transform";
 import { EditorView } from "prosemirror-view";
 import { getVersion, sendableSteps } from "prosemirror-collab";
 import { createAgentEdits } from "./agentEdits";
-import type { PreviewStart, StepOrigin } from "./agentEdits";
 import {
   applySteps,
   collabPlugin,
@@ -32,16 +34,17 @@ import type {
 import { setLink } from "./commands/marks";
 import { markdownInputRules } from "./input/inputRules";
 import { editorKeymaps } from "./input/keymap";
-import { createMarkViews, createNodeViews } from "./nodes/nodeViews";
+import {
+  createMarkViews,
+  createNodeViews,
+  type FileLinks,
+} from "./nodes/nodeViews";
 import { noRemoteImages } from "./nodes/image/remoteImage";
-import type { RemoteImages } from "./nodes/image/remoteImage";
 import { drawnBlockEditing } from "./nodes/codeBlock/drawnBlockView";
 import { cardSlotPlugin, setCardSlot } from "./plugins/cardSlot";
-import type { CardSlot } from "./plugins/cardSlot";
 import { authorTableEditing } from "./nodes/table/tableEditing";
 import { tableCaretPlugin } from "./nodes/table/tableView";
 import { blockSelectionPlugin, blocksInBox } from "./plugins/blockSelection";
-import type { Box } from "./plugins/blockSelection";
 import { togglePlugin } from "./nodes/toggle/toggle";
 import { arrivalPlugin } from "./plugins/arrival";
 import { blockIdsPlugin } from "./plugins/blockIds";
@@ -52,7 +55,6 @@ import {
   setHighlight,
   setHighlights,
 } from "./plugins/commentHighlights";
-import type { HighlightRange } from "./plugins/commentHighlights";
 import { pageFollower } from "./plugins/following";
 import { placeholderPlugin } from "./plugins/placeholder";
 import {
@@ -67,7 +69,6 @@ import { previewPlugin } from "./plugins/preview";
 import { revealPlugin } from "./plugins/reveal";
 import { selectionAnchor } from "./plugins/selectionAnchor";
 import { highlightRect, selectionRect } from "./view/rects";
-import type { Rect } from "./view/rects";
 import { pastedMentionsPlugin } from "./plugins/pastedMentions";
 import { pendingMentionsPlugin, waitToSend } from "./plugins/pendingMentions";
 import {
@@ -82,7 +83,10 @@ import { clipboardSerializer } from "./schema/domSpecs";
 import { domParser } from "./schema/domParser";
 import { createTitleField } from "./title/titleField";
 
-export interface EditorOptions {
+export interface EditorOptions extends Partial<Omit<FileLinks, "openLink">> {
+  renderers?: Renderers;
+  onEdit?: () => void;
+  onSelection?: () => void;
   doc: unknown;
   version: number;
   clientId: string;
@@ -95,52 +99,7 @@ export interface EditorOptions {
   onKeyDown?: (event: KeyboardEvent) => boolean;
   onThreadClick?: (threadId: string) => void;
   onSendMention?: (mentionId: string) => void;
-  watchFileUrl?: (href: string, show: (url: string) => void) => () => void;
-  watchPageIcon?: (
-    href: string,
-    show: (icon: string | null) => void,
-  ) => () => void;
-  remoteImages?: RemoteImages;
   readOnly?: boolean;
-}
-
-export interface EditorHandle {
-  receiveSteps(
-    steps: readonly StepJson[],
-    clientId: string,
-    origin?: StepOrigin,
-  ): void;
-  resendSteps(): void;
-  version(): number;
-  hasPending(): boolean;
-  rebase(doc: unknown, version: number): void;
-  setPeers(peers: readonly Peer[]): void;
-  setThreads(ranges: readonly HighlightRange[]): void;
-  setThread(id: string, range: HighlightRange | null): void;
-  setActiveThread(threadId: string | null): void;
-  selectionAnchor(): CommentAnchor | null;
-  startComment(): CommentAnchor | null;
-  endComment(): void;
-  threadRect(threadId: string): Rect | null;
-  showCardIn(slot: CardSlot | null): void;
-  startPreview(preview: PreviewStart): void;
-  previewText(editId: string, delta: string): void;
-  endPreview(editId: string): void;
-  setTitle(title: string): void;
-  focusTitle(): void;
-  follow(clientId: string | null): void;
-  run(command: EditorCommand): boolean;
-  can(command: EditorCommand): boolean;
-  chooseSlash(command: EditorCommand): boolean;
-  chooseMention(label: string, href: string): boolean;
-  setLink(href: string | null): boolean;
-  insertImage(src: string, alt: string): boolean;
-  selectionRect(): Rect | null;
-  blockElement(id: string): HTMLElement | null;
-  scrollToBlock(id: string): void;
-  focus(): void;
-  selectBlocksIn(box: Box): void;
-  destroy(): void;
 }
 
 export function editorPlugins(
@@ -148,6 +107,7 @@ export function editorPlugins(
   clientId: string,
   onThreadClick: (threadId: string) => void = () => undefined,
   onSendMention: (mentionId: string) => void = () => undefined,
+  renderers?: Renderers,
 ): Plugin[] {
   return [
     slashPlugin,
@@ -158,7 +118,7 @@ export function editorPlugins(
     ...editorKeymaps(),
     history(),
     collabPlugin(version, clientId),
-    dropCursor({ color: "#767676", width: 2 }),
+    dropCursor({ color: "var(--edge)", width: 2 }),
     authorTableEditing(),
     gapCursor(),
     blockIdsPlugin,
@@ -166,7 +126,7 @@ export function editorPlugins(
     placeholderPlugin,
     presencePlugin(clientId),
     togglePlugin,
-    drawnBlockEditing,
+    drawnBlockEditing(renderers?.find),
     tableCaretPlugin,
     blockSelectionPlugin,
     commentHighlightsPlugin(onThreadClick),
@@ -188,6 +148,7 @@ export function createEditor(
   const root = doc.createElement("div");
   root.className = "conotes-editor";
   const links = {
+    mountApp: options.mountApp,
     watchFileUrl:
       options.watchFileUrl ??
       ((href: string, show: (url: string) => void) => {
@@ -259,6 +220,7 @@ export function createEditor(
             options.clientId,
             threadClick,
             sendMention,
+            options.renderers,
           ),
           cardSlotPlugin,
         ],
@@ -277,7 +239,7 @@ export function createEditor(
             "aria-label": "Page content",
             tabindex: "0",
           },
-      nodeViews: createNodeViews(links),
+      nodeViews: createNodeViews(links, options.renderers?.find),
       markViews: createMarkViews(),
       clipboardSerializer,
       clipboardParser: domParser,
@@ -305,13 +267,27 @@ export function createEditor(
         return true;
       },
       dispatchTransaction(tr) {
+        const previous = view.state.selection;
         view.updateState(view.state.apply(tr));
         outbox.flush(view.state);
         publish(tr);
+        if (tr.docChanged) options.onEdit?.();
+        if (!view.state.selection.eq(previous)) options.onSelection?.();
         keepFollowing();
       },
     },
   );
+  const stop = options.renderers?.subscribe((languages) => {
+    const used = new Set<string>();
+    view.state.doc.descendants((node) => {
+      if (node.type.name === "code_block")
+        used.add(languageWord(String(node.attrs.language ?? "")));
+    });
+    if (!languages.some((language) => used.has(language))) return;
+    view.setProps({
+      nodeViews: createNodeViews(links, options.renderers?.find),
+    });
+  });
   publish(null);
   const agentEdits = createAgentEdits(view);
 
@@ -349,7 +325,13 @@ export function createEditor(
         doc: target,
         selection: Selection.near(target.resolve(head)),
         plugins: [
-          ...editorPlugins(version, options.clientId, threadClick, sendMention),
+          ...editorPlugins(
+            version,
+            options.clientId,
+            threadClick,
+            sendMention,
+            options.renderers,
+          ),
           cardSlotPlugin,
         ],
       });
@@ -427,6 +409,23 @@ export function createEditor(
     can(command) {
       return editorCommands[command](view.state);
     },
+    markdown: () => writeMarkdown(null, view.state.doc),
+    selectedText() {
+      const { doc, selection } = view.state;
+      return doc.textBetween(selection.from, selection.to, "\n");
+    },
+    insertMarkdown(text) {
+      if (!editable) return false;
+      const parsed = parseMarkdown(text).doc;
+      const slice =
+        parsed.childCount === 1 && parsed.firstChild?.type.name === "paragraph"
+          ? Slice.maxOpen(parsed.content)
+          : new Slice(parsed.content, 0, 0);
+      view.dispatch(closeHistory(view.state.tr.replaceSelection(slice)));
+      view.dispatch(closeHistory(view.state.tr));
+      view.focus();
+      return true;
+    },
     chooseSlash(command) {
       const trigger = slashTrigger(view.state);
       if (trigger !== null) {
@@ -434,7 +433,7 @@ export function createEditor(
           closeSlash(view.state.tr.delete(trigger.from, trigger.to)),
         );
       }
-      const done = run(command);
+      const done = command === undefined || run(command);
       view.focus();
       return done;
     },
@@ -490,6 +489,7 @@ export function createEditor(
       view.focus();
     },
     destroy() {
+      stop?.();
       agentEdits.forget();
       follower.destroy();
       view.destroy();

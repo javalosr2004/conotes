@@ -49,6 +49,22 @@ function hasStateSegment(rel: string): boolean {
     .some((part) => part.normalize("NFC").toLowerCase() === stateFolderName);
 }
 
+async function inTeamData(root: string, path: string): Promise<boolean> {
+  let dir = dirname(path);
+  for (;;) {
+    const found = await Promise.all(
+      ["conotes.db", "workspaces"].map((name) =>
+        lstat(join(dir, name)).catch(() => null),
+      ),
+    );
+    if (found[0]?.isFile() && found[1]?.isDirectory()) return true;
+    if (dir === root) return false;
+    const parent = dirname(dir);
+    if (parent === dir || within(root, parent) === null) return false;
+    dir = parent;
+  }
+}
+
 export async function rootOf(
   roots: Roots,
   path: string,
@@ -64,7 +80,12 @@ export async function rootOf(
     if (realRoot === null || rel === null) continue;
     const place = index > 0;
     if (!place && rel === "") continue;
-    if (place && (within(conotes, real) !== null || hasStateSegment(rel))) {
+    if (
+      place &&
+      (within(conotes, real) !== null ||
+        hasStateSegment(rel) ||
+        (await inTeamData(realRoot, real)))
+    ) {
       continue;
     }
     return { root, place, rel: rel.split(sep).join("/"), real, realRoot };

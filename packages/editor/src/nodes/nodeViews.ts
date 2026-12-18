@@ -18,6 +18,8 @@ import { taskItemNodeView } from "./taskItem/taskItemView";
 import { toggleNodeView, toggleSummaryNodeView } from "./toggle/toggleView";
 
 export interface FileLinks {
+  mountApp?:
+    ((frame: HTMLIFrameElement, url: string) => () => void) | undefined;
   watchFileUrl(href: string, show: (url: string) => void): () => void;
   openLink(href: string): void;
   watchPageIcon(href: string, show: (icon: string | null) => void): () => void;
@@ -39,6 +41,7 @@ export function renderSpec(
 
 export function createNodeViews(
   links: FileLinks,
+  find = rendererFor,
 ): Record<string, NodeViewConstructor> {
   const views: Record<string, NodeViewConstructor> = {};
   for (const [name, toDOM] of Object.entries(nodeDOM)) {
@@ -53,10 +56,10 @@ export function createNodeViews(
     page_chip: (node, view) => pageChipNodeView(node, view, links),
     image: (node, view) => imageNodeView(node, view, links),
     code_block: (node, view, getPos) => {
-      const renderer = rendererFor(stringAttr(node.attrs, "language"));
+      const renderer = find(stringAttr(node.attrs, "language"));
       return renderer === null
-        ? codeBlockNodeView(node, view, getPos)
-        : drawnBlockView(renderer, node, view, getPos);
+        ? codeBlockNodeView(node, view, getPos, find)
+        : drawnBlockView(renderer, node, view, getPos, find);
     },
     list_item: taskItemNodeView,
     toggle: toggleNodeView,

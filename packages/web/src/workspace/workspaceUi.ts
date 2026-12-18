@@ -1,5 +1,7 @@
 import type { ServerUpdate } from "@conotes/protocol";
 export type Dialog =
+  | { kind: "plugins" }
+  | { kind: "theme" }
   | { kind: "find" }
   | { kind: "history"; pageId: string }
   | { kind: "move"; path: string }
@@ -19,6 +21,7 @@ export interface Notice {
 
 export interface WorkspaceUi {
   notices: readonly Notice[];
+  externalLink: string | null;
   dialog: Dialog | null;
   renaming: string | null;
   expanded: ReadonlySet<string>;
@@ -27,6 +30,7 @@ export interface WorkspaceUi {
 
 export const initialUi: WorkspaceUi = {
   notices: [],
+  externalLink: null,
   dialog: null,
   renaming: null,
   expanded: new Set(),

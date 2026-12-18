@@ -21,11 +21,17 @@
     "node": ">=24.22"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./plugin": {
+      "types": "./dist/plugin.d.ts"
+    }
   },
   "publishConfig": {
     "registry": "https://registry.npmjs.org/",
     "exports": {
+      "./plugin": {
+        "types": "./dist/plugin.d.ts"
+      },
       "./package.json": "./package.json"
     }
   },

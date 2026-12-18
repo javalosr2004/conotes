@@ -1,3 +1,4 @@
+import { ThemeDialog } from "../theme/ThemeDialog";
 import type { ReactElement } from "react";
 import { FileViewer } from "../files/FileViewer";
 import { QuickFind } from "../find/QuickFind";
@@ -18,6 +19,10 @@ export function Dialogs(): ReactElement | null {
   const sessions = useStore(workspace.pages.sessions, (all) => all);
   if (dialog === null) return null;
   switch (dialog.kind) {
+    case "plugins":
+      return null;
+    case "theme":
+      return <ThemeDialog />;
     case "find":
       return <QuickFind />;
     case "history": {

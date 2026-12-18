@@ -1,5 +1,5 @@
 .conotes-prose .callout {
-  --callout-color: #5b82a6;
+  --callout-color: var(--note);
   margin: 1.25em 0;
   padding: 10px 16px 12px 14px;
   border-left: 2px solid var(--callout-color);
@@ -8,19 +8,19 @@
 }
 
 .conotes-prose .callout[data-callout="tip"] {
-  --callout-color: #5d8f72;
+  --callout-color: var(--tip);
 }
 
 .conotes-prose .callout[data-callout="important"] {
-  --callout-color: #8d6b94;
+  --callout-color: var(--important);
 }
 
 .conotes-prose .callout[data-callout="warning"] {
-  --callout-color: #a8844c;
+  --callout-color: var(--warning);
 }
 
 .conotes-prose .callout[data-callout="caution"] {
-  --callout-color: #a6685b;
+  --callout-color: var(--caution);
 }
 
 .callout-label {

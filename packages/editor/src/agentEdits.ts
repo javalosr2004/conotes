@@ -41,7 +41,7 @@ export interface AgentEdits {
   forget(): void;
 }
 
-const agentColor = "#f97316";
+const agentColor = "var(--agent)";
 
 function previewElement(
   doc: Document,

@@ -1,0 +1,10 @@
+{
+  "id": "links",
+  "name": "Links",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "CoNotes",
+  "description": "Lists links on the active page and inserts links to other pages.",
+  "main": "main.js",
+  "styles": "styles.css"
+}

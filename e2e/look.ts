@@ -22,7 +22,7 @@ import { openContextPage, teamLooks } from "./support/teamLooks";
 import { now } from "./support/times";
 
 const usage =
-  "Usage: pnpm look <path> [--width <number>]... [--state <state>] [--fixture <name>]";
+  "Usage: pnpm look <path> [--width <number>]... [--state <state>] [--fixture <name>] [--theme light]";
 
 async function selectFirstWords(page: Page): Promise<void> {
   const paragraph = page
@@ -174,6 +174,7 @@ function readArgs(args: string[]): {
   widths: number[];
   stateName: string | null;
   fixture: string;
+  theme: string;
 } {
   const { positionals, values } = parseArgs({
     args: args.filter((arg) => arg !== "--"),
@@ -181,6 +182,7 @@ function readArgs(args: string[]): {
     options: {
       width: { type: "string", multiple: true },
       state: { type: "string" },
+      theme: { type: "string", default: "dark" },
       fixture: { type: "string", default: "notebook" },
     },
   });
@@ -200,7 +202,13 @@ function readArgs(args: string[]): {
   if (stateName !== null && !known.includes(stateName)) {
     throw new Error(`${usage}\nKnown states: ${known.join(", ")}`);
   }
-  return { path, widths, stateName, fixture: values.fixture };
+  return {
+    path,
+    widths,
+    stateName,
+    fixture: values.fixture,
+    theme: values.theme,
+  };
 }
 
 async function capture(
@@ -252,7 +260,7 @@ async function lookAtTeam(
 }
 
 async function look(args: string[]): Promise<void> {
-  const { path, widths, stateName, fixture } = readArgs(args);
+  const { path, widths, stateName, fixture, theme } = readArgs(args);
   const folder = newRunFolder("look");
   const browser = await chromium.launch();
   try {
@@ -283,6 +291,13 @@ async function look(args: string[]): Promise<void> {
         locale: "en-US",
         timezoneId: "UTC",
       });
+      await context.addInitScript((choice) => {
+        if (window.top !== window) return;
+        localStorage.setItem(
+          "conotes.theme",
+          JSON.stringify({ choice, custom: null }),
+        );
+      }, theme);
       const page = await context.newPage();
       await page.goto(app.url);
       page.on("console", (message) => {

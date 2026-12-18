@@ -1,7 +1,8 @@
-import { createPreview, embeddedUrl, rendererFor } from "@conotes/editor";
+import { createPreview } from "@conotes/editor";
 import type { Preview } from "@conotes/editor";
 import { useLayoutEffect, useRef } from "react";
 import type { ReactElement } from "react";
+import { useAppFrame } from "../../files/useAppFrame";
 import { workspaceFileUrl } from "../../files/fileUrl";
 import {
   useWorkspace,
@@ -9,11 +10,12 @@ import {
 } from "../../workspace/WorkspaceContext";
 
 export function LiveSvg({ source }: { source: string }): ReactElement {
+  const { renderers } = useWorkspace().runtime;
   const host = useRef<HTMLDivElement>(null);
   const preview = useRef<Preview | null>(null);
 
   useLayoutEffect(() => {
-    const renderer = rendererFor("svg");
+    const renderer = renderers.find("svg");
     if (host.current === null || renderer === null) return;
     const shown = createPreview(host.current.ownerDocument, renderer);
     host.current.append(shown.element);
@@ -23,7 +25,7 @@ export function LiveSvg({ source }: { source: string }): ReactElement {
       shown.destroy();
       shown.element.remove();
     };
-  }, []);
+  }, [renderers]);
 
   useLayoutEffect(() => {
     preview.current?.show(source, { animate: true, streaming: true });
@@ -44,6 +46,7 @@ export function ArtifactView({
     (state) => state.entries.get(path)?.version,
   );
   const url = workspaceFileUrl(filesRoot, path, current ?? version);
+  const frame = useAppFrame(url);
   const name = path.slice(path.lastIndexOf("/") + 1);
   if (/\.svg$/i.test(path)) {
     return <img className="artifact-image" src={url} alt={name} />;
@@ -51,7 +54,7 @@ export function ArtifactView({
   return (
     <iframe
       className="artifact-frame"
-      src={embeddedUrl(url)}
+      ref={frame}
       title={name}
       sandbox="allow-scripts"
       loading="lazy"

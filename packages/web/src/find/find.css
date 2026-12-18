@@ -92,5 +92,5 @@
 .find mark {
   border-radius: 2px;
   color: var(--ink);
-  background: rgb(217 203 184 / 22%);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
 }

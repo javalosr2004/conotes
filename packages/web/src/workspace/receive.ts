@@ -86,6 +86,7 @@ export function receiveMessage(
   const before = workspace.state.get();
   workspace.state.update((state) => reduceWorkspace(state, message));
   const after = workspace.state.get();
+  workspace.runtime.events.receive(message, before);
   workspace.pages.receive(message);
   if (before === after) return;
   closeRemovedPages(workspace, before, after);

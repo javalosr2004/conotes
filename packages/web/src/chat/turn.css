@@ -296,7 +296,7 @@
   width: 100%;
   border: 0;
   border-radius: 6px;
-  background: #ffffff;
+  background: var(--app-canvas);
 }
 
 .artifact-image {
@@ -367,11 +367,11 @@
 
 .button.answer.is-primary:hover:enabled {
   color: var(--paper);
-  background: #ffffff;
+  background: var(--strong);
 }
 
 .button.answer.is-primary kbd {
-  border-color: rgb(0 0 0 / 25%);
+  border-color: color-mix(in srgb, var(--inverse) 25%, transparent);
   color: var(--paper);
 }
 

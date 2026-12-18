@@ -1,5 +1,6 @@
 import type { ClientMessage } from "@conotes/protocol";
-import type { Subscriber } from "../sync/livePages";
+import { answerStorage } from "../workspace/storage";
+import type { Listener } from "../workspace/tabs";
 import {
   createPage,
   moveItem,
@@ -11,6 +12,7 @@ import { createFromTemplate, saveAsTemplate } from "./templates";
 import { listTrash, restoreTrash, trashItem } from "./trash";
 
 const treeRequestTypes = [
+  "storage.request",
   "page.create",
   "page.fromTemplate",
   "page.saveAsTemplate",
@@ -36,10 +38,12 @@ export function isTreeRequest(message: ClientMessage): message is TreeRequest {
 export async function answerTreeRequest(
   operations: OperationsContext,
   operate: (work: () => Promise<void>) => Promise<void>,
-  listener: Subscriber & { userId: string },
+  listener: Listener,
   message: TreeRequest,
 ): Promise<void> {
   switch (message.type) {
+    case "storage.request":
+      return operate(() => answerStorage(operations, listener, message));
     case "page.create":
       await operate(() =>
         createPage(operations, message.pageId, message.parent, message.title),

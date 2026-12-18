@@ -9,7 +9,12 @@
   border-radius: 12px;
   color: var(--ink);
   background: var(--shell);
-  box-shadow: 0 24px 64px rgb(0 0 0 / 55%);
+  box-shadow: 0 24px 64px
+    color-mix(
+      in srgb,
+      var(--shadow) calc(var(--shadow-strength) * 0.55),
+      transparent
+    );
   font: 14px/1.45 var(--sans);
   opacity: 1;
   transform: none;

@@ -1,3 +1,4 @@
+import { answerPlugins, pruneRemovedUserPlugins } from "../http/plugins";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -13,7 +14,11 @@ import { ApiRefusal, sendJson, sendRefusal } from "../http/apiMessages";
 import { WorkspaceNameTaken } from "../store/workspaces";
 import { respondWithWebApp } from "../http/webAppFiles";
 import { answerWebhook } from "../http/webhooks";
-import { respondWithWorkspaceFile } from "../http/workspaceFiles";
+import { appAddress, appGrant, inAppScope } from "./appAddress";
+import {
+  requestedPath,
+  respondWithWorkspaceFile,
+} from "../http/workspaceFiles";
 import { acceptSockets } from "../socket/acceptSockets";
 import type { Connection } from "../socket/acceptSockets";
 import { openStore } from "../store/store";
@@ -114,6 +119,7 @@ export async function startTeamServer(
     throw error;
   });
   await noteWorkspaceFolders(store, dataFolder);
+  await pruneRemovedUserPlugins(dataFolder, store);
   const hosts = new Map<string, Promise<WorkspaceHost>>();
   let connections: ReadonlySet<Connection> = new Set();
   const open = (workspaceId: string): Promise<WorkspaceHost> => {
@@ -234,6 +240,22 @@ export async function startTeamServer(
       });
       return;
     }
+    if (pathname === "/api/plugins" || pathname.startsWith("/api/plugins/")) {
+      const visitor = visitorOf(team, request);
+      if (visitor?.session.kind !== "user")
+        throw new ApiRefusal("not-found", "No such plugin");
+      await answerPlugins(
+        request,
+        response,
+        pathname,
+        visitor.person.userId,
+        dataFolder,
+        connections,
+        open,
+        store,
+      );
+      return;
+    }
     if (pathname === updatePath) {
       await answerUpdate(team, request, response);
       return;
@@ -244,6 +266,25 @@ export async function startTeamServer(
     }
     if (pathname.startsWith("/api/")) {
       await answerAccountRequest(team, request, response, pathname);
+      return;
+    }
+    const now = (options.now ?? Date.now)();
+    if (pathname.startsWith("/apps/")) {
+      const grant = appGrant(team.secret, now, pathname);
+      if (!grant || store.workspaces.get(grant.workspaceId) === null)
+        throw new ApiRefusal("not-found", "No such file");
+      const host = await team.open(grant.workspaceId);
+      await respondWithWorkspaceFile(
+        host.folder,
+        request,
+        response,
+        grant.prefix,
+        (path) =>
+          inAppScope(grant.app, path) &&
+          host.access.roleAt(grant.userId, grant.app) !== null &&
+          host.access.roleAt(grant.userId, path) !== null,
+        true,
+      );
       return;
     }
     if (!pathname.startsWith("/files/")) {
@@ -285,6 +326,30 @@ export async function startTeamServer(
       return;
     }
     const reader = mirror?.ownerId ?? userId;
+    const url = new URL(request.url ?? "/", "http://localhost");
+    const app = requestedPath(pathname, `/files/${workspaceId}/`);
+    if (
+      app &&
+      /\.html?$/i.test(app) &&
+      url.searchParams.has("embed") &&
+      host.access.roleAt(reader, app) !== null &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
+      response
+        .writeHead(307, {
+          Location: appAddress(
+            team.secret,
+            now,
+            workspaceId,
+            reader,
+            app,
+            url.search,
+          ),
+          "Cache-Control": "no-store",
+        })
+        .end();
+      return;
+    }
     await respondWithWorkspaceFile(
       host.folder,
       request,

@@ -22,6 +22,7 @@ const files: Record<string, string> = {
   "Welcome.md": "Hello\n",
   "Roadmap.md": "## Q1\n\nShip it.\n",
   "Roadmap/Q1 plan.md": "Plan.\n",
+  "Roadmap/board.html": "<p>Board</p>",
   "Roadmap/chart.svg": "<svg></svg>\n",
   "Secret.md": "Only for members.\n",
 };
@@ -78,6 +79,7 @@ test("a share link can be copied again, is never stored, and opens only its page
   assert.deepEqual(tree.map((entry) => entry.path).sort(), [
     "Roadmap.md",
     "Roadmap/Q1 plan.md",
+    "Roadmap/board.html",
     "Roadmap/chart.svg",
   ]);
   assert.deepEqual(await guest.next("myAccess.changed"), {
@@ -134,6 +136,25 @@ test("a share link can be copied again, is never stored, and opens only its page
     fetch(`${team.url}/files/${workspaceId}/${path}`, {
       headers: as === null ? {} : { Cookie: as },
     }).then((response) => response.status);
+  const path = "Roadmap/board.html";
+  const storage = { v: 1, type: "storage.request", path } as const;
+  ana.send({
+    ...storage,
+    id: randomUUID(),
+    operation: { op: "set", key: "card", json: "1" },
+  });
+  const saved = await ana.next("storage.result");
+  assert.ok("json" in saved.result);
+  guest.send({ ...storage, id: randomUUID(), operation: { op: "read" } });
+  assert.deepEqual((await guest.next("storage.result")).result, saved.result);
+  guest.send({
+    ...storage,
+    id: randomUUID(),
+    operation: { op: "delete", key: "card" },
+  });
+  assert.deepEqual((await guest.next("storage.result")).result, {
+    error: "You can only read here",
+  });
   assert.equal(await file("Roadmap/chart.svg", cookie), 200);
   assert.equal(await file("Welcome.md", cookie), 404);
   assert.equal(await file("Roadmap/chart.svg", null), 404);
@@ -272,8 +293,16 @@ test("revoking a link ends its guests' sessions", async () => {
   });
   const cookie = joined.cookie ?? "";
   const guest = await joinedTab(team, cookie, workspaceId, "guest");
+  const embed = await fetch(
+    `${team.url}/files/${workspaceId}/Roadmap/board.html?embed`,
+    { headers: { Cookie: cookie } },
+  );
+  assert.equal(embed.status, 200);
+  const image = new URL("chart.svg", embed.url);
+  assert.equal((await fetch(image)).status, 200);
   ana.send({ v: 1, type: "link.revoke", linkId });
   assert.equal(await guest.closed, 4003);
+  assert.equal((await fetch(image)).status, 404);
   assert.equal(
     (await team.call("/api/session", undefined, cookie)).body.kind,
     "signed-out",
@@ -353,4 +382,40 @@ test("agents act with the role of the person who started the turn", async () => 
     role: "editor",
     result: "applied",
   });
+});
+
+test("cookie-free embeds grant only the app and nearby media until expiry", async () => {
+  const team = await startTestTeam();
+  const cookie = await signUpOwner(team);
+  const id = await teamspace(team, cookie, {
+    ...files,
+    "other.png": "outside",
+    "Roadmap/other.html": "other",
+    "Roadmap/sub/clip.mp4": "video",
+    "Roadmap/chart.data.json": "{}",
+  });
+  const folder = join(team.data, "workspaces", id);
+  await symlink(join(folder, "Secret.md"), join(folder, "Roadmap/alias.png"));
+  const app = await fetch(
+    `${team.url}/files/${id}/Roadmap/board.html?embed&bridge=x`,
+    { headers: { Cookie: cookie } },
+  );
+  assert.equal(app.status, 200);
+  assert.match(app.url, /bridge=x/);
+  const status = async (path: string) =>
+    (await fetch(new URL(path, app.url))).status;
+  assert.equal(await status(app.url), 200);
+  assert.equal(await status("chart.svg"), 200);
+  assert.equal(await status("sub/clip.mp4"), 200);
+  for (const path of [
+    "alias.png",
+    "../other.png",
+    "other.html",
+    "chart.data.json",
+    "Q1%20plan.md",
+    app.url.replace("/apps/", "/apps/x"),
+  ])
+    assert.equal(await status(path), 404, path);
+  team.clock.time += 13 * 60 * 60_000;
+  assert.equal(await status("chart.svg"), 404);
 });

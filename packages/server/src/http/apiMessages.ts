@@ -70,6 +70,7 @@ export function cookieHeader(
 export async function readJson<T>(
   request: IncomingMessage,
   schema: Schema<T>,
+  limit = maxBodyBytes,
 ): Promise<T> {
   if (!sameOrigin(request)) {
     throw new ApiRefusal("forbidden", "Requests must come from this site");
@@ -83,7 +84,7 @@ export async function readJson<T>(
   for await (const chunk of request) {
     if (!Buffer.isBuffer(chunk)) continue;
     size += chunk.length;
-    if (size > maxBodyBytes) {
+    if (size > limit) {
       throw new ApiRefusal("bad-request", "That request is too large");
     }
     chunks.push(chunk);

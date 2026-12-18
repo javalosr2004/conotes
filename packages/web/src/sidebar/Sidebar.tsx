@@ -1,5 +1,6 @@
 import "./sidebar.css";
 import type { ReactElement } from "react";
+import { shownHotkey } from "../ui/shownHotkey";
 import { Logo } from "../brand/Logo";
 import { Icon } from "../ui/icons";
 import { openDialog, showTrash } from "../workspace/actions";
@@ -20,9 +21,7 @@ export function Sidebar({
   const workspace = useWorkspace();
   const name = useWorkspaceState((state) => state.name);
   const canEdit = useWorkspaceState((state) => canEditAs(state.access.role));
-  const findShortcut = /Mac|iPhone|iPad/.test(navigator.userAgent)
-    ? "⌘K"
-    : "Ctrl K";
+  const findShortcut = shownHotkey("Mod+K");
   return (
     <div className="sidebar">
       <div className="sidebar-top">

@@ -1,3 +1,4 @@
+import { storageResultSchema } from "./storage";
 import { z } from "zod";
 import {
   itemIdSchema,
@@ -53,6 +54,12 @@ const rangeSchema = z.strictObject({
 const docSchema = z.looseObject({ type: z.literal("doc") });
 
 export const serverMessageSchema = z.discriminatedUnion("type", [
+  storageResultSchema,
+  z.strictObject({
+    ...versionField,
+    type: z.literal("plugins.changed"),
+    scope: z.enum(["list", "mine", "shared"]),
+  }),
   z.strictObject({
     ...versionField,
     type: z.literal("workspaces.listed"),

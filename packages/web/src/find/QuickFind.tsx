@@ -9,7 +9,9 @@ import { useSlidingHighlight } from "../menus/useSlidingHighlight";
 import { showJobForm, showJobs } from "../side/panelState";
 import { useStore } from "../state/store";
 import { EntryIcon } from "../ui/EntryIcon";
-import { Icon } from "../ui/icons";
+import { Icon, commandIcon } from "../ui/icons";
+import { slashList } from "../toolbar/commands";
+import { shownHotkey } from "../ui/shownHotkey";
 import { Modal } from "../ui/Modal";
 import {
   createPage,
@@ -54,6 +56,19 @@ export function QuickFind(): ReactElement {
   const mayAddJobs = useMayAddJobs();
 
   const wanted = query.trim();
+  useStore(workspace.runtime.items, (items) => items);
+  const commands = workspace.runtime.app.commands;
+  const matches =
+    wanted === "" || workspace.account?.session.kind === "guest"
+      ? []
+      : commands
+          .list()
+          .filter(
+            (item) =>
+              item.id !== "find" &&
+              !slashList.some((block) => block.id === item.id) &&
+              item.name.toLowerCase().includes(wanted.toLowerCase()),
+          );
 
   useEffect(() => {
     return workspace.client.onMessage((message) => {
@@ -133,6 +148,16 @@ export function QuickFind(): ReactElement {
               },
             ]
           : []),
+        ...matches.map((item) => ({
+          id: "command:" + item.id,
+          title: item.name,
+          detail: item.hotkey ? shownHotkey(item.hotkey) : "",
+          icon: <Icon name={commandIcon(item.icon)} />,
+          run: () => {
+            close();
+            commands.run(item.id);
+          },
+        })),
       ];
   const searching = !picking && wanted !== "" && found?.query !== wanted;
   const count = results.length + actions.length;

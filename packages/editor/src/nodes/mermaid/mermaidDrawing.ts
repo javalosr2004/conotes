@@ -43,7 +43,7 @@ async function loadMermaid(doc: Document): Promise<Mermaid> {
     theme: "base",
     themeCSS: ".statediagram-state .label { text-anchor: middle }",
     themeVariables: {
-      darkMode: true,
+      darkMode: style?.colorScheme !== "light",
       background: token("--paper"),
       primaryColor: token("--shell"),
       primaryTextColor: token("--ink"),

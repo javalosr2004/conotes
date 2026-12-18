@@ -1,0 +1,133 @@
+export type Dispose = () => void;
+export interface Page {
+  id: string;
+  path: string;
+  title: string;
+  icon: string | null;
+  parent: string | null;
+  canEdit: boolean;
+}
+export interface Link {
+  text: string;
+  href: string;
+  target: { page: string } | { file: string } | { external: string };
+  broken: boolean;
+}
+export interface Selection {
+  pageId: string;
+  text: string;
+}
+export interface Chat {
+  id: string;
+  title: string;
+  status: string;
+  agent: string;
+}
+export interface Events {
+  "page.created": Page;
+  "page.removed": Page;
+  "page.renamed": Page;
+  "page.moved": Page;
+  "files.changed": null;
+  "page.opened": string;
+  "page.closed": string;
+  "page.active": string | null;
+  "page.edited": string;
+  "selection.changed": Selection | null;
+  "chat.status": Chat;
+  "job.changed": string;
+  "inbox.changed": null;
+  "comment.added": { pageId: string; threadId: string; commentId: string };
+}
+export interface Context {
+  page: Page | null;
+  selection: Selection | null;
+}
+export interface CommandInfo {
+  id: string;
+  name: string;
+  icon?: string;
+  keywords?: string;
+  hotkey?: string;
+  slash?: boolean;
+}
+export interface Command extends CommandInfo {
+  when?(context: Context): boolean;
+  run(context: Context): void | Promise<void>;
+}
+export interface Panel {
+  id: string;
+  name: string;
+  icon: string;
+  mount: ((element: HTMLElement) => void) | ((element: HTMLElement) => Dispose);
+}
+export interface Renderer {
+  languages: readonly string[];
+  create(document: Document): {
+    readonly element: HTMLElement;
+    show(
+      source: string,
+      animate: boolean,
+    ): string | null | Promise<string | null>;
+    destroy(): void;
+  };
+}
+export interface PluginStorage {
+  get(key: string): Promise<unknown>;
+  set(key: string, value: unknown): Promise<void>;
+  delete(key: string): Promise<void>;
+  entries(): Promise<[string, unknown][]>;
+  onChange(listener: (key: string, value: unknown) => unknown): Dispose;
+}
+export interface App extends BaseApp {
+  storage: { mine: PluginStorage; shared: PluginStorage };
+  ui: BaseApp["ui"] & { setSettings(mount: Panel["mount"]): void };
+}
+export interface BaseApp {
+  readonly apiVersion: 1;
+  readonly workspace: { id: string; name: string };
+  pages: {
+    list(): Page[];
+    get(id: string): Page | null;
+    active(): Page | null;
+    open(id: string): void;
+    create(options?: { title?: string; parent?: string | null }): Promise<Page>;
+    read(id: string): Promise<string>;
+    links(id: string): Promise<Link[]>;
+  };
+  files: {
+    list(): { path: string; name: string; kind: "image" | "app" | "other" }[];
+    url(path: string): string;
+    open(path: string): void;
+  };
+  editor: { selection(): Selection | null; insert(markdown: string): boolean };
+  agents: {
+    list(): {
+      id: string;
+      name: string;
+      computer: string;
+      models: { id: string; name: string }[];
+    }[];
+    start(options: {
+      agent?: string;
+      text: string;
+      page?: string | null;
+    }): string;
+    chats(): Chat[];
+  };
+  commands: {
+    add(command: Command): Dispose;
+    list(): CommandInfo[];
+    run(id: string): boolean;
+  };
+  ui: {
+    addPanel(panel: Panel): Dispose;
+    openPanel(id: string): void;
+    notice(options: { title: string; detail?: string }): void;
+  };
+  blocks: { add(renderer: Renderer): Dispose };
+  on<K extends keyof Events>(
+    event: K,
+    listener: (value: Events[K]) => unknown,
+  ): Dispose;
+}

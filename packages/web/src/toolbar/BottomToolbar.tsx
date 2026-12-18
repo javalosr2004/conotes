@@ -7,7 +7,7 @@ import type { IconName } from "../ui/icons";
 import { openDialog } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { BlockMenuButton } from "./BlockMenuButton";
-import { insertItems } from "./commands";
+import { useCommands } from "./useCommands";
 import { TableMenuButton } from "./TableMenuButton";
 
 function HistoryStep({
@@ -41,6 +41,7 @@ function HistoryStep({
 }
 
 export function BottomToolbar(): ReactElement {
+  const items = useCommands("insert");
   const workspace = useWorkspace();
   const { session, editor } = usePageEditor();
   const canUndo = usePageState((state) => state.snapshot?.canUndo ?? false);
@@ -70,14 +71,7 @@ export function BottomToolbar(): ReactElement {
         className="button icon tool-button"
         keepFocus
         placement="top"
-        items={insertItems.map((item) => ({
-          id: item.id,
-          label: item.label,
-          icon: item.icon,
-          onSelect: () => {
-            editor.run(item.id);
-          },
-        }))}
+        items={items}
       >
         <Icon name="plus" />
       </MenuButton>

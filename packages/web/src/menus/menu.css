@@ -11,7 +11,12 @@
   border-radius: 10px;
   color: var(--soft);
   background: var(--shell);
-  box-shadow: 0 10px 28px rgb(0 0 0 / 50%);
+  box-shadow: 0 10px 28px
+    color-mix(
+      in srgb,
+      var(--shadow) calc(var(--shadow-strength) * 0.5),
+      transparent
+    );
   font: 13px/1.35 var(--sans);
   overscroll-behavior: contain;
   animation: menu-in var(--enter-time) var(--ease-out);

@@ -8,6 +8,7 @@ import { requestBackup } from "@conotes/server";
 import { computerCommand, computerUsage } from "./computerCommand";
 import { connect } from "./connect";
 import { workspaceAt } from "./home/workspaceFolders";
+import { pluginCommand, pluginUsage } from "./pluginCommand";
 import { launchCommand } from "./start/launchCommand";
 import { showRunning, startLocal } from "./start/startLocal";
 import { startTeam } from "./start/startTeam";
@@ -37,6 +38,7 @@ const usage = `Usage:
       Pairs this computer with a team server so your agents work in its
       workspaces. The mirror defaults to ~/CoNotes/<workspace name>.
 ${computerUsage}
+${pluginUsage}
   conotes mcp
       The CoNotes tools for an agent, with the session's tools address in
       ${toolsUrlEnv}.
@@ -187,6 +189,12 @@ async function main(args: string[]): Promise<void> {
       positionals.slice(1),
       values.yes === true,
     );
+    if (outcome === "usage") console.error(usage);
+    if (outcome !== "done") process.exitCode = 1;
+    return;
+  }
+  if (command === "plugin") {
+    const outcome = await pluginCommand(home, positionals.slice(1));
     if (outcome === "usage") console.error(usage);
     if (outcome !== "done") process.exitCode = 1;
     return;
