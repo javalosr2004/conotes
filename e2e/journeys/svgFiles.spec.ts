@@ -35,6 +35,13 @@ async function shownWidth(image: Locator): Promise<number> {
   return image.evaluate((element) => element.getBoundingClientRect().width);
 }
 
+async function rectsIn(frame: Locator): Promise<number> {
+  return frame.evaluate(
+    (element: HTMLIFrameElement) =>
+      element.contentDocument?.querySelectorAll("rect").length ?? 0,
+  );
+}
+
 for (const width of [390, 1024, 1440]) {
   test(`a tall picture opened from the page's files fits its window at ${String(width)}`, async ({
     page,
@@ -208,5 +215,59 @@ test.describe("a picture named before it exists", () => {
         expect(height).toBeGreaterThan(50);
       }
     });
+  });
+});
+
+test.describe("a drawing written into a page", () => {
+  test.use({
+    allowedErrors: [/^Blocked script execution in 'about:srcdoc'/],
+  });
+
+  test("a drawing an agent writes into a page shows live in the page and its chat, with no file", async ({
+    page,
+    app,
+    step,
+  }) => {
+    await page.setViewportSize(screenFor(1440));
+    await openApp(page, "/Garden");
+    await openChatPanel(page);
+    const composer = sidePanel(page).getByRole("textbox", { name: /^Message/ });
+    await composer.fill("Draw the beds in the page");
+    await composer.press("Enter");
+    const inChat = sidePanel(page).locator(".edit-card .svg-preview iframe");
+    const inPage = editor(page).locator(".svg-block iframe");
+
+    await step("the drawing grows in the chat in one frame", async () => {
+      await expect(inChat).toHaveCount(1);
+      await inChat.evaluate((frame) => {
+        frame.setAttribute("data-first", "");
+      });
+      await expect.poll(() => rectsIn(inChat)).toBe(3);
+      await expect(inChat).toHaveAttribute("data-first", "");
+    });
+
+    await step("and in the page", async () => {
+      await expect.poll(() => rectsIn(inPage)).toBe(3);
+      const box = await inPage.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThan(100);
+      expect(box?.height ?? 0).toBeLessThan(700);
+    });
+
+    await step(
+      "the turn ends with the drawing in the page file only",
+      async () => {
+        await expect(sidePanel(page).getByText("Drew the beds.")).toBeVisible();
+        await expect
+          .poll(() => readFile(join(app.folder, "Garden.md"), "utf8"))
+          .toContain(
+            '<rect x="205" y="10" width="90" height="80" fill="#a8844c"/>',
+          );
+        expect(
+          (await readdir(join(app.folder, "Garden"))).filter((name) =>
+            name.endsWith(".svg"),
+          ),
+        ).toEqual(["beds.svg"]);
+      },
+    );
   });
 });

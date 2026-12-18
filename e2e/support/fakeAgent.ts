@@ -124,6 +124,43 @@ const redrawBeds: Scenario = {
   ],
 };
 
+export const drawnBeds = [
+  "\n```svg\n",
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100">',
+  '<rect x="5" y="10" width="90" height="80" fill="#5d8f72"/>',
+  '<rect x="105" y="10" width="90" height="80" fill="#7f8a52"/>',
+  '<rect x="205" y="10" width="90" height="80" fill="#a8844c"/>',
+  "</svg>\n```\n",
+];
+
+const drawBedsInPage: Scenario = {
+  steps: [
+    {
+      type: "callTool",
+      toolCallId: "draw-start",
+      server: "conotes",
+      tool: "edit_start",
+      input: {
+        path: "Garden.md",
+        find: "Basil went in late and sulked until the nights warmed up.",
+        mode: "after",
+      },
+    },
+    ...drawnBeds.flatMap((text): Scenario["steps"] => [
+      { type: "text", text },
+      { type: "pause", ms: 600 },
+    ]),
+    {
+      type: "callTool",
+      toolCallId: "draw-end",
+      server: "conotes",
+      tool: "edit_end",
+      input: {},
+    },
+    { type: "text", text: "Drew the beds." },
+  ],
+};
+
 export const digestReply = "Digest written: Roadmap changed yesterday.";
 export const issueReply = "Filed issue 42 on the Roadmap page.";
 
@@ -175,6 +212,7 @@ export const fakeAgent: FakeAgent = {
     "Look something up": fakeScenarios.toolCalls,
     "Set up an hourly digest job": fakeScenarios.createJob,
     "Redraw the beds": redrawBeds,
+    "Draw the beds in the page": drawBedsInPage,
     "Show a picture": {
       steps: [
         {
