@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { join } from "node:path";
 import { runtimeKeyFileSchema } from "@conotes/protocol";
 import type { RuntimeKeyFile } from "@conotes/protocol";
@@ -14,4 +15,15 @@ export async function localKeyPair(home: string): Promise<RuntimeKeyFile> {
       return { file, result: file };
     })
   );
+}
+
+export async function computerHeader(
+  home: string,
+  origin: string,
+): Promise<{ "X-CoNotes-Computer": string }> {
+  const { privateKey } = await localKeyPair(home);
+  const proof = createHmac("sha256", privateKey)
+    .update(origin)
+    .digest("base64url");
+  return { "X-CoNotes-Computer": proof };
 }

@@ -77,6 +77,7 @@ test("no secret is stored in the clear", async () => {
     workspaceId: workspace.id,
     name: "MacBook",
     publicKey: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE",
+    computerHash: null,
   });
   assert.ok(typeof paired !== "string");
   secrets.push(paired.token);

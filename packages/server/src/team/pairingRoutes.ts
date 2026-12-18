@@ -10,6 +10,7 @@ import { ApiRefusal, readJson } from "../http/apiMessages";
 import { addressOf, limited, signedInUser } from "./accountRoutes";
 import { refuseKnownWorkspace } from "./moves";
 import type { Pending } from "./pairings";
+import { computerHashOf } from "./runtimeSockets";
 import type { Team } from "./team";
 
 const stillWaiting =
@@ -33,7 +34,10 @@ export async function answerPairing(
         throw new ApiRefusal("rate-limited", "Too many tries. Wait a minute");
       }
       const body = await readJson(request, pairingStartRequestSchema);
-      const started = pairings.start(body);
+      const started = pairings.start({
+        ...body,
+        computerHash: computerHashOf(request),
+      });
       if (started === null) {
         throw new ApiRefusal(
           "rate-limited",
@@ -106,6 +110,7 @@ export async function answerPairing(
         workspaceName: store.workspaces.get(runtime.workspaceId)?.name ?? "",
         owner: owner.name,
       }));
+      for (const { runtime } of paired) team.runtimeLinks.drop(runtime.id);
       const [first] = computers;
       if (joining !== undefined) {
         pairings.approve(pending, { state: "joined", computers });

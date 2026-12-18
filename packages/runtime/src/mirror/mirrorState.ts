@@ -61,6 +61,12 @@ export class MirrorState {
     this.changed();
   }
 
+  startOver(): void {
+    this.data.epoch = null;
+    this.data.seq = 0;
+    this.changed();
+  }
+
   record(path: string): MirrorRecord | undefined {
     return this.data.files[path];
   }

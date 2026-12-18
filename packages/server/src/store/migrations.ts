@@ -130,4 +130,11 @@ export const migrations: readonly (string | ((db: DatabaseSync) => void))[] = [
     CHECK (folder_made IN (0, 1));
   `,
   renameSharedDuplicates,
+  `
+  ALTER TABLE runtimes ADD COLUMN computer_hash TEXT;
+  ALTER TABLE runtimes ADD COLUMN removed INTEGER NOT NULL DEFAULT 0
+    CHECK (removed IN (0, 1));
+  CREATE UNIQUE INDEX runtimes_by_computer
+    ON runtimes (workspace_id, owner_id, computer_hash);
+  `,
 ];

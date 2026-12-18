@@ -219,6 +219,7 @@ export async function pairComputer(
     cookie?: string;
     agents?: Record<string, FakeAgent>;
     home?: string;
+    folder?: string;
     places?: PlacesStore;
   } = {},
 ): Promise<Computer> {
@@ -233,6 +234,7 @@ export async function pairComputer(
     pollMs: 20,
     settleMs: 30,
     ...(options.places === undefined ? {} : { places: options.places }),
+    ...(options.folder === undefined ? {} : { folder: options.folder }),
     showPairing: (prompt) => {
       void approve(team, options.cookie ?? team.ownerCookie, prompt);
     },

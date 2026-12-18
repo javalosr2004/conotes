@@ -12,6 +12,7 @@ import type {
 } from "@conotes/protocol";
 import { newKeyPair, serverOrigin } from "./connections";
 import type { KeyPair } from "./connections";
+import { computerHeader } from "../settings/runtimeKey";
 
 interface Schema<T> {
   parse: (value: unknown) => T;
@@ -38,10 +39,11 @@ async function post<T>(
   body: unknown,
   schema: Schema<T>,
   signal: AbortSignal | undefined,
+  headers: Record<string, string> = {},
 ): Promise<T> {
   const response = await fetch(`${server}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
     ...(signal === undefined ? {} : { signal }),
   });
@@ -57,6 +59,7 @@ async function post<T>(
 type Approved = Exclude<PairingState, { state: "waiting" | "expired" }>;
 
 export async function askApproval(
+  home: string,
   origin: string,
   request: PairingStartRequest,
   show: (prompt: PairingPrompt) => void,
@@ -69,6 +72,7 @@ export async function askApproval(
     request,
     pairingStartedSchema,
     signal,
+    await computerHeader(home, origin),
   );
   show({
     link: `${origin}/pair#${started.code}`,
@@ -110,6 +114,7 @@ function connectionOf(
 }
 
 export async function pair(
+  home: string,
   server: string,
   name: string,
   show: (prompt: PairingPrompt) => void,
@@ -119,6 +124,7 @@ export async function pair(
   const origin = serverOrigin(server);
   const keys = newKeyPair();
   const approved = await askApproval(
+    home,
     origin,
     { name, publicKey: keys.publicKey },
     show,
@@ -132,6 +138,7 @@ export async function pair(
 }
 
 export async function pairSeveral(
+  home: string,
   origin: string,
   name: string,
   has: string[],
@@ -142,6 +149,7 @@ export async function pairSeveral(
   const keys = newKeyPair();
   const request = { name, publicKey: keys.publicKey, joining: { has } };
   const approved = await askApproval(
+    home,
     origin,
     request,
     show,
@@ -156,7 +164,7 @@ export async function pairSeveral(
         "That server runs an older CoNotes, which connects one workspace. Update it, then try again",
       );
     }
-    return pair(origin, name, show, pollMs, signal);
+    return pair(home, origin, name, show, pollMs, signal);
   });
   if (!("state" in approved)) return [approved];
   if (approved.state !== "joined") {

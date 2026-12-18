@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { sha256Schema, workspaceIdSchema, workspacePathSchema } from "../ids";
 import { personNameSchema, secretTokenSchema } from "../accounts/credentials";
+import { joinedServerSettingsSchema } from "../runtimes/runtimeStatus";
 
 export const connectionSchema = z.strictObject({
   server: z.url({ protocol: /^https?$/ }),
@@ -15,6 +16,13 @@ export const connectionSchema = z.strictObject({
 });
 
 export const connectionsFileSchema = z.record(z.string(), connectionSchema);
+
+export const leftServerSchema = z.strictObject({
+  folder: z.string().min(1).max(4096),
+  settings: joinedServerSettingsSchema.optional(),
+});
+
+export const leftServersFileSchema = z.record(z.uuid(), leftServerSchema);
 
 export const mirrorStateFileSchema = z.strictObject({
   epoch: z.uuid().nullable().default(null),
@@ -33,5 +41,6 @@ export const mirrorStateFileSchema = z.strictObject({
 });
 
 export type Connection = z.infer<typeof connectionSchema>;
+export type LeftServer = z.infer<typeof leftServerSchema>;
 export type ConnectionsFile = z.infer<typeof connectionsFileSchema>;
 export type MirrorStateFile = z.infer<typeof mirrorStateFileSchema>;
