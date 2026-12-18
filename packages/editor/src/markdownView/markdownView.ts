@@ -1,7 +1,9 @@
 import { parseMarkdown } from "@conotes/core";
 import { chartSpecSchema } from "@conotes/protocol";
 import { createChart } from "../nodes/chart/chartView";
-import { createSvgFrame } from "../nodes/svg/svgView";
+import { partialChartSpec } from "../nodes/chart/partialChart";
+import { createNativeSvg } from "../nodes/svg/nativeSvg";
+import { repairPartialSvg } from "../nodes/svg/partialSvg";
 import { clipboardSerializer } from "../schema/domSpecs";
 import {
   closeOpenSyntax,
@@ -22,29 +24,28 @@ export interface MarkdownViewOptions {
   workspaceFileUrl(href: string): string | null;
 }
 
+type LiveKind = "svg" | "chart";
+
+interface LiveBlock {
+  kind: LiveKind;
+  update(body: string): void;
+}
+
 interface RenderedBlock {
   source: string;
   nodes: ChildNode[];
   destroy: (() => void)[];
-  draw: ((svg: string) => void) | null;
+  live: LiveBlock | null;
 }
 
-const svgFence =
-  /^ {0,3}(`{3,}|~{3,})svg[ \t]*\n([\s\S]*?)(?:\n {0,3}\1[`~]*[ \t]*)?$/;
+const drawingFence =
+  /^ {0,3}(`{3,}|~{3,})(svg|chart)[ \t]*\n([\s\S]*?)(?:\n {0,3}\1[`~]*[ \t]*)?$/;
 
-function drawingIn(source: string): string | null {
-  return svgFence.exec(source.trimEnd())?.[2] ?? null;
-}
-
-function svgBox(doc: Document): {
-  box: HTMLElement;
-  draw: (svg: string) => void;
-} {
-  const box = doc.createElement("div");
-  box.className = "svg-preview";
-  const { frame, show } = createSvgFrame(doc);
-  box.append(frame);
-  return { box, draw: show };
+function fenceOf(source: string): { kind: LiveKind; body: string } | null {
+  const match = drawingFence.exec(source.trimEnd());
+  const kind = match?.[2];
+  if (kind !== "svg" && kind !== "chart") return null;
+  return { kind, body: match?.[3] ?? "" };
 }
 
 const external = /^(?:https?:|mailto:)/i;
@@ -76,15 +77,18 @@ function enhance(doc: Document, root: ParentNode): (() => void)[] {
       JSON.parse(holder.getAttribute("data-chart") ?? "null"),
     );
     if (!parsed.success) continue;
-    const chart = createChart(doc, parsed.data, false);
+    const chart = createChart(doc, parsed.data);
     holder.replaceWith(chart.dom);
     destroy.push(() => {
       chart.destroy();
     });
   }
   for (const holder of root.querySelectorAll("pre[data-svg]")) {
-    const { box, draw } = svgBox(doc);
-    draw(holder.textContent);
+    const box = doc.createElement("div");
+    box.className = "svg-preview";
+    const drawing = createNativeSvg(doc);
+    box.append(drawing.element);
+    drawing.show(holder.textContent, false);
     holder.replaceWith(box);
   }
   for (const wide of root.querySelectorAll("pre, table")) {
@@ -103,11 +107,12 @@ function render(
   source: string,
   options: MarkdownViewOptions,
 ): RenderedBlock {
-  const drawing = drawingIn(source);
-  if (drawing !== null) {
-    const { box, draw } = svgBox(doc);
-    draw(drawing);
-    return { source, nodes: [box], destroy: [], draw };
+  const fence = fenceOf(source);
+  if (fence !== null) {
+    const block = fence.kind === "svg" ? liveSvg(doc) : liveChart(doc);
+    block.source = source;
+    block.live?.update(fence.body);
+    return block;
   }
   const parsed = parseMarkdown(source).doc;
   const inert = doc.implementation.createHTMLDocument("");
@@ -117,7 +122,52 @@ function render(
   keepImagesLocal(built, (href) => options.workspaceFileUrl(href));
   const fragment = doc.adoptNode(built);
   const destroy = enhance(doc, fragment);
-  return { source, nodes: [...fragment.childNodes], destroy, draw: null };
+  return { source, nodes: [...fragment.childNodes], destroy, live: null };
+}
+
+function liveSvg(doc: Document): RenderedBlock {
+  const box = doc.createElement("div");
+  box.className = "svg-preview";
+  const drawing = createNativeSvg(doc);
+  box.append(drawing.element);
+  const update = (body: string): void => {
+    const repaired = repairPartialSvg(body);
+    if (repaired !== null) drawing.show(repaired, true);
+  };
+  return {
+    source: "",
+    nodes: [box],
+    destroy: [],
+    live: { kind: "svg", update },
+  };
+}
+
+function liveChart(doc: Document): RenderedBlock {
+  const box = doc.createElement("div");
+  const source = doc.createElement("pre");
+  const code = doc.createElement("code");
+  source.append(code);
+  box.append(source);
+  let chart: ReturnType<typeof createChart> | null = null;
+  const update = (body: string): void => {
+    const spec = partialChartSpec(body);
+    if (spec === null) {
+      if (chart === null) code.textContent = body;
+      return;
+    }
+    if (chart === null) {
+      chart = createChart(doc, spec);
+      box.replaceChildren(chart.dom);
+    } else {
+      chart.update(spec);
+    }
+  };
+  return {
+    source: "",
+    nodes: [box],
+    destroy: [() => chart?.destroy()],
+    live: { kind: "chart", update },
+  };
 }
 
 export function createMarkdownView(
@@ -146,9 +196,9 @@ export function createMarkdownView(
 
   const place = (index: number, source: string, fade: boolean): void => {
     const old = blocks[index];
-    const drawing = old?.draw ? drawingIn(source) : null;
-    if (old?.draw && drawing !== null) {
-      old.draw(drawing);
+    const fence = fenceOf(source);
+    if (fence !== null && old?.live?.kind === fence.kind) {
+      old.live.update(fence.body);
       old.source = source;
       return;
     }

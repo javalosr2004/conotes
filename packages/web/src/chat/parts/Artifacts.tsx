@@ -1,4 +1,4 @@
-import { createSvgFrame, repairPartialSvg } from "@conotes/editor";
+import { createNativeSvg, repairPartialSvg } from "@conotes/editor";
 import { useLayoutEffect, useRef } from "react";
 import type { ReactElement } from "react";
 import { workspaceFileUrl } from "../../files/fileUrl";
@@ -13,12 +13,14 @@ export function LiveSvg({ source }: { source: string }): ReactElement {
 
   useLayoutEffect(() => {
     if (host.current === null) return;
-    const svg = createSvgFrame(host.current.ownerDocument);
-    host.current.append(svg.frame);
-    show.current = svg.show;
+    const drawing = createNativeSvg(host.current.ownerDocument);
+    host.current.append(drawing.element);
+    show.current = (svg) => {
+      drawing.show(svg, true);
+    };
     return () => {
       show.current = null;
-      svg.frame.remove();
+      drawing.element.remove();
     };
   }, []);
 

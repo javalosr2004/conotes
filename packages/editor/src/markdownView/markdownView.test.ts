@@ -3,7 +3,7 @@ import { test } from "node:test";
 import "../testing/dom";
 import { createMarkdownView } from "./markdownView";
 
-test("a streaming svg block keeps one frame and follows the drawing as it grows", () => {
+test("a streaming svg block keeps one drawing, in the page, as it grows", () => {
   const view = createMarkdownView(document, {
     className: "reply",
     openLink: () => undefined,
@@ -12,21 +12,38 @@ test("a streaming svg block keeps one frame and follows the drawing as it grows"
   document.body.append(view.element);
   const drawing =
     'Here is the plan:\n\n```svg\n<svg viewBox="0 0 400 100"><rect width="200" height="100" fill="#486"/><rect x="200" width="200" height="100" fill="#864"/></svg>\n```\n\nDone.';
-  const frames = new Set<Element>();
+  const canvases = new Set<Element>();
   for (let end = 1; end <= drawing.length; end += 7) {
     view.show(drawing.slice(0, end), true);
-    for (const frame of view.element.querySelectorAll("iframe")) {
-      frames.add(frame);
+    for (const canvas of view.element.querySelectorAll(".svg-canvas")) {
+      canvases.add(canvas);
     }
   }
   view.show(drawing, false);
-  const shown = view.element.querySelectorAll("iframe");
-  assert.equal(shown.length, 1);
-  assert.equal(frames.size, 1);
-  const frame = shown[0];
-  assert.ok(frame instanceof window.HTMLIFrameElement);
-  assert.match(frame.style.aspectRatio, /^4( \/ 1)?$/);
+  assert.equal(view.element.querySelectorAll(".svg-canvas").length, 1);
+  assert.equal(canvases.size, 1);
+  assert.equal(view.element.querySelector("iframe"), null);
   assert.equal(view.element.querySelector("pre"), null);
   assert.match(view.element.textContent, /Done\./);
+  view.destroy();
+});
+
+test("a streaming chart shows its source, then draws each point as it arrives", () => {
+  const view = createMarkdownView(document, {
+    className: "reply",
+    openLink: () => undefined,
+    workspaceFileUrl: () => null,
+  });
+  document.body.append(view.element);
+  const chart =
+    '```chart\n{"type":"bar","title":"Harvest","unit":"kg","data":[{"label":"May","value":3},{"label":"June","value":5}]}\n```';
+  view.show(chart.slice(0, 30), true);
+  assert.match(view.element.querySelector("pre")?.textContent ?? "", /"bar"/);
+  view.show(chart.slice(0, chart.indexOf("},") + 1), true);
+  const figure = view.element.querySelector(".chart");
+  assert.equal(view.element.querySelectorAll(".chart-data dt").length, 1);
+  view.show(chart, false);
+  assert.equal(view.element.querySelector(".chart"), figure);
+  assert.equal(view.element.querySelectorAll(".chart-data dt").length, 2);
   view.destroy();
 });

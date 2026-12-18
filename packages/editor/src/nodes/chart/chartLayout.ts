@@ -2,6 +2,7 @@ import type { ChartSpec } from "@conotes/protocol";
 
 export interface ChartTick {
   y: number;
+  value: number;
   label: string;
 }
 
@@ -12,11 +13,14 @@ export interface ChartPoint {
   barY: number;
   barWidth: number;
   barHeight: number;
+  shown: number;
   lines: string[];
   value: string;
 }
 
 export interface ChartLayout {
+  low: number;
+  high: number;
   width: number;
   height: number;
   plotLeft: number;
@@ -111,19 +115,11 @@ function scaleBounds(values: readonly number[]): {
   };
 }
 
-export function shownPoints(
-  spec: ChartSpec,
-  streaming: boolean,
-): ChartSpec["data"] {
-  return streaming ? spec.data.slice(0, -1) : spec.data;
-}
-
 export function layoutChart(
   spec: ChartSpec,
   containerWidth: number,
-  streaming: boolean,
 ): ChartLayout {
-  const data = shownPoints(spec, streaming);
+  const data = spec.data;
   const width = Math.max(160, Math.floor(containerWidth));
   const plotBottom = plotTop + Math.min(200, Math.max(128, width * 0.36));
   const { low, high, step } = scaleBounds(data.map((point) => point.value));
@@ -146,6 +142,7 @@ export function layoutChart(
       barHeight: Math.abs(y - baselineY),
       lines: index % stride === 0 ? wrapLabel(label, maxChars) : [],
       value: formatValue(value, spec.unit),
+      shown: 1,
     };
   });
   const tickCount = Math.round((high - low) / step);
@@ -153,12 +150,15 @@ export function layoutChart(
     const value = high - step * index;
     return {
       y: yOf(value),
+      value,
       label: compactNumber(Math.abs(value) < step * 1e-9 ? 0 : value),
     };
   });
   const lines = Math.max(1, ...points.map((point) => point.lines.length));
   const labelY = plotBottom + (low < 0 ? 32 : 18);
   return {
+    low,
+    high,
     width,
     height: labelY + lineHeight * (lines - 1) + 10,
     plotLeft: gutter,

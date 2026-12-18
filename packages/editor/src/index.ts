@@ -40,5 +40,5 @@ export { createMarkdownView } from "./markdownView/markdownView";
 export type { MarkdownView } from "./markdownView/markdownView";
 export { createChart } from "./nodes/chart/chartView";
 export type { ChartElement } from "./nodes/chart/chartView";
-export { createSvgFrame } from "./nodes/svg/svgView";
+export { createNativeSvg } from "./nodes/svg/nativeSvg";
 export { repairPartialSvg } from "./nodes/svg/partialSvg";

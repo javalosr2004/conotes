@@ -6,19 +6,9 @@
   cursor: text;
 }
 
-.svg-frame {
+.svg-canvas {
   display: block;
   width: 100%;
-  min-height: 48px;
-  max-height: 70vh;
-  border: 0;
-  background: transparent;
-  color-scheme: dark;
-  pointer-events: none;
-}
-
-.svg-frame:not([style*="aspect-ratio"]) {
-  height: 240px;
 }
 
 .conotes-prose .svg-source {

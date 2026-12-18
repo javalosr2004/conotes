@@ -2,60 +2,7 @@ import type { Node } from "prosemirror-model";
 import { Plugin, TextSelection } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
 import type { EditorView, NodeView } from "prosemirror-view";
-import { repairPartialSvg } from "./partialSvg";
-
-const frameDocument = [
-  "<!doctype html><html><head>",
-  `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">`,
-  "<style>:root{color-scheme:dark}html,body{height:100%;margin:0;background:transparent;overflow:hidden}svg{display:block;width:100%;height:100%}</style>",
-  "</head><body></body></html>",
-].join("");
-
-export function svgAspectRatio(source: string): number | null {
-  const viewBox =
-    /viewBox\s*=\s*["']\s*-?[\d.]+[\s,]+-?[\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(
-      source,
-    );
-  const width = Number(viewBox?.[1]);
-  const height = Number(viewBox?.[2]);
-  if (width > 0 && height > 0) return width / height;
-  return null;
-}
-
-export function createSvgFrame(doc: Document): {
-  frame: HTMLIFrameElement;
-  show: (source: string) => void;
-} {
-  const frame = doc.createElement("iframe");
-  frame.className = "svg-frame";
-  frame.title = "Drawing";
-  frame.setAttribute("sandbox", "allow-same-origin");
-  frame.setAttribute("referrerpolicy", "no-referrer");
-  frame.srcdoc = frameDocument;
-  let pending: string | null = null;
-  let ready = false;
-  const write = (): void => {
-    const body = frame.contentDocument?.body;
-    if (!ready || pending === null || body === undefined) return;
-    body.innerHTML = pending;
-    pending = null;
-  };
-  frame.addEventListener("load", () => {
-    ready = true;
-    write();
-  });
-  return {
-    frame,
-    show(source) {
-      const whole = repairPartialSvg(source);
-      if (whole === null) return;
-      const ratio = svgAspectRatio(whole);
-      frame.style.aspectRatio = ratio === null ? "" : String(ratio);
-      pending = whole;
-      write();
-    },
-  };
-}
+import { createNativeSvg } from "./nativeSvg";
 
 export function svgNodeView(
   node: Node,
@@ -68,15 +15,15 @@ export function svgNodeView(
   const preview = doc.createElement("div");
   preview.className = "svg-preview";
   preview.contentEditable = "false";
-  const { frame, show } = createSvgFrame(doc);
-  preview.append(frame);
+  const drawing = createNativeSvg(doc);
+  preview.append(drawing.element);
   const source = doc.createElement("pre");
   source.className = "svg-source";
   const code = doc.createElement("code");
   source.append(code);
   figure.append(preview, source);
   let current = node;
-  show(node.textContent);
+  drawing.show(node.textContent, false);
   preview.addEventListener("mousedown", (event) => {
     const pos = getPos();
     if (pos === undefined) return;
@@ -92,7 +39,9 @@ export function svgNodeView(
     contentDOM: code,
     update(next) {
       if (next.type !== current.type) return false;
-      if (next.textContent !== current.textContent) show(next.textContent);
+      if (next.textContent !== current.textContent) {
+        drawing.show(next.textContent, true);
+      }
       current = next;
       return true;
     },

@@ -2,14 +2,15 @@ import type { ChartSpec } from "@conotes/protocol";
 import { chartSpecSchema } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
 import type { NodeView } from "prosemirror-view";
-import { formatValue, layoutChart, shownPoints } from "./chartLayout";
+import { formatValue, layoutChart } from "./chartLayout";
 import type { ChartLayout } from "./chartLayout";
+import { easeOut, tweenLayout } from "./chartTween";
 
 const svgNamespace = "http://www.w3.org/2000/svg";
 
 export interface ChartElement {
   dom: HTMLElement;
-  update(spec: ChartSpec, streaming: boolean): void;
+  update(spec: ChartSpec): void;
   destroy(): void;
 }
 
@@ -99,6 +100,7 @@ function drawLabels(
   layout: ChartLayout,
 ): void {
   for (const point of layout.points) {
+    const faded = point.shown < 1 ? { opacity: point.shown ** 3 } : {};
     if (layout.showValues) {
       const below = spec.type === "bar" && point.y > layout.baselineY;
       svg.append(
@@ -107,6 +109,7 @@ function drawLabels(
           x: point.x,
           y: below ? point.y + 15 : point.y - 7,
           "text-anchor": "middle",
+          ...faded,
         }),
       );
     }
@@ -117,6 +120,7 @@ function drawLabels(
           x: point.x,
           y: layout.labelY + lineIndex * 14,
           "text-anchor": "middle",
+          ...faded,
         }),
       );
     });
@@ -142,17 +146,13 @@ function drawSvg(
   return svg;
 }
 
-function dataList(
-  doc: Document,
-  spec: ChartSpec,
-  streaming: boolean,
-): HTMLDetailsElement {
+function dataList(doc: Document, spec: ChartSpec): HTMLDetailsElement {
   const details = doc.createElement("details");
   details.className = "chart-data";
   const summary = doc.createElement("summary");
   summary.textContent = "View data";
   const list = doc.createElement("dl");
-  for (const point of shownPoints(spec, streaming)) {
+  for (const point of spec.data) {
     const term = doc.createElement("dt");
     term.textContent = point.label;
     const value = doc.createElement("dd");
@@ -163,10 +163,18 @@ function dataList(
   return details;
 }
 
+const glideMs = 450;
+
+function prefersStill(doc: Document): boolean {
+  return (
+    doc.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches ??
+    true
+  );
+}
+
 export function createChart(
   doc: Document,
   initialSpec: ChartSpec,
-  initialStreaming: boolean,
 ): ChartElement {
   const figure = doc.createElement("figure");
   figure.className = "chart";
@@ -175,18 +183,37 @@ export function createChart(
   canvas.className = "chart-canvas";
   const data = doc.createElement("div");
   figure.append(caption, canvas, data);
+  const window = doc.defaultView;
   let spec = initialSpec;
-  let streaming = initialStreaming;
   let width = 0;
-  const render = (): void => {
+  let shown: ChartLayout | null = null;
+  let frame = 0;
+  const draw = (layout: ChartLayout): void => {
+    shown = layout;
+    canvas.replaceChildren(drawSvg(doc, spec, layout));
+  };
+  const render = (glide: boolean): void => {
     caption.textContent = spec.title;
     caption.hidden = spec.title === "";
-    const layout = layoutChart(spec, width || 640, streaming);
-    canvas.replaceChildren(drawSvg(doc, spec, layout));
     const open = data.querySelector("details")?.open ?? false;
-    const list = dataList(doc, spec, streaming);
+    const list = dataList(doc, spec);
     list.open = open;
     data.replaceChildren(list);
+    const target = layoutChart(spec, width || 640);
+    window?.cancelAnimationFrame(frame);
+    const from = shown;
+    if (!glide || from === null || window === null || prefersStill(doc)) {
+      draw(target);
+      return;
+    }
+    const start = window.performance.now();
+    const line = spec.type === "line";
+    const step = (now: number): void => {
+      const k = Math.min(1, (now - start) / glideMs);
+      draw(tweenLayout(from, target, easeOut(k), line));
+      if (k < 1) frame = window.requestAnimationFrame(step);
+    };
+    frame = window.requestAnimationFrame(step);
   };
   const observer =
     typeof ResizeObserver === "undefined"
@@ -195,19 +222,19 @@ export function createChart(
           const next = Math.floor(entries[0]?.contentRect.width ?? 0);
           if (next > 0 && next !== width) {
             width = next;
-            render();
+            render(false);
           }
         });
   observer?.observe(canvas);
-  render();
+  render(false);
   return {
     dom: figure,
-    update(nextSpec, nextStreaming) {
+    update(nextSpec) {
       spec = nextSpec;
-      streaming = nextStreaming;
-      render();
+      render(true);
     },
     destroy() {
+      window?.cancelAnimationFrame(frame);
       observer?.disconnect();
     },
   };
@@ -226,14 +253,14 @@ export function chartNodeView(node: Node, doc: Document): NodeView {
     empty.textContent = "This chart has no valid data";
     return { dom: empty };
   }
-  const chart = createChart(doc, spec, false);
+  const chart = createChart(doc, spec);
   return {
     dom: chart.dom,
     update(next) {
       if (next.type !== node.type) return false;
       const nextSpec = specOf(next);
       if (nextSpec === null) return false;
-      chart.update(nextSpec, false);
+      chart.update(nextSpec);
       return true;
     },
     stopEvent: (event) =>
