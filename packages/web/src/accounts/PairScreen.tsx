@@ -39,7 +39,7 @@ function WorkspaceChoice({
       <fieldset className="pair-workspaces">
         <legend className="field-label">Workspaces to copy there</legend>
         {workspaces.map((workspace) => (
-          <label key={workspace.id} className="pair-workspace">
+          <label key={workspace.id} className="choice">
             <input
               type="checkbox"
               name="workspace"
@@ -56,7 +56,7 @@ function WorkspaceChoice({
     <label className="field">
       <span className="field-label">Workspace to copy there</span>
       <select
-        className="field-input pair-select"
+        className="field-input"
         name="workspace"
         defaultValue={sharedFirst(workspaces)?.id}
       >

@@ -11,12 +11,6 @@
 
 .icon-picker-field .field-input {
   flex: 1;
-  height: 34px;
-  font-size: 13px;
-}
-
-.button.icon-picker-remove {
-  min-height: 34px;
 }
 
 .icon-picker-refused {

@@ -74,3 +74,22 @@ a.button {
   color: var(--ink);
   background: var(--hover);
 }
+
+.button.outlined {
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+
+.button.outlined:hover:enabled {
+  border-color: var(--edge);
+}
+
+.button.danger {
+  color: var(--danger);
+  border: 1px solid var(--danger-edge);
+}
+
+.button.danger:hover:enabled {
+  color: var(--danger);
+  background: var(--danger-hover);
+}

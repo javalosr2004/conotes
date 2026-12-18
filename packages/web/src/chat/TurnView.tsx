@@ -80,7 +80,7 @@ function Status({
           </span>
           <button
             type="button"
-            className="button turn-sign-in-button"
+            className="button outlined"
             onClick={() => {
               const found = findAgent(runtimes, turn.agent);
               if (found !== null) openSignIn(workspace, found);

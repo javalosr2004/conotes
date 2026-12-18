@@ -386,18 +386,6 @@
   gap: 6px;
 }
 
-.prompt-reply input {
-  flex: 1;
-  min-width: 0;
-  min-height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color: var(--ink);
-  background: var(--shell);
-  font: 13.5px var(--sans);
-}
-
 .sources {
   display: flex;
   flex-wrap: wrap;
@@ -459,11 +447,6 @@
 .turn-sign-in svg {
   flex: none;
   margin-top: 1px;
-}
-
-.turn-status .turn-sign-in-button {
-  border: 1px solid var(--line);
-  color: var(--ink);
 }
 
 .turn-error {

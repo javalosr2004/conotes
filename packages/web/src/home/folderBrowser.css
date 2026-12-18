@@ -137,10 +137,6 @@
   cursor: pointer;
 }
 
-.folder-hidden input {
-  accent-color: var(--ink);
-}
-
 @media (max-width: 759px) {
   .folder-browser {
     height: calc(100dvh - 16px);

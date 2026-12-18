@@ -59,6 +59,7 @@ function AddAgent({
         <label>
           Name
           <input
+            className="field-input is-small"
             value={name}
             onChange={(event) => {
               setName(event.target.value);
@@ -68,6 +69,7 @@ function AddAgent({
         <label>
           Command that speaks ACP
           <input
+            className="field-input is-small"
             value={command}
             placeholder="my-agent --acp"
             spellCheck={false}
@@ -78,7 +80,7 @@ function AddAgent({
         </label>
         <button
           type="submit"
-          className="button"
+          className="button outlined"
           disabled={!online || name.trim() === "" || words.length === 0}
         >
           Add agent

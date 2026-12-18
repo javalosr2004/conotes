@@ -30,6 +30,7 @@ export function AgentHandoffs({
         <span className="permission-detail">{handoffsDetail}</span>
       </span>
       <input
+        className="field-input is-small"
         type="number"
         min={0}
         max={50}

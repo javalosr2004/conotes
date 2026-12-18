@@ -114,18 +114,15 @@ export function ServerSettings({
               {settings.membersUnlimited ? unlimitedDetail : limitedDetail}
             </span>
           </span>
-          <span className="switch">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={settings.shared}
-              aria-label={`Share this computer with ${server.workspaceName}`}
-              onChange={(event) => {
-                save({ shared: event.target.checked });
-              }}
-            />
-            <span aria-hidden="true" />
-          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={settings.shared}
+            aria-label={`Share this computer with ${server.workspaceName}`}
+            onChange={(event) => {
+              save({ shared: event.target.checked });
+            }}
+          />
         </label>
         <label className="runtime-share runtime-unlimited">
           <span>
@@ -137,19 +134,16 @@ export function ServerSettings({
               started them.
             </span>
           </span>
-          <span className="switch">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={settings.membersUnlimited}
-              aria-label="Let members' agents run without limits"
-              onChange={(event) => {
-                if (event.target.checked) setAsking(true);
-                else save({ membersUnlimited: false });
-              }}
-            />
-            <span aria-hidden="true" />
-          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={settings.membersUnlimited}
+            aria-label="Let members' agents run without limits"
+            onChange={(event) => {
+              if (event.target.checked) setAsking(true);
+              else save({ membersUnlimited: false });
+            }}
+          />
         </label>
         <fieldset className="permission-default">
           <legend className="runtime-label">Permissions</legend>

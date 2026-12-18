@@ -326,6 +326,11 @@
 }
 
 @media (max-width: 759px) {
+  .chip-remove {
+    width: 24px;
+    height: 24px;
+  }
+
   .composer textarea {
     font-size: 16px;
   }

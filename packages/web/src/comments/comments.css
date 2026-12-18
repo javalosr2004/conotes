@@ -267,22 +267,10 @@
   gap: 6px;
 }
 
-.comment-form textarea {
-  width: 100%;
+.comment-form .field-input {
   min-height: 56px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--ink);
-  background: var(--shell);
-  font: 14px/1.45 var(--sans);
   resize: none;
   field-sizing: content;
-}
-
-.comment-form textarea:focus {
-  border-color: var(--edge);
-  outline: none;
 }
 
 .comment-form-actions {
@@ -300,10 +288,6 @@
 }
 
 @media (max-width: 759px) {
-  .comment-form textarea {
-    font-size: 16px;
-  }
-
   .button.comment-count {
     top: 0;
     right: 10px;
@@ -326,6 +310,6 @@
   display: none;
 }
 
-.comment-form textarea[rows="1"] {
+.comment-form .field-input[rows="1"] {
   min-height: 38px;
 }
