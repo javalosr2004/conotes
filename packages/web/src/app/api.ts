@@ -131,3 +131,18 @@ export interface BaseApp {
     listener: (value: Events[K]) => unknown,
   ): Dispose;
 }
+export interface Manifest {
+  id: string;
+  name: string;
+  version: string;
+  apiVersion: 1;
+  author?: string;
+  description?: string;
+  main?: string;
+  styles?: string;
+  blocks?: { language: string; description: string; example?: string }[];
+  inline?: { name: string; description: string; example?: string }[];
+}
+export type PluginActivate = (
+  app: App,
+) => undefined | Dispose | Promise<undefined | Dispose>;

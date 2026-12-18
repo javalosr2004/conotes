@@ -2,6 +2,7 @@ import { chatTitleFrom } from "@conotes/core";
 import type { TurnState } from "@conotes/core";
 import type {
   AgentChoice,
+  PluginUses,
   RuntimeToServerMessage,
   SavedChatEvent,
   TurnInput,
@@ -238,7 +239,18 @@ export class Turns {
     await this.release(turn);
   }
 
+  private async pluginsOf(userId: string): Promise<PluginUses[]> {
+    try {
+      return (await this.context.plugins?.usesOf(userId)) ?? [];
+    } catch (error) {
+      console.error("Could not read a person's plugins for a turn", error);
+      return [];
+    }
+  }
+
   private async release(turn: RunningTurn): Promise<void> {
+    turn.over = true;
+    this.context.plugins?.turnEnded(turn.turnId);
     for (const message of this.context.presence.remove(
       caretPeer(turn).clientId,
     )) {
@@ -342,6 +354,11 @@ export class Turns {
         status.agents.find((agent) => agent.id === turn.agent.agent)?.name ??
         turn.agent.agent,
       startedBy,
+      attended:
+        chainOf(turn.trigger) === null &&
+        turn.trigger.kind !== "job" &&
+        turn.trigger.kind !== "webhook",
+      over: false,
       role,
       edits: new Set(),
       writingSteps: new Map(),
@@ -363,6 +380,13 @@ export class Turns {
       });
       return;
     }
+    this.context.runtimes.send(running.runtimeId, {
+      v: 1,
+      type: "turn.plugins",
+      chatId,
+      turnId: turn.turnId,
+      plugins: await this.pluginsOf(turn.startedBy),
+    });
     this.context.runtimes.send(running.runtimeId, {
       v: 1,
       type: "turn.start",

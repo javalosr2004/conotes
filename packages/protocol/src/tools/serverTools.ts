@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pluginIdSchema } from "../plugins";
 import { jobNameSchema, jobPromptSchema, timeZoneSchema } from "../jobs/job";
 
 const text = z.string().min(1);
@@ -95,6 +96,48 @@ export const serverTools = {
     description:
       "Delete one of the person's jobs. Its chat and past runs stay.",
     input: z.object({ job: jobName }),
+    paths: [],
+  },
+  plugin_guide: {
+    description:
+      "How to write a CoNotes plugin: the manifest, the whole plugin API as TypeScript types, the rules and a complete example. Read it before writing or changing a plugin.",
+    input: z.object({}),
+    paths: [],
+  },
+  list_plugins: {
+    description:
+      "List the plugins of the person you work for: id, version, whether each is on, what it draws, and the last error it reported. Plugins belong to one person and run in every workspace they open on this CoNotes.",
+    input: z.object({}),
+    paths: [],
+  },
+  read_plugin: {
+    description:
+      "Read the files of one of the person's installed plugins, so you can change it. Give path for one file.",
+    input: z.object({
+      id: pluginIdSchema.describe("The plugin's id, as list_plugins shows it"),
+      path: text.optional(),
+    }),
+    paths: [],
+  },
+  propose_plugin: {
+    description:
+      "Offer the person a new plugin or an update. It shows in this chat as a card with the files, and only the person can install it. This waits for their answer and says whether they installed it, dismissed it, or it failed to start and why. Do not also save the files in the workspace.",
+    input: z.object({
+      files: z
+        .array(
+          z.object({
+            path: text.describe("Such as manifest.json, main.js or styles.css"),
+            content: z.string(),
+          }),
+        )
+        .min(1)
+        .max(200),
+      update: pluginIdSchema
+        .optional()
+        .describe(
+          "The id of the installed plugin this changes. Send only the files that change; the others stay as they are. Raise the version in manifest.json.",
+        ),
+    }),
     paths: [],
   },
 } satisfies Record<

@@ -1,3 +1,4 @@
+import { isAsking } from "@conotes/core";
 import type { TurnState } from "@conotes/core";
 import type { ReactElement } from "react";
 import {
@@ -15,6 +16,7 @@ import { useWorkspace } from "../workspace/WorkspaceContext";
 import { EditCard, fileTitle } from "./parts/EditCard";
 import { ArtifactView } from "./parts/Artifacts";
 import { PermissionPrompt, QuestionPrompt } from "./parts/Prompts";
+import { PluginProposal } from "../plugins/PluginProposal";
 import { StepGroup } from "./parts/StepGroup";
 import { Reply } from "./Reply";
 import { TriggerView } from "./TriggerView";
@@ -95,11 +97,7 @@ function Status({
   if (turn.status === "queued" || turn.status === "running") {
     const waiting =
       turn.status === "queued" ? waitingFor(runtimes, turn.agent) : null;
-    const asking = turn.parts.some(
-      (part) =>
-        (part.kind === "permission" || part.kind === "question") &&
-        part.status === "waiting",
-    );
+    const asking = isAsking(turn);
     const label =
       turn.status === "queued"
         ? waiting === null
@@ -216,6 +214,8 @@ function SegmentView({
         />
       );
     }
+    case "plugin":
+      return <PluginProposal part={segment.part} agent={agent} />;
     case "shown":
       return (
         <div className="shown">

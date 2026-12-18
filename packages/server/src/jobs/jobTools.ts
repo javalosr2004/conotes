@@ -19,7 +19,7 @@ export interface JobPlan {
   requests: JobRequest[];
 }
 
-type JobToolName = Exclude<ServerToolName, "comment">;
+type JobToolName = Extract<ServerToolName, `${string}_job${string}`>;
 
 const instructionsShown = 500;
 

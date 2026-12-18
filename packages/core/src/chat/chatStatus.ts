@@ -1,12 +1,19 @@
 import type { ChatStatus } from "@conotes/protocol";
-import type { ChatState, TurnState } from "./chatState";
+import type { ChatState, TurnPart, TurnState } from "./chatState";
 
-function isAsking(turn: TurnState): boolean {
-  return turn.parts.some(
-    (part) =>
-      (part.kind === "permission" || part.kind === "question") &&
-      part.status === "waiting",
-  );
+export function askedIn(part: TurnPart): string | null {
+  if (part.kind === "permission" && part.status === "waiting") {
+    return part.title;
+  }
+  if (part.kind === "question" && part.status === "waiting") return part.text;
+  if (part.kind === "plugin" && part.status === "waiting") {
+    return `${part.replaces === null ? "Install" : "Update"} the plugin ${part.manifest.name}`;
+  }
+  return null;
+}
+
+export function isAsking(turn: TurnState): boolean {
+  return turn.parts.some((part) => askedIn(part) !== null);
 }
 
 export function chatStatus(state: ChatState): ChatStatus {

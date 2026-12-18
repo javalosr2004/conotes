@@ -109,23 +109,8 @@ const bundled = new Set(
     .filter((folder) => folder !== null),
 );
 writeFileSync(join(dist, "THIRD_PARTY_LICENSES"), thirdPartyNotices(bundled));
-const appTypes = readFileSync(
+cpSync(
   join(here, "..", "web", "src", "app", "api.ts"),
-  "utf8",
-).trimEnd();
-const manifestTypes = `export interface Manifest {
-  id: string;
-  name: string;
-  version: string;
-  apiVersion: 1;
-  author?: string;
-  description?: string;
-  main?: string;
-  styles?: string;
-}
-
-export type PluginActivate = (
-  app: App,
-) => undefined | Dispose | Promise<undefined | Dispose>;`;
-writeFileSync(join(dist, "plugin.d.ts"), `${appTypes}\n\n${manifestTypes}\n`);
+  join(dist, "plugin.d.ts"),
+);
 cpSync(join(here, "..", "..", "README.md"), join(here, "README.md"));

@@ -1,6 +1,6 @@
-import { pluginListSchema } from "@conotes/protocol";
+import { pluginErrorLimit, pluginListSchema } from "@conotes/protocol";
 import type { InstalledPlugin } from "@conotes/protocol";
-import { askServer } from "../accounts/accountApi";
+import { anything, askServer } from "../accounts/accountApi";
 import type { Dispose, Panel } from "../app/api";
 import { createStore } from "../state/store";
 import type { Store } from "../state/store";
@@ -19,7 +19,8 @@ export interface PluginManager {
   rows: Store<PluginRow[]>;
   paused: Store<boolean>;
   listen(): Dispose;
-  refresh(body?: unknown): Promise<void>;
+  refresh(body?: unknown): Promise<InstalledPlugin[]>;
+  installProposed(proposal: string, id: string): Promise<void>;
   resume(): void;
 }
 
@@ -79,15 +80,40 @@ export function createPluginManager(
 ): PluginManager {
   const rows = createStore<PluginRow[]>([]);
   const running = new Map<string, PluginInstance>();
+  const started = new Map<string, string | null>();
+  const awaited = new Set<string>();
   let closed = false;
   let generation = 0;
   let loading = 0;
 
+  function report({ manifest, root }: InstalledPlugin, error: string | null) {
+    void askServer(
+      "/api/plugins",
+      {
+        action: "report",
+        id: manifest.id,
+        revision: root.split("/").at(-2),
+        error: error?.slice(0, pluginErrorLimit) ?? null,
+      },
+      anything,
+    );
+  }
+
+  function noteStart(row: InstalledPlugin, error: string | null): void {
+    started.set(row.root, error);
+    if (awaited.delete(row.root) && error === null) report(row, null);
+  }
+
   async function startPlugin(row: PluginRow): Promise<void> {
     const { root, manifest } = row;
     const { id } = manifest;
+    let reported: string | undefined;
     const update = (change: Partial<PluginRow>): void => {
       if (running.get(id) !== instance) return;
+      if (change.error !== undefined && change.error !== reported) {
+        reported = change.error;
+        report(row, reported);
+      }
       rows.update((all) =>
         all.map((entry) =>
           entry.root === root ? { ...entry, ...change } : entry,
@@ -147,8 +173,11 @@ export function createPluginManager(
           }
         });
       }
+      noteStart(row, null);
     } catch (error) {
-      update({ error: `Loading: ${String(error)}`, settings: undefined });
+      const problem = `Loading: ${String(error)}`;
+      update({ error: problem, settings: undefined });
+      noteStart(row, problem);
       instance.dispose();
     } finally {
       loading--;
@@ -156,10 +185,10 @@ export function createPluginManager(
     }
   }
 
-  async function refresh(body?: unknown): Promise<void> {
+  async function refresh(body?: unknown): Promise<InstalledPlugin[]> {
     const turn = ++generation;
     const list = await requestPlugins(body);
-    if (closed || turn !== generation) return;
+    if (closed || turn !== generation) return list;
     const previous = rows.get();
     const next = list.map(
       (plugin) =>
@@ -186,6 +215,20 @@ export function createPluginManager(
         }
       }
     }
+    return list;
+  }
+
+  async function installProposed(proposal: string, id: string): Promise<void> {
+    const list = await refresh({ action: "answer", proposal, install: true });
+    const row = list.find((plugin) => plugin.manifest.id === id);
+    if (row === undefined) return;
+    if (paused.get()) {
+      report(row, "Plugins are turned off in this tab, so it did not start.");
+      return;
+    }
+    const error = started.get(row.root);
+    if (error === undefined) awaited.add(row.root);
+    else if (error === null) report(row, null);
   }
 
   function resume(): void {
@@ -228,5 +271,5 @@ export function createPluginManager(
     };
   }
 
-  return { rows, paused, listen, refresh, resume };
+  return { rows, paused, listen, refresh, installProposed, resume };
 }

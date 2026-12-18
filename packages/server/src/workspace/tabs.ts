@@ -4,6 +4,7 @@ import type { WorkspaceAccess } from "../access/workspaceAccess";
 import type { Subscriber } from "../sync/livePages";
 import type { Clock } from "../jobs/clock";
 import type { PairedComputer, Person } from "../agents/runtimes";
+import type { Plugins } from "../plugins/plugins";
 import { RequestError } from "./requestError";
 
 export interface Listener extends Subscriber {
@@ -36,6 +37,7 @@ export interface HostOptions {
   snapshotMaxWaitMs?: number;
   missingGraceMs?: number;
   clock?: Clock;
+  plugins?: Plugins;
   nameOf?: (userId: string) => string | null;
   people?: () => { userId: string; name: string }[];
   accessOf?: (userId: string) => Access;

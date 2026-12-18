@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { manifestSchema } from "@conotes/protocol";
 import type { InstalledPlugin } from "@conotes/protocol";
-import type { App, BaseApp, Panel } from "../app/api";
+import type { App, BaseApp, Manifest, Panel } from "../app/api";
 import { commands, reservedShiftHotkeys } from "../app/commands";
 import { eventBus } from "../app/events";
 import { lifetime } from "../app/lifetime";
@@ -335,4 +336,85 @@ test("a plugin that fails while starting leaves nothing registered", async () =>
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("an approved plugin tells the server whether it started in this tab", async () => {
+  const workspace = fakeWorkspace();
+  const originalFetch = globalThis.fetch;
+  const reports: unknown[] = [];
+  let list: InstalledPlugin[] = [];
+  globalThis.fetch = (_url, init) => {
+    const body: unknown =
+      typeof init?.body === "string" ? JSON.parse(init.body) : {};
+    if (
+      typeof body === "object" &&
+      body !== null &&
+      "action" in body &&
+      body.action === "report"
+    ) {
+      reports.push(body);
+    }
+    return Promise.resolve(jsonResponse(list));
+  };
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 10));
+  try {
+    const paused = createStore(false);
+    const manager = createPluginManager(workspace, paused, (url) =>
+      Promise.resolve({
+        default() {
+          if (url.includes("bad")) throw new Error("boom");
+        },
+      }),
+    );
+    const good = "a".repeat(64);
+    const bad = `bad${"b".repeat(61)}`;
+    const off = "c".repeat(64);
+    const report = { action: "report", id: "demo" };
+    list = [pluginRow("demo", "1.0.0", true, good)];
+    await manager.installProposed("p1", "demo");
+    await settled();
+    assert.deepEqual(reports.splice(0), [
+      { ...report, revision: good, error: null },
+    ]);
+
+    list = [pluginRow("demo", "1.1.0", true, bad)];
+    await manager.installProposed("p2", "demo");
+    await settled();
+    assert.deepEqual(reports.splice(0), [
+      { ...report, revision: bad, error: "Loading: Error: boom" },
+    ]);
+
+    paused.update(() => true);
+    list = [pluginRow("demo", "1.2.0", true, off)];
+    await manager.installProposed("p3", "demo");
+    assert.deepEqual(reports, [
+      {
+        ...report,
+        revision: off,
+        error: "Plugins are turned off in this tab, so it did not start.",
+      },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("the published Manifest type has the same fields as the checked one", () => {
+  const all: Required<Manifest> = {
+    id: "demo",
+    name: "Demo",
+    version: "1.0.0",
+    apiVersion: 1,
+    author: "Ana",
+    description: "A demo",
+    main: "main.js",
+    styles: "styles.css",
+    blocks: [{ language: "demo", description: "Draws", example: "x" }],
+    inline: [{ name: "Demo", description: "Draws", example: "x" }],
+  };
+  assert.deepEqual(manifestSchema.parse(all), all);
+  assert.deepEqual(
+    Object.keys(manifestSchema.shape).toSorted(),
+    Object.keys(all).toSorted(),
+  );
 });

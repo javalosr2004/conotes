@@ -15,3 +15,4 @@ export type { LatestRelease, ServerUpdates } from "./team/updateRoutes";
 export { hashPassword } from "./accounts/passwords";
 export { requestBackup } from "./team/backupSocket";
 export type { Clock } from "./jobs/clock";
+export { Plugins } from "./plugins/plugins";

@@ -1,3 +1,4 @@
+import type { Plugins } from "../plugins/plugins";
 import { answerPlugins } from "./plugins";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -31,7 +32,7 @@ export async function startServer(options: {
   host: string;
   port: number;
   home: LocalHome;
-  pluginHome?: string;
+  plugins?: Plugins;
   key: string;
 }): Promise<RunningServer> {
   const webAppFolder = resolve(options.webAppFolder);
@@ -82,7 +83,7 @@ export async function startServer(options: {
       if (key === null) throw new ApiRefusal("signed-out", onlyHere);
       sendJson(response, { key });
     } else if (
-      options.pluginHome &&
+      options.plugins &&
       (pathname === "/api/plugins" || pathname.startsWith("/api/plugins/"))
     ) {
       if (
@@ -95,11 +96,11 @@ export async function startServer(options: {
       )
         throw new ApiRefusal("signed-out", onlyHere);
       await answerPlugins(
+        options.plugins,
         request,
         response,
         pathname,
         "local",
-        options.pluginHome,
         connections,
         home.open,
       );

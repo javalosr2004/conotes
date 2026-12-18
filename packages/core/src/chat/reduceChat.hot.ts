@@ -144,6 +144,7 @@ function closeTurn(turn: TurnState): TurnState {
             : part;
         case "permission":
         case "question":
+        case "plugin":
           return part.status === "waiting"
             ? { ...part, status: "expired" }
             : part;
@@ -297,6 +298,26 @@ function reduceTurn(turn: TurnState, event: TurnEvent): TurnState {
           status: "answered",
           answer: event.answer,
           answeredBy: event.answeredBy,
+        }),
+      );
+    case "plugin.proposed":
+      return addPart(turn, {
+        kind: "plugin",
+        proposalId: event.proposalId,
+        manifest: event.manifest,
+        replaces: event.replaces,
+        status: "waiting",
+        error: null,
+      });
+    case "plugin.answered":
+      return updatePart(
+        turn,
+        "plugin",
+        (part) => part.proposalId === event.proposalId,
+        (part) => ({
+          ...part,
+          status: event.outcome,
+          error: event.error ?? null,
         }),
       );
     case "source.found":

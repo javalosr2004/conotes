@@ -11,6 +11,8 @@ import { slashList } from "../toolbar/commands";
 import { openDialog } from "../workspace/actions";
 import type { Workspace } from "../workspace/workspace";
 import { withNotice } from "../workspace/workspaceUi";
+import { createPluginManager } from "../plugins/manager";
+import type { PluginManager } from "../plugins/manager";
 import { agentApi } from "./agents";
 import type { BaseApp as App, Panel } from "./api";
 import { commands } from "./commands";
@@ -25,6 +27,7 @@ interface Runtime {
   panels: Store<readonly Tab[]>;
   items: ReturnType<typeof commands>["items"];
   keydown: (event: KeyboardEvent) => void;
+  plugins: PluginManager;
 }
 export function createRuntime(w: Workspace): Runtime {
   const { track } = lifetime();
@@ -117,5 +120,6 @@ export function createRuntime(w: Workspace): Runtime {
     panels,
     items: registry.items,
     keydown: registry.keydown,
+    plugins: createPluginManager(w),
   };
 }

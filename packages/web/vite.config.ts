@@ -1,6 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
+import { pluginGuide } from "./pluginGuide";
 
 function bundledPackages(): Plugin {
   return {
@@ -24,8 +25,22 @@ function bundledPackages(): Plugin {
   };
 }
 
+function pluginGuideFile(): Plugin {
+  return {
+    name: "plugin-guide",
+    apply: "build",
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "plugin-guide.txt",
+        source: pluginGuide("links"),
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), bundledPackages()],
+  plugins: [react(), bundledPackages(), pluginGuideFile()],
   build: {
     outDir: "dist",
     emptyOutDir: true,

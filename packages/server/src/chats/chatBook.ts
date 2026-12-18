@@ -1,4 +1,10 @@
-import { chatLiveTail, chatStatus, foldChat, reduceChat } from "@conotes/core";
+import {
+  askedIn,
+  chatLiveTail,
+  chatStatus,
+  foldChat,
+  reduceChat,
+} from "@conotes/core";
 import type { ChatState, TurnState } from "@conotes/core";
 import type {
   ChatSummary,
@@ -79,12 +85,8 @@ function endedOf(state: ChatState): Ended | null {
 function askingOf(chat: Chat): ChatForInbox["asking"] {
   const turn = chat.state?.turns.find((item) => item.status === "running");
   for (const part of turn?.parts ?? []) {
-    if (part.kind === "permission" && part.status === "waiting") {
-      return { at: chat.updatedAt, text: part.title };
-    }
-    if (part.kind === "question" && part.status === "waiting") {
-      return { at: chat.updatedAt, text: part.text };
-    }
+    const text = askedIn(part);
+    if (text !== null) return { at: chat.updatedAt, text };
   }
   return null;
 }

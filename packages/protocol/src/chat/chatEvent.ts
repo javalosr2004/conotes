@@ -11,6 +11,7 @@ import {
   workspacePathSchema,
 } from "../ids";
 import { agentChoiceSchema } from "../runtimes/runtimeStatus";
+import { manifestSchema, pluginErrorLimit, proposalIdSchema } from "../plugins";
 import { turnTriggerSchema } from "./turnTrigger";
 
 const atField = { at: timestampSchema };
@@ -201,6 +202,20 @@ export const savedChatEventSchemas = [
     questionId: itemIdSchema,
     answer: z.string().max(20_000),
     answeredBy: userIdSchema,
+  }),
+  z.strictObject({
+    type: z.literal("plugin.proposed"),
+    ...turnFields,
+    proposalId: proposalIdSchema,
+    manifest: manifestSchema,
+    replaces: z.string().min(1).nullable(),
+  }),
+  z.strictObject({
+    type: z.literal("plugin.answered"),
+    ...turnFields,
+    proposalId: proposalIdSchema,
+    outcome: z.enum(["installed", "dismissed", "failed"]),
+    error: z.string().min(1).max(pluginErrorLimit).optional(),
   }),
   sourceFoundBody.extend(turnFields),
   pageShownBody.extend(turnFields),
