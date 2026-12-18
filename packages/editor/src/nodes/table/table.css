@@ -94,6 +94,7 @@
 
 .conotes-prose .table-frame {
   position: relative;
+  min-width: min-content;
   padding: 0 18px 18px 0;
 }
 
