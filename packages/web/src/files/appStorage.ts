@@ -7,6 +7,7 @@ import {
 } from "@conotes/protocol";
 import type { SocketClient } from "../connection/socketClient";
 
+const link = z.strictObject({ href: z.string().min(1).max(8192) });
 const hello = z.strictObject({ conotesStorage: z.uuid() });
 const request = z.strictObject({
   id: z.int().positive(),
@@ -18,9 +19,10 @@ function connect(
   port: MessagePort,
   client: SocketClient,
   path: string,
+  follow: (href: string) => void,
 ): () => void {
   const pending = new Map<string, number>();
-  const dataPath = appDataPath(path);
+  let dataPath = appDataPath(path);
   const send = (
     id: number,
     operation: z.infer<typeof storageOperationSchema>,
@@ -37,6 +39,11 @@ function connect(
     send(0, { op: "read" });
   };
   port.onmessage = (event: MessageEvent<unknown>) => {
+    const address = link.safeParse(event.data);
+    if (address.success) {
+      follow(address.data.href.trim());
+      return;
+    }
     const parsed = request.safeParse(event.data);
     if (!parsed.success) {
       const identity = z.object({ id: z.int() }).safeParse(event.data);
@@ -67,6 +74,7 @@ function connect(
       const id = pending.get(message.id);
       if (id === undefined) return;
       pending.delete(message.id);
+      if (message.dataPath) dataPath = message.dataPath;
       port.postMessage({ id, result: message.result });
     }
     if (
@@ -111,6 +119,7 @@ export function mountApp(
   root: string,
   frame: HTMLIFrameElement,
   url: string,
+  open: (path: string, href: string) => void,
 ): () => void {
   const address = url.split(/[?#]/)[0] ?? "";
   const path = appPath(address, root);
@@ -128,7 +137,10 @@ export function mountApp(
     if (!parsed.success || parsed.data.conotesStorage !== nonce || !port)
       return;
     stop?.();
-    stop = connect(port, client, path);
+    stop = connect(port, client, path, (href) => {
+      if (host?.navigator.userActivation.isActive && frame.isConnected)
+        open(path, href);
+    });
   };
   host?.addEventListener("message", receive);
   frame.src = url + "&bridge=" + nonce;

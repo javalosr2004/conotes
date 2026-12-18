@@ -1,12 +1,13 @@
-import { join } from "node:path";
-import { readCheckedEntry, replaceCheckedFileIfUnchanged } from "@conotes/disk";
+import { dirname, join } from "node:path";
 import {
-  appDataPath,
-  storageLimit,
-  storedValueSchema,
-} from "@conotes/protocol";
+  makeCheckedFolders,
+  readCheckedEntry,
+  replaceCheckedFileIfUnchanged,
+} from "@conotes/disk";
+import { storageLimit, storedValueSchema } from "@conotes/protocol";
 import type { ClientMessage } from "@conotes/protocol";
 import { scratchOf, writableFile } from "../disk/realTarget";
+import { declaredData, storagePath } from "../pages/appData";
 import type { OperationsContext } from "../pages/pageOperations";
 import { RequestError } from "./requestError";
 import type { Listener } from "./tabs";
@@ -77,12 +78,15 @@ export async function answerStorage(
   message: Request,
 ): Promise<void> {
   const { path, operation, id } = message;
+  context.access.check(listener.userId, message);
+  const app = await direct(context.root, path);
+  const data = storagePath(path, await declaredData(app.absolute));
   const check = () => {
+    context.access.check(listener.userId, { ...message, path: data });
     context.access.check(listener.userId, message);
   };
   check();
-  const app = await direct(context.root, path);
-  const data = appDataPath(path);
+
   const target = await direct(context.root, data);
   for (let attempt = 0; attempt < 8; attempt++) {
     if ((await readCheckedEntry(app.absolute, 0))?.kind !== "file")
@@ -103,6 +107,10 @@ export async function answerStorage(
       );
       const content = JSON.stringify(sorted, null, 2) + "\n";
       if (Buffer.byteLength(content) > storageLimit) return tooLarge();
+      if (before === null && dirname(data) !== dirname(path)) {
+        check();
+        await makeCheckedFolders(target.root, dirname(target.absolute));
+      }
       const saved = await replaceCheckedFileIfUnchanged(
         scratchOf(target),
         target.absolute,
@@ -120,6 +128,7 @@ export async function answerStorage(
       v: 1,
       type: "storage.result",
       id,
+      dataPath: data,
       result: { json: JSON.stringify(Object.fromEntries(values)) },
     });
     return;

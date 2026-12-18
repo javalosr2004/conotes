@@ -19,6 +19,7 @@ export interface Notice {
 
 export interface WorkspaceUi {
   notices: readonly Notice[];
+  externalLink: string | null;
   dialog: Dialog | null;
   renaming: string | null;
   expanded: ReadonlySet<string>;
@@ -27,6 +28,7 @@ export interface WorkspaceUi {
 
 export const initialUi: WorkspaceUi = {
   notices: [],
+  externalLink: null,
   dialog: null,
   renaming: null,
   expanded: new Set(),

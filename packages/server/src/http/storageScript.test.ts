@@ -31,7 +31,7 @@ test("the injected API reports own writes once, remote edits and deletion, and s
     port1 = port;
   }
   runInNewContext(storageScript.toString().slice(8, -9), {
-    window,
+    window: Object.assign(window, { addEventListener: () => undefined }),
     MessageChannel: Channel,
     queueMicrotask,
     URLSearchParams,

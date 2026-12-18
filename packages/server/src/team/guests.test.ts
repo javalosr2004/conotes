@@ -293,8 +293,16 @@ test("revoking a link ends its guests' sessions", async () => {
   });
   const cookie = joined.cookie ?? "";
   const guest = await joinedTab(team, cookie, workspaceId, "guest");
+  const embed = await fetch(
+    `${team.url}/files/${workspaceId}/Roadmap/board.html?embed`,
+    { headers: { Cookie: cookie } },
+  );
+  assert.equal(embed.status, 200);
+  const image = new URL("chart.svg", embed.url);
+  assert.equal((await fetch(image)).status, 200);
   ana.send({ v: 1, type: "link.revoke", linkId });
   assert.equal(await guest.closed, 4003);
+  assert.equal((await fetch(image)).status, 404);
   assert.equal(
     (await team.call("/api/session", undefined, cookie)).body.kind,
     "signed-out",
@@ -374,4 +382,40 @@ test("agents act with the role of the person who started the turn", async () => 
     role: "editor",
     result: "applied",
   });
+});
+
+test("cookie-free embeds grant only the app and nearby media until expiry", async () => {
+  const team = await startTestTeam();
+  const cookie = await signUpOwner(team);
+  const id = await teamspace(team, cookie, {
+    ...files,
+    "other.png": "outside",
+    "Roadmap/other.html": "other",
+    "Roadmap/sub/clip.mp4": "video",
+    "Roadmap/chart.data.json": "{}",
+  });
+  const folder = join(team.data, "workspaces", id);
+  await symlink(join(folder, "Secret.md"), join(folder, "Roadmap/alias.png"));
+  const app = await fetch(
+    `${team.url}/files/${id}/Roadmap/board.html?embed&bridge=x`,
+    { headers: { Cookie: cookie } },
+  );
+  assert.equal(app.status, 200);
+  assert.match(app.url, /bridge=x/);
+  const status = async (path: string) =>
+    (await fetch(new URL(path, app.url))).status;
+  assert.equal(await status(app.url), 200);
+  assert.equal(await status("chart.svg"), 200);
+  assert.equal(await status("sub/clip.mp4"), 200);
+  for (const path of [
+    "alias.png",
+    "../other.png",
+    "other.html",
+    "chart.data.json",
+    "Q1%20plan.md",
+    app.url.replace("/apps/", "/apps/x"),
+  ])
+    assert.equal(await status(path), 404, path);
+  team.clock.time += 13 * 60 * 60_000;
+  assert.equal(await status("chart.svg"), 404);
 });

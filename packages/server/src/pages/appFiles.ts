@@ -1,6 +1,7 @@
 import { lstat } from "node:fs/promises";
 import { moveCheckedFile } from "@conotes/disk";
 import { appDataPath } from "@conotes/protocol";
+import { declaredData } from "./appData";
 import { missingAsNull } from "../disk/files";
 import { RequestError } from "../workspace/requestError";
 
@@ -11,6 +12,7 @@ export async function moveAppFiles(from: string, to: string): Promise<boolean> {
     return moveCheckedFile(from, to);
   const existing = await missingAsNull(lstat(data));
   if (existing === null) return moveCheckedFile(from, to);
+  if ((await declaredData(from)) !== null) return moveCheckedFile(from, to);
   if (await missingAsNull(lstat(destination)))
     throw new RequestError(
       "bad-message",

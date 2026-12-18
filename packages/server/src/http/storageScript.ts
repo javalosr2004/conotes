@@ -1,5 +1,17 @@
 export const storageScript = Buffer.from(`<script>(() => {
   const {port1, port2} = new MessageChannel();
+  const follow = event => {
+    if (event.defaultPrevented) return;
+    const link = event.composedPath().find(node => node.matches?.("a[href],area[href],a[*|href]"));
+    if (!link) return;
+    const href = (link.getAttribute("href") ?? link.getAttributeNS("http://www.w3.org/1999/xlink", "href") ?? "").trim();
+    event.preventDefault();
+    if (!href || event.button > 1) return;
+    if (href.startsWith("#")) location.hash = href;
+    else port1.postMessage({href});
+  };
+  window.addEventListener("click", follow);
+  window.addEventListener("auxclick", follow);
   const pending = new Map();
   const listeners = new Set();
   let previous;

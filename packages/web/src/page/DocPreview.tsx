@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ReactElement } from "react";
-import { mountApp } from "../files/appStorage";
+
 import { linkedFileUrl } from "../files/fileUrl";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { mountEditor } from "./editorBoundary";
@@ -17,7 +17,7 @@ export function DocPreview({
 }): ReactElement {
   const host = useRef<HTMLDivElement>(null);
   const {
-    client,
+    mountApp,
     place: { filesRoot },
   } = useWorkspace();
   useEffect(() => {
@@ -30,7 +30,7 @@ export function DocPreview({
       title,
       readOnly: true,
       onSteps: () => undefined,
-      mountApp: (frame, url) => mountApp(client, filesRoot, frame, url),
+      mountApp,
       watchFileUrl: (href, show) => {
         show(linkedFileUrl(filesRoot, folder, href));
         return () => undefined;
@@ -39,6 +39,6 @@ export function DocPreview({
     return () => {
       preview.destroy();
     };
-  }, [doc, title, folder, filesRoot, client]);
+  }, [doc, title, folder, filesRoot, mountApp]);
   return <div ref={host} className="doc-preview" />;
 }

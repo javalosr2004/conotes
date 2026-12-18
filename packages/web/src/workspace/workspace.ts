@@ -24,7 +24,7 @@ import { createStore } from "../state/store";
 import type { Store } from "../state/store";
 import { noTabs } from "../tabs/tabsState";
 import type { TabsState } from "../tabs/tabsState";
-import { openEntry, renamePage } from "./actions";
+import { openDialog, openEntry, renamePage } from "./actions";
 import { entryById, folderOf } from "./pageTree";
 import { emptyWorkspace, roleOn } from "./workspaceState";
 import type { WorkspaceState } from "./workspaceState";
@@ -68,6 +68,7 @@ export interface Workspace {
   jobs: Jobs;
   inbox: Store<InboxState>;
   pages: PageSessions;
+  mountApp: (frame: HTMLIFrameElement, url: string) => () => void;
 }
 
 const warmPages = 4;
@@ -100,8 +101,8 @@ export function createWorkspace(
   const entryOf = (pageId: string) => entryById(state.get(), pageId);
   const folderOfPage = (pageId: string): string =>
     folderOf(entryOf(pageId)?.path ?? "");
-  const linkedEntry = (pageId: string, href: string) => {
-    const path = linkedPath(folderOfPage(pageId), href);
+  const linkedEntry = (folder: string, href: string) => {
+    const path = linkedPath(folder, href);
     const entries = state.get().entries;
     return path === null
       ? undefined
@@ -136,6 +137,24 @@ export function createWorkspace(
     agents,
     jobs: createJobs({ send: client.send, newId: () => crypto.randomUUID() }),
     inbox: createStore(emptyInbox),
+    mountApp: (frame, url) =>
+      mountApp(client, where.place.filesRoot, frame, url, (app, href) => {
+        if (workspace.ui.get().externalLink !== null) return;
+        const address = URL.parse(href);
+        if (address) {
+          if (address.protocol === "https:" || address.protocol === "http:")
+            workspace.ui.update((ui) => ({
+              ...ui,
+              externalLink: address.href,
+            }));
+          return;
+        }
+        const entry = linkedEntry(folderOf(app), href);
+        if (entry) {
+          openDialog(workspace, null);
+          openEntry(workspace, entry);
+        }
+      }),
     pages: createPageSessions(
       client,
       {
@@ -144,17 +163,19 @@ export function createWorkspace(
           const entry = entryOf(pageId);
           if (entry !== undefined) renamePage(workspace, entry, title);
         },
-        mountApp: (frame, url) =>
-          mountApp(client, where.place.filesRoot, frame, url),
+        mountApp: (frame, url) => workspace.mountApp(frame, url),
         watchFileUrl: (pageId, href, show) =>
           watchLinked(() => linkedUrl(pageId, href), show),
         remoteImages: remoteImagesFor(id),
         readOnly: (pageId) => !canEditAs(roleOn(state.get(), pageId)),
         watchPageIcon: (pageId, href, show) =>
-          watchLinked(() => linkedEntry(pageId, href)?.icon ?? null, show),
+          watchLinked(
+            () => linkedEntry(folderOfPage(pageId), href)?.icon ?? null,
+            show,
+          ),
         openLink: (pageId, href) => {
           if (href.startsWith("mention:")) return;
-          const entry = linkedEntry(pageId, href);
+          const entry = linkedEntry(folderOfPage(pageId), href);
           if (entry !== undefined) openEntry(workspace, entry);
           else window.open(href, "_blank", "noopener,noreferrer");
         },

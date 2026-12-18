@@ -1,6 +1,7 @@
+import type { Page } from "@playwright/test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { openApp, treeItem } from "../support/app";
+import { editor, openApp, treeItem } from "../support/app";
 import { test } from "../support/test";
 import { teamTest, expect } from "../support/teamTest";
 import {
@@ -124,3 +125,100 @@ test("pages and the file viewer share one board, and a broken data file is kept"
     Water: "Water",
   });
 });
+
+async function installPair(
+  root: string,
+  synced: () => Promise<void> = () => Promise.resolve(),
+) {
+  const folder = join(root, "Plan");
+  await mkdir(folder, { recursive: true });
+  const html = board.replace(
+    "<!doctype html>",
+    `<!doctype html><meta name="conotes-data" content="tasks.data.json">
+ <img alt="Dot" src="dot.png"><a href="../Notes.md">Notes</a>
+ <a href="https://example.com/?card=private">Outside</a>
+ <a href="../Notes.md" onclick="return false">Handled</a>`,
+  );
+  await writeFile(
+    join(folder, "dot.png"),
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  );
+  await writeFile(join(folder, "one.html"), html);
+  await writeFile(join(folder, "two.html"), html);
+  await writeFile(join(root, "Notes.md"), "Linked destination\n");
+  await synced();
+  const plan = join(root, "Plan.md");
+  await writeFile(
+    plan,
+    (await readFile(plan, "utf8")).replace(
+      "Our pair",
+      "![First](Plan/one.html)\n\n![Second](Plan/two.html)",
+    ),
+  );
+}
+
+async function checkPair(page: Page) {
+  const first = page.frameLocator('iframe[title="First"]');
+  const second = page.frameLocator('iframe[title="Second"]');
+  await expect(first.getByAltText("Dot")).toHaveJSProperty("naturalWidth", 1);
+  await first.getByLabel("Card").fill("Draft");
+  await first.getByText("Restart").click();
+  await expect(first.getByLabel("Card")).toHaveValue("");
+  await expect(first.getByAltText("Dot")).toHaveJSProperty("naturalWidth", 1);
+  await expect(second.getByLabel("Card")).toBeVisible();
+  await first.getByLabel("Card").fill("Plant");
+  await first.getByText("Add").click();
+  await expect(second.getByText("Plant")).toBeVisible();
+  await first.getByText("Handled").click();
+  await expect(editor(page)).not.toContainText("Linked destination");
+  const tabs = page.context().pages().length;
+  await first.getByText("Outside").click();
+  const dialog = page.getByRole("dialog", {
+    name: "Open this link in a new tab?",
+  });
+  await expect(dialog).toContainText("https://example.com/?card=private");
+  await dialog.getByText("Cancel").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(first.getByLabel("Card")).toHaveValue("Plant");
+  expect(page.context().pages()).toHaveLength(tabs);
+  await first.getByText("Notes").click();
+  await expect(editor(page)).toContainText("Linked destination");
+}
+
+test("local apps load media, share named data and open links through CoNotes", async ({
+  page,
+  app,
+}) => {
+  await writeFile(join(app.folder, "Plan.md"), "Our pair\n");
+  await installPair(app.folder);
+  await openApp(page, "/Plan");
+  await checkPair(page);
+});
+
+teamTest(
+  "team apps keep media across reload, share named data and open links through CoNotes",
+  async ({ team, people }) => {
+    const owner = await people.open(1440, 900);
+    await setUpOwner(owner, team.setupLink);
+    await newTeamspace(owner, "Pair");
+    await newPage(owner, "Plan", "Our pair");
+    const computer = await pairComputer(owner, team, "Pair");
+    const root = computer.mirror.folder;
+    await expect
+      .poll(() => readFile(join(root, "Plan.md"), "utf8"))
+      .toContain("Our pair");
+    const workspace = new URL(owner.url()).pathname.split("/")[2] ?? "";
+    await installPair(root, async () => {
+      for (const name of ["dot.png", "one.html", "two.html"]) {
+        const file = `${team.url}/files/${workspace}/Plan/${name}`;
+        await expect
+          .poll(async () => (await owner.request.get(file)).status())
+          .toBe(200);
+      }
+    });
+    await checkPair(owner);
+  },
+);

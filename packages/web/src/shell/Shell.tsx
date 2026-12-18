@@ -14,6 +14,7 @@ import { Icon } from "../ui/icons";
 import { openDialog } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { ConnectionStatus } from "./ConnectionStatus";
+import { ExternalLink } from "../files/ExternalLink";
 import { Dialogs } from "./Dialogs";
 import { Notices } from "./Notices";
 import { GuestBadge, ShareButton } from "../team/ShareButton";
@@ -149,6 +150,7 @@ export function Shell(): ReactElement {
       <SidePanel />
       <Notices />
       <Dialogs />
+      <ExternalLink />
     </div>
   );
 }

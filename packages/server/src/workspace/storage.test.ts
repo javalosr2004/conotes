@@ -167,3 +167,69 @@ test("apps that differ only in .htm and .html keep separate data", async (t) => 
   await ask(tab, set("x", "1"));
   assert.equal(await ask(tab, { op: "read" }, "Plan/board.htm"), "{}");
 });
+
+test("a named data file requires access to both paths and stays behind on trash", async (t) => {
+  const guest: Access = { role: null, pages: [] };
+  const folder = await makeWorkspace({
+    ...files,
+    "Other.md": "Other",
+    "Other/tasks.data.json": '{"a":1}',
+    [app]: '<meta content="../Other/tasks.data.json" name="conotes-data">',
+  });
+  const host = await WorkspaceHost.open(folder, { accessOf: () => guest });
+  t.after(() => host.close());
+  guest.pages = [{ pageId: pageIdAt(host, "Plan.md"), role: "editor" }];
+  const tab = new TestClient(host, "guest");
+  assert.match(await ask(tab), /No such/);
+  guest.pages = [
+    ...guest.pages,
+    { pageId: pageIdAt(host, "Other.md"), role: "viewer" },
+  ];
+  assert.equal(await ask(tab), '{"a":1}');
+  assert.match(await ask(tab, set("a", "2")), /only read/);
+  guest.role = "editor";
+  guest.pages = [];
+  assert.equal(await ask(tab, set("a", "2")), '{"a":2}');
+  await writeFile(
+    join(folder, app),
+    '<meta name="conotes-data" content="board.data.json">',
+  );
+  await ask(tab, set("kept", "true"));
+  await tab.request({ v: 1, type: "page.trash", path: app });
+  assert.match(await readText(folder, data), /kept/);
+});
+
+test("invalid declarations never fall back to the default file", async (t) => {
+  const folder = await makeWorkspace(files);
+  const host = await WorkspaceHost.open(folder);
+  t.after(() => host.close());
+  const tab = new TestClient(host, "tab");
+  for (const name of [
+    "../../out.data.json",
+    "/.data.json",
+    ".hidden.data.json",
+    "../.conotes/x.data.json",
+    "tasks.json",
+    "/tasks.data.json",
+  ]) {
+    await writeFile(
+      join(folder, app),
+      `<meta name="conotes-data" content="${name}">`,
+    );
+    assert.match(await ask(tab, set("x", "1")), /visible/);
+  }
+});
+
+test("two apps can name one new file relative to different folders", async (t) => {
+  const folder = await makeWorkspace({
+    ...files,
+    [app]: '<meta name="conotes-data" content="../Shared/tasks.data.json">',
+    "list.html": '<meta content="Shared/tasks.data.json" name="conotes-data">',
+  });
+  const host = await WorkspaceHost.open(folder);
+  t.after(() => host.close());
+  const tab = new TestClient(host, "tab");
+  assert.equal(await ask(tab, set("x", "1")), '{"x":1}');
+  assert.equal(await ask(tab, { op: "read" }, "list.html"), '{"x":1}');
+  assert.equal(tab.last("storage.result")?.dataPath, "Shared/tasks.data.json");
+});

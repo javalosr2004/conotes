@@ -13,7 +13,11 @@ import { ApiRefusal, sendJson, sendRefusal } from "../http/apiMessages";
 import { WorkspaceNameTaken } from "../store/workspaces";
 import { respondWithWebApp } from "../http/webAppFiles";
 import { answerWebhook } from "../http/webhooks";
-import { respondWithWorkspaceFile } from "../http/workspaceFiles";
+import { appAddress, appGrant, inAppScope } from "./appAddress";
+import {
+  requestedPath,
+  respondWithWorkspaceFile,
+} from "../http/workspaceFiles";
 import { acceptSockets } from "../socket/acceptSockets";
 import type { Connection } from "../socket/acceptSockets";
 import { openStore } from "../store/store";
@@ -246,6 +250,25 @@ export async function startTeamServer(
       await answerAccountRequest(team, request, response, pathname);
       return;
     }
+    const now = (options.now ?? Date.now)();
+    if (pathname.startsWith("/apps/")) {
+      const grant = appGrant(team.secret, now, pathname);
+      if (!grant || store.workspaces.get(grant.workspaceId) === null)
+        throw new ApiRefusal("not-found", "No such file");
+      const host = await team.open(grant.workspaceId);
+      await respondWithWorkspaceFile(
+        host.folder,
+        request,
+        response,
+        grant.prefix,
+        (path) =>
+          inAppScope(grant.app, path) &&
+          host.access.roleAt(grant.userId, grant.app) !== null &&
+          host.access.roleAt(grant.userId, path) !== null,
+        true,
+      );
+      return;
+    }
     if (!pathname.startsWith("/files/")) {
       await respondWithWebApp(webAppFolder, request, response);
       return;
@@ -285,6 +308,30 @@ export async function startTeamServer(
       return;
     }
     const reader = mirror?.ownerId ?? userId;
+    const url = new URL(request.url ?? "/", "http://localhost");
+    const app = requestedPath(pathname, `/files/${workspaceId}/`);
+    if (
+      app &&
+      /\.html?$/i.test(app) &&
+      url.searchParams.has("embed") &&
+      host.access.roleAt(reader, app) !== null &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
+      response
+        .writeHead(307, {
+          Location: appAddress(
+            team.secret,
+            now,
+            workspaceId,
+            reader,
+            app,
+            url.search,
+          ),
+          "Cache-Control": "no-store",
+        })
+        .end();
+      return;
+    }
     await respondWithWorkspaceFile(
       host.folder,
       request,

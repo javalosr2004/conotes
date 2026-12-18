@@ -28,6 +28,7 @@ export const storageResultSchema = z.strictObject({
   ...versionField,
   type: z.literal("storage.result"),
   id: z.uuid(),
+  dataPath: workspacePathSchema.optional(),
   result: z.union([
     z.strictObject({ error: z.string() }),
     z.strictObject({ json: z.string() }),

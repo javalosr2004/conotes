@@ -3,7 +3,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { storageScript } from "./storageScript";
 import { notFound } from "./staticFile";
 
-const styles = Buffer.from('<link rel="stylesheet" href="/mini-app.css">');
+const styles = Buffer.from(
+  '<base target="_blank"><link rel="stylesheet" href="/mini-app.css">',
+);
 
 const heightReporter = `<script>(() => {
   const px = (element, ...names) => names.reduce((sum, name) => sum + (parseFloat(getComputedStyle(element)[name]) || 0), 0);

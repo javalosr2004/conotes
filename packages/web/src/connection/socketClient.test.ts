@@ -133,12 +133,17 @@ test("only the mounted document can connect to its app data and a rejoin refresh
   const { mountApp } = await import("../files/appStorage");
   const { client, socket, timer } = harness();
   socket(0).handlers.open();
-  const host = new EventTarget();
+  const activation = { isActive: false };
+  const opened: string[] = [];
+  const host = Object.assign(new EventTarget(), {
+    navigator: { userActivation: activation },
+  });
   const source = {};
   const { Window } = await import("happy-dom");
   Object.assign(globalThis, { document: new Window().document });
   const frame = document.createElement("iframe");
   Object.defineProperties(frame, {
+    isConnected: { value: true },
     ownerDocument: { value: { defaultView: host } },
     contentWindow: { value: source },
     src: { value: "", writable: true },
@@ -148,6 +153,9 @@ test("only the mounted document can connect to its app data and a rejoin refresh
     "/files/",
     frame,
     "/files/Plan/My%20board.html?v=1",
+    (path, href) => {
+      opened.push(path, href);
+    },
   );
   t.after(stop);
   const nonce = new URL(frame.src, "https://example.test").searchParams.get(
@@ -180,6 +188,7 @@ test("only the mounted document can connect to its app data and a rejoin refresh
       resolve(event.data);
     };
   });
+  port.postMessage({ href: "https://example.com/" });
   port.postMessage({
     id: 7,
     operation: { op: "delete", key: "x", path: "other.html" },
@@ -188,6 +197,17 @@ test("only the mounted document can connect to its app data and a rejoin refresh
     id: 7,
     result: { error: "Use a string key and a JSON value." },
   });
+  assert.deepEqual(opened, []);
+  activation.isActive = true;
+  const followed = new Promise<void>((resolve) => {
+    port.onmessage = () => {
+      resolve();
+    };
+  });
+  port.postMessage({ href: "Next.md" });
+  port.postMessage({ id: 8 });
+  await followed;
+  assert.deepEqual(opened, ["Plan/My board.html", "Next.md"]);
   socket(0).handlers.close(1006);
   timer(0).run();
   socket(1).handlers.open();

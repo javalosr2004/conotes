@@ -85,7 +85,8 @@ test("an artifact shown in a page also reports its height, in the same sandbox",
     headers,
   });
   const body = await shown.text();
-  const styles = '<link rel="stylesheet" href="/mini-app.css">';
+  const styles =
+    '<base target="_blank"><link rel="stylesheet" href="/mini-app.css">';
   assert.ok(
     body.startsWith(styles) &&
       body.includes("window.conotes") &&
