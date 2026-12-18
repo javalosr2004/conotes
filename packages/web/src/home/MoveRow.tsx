@@ -36,6 +36,7 @@ export function MoveRow({
   switch (move.state) {
     case "starting":
     case "copying":
+    case "finishing":
       return (
         <li className="home-row approving">
           <div className="home-row-main">
@@ -43,10 +44,14 @@ export function MoveRow({
               Moving {move.name} to {host}
             </span>
             <span className="home-row-detail" role="status">
-              {move.state === "starting" ? `Asking ${host}…` : progressOf(move)}
+              {move.state === "copying"
+                ? progressOf(move)
+                : move.state === "finishing"
+                  ? "Almost done…"
+                  : `Asking ${host}…`}
             </span>
           </div>
-          {button("Cancel")}
+          {move.state !== "finishing" && button("Cancel")}
         </li>
       );
     case "approving":
@@ -85,7 +90,7 @@ export function MoveRow({
             <span className="home-row-detail">
               {move.connected
                 ? "Your agents work there from this computer. "
-                : "This computer stays connected to its other workspace there, so your agents do not work in this one yet. "}
+                : "This computer is not connected to it, so your agents do not work there yet. "}
               The old folder stays at{" "}
               <bdi>{shortPath(move.folder, homeFolder)}</bdi> as a backup.
             </span>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { access, readdir, readFile } from "node:fs/promises";
+import { request } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 import { movedWorkspaceSchema, sessionSchema } from "@conotes/protocol";
@@ -149,7 +150,55 @@ test("a moved workspace belongs to whoever approved it, whatever its files claim
   assert.match(chat, new RegExp(done.computer?.runtimeId ?? "none"));
   await assert.rejects(access(at(team, id, ".conotes", "surprise.json")));
   assert.notEqual(await state("key").catch(() => ""), "their key");
-  assert.equal((await finish(team, token)).status, 401);
+  const repeated = await finish(team, token, true);
+  assert.deepEqual(movedWorkspaceSchema.parse(await repeated.json()), done);
+  assert.equal((await put(team, token, "late.md", "x")).status, 409);
+});
+
+test("a move cannot finish while a file is still arriving", async () => {
+  const team = await startTestTeam({ setupCode: "code" });
+  const cookie = await signedIn(team);
+  const moving = { id: randomUUID(), name: "Garden" };
+  const token = await startMove(team, cookie, moving);
+  const slow = request(`${team.url}/api/move/files/Beds.md`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const answered = new Promise((done) => slow.once("response", done));
+  slow.write("Tulips");
+  const staged = join(team.data, "moving");
+  while ((await readdir(staged).catch(() => [])).length === 0) {
+    await new Promise((wait) => setTimeout(wait, 5));
+  }
+  assert.equal((await finish(team, token)).status, 409);
+  assert.equal(team.server.store.workspaces.get(moving.id), null);
+  slow.end(" and roses\n");
+  await answered;
+  assert.equal((await finish(team, token)).status, 200);
+  assert.equal(
+    await readFile(at(team, moving.id, "Beds.md"), "utf8"),
+    "Tulips and roses\n",
+  );
+});
+
+test("one person can move two workspaces at once", async () => {
+  const team = await startTestTeam({ setupCode: "code" });
+  const cookie = await signedIn(team);
+  const moves = [
+    { id: randomUUID(), name: "Garden" },
+    { id: randomUUID(), name: "Kitchen" },
+  ];
+  const tokens: string[] = [];
+  for (const moving of moves) {
+    tokens.push(await startMove(team, cookie, moving));
+  }
+  for (const token of tokens) {
+    assert.equal((await put(team, token, "A.md", "A\n")).status, 200);
+    assert.equal((await finish(team, token)).status, 200);
+  }
+  for (const { id } of moves) {
+    assert.notEqual(team.server.store.workspaces.get(id), null);
+  }
 });
 
 test("a move takes files only inside its own folder, and only with its token", async () => {
@@ -162,9 +211,7 @@ test("a move takes files only inside its own folder, and only with its token", a
   }
   assert.equal((await put(team, "x".repeat(43), "a.md", "x")).status, 401);
   assert.equal((await finish(team, "x".repeat(43))).status, 401);
-  const [staged = "", ...others] = await readdir(join(team.data, "moving"));
-  assert.deepEqual(others, []);
-  assert.deepEqual(await readdir(join(team.data, "moving", staged)), []);
+  assert.equal((await readdir(team.data)).includes("moving"), false);
 });
 
 test("a workspace moves to a server once, and a taken name gets a number", async () => {

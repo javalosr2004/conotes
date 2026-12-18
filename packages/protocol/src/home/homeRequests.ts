@@ -66,6 +66,7 @@ export const workspaceMoveSchema = z.discriminatedUnion("state", [
     copied: z.int().nonnegative(),
     files: z.int().nonnegative(),
   }),
+  z.strictObject({ state: z.literal("finishing"), ...movedFrom }),
   z.strictObject({
     state: z.literal("moved"),
     ...movedFrom,

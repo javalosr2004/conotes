@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { access, mkdir, readFile } from "node:fs/promises";
+import { createServer, request } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 import { workspaceRefSchema } from "@conotes/protocol";
@@ -192,4 +193,66 @@ test("a cancelled or failed move leaves the workspace open here", async () => {
     [workspaceId],
   );
   assert.notEqual(await home.app.runtimeOf(workspaceId), null);
+});
+
+async function forgetfulProxy(
+  team: RemoteTeam,
+  losing: () => Promise<boolean>,
+): Promise<string> {
+  const target = new URL(team.url);
+  const proxy = createServer((incoming, outgoing) => {
+    const onward = request(
+      {
+        host: target.hostname,
+        port: target.port,
+        path: incoming.url,
+        method: incoming.method,
+        headers: incoming.headers,
+      },
+      (answer) => {
+        const pass = (): void => {
+          outgoing.writeHead(answer.statusCode ?? 500, answer.headers);
+          answer.pipe(outgoing);
+        };
+        if (incoming.url !== "/api/move/finish") {
+          pass();
+          return;
+        }
+        void losing().then((lost) => {
+          if (lost) outgoing.destroy();
+          else pass();
+        });
+      },
+    );
+    incoming.pipe(onward);
+  });
+  await new Promise<void>((done) => {
+    proxy.listen(0, "127.0.0.1", done);
+  });
+  team.cleanups.push(async () => {
+    proxy.closeAllConnections();
+    await new Promise((done) => proxy.close(done));
+  });
+  const address = proxy.address();
+  const port = typeof address === "object" ? (address?.port ?? 0) : 0;
+  return `http://127.0.0.1:${String(port)}`;
+}
+
+test("a move whose last answer is lost asks again, and can no longer be cancelled", async () => {
+  const team = await startRemoteTeam({});
+  const home = await startHome(team);
+  const { workspaceId } = await localGarden(home);
+  const cancels: number[] = [];
+  const server = await forgetfulProxy(team, async () => {
+    if (cancels.length === 2) return false;
+    const refused = await home.post("/api/home/moves/clear", { workspaceId });
+    cancels.push(refused.status);
+    return true;
+  });
+  await home.post("/api/home/moves", { workspaceId, server });
+  await approveMove(team, (await moveToApprove(home)).code);
+  await moveIn(home, "moved");
+  assert.deepEqual(cancels, [409, 409]);
+  assert.deepEqual((await home.view()).workspaces, []);
+  assert.notEqual(team.server.store.workspaces.get(workspaceId), null);
 });

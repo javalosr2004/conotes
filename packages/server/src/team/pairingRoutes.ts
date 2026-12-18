@@ -74,7 +74,10 @@ export async function answerPairing(
       );
       if (pending.moving !== null) {
         refuseKnownWorkspace(store, pending.moving.id);
-        const token = await team.moves.start({
+        if (pending.approved !== null) {
+          throw new ApiRefusal("expired", stillWaiting);
+        }
+        const token = team.moves.start({
           userId,
           workspace: pending.moving,
           computer: { name: pending.name, publicKey: pending.publicKey },

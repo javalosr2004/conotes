@@ -70,6 +70,7 @@ export const homeView = {
       code: "WDJB-MJHT",
     },
     { state: "copying", ...movedFrom, copied: 3, files: 12 },
+    { state: "finishing", ...movedFrom },
     { state: "moved", ...movedFrom, connected: true },
     { state: "failed", ...movedFrom, message: "The pairing code expired" },
   ],

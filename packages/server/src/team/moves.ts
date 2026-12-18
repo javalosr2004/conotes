@@ -39,6 +39,8 @@ export interface Move {
   computer: { name: string; publicKey: string };
   folder: string;
   usedAt: number;
+  uploading: number;
+  settled: Promise<MovedWorkspace> | null;
 }
 
 export class Moves {
@@ -55,38 +57,65 @@ export class Moves {
     return new Moves(root, now);
   }
 
-  async start(move: Omit<Move, "folder" | "usedAt">): Promise<string> {
+  start(move: Pick<Move, "userId" | "workspace" | "computer">): string {
     for (const [token, other] of [...this.byToken]) {
-      const idle = other.usedAt + idleMs <= this.now();
-      if (!idle && other.userId !== move.userId) continue;
-      this.byToken.delete(token);
-      await this.discard(other);
+      const again =
+        other.userId === move.userId &&
+        other.workspace.id === move.workspace.id;
+      if (again || this.idle(other)) this.forget(token, other);
     }
     const token = newToken();
-    const folder = join(this.root, randomUUID());
-    await mkdir(folder, { recursive: true, mode: 0o700 });
-    this.byToken.set(token, { ...move, folder, usedAt: this.now() });
+    this.byToken.set(token, {
+      ...move,
+      folder: join(this.root, randomUUID()),
+      usedAt: this.now(),
+      uploading: 0,
+      settled: null,
+    });
     return token;
   }
 
   of(request: IncomingMessage): Move {
     const move = this.byToken.get(bearerOf(request) ?? "");
-    if (move === undefined) {
+    if (move === undefined || this.idle(move)) {
       throw new ApiRefusal("signed-out", "This move ended. Start it again");
     }
     move.usedAt = this.now();
     return move;
   }
 
-  take(request: IncomingMessage): Move {
+  async finish(
+    request: IncomingMessage,
+    settle: (move: Move) => Promise<MovedWorkspace>,
+  ): Promise<MovedWorkspace> {
     const move = this.of(request);
-    this.byToken.delete(bearerOf(request) ?? "");
-    return move;
+    if (move.settled === null && move.uploading > 0) {
+      throw new ApiRefusal("conflict", "Files are still arriving");
+    }
+    move.settled ??= settle(move).finally(() => discard(move));
+    try {
+      return await move.settled;
+    } catch (error) {
+      this.byToken.delete(bearerOf(request) ?? "");
+      throw error;
+    }
   }
 
-  discard(move: Move): Promise<void> {
-    return rm(move.folder, { recursive: true, force: true });
+  private idle(move: Move): boolean {
+    return move.uploading === 0 && move.usedAt + idleMs <= this.now();
   }
+
+  private forget(token: string, move: Move): void {
+    this.byToken.delete(token);
+    if (move.settled !== null) return;
+    discard(move).catch((error: unknown) => {
+      console.error("Could not remove an abandoned move", error);
+    });
+  }
+}
+
+function discard(move: Move): Promise<void> {
+  return rm(move.folder, { recursive: true, force: true });
 }
 
 export function refuseKnownWorkspace(store: Store, workspaceId: string): void {
@@ -109,9 +138,17 @@ async function takeFile(
   if (!path.success) {
     throw new ApiRefusal("bad-request", "That is not a file path");
   }
+  if (move.settled !== null) {
+    throw new ApiRefusal("conflict", "This move is already finishing");
+  }
   const target = join(move.folder, path.data);
-  await mkdir(dirname(target), { recursive: true });
-  await pipeline(request, createWriteStream(target, { mode: 0o600 }));
+  move.uploading += 1;
+  try {
+    await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+    await pipeline(request, createWriteStream(target, { mode: 0o600 }));
+  } finally {
+    move.uploading -= 1;
+  }
 }
 
 async function formatVersionOf(folder: string): Promise<number> {
@@ -176,10 +213,10 @@ async function settle(
     { id, name },
     { userId, name: owner.name, runtimeId },
   );
-  store.workspaces.create(name, userId, id);
   const folder = workspaceFolder(team.dataFolder, id);
+  await rename(move.folder, folder);
   try {
-    await rename(move.folder, folder);
+    store.workspaces.create(name, userId, id);
     const paired =
       runtimeId === null
         ? null
@@ -227,12 +264,7 @@ export async function answerMove(
   }
   if (request.method === "POST" && pathname === "/api/move/finish") {
     const { connect } = await readJson(request, moveFinishRequestSchema);
-    const move = moves.take(request);
-    try {
-      return await settle(team, move, connect);
-    } finally {
-      await moves.discard(move);
-    }
+    return moves.finish(request, (move) => settle(team, move, connect));
   }
   throw new ApiRefusal("not-found", "No such request");
 }

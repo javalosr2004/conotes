@@ -1,7 +1,7 @@
 import type { Connection, MoveRequest, WorkspaceMove } from "@conotes/protocol";
 import { askApproval, newKeyPair, PairingRefused } from "@conotes/runtime";
 import { ApiRefusal } from "@conotes/server";
-import { copyWorkspace } from "./copyWorkspace";
+import { finishMove, uploadWorkspace } from "./copyWorkspace";
 
 export interface MovingFrom {
   name: string;
@@ -46,7 +46,9 @@ export class WorkspaceMoves {
 
   copying(folder: string): boolean {
     return this.view().some(
-      (move) => move.state === "copying" && move.folder === folder,
+      (move) =>
+        (move.state === "copying" || move.state === "finishing") &&
+        move.folder === folder,
     );
   }
 
@@ -78,6 +80,9 @@ export class WorkspaceMoves {
 
   clear(workspaceId: string): void {
     const move = this.moves.get(workspaceId);
+    if (move?.view.state === "finishing") {
+      throw new ApiRefusal("conflict", "This move is almost done");
+    }
     this.moves.delete(workspaceId);
     move?.stop.abort();
     this.options.changed();
@@ -118,22 +123,32 @@ export class WorkspaceMoves {
     moving.view = { state: "copying", ...base, copied: 0, files: 0 };
     options.changed();
     await options.close(base.folder);
-    const { computer } = await copyWorkspace(
+    const to = { server: base.server, token: approved.token };
+    await uploadWorkspace(
       base.folder,
-      {
-        server: base.server,
-        token: approved.token,
-        connect: !options.joined(base.server),
-      },
+      to,
       (copied, files) => {
         moving.view = { state: "copying", ...base, copied, files };
       },
       signal,
     );
+    signal.throwIfAborted();
+    moving.view = { state: "finishing", ...base };
+    const { computer } = await finishMove(
+      to,
+      !options.joined(base.server),
+      options.pollMs ?? 3000,
+    );
     await options.moved(base.workspaceId);
-    if (computer !== null) {
-      await options.join({ server: base.server, ...computer, ...keys });
-    }
-    moving.view = { state: "moved", ...base, connected: computer !== null };
+    const connected =
+      computer !== null &&
+      (await options.join({ server: base.server, ...computer, ...keys }).then(
+        () => true,
+        (error: unknown) => {
+          console.error(`Could not connect to ${base.server}`, error);
+          return false;
+        },
+      ));
+    moving.view = { state: "moved", ...base, connected };
   }
 }
