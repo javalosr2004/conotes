@@ -1,4 +1,4 @@
-import type { Renderer } from "./drawing";
+import type { Problem, Renderer } from "./drawing";
 
 export interface Preview {
   readonly element: HTMLElement;
@@ -9,20 +9,37 @@ export interface Preview {
 export function createPreview(doc: Document, renderer: Renderer): Preview {
   const element = doc.createElement("div");
   element.className = "drawing";
-  element.dataset.language = renderer.language;
   const drawing = renderer.create(doc);
   const note = doc.createElement("p");
   note.className = "drawing-note";
   note.hidden = true;
+  const undrawn = doc.createElement("pre");
+  undrawn.className = "undrawn-source";
   element.append(drawing.element, note);
+  let newest = 0;
+  let drew = false;
   return {
     element,
     show(source, { animate, streaming }) {
-      const problem = drawing.show(source, animate);
-      note.textContent = problem ?? "";
-      note.hidden = problem === null || streaming;
+      newest += 1;
+      const turn = newest;
+      const settle = (problem: Problem): void => {
+        if (turn !== newest) return;
+        drew ||= problem === null;
+        note.textContent = problem;
+        note.hidden = problem === null || streaming;
+        undrawn.textContent = source;
+        const showSource = !drew && !streaming;
+        element.classList.toggle("is-undrawn", showSource);
+        if (showSource) element.append(undrawn);
+        else undrawn.remove();
+      };
+      const result = drawing.show(source, animate);
+      if (result instanceof Promise) void result.then(settle);
+      else settle(result);
     },
     destroy: () => {
+      newest += 1;
       drawing.destroy();
     },
   };

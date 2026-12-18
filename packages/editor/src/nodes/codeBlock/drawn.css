@@ -12,11 +12,17 @@
   font: 13px/1.5 var(--sans);
 }
 
+.undrawn-source {
+  margin: 8px 0 0;
+}
+
+.conotes-prose .undrawn-source,
 .conotes-prose .drawn-source {
   display: none;
   margin-top: 10px;
 }
 
-.conotes-prose .drawn-block.is-editing .drawn-source {
+.conotes-prose .drawn-block.is-editing .drawn-source,
+.conotes-prose .drawing.is-undrawn + .drawn-source {
   display: block;
 }

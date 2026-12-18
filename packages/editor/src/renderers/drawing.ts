@@ -1,11 +1,12 @@
+export type Problem = string | null;
+
 export interface Drawing {
   readonly element: HTMLElement;
-  show(source: string, animate: boolean): string | null;
+  show(source: string, animate: boolean): Problem | Promise<Problem>;
   destroy(): void;
 }
 
 export interface Renderer {
-  language: string;
-  name: string;
+  languages: readonly string[];
   create(doc: Document): Drawing;
 }

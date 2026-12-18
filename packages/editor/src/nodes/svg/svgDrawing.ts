@@ -3,8 +3,7 @@ import { createNativeSvg } from "./nativeSvg";
 import { repairPartialSvg } from "./partialSvg";
 
 export const svgRenderer: Renderer = {
-  language: "svg",
-  name: "Drawing",
+  languages: ["svg"],
   create(doc) {
     const drawing = createNativeSvg(doc);
     return {

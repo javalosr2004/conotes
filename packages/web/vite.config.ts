@@ -26,5 +26,5 @@ function bundledPackages(): Plugin {
 
 export default defineConfig({
   plugins: [react(), bundledPackages()],
-  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 1024 },
+  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 1600 },
 });

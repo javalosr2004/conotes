@@ -16,7 +16,7 @@ const localHref = /^(?:#|data:image\/(?:png|jpeg|gif|webp);)/i;
 
 const sheet = `
 :host { display: block; color: var(--ink); font-family: var(--sans); }
-svg { display: block; max-width: 100%; height: auto; overflow: visible; }
+svg { display: block; margin: 0 auto; max-width: 100%; height: auto; overflow: visible; }
 svg[viewBox] { width: 100%; max-height: var(--drawing-height, 70vh); }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 @keyframes fade { from { opacity: 0; } }
@@ -34,11 +34,12 @@ function purifierFor(window: Win): Purifier {
   const known = purifiers.get(window);
   if (known !== undefined) return known;
   const purifier = DOMPurify(window);
-  purifier.addHook("uponSanitizeAttribute", (_node, data) => {
+  purifier.addHook("uponSanitizeAttribute", (node, data) => {
     const name = data.attrName.toLowerCase();
     const isHref = name === "href" || name === "xlink:href";
     if (
-      (isHref && !localHref.test(data.attrValue.trim())) ||
+      (isHref &&
+        (node.localName === "a" || !localHref.test(data.attrValue.trim()))) ||
       outsideUrl.test(data.attrValue)
     ) {
       data.keepAttr = false;
@@ -56,7 +57,7 @@ function purifierFor(window: Win): Purifier {
 export function cleanSvg(window: Win, source: string): SVGSVGElement | null {
   const fragment = purifierFor(window).sanitize(source, {
     USE_PROFILES: { svg: true, svgFilters: true },
-    FORBID_TAGS: ["a", "foreignObject", "animate", "set", "animateMotion"],
+    FORBID_TAGS: ["foreignObject", "animate", "set", "animateMotion"],
     RETURN_DOM_FRAGMENT: true,
   });
   const svg = fragment?.querySelector("svg") ?? null;

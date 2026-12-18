@@ -4,8 +4,7 @@ import type { ChartElement } from "./chartView";
 import { readPartialChart } from "./partialChart";
 
 export const chartRenderer: Renderer = {
-  language: "chart",
-  name: "Chart",
+  languages: ["chart"],
   create(doc) {
     const element = doc.createElement("div");
     let chart: ChartElement | null = null;

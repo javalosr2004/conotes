@@ -10,6 +10,7 @@ import "./nodes/callout/callout.css";
 import "./nodes/chart/chart.css";
 import "./nodes/codeBlock/codeBlock.css";
 import "./nodes/image/image.css";
+import "./nodes/math/math.css";
 import "./nodes/pageChip/pageChip.css";
 import "./nodes/codeBlock/drawn.css";
 import "./nodes/table/table.css";

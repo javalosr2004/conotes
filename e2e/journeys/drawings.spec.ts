@@ -13,6 +13,7 @@ const page = `Notes on the beds.
 <foreignObject width="40" height="20"><div>outside</div></foreignObject>
 <path d="M10 50 L110 10" fill="none" stroke="currentColor" stroke-width="3"/>
 <text x="60" y="56" fill="currentColor">Beds</text>
+<a href="https://example.com/away" transform="translate(5 5)"><circle r="3"/></a>
 </svg>
 \`\`\`
 
@@ -110,5 +111,60 @@ test("a chart with several series has a legend, a tooltip and a data table", asy
 
   await step("the same numbers are in a table", async () => {
     await expect(chart.locator(".chart-data tbody tr")).toHaveCount(4);
+  });
+});
+
+const fence = (language: string, ...lines: string[]): string =>
+  ["```" + language, ...lines, "```", ""].join("\n");
+
+const diagrams = [
+  "Notes.",
+  "",
+  fence("math", "E = mc^2"),
+  fence("math", "\\frac{1}{"),
+  fence(
+    "mermaid",
+    `%%{init: {"htmlLabels": true, "securityLevel": "loose"}}%%`,
+    "flowchart LR",
+    `  A["<img src=https://example.com/beacon.png>Plan"] --> B[Dig]`,
+    `  click B href "https://example.com/away"`,
+  ),
+].join("\n");
+
+test("math and diagrams load when a page has them and draw in the page", async ({
+  page,
+  app,
+  step,
+}) => {
+  const asked: string[] = [];
+  page.on("request", (request) => asked.push(request.url()));
+  const libraries = (): string[] =>
+    asked.filter((url) => /mermaid|mathLibrary|katex/i.test(url));
+  await writeFile(join(app.folder, "Plain.md"), "Only words.\n");
+  await writeFile(join(app.folder, "Diagrams.md"), diagrams);
+
+  await step("a page without them loads neither library", async () => {
+    await openApp(page, "/Plain");
+    await page.waitForLoadState("networkidle");
+    expect(libraries()).toEqual([]);
+  });
+
+  await step("math is typeset, and broken math shows why", async () => {
+    await openApp(page, "/Diagrams");
+    const drawn = editor(page).locator(".drawn-block");
+    await expect(drawn.nth(0).locator(".katex-display")).toBeVisible();
+    await expect(drawn.nth(1).locator(".drawing-note")).toBeVisible();
+    await expect(drawn.nth(1).locator(".drawn-source")).toBeVisible();
+  });
+
+  await step("a diagram is drawn with no way out of the page", async () => {
+    const canvas = editor(page).locator(".svg-canvas");
+    await expect(canvas.locator("svg")).toBeVisible();
+    await expect(canvas).toContainText("Dig");
+    const links = await canvas.evaluate(
+      (element) => element.shadowRoot?.querySelectorAll("[href]").length,
+    );
+    expect(links).toBe(0);
+    expect(asked.filter((url) => url.includes("example.com"))).toEqual([]);
   });
 });
