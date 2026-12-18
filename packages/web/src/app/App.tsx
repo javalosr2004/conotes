@@ -7,28 +7,11 @@ import type { SocketClient } from "../connection/socketClient";
 import type { HomeOpen } from "../home/Home";
 import { Shell } from "../shell/Shell";
 import { useStore } from "../state/store";
+import { lastWorkspace, rememberWorkspace } from "../workspace/lastOpened";
 import type { Where } from "../workspace/workspace";
 import { WorkspaceProvider } from "../workspace/WorkspaceProvider";
 import { Starting } from "./Starting";
 import { chooseWorkspace } from "./workspaceChoice";
-
-const lastWorkspaceKey = "conotes:last-workspace";
-
-function remembered(): string | null {
-  try {
-    return window.localStorage.getItem(lastWorkspaceKey);
-  } catch {
-    return null;
-  }
-}
-
-function remember(workspaceId: string): void {
-  try {
-    window.localStorage.setItem(lastWorkspaceKey, workspaceId);
-  } catch {
-    return;
-  }
-}
 
 export function App({
   client,
@@ -50,7 +33,7 @@ export function App({
   const chosen = chooseWorkspace(
     workspaces,
     session,
-    local ? [wanted] : [wanted, remembered()],
+    local ? [wanted] : [wanted, lastWorkspace()],
   );
   if (chosen === null && local) {
     return (
@@ -71,7 +54,7 @@ export function App({
     );
   }
   if (chosen === null) return <Starting />;
-  if (session.kind === "user") remember(chosen.id);
+  if (session.kind === "user") rememberWorkspace(chosen.id);
   const root = workspaceRoot(chosen.id);
   if (!window.location.pathname.startsWith(root)) {
     window.history.replaceState(null, "", root);

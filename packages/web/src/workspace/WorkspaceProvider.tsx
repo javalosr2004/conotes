@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import type { SocketClient } from "../connection/socketClient";
+import { rememberPage } from "./lastOpened";
 import { activeUrl, receiveMessage } from "./receive";
 import { createWorkspace } from "./workspace";
 import type { Where } from "./workspace";
@@ -61,6 +62,16 @@ export function WorkspaceProvider({
       stopTree();
     };
   }, [workspace]);
+
+  useEffect(() => {
+    let last: string | null = null;
+    return workspace.tabs.subscribe(() => {
+      const { active } = workspace.tabs.get();
+      if (active === null || active === last) return;
+      last = active;
+      rememberPage(workspaceId, active);
+    });
+  }, [workspace, workspaceId]);
 
   useEffect(() => markShownSeen(workspace), [workspace]);
   useEffect(() => showBrowserNotices(workspace), [workspace]);
