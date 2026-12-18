@@ -1,7 +1,8 @@
-import type { Connection } from "@conotes/protocol";
+import type { Connection, JoinedServerSettings } from "@conotes/protocol";
 import {
   ComputerSettings,
   forgetConnection,
+  joinedServerDefaults,
   leftServer,
   loadConnections,
   mirrorStateFolder,
@@ -12,28 +13,41 @@ import {
 import { realOrResolved, workspaceIdIn } from "./workspaceFolders";
 import { WorkspaceList } from "./workspaceList";
 
+async function setRules(
+  home: string,
+  address: string,
+  rules: JoinedServerSettings | null,
+): Promise<void> {
+  const computer = await ComputerSettings.of(home);
+  await computer.change((current) => {
+    const others = Object.entries(current.servers).filter(
+      ([known]) => known !== address,
+    );
+    const servers = Object.fromEntries(others);
+    return {
+      ...current,
+      servers: rules === null ? servers : { ...servers, [address]: rules },
+    };
+  });
+}
+
 export async function leaveServer(
   home: string,
   address: string,
+  token?: string,
 ): Promise<void> {
   const { [address]: connection } = await loadConnections(home);
-  const computer = await ComputerSettings.of(home);
-  const settings = computer.current.servers[address];
+  if (token !== undefined && connection?.token !== token) return;
   if (connection?.folder !== undefined) {
+    const computer = await ComputerSettings.of(home);
+    const { agentHandoffs } = computer.allowedFor(address);
     await recordLeftServer(home, connection.runtimeId, {
       folder: connection.folder,
-      ...(settings === undefined ? {} : { settings }),
+      agentHandoffs,
     });
   }
-  await forgetConnection(home, address);
-  if (settings !== undefined) {
-    await computer.change((current) => ({
-      ...current,
-      servers: Object.fromEntries(
-        Object.entries(current.servers).filter(([known]) => known !== address),
-      ),
-    }));
-  }
+  await forgetConnection(home, address, connection?.token);
+  await setRules(home, address, null);
 }
 
 async function stillItsCopy(
@@ -70,15 +84,13 @@ export async function saveJoined(
     joined.folder = left.folder;
   }
   await saveConnection(home, joined, address);
-  if (left === null) return joined;
-  const { settings } = left;
-  if (settings !== undefined) {
-    const computer = await ComputerSettings.of(home);
-    await computer.change((current) => ({
-      ...current,
-      servers: { ...current.servers, [address]: settings },
-    }));
-  }
-  await recordLeftServer(home, runtimeId, null);
+  await setRules(
+    home,
+    address,
+    left === null
+      ? null
+      : { ...joinedServerDefaults, agentHandoffs: left.agentHandoffs },
+  );
+  if (left !== null) await recordLeftServer(home, runtimeId, null);
   return joined;
 }

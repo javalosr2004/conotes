@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { sha256Schema, workspaceIdSchema, workspacePathSchema } from "../ids";
 import { personNameSchema, secretTokenSchema } from "../accounts/credentials";
-import { joinedServerSettingsSchema } from "../runtimes/runtimeStatus";
+import { agentHandoffsSchema } from "../runtimes/runtimeStatus";
 
 export const connectionSchema = z.strictObject({
   server: z.url({ protocol: /^https?$/ }),
@@ -19,7 +19,7 @@ export const connectionsFileSchema = z.record(z.string(), connectionSchema);
 
 export const leftServerSchema = z.strictObject({
   folder: z.string().min(1).max(4096),
-  settings: joinedServerSettingsSchema.optional(),
+  agentHandoffs: agentHandoffsSchema,
 });
 
 export const leftServersFileSchema = z.record(z.uuid(), leftServerSchema);

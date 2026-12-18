@@ -56,7 +56,7 @@ export async function answerPairing(
       const pending = await limited(team, "pairing", userId, () =>
         waitingFor(team, body.code),
       );
-      const { name: computer, moving, joining } = pending.asked;
+      const { name: computer, computerHash, moving, joining } = pending.asked;
       const preview: PairingPreview = {
         name: computer,
         expiresAt: new Date(pending.expiresAt).toISOString(),
@@ -65,7 +65,17 @@ export async function answerPairing(
         workspaces: store.workspaces
           .of(userId)
           .filter(({ id }) => joining?.has.includes(id) !== true)
-          .map(({ id, name, private: own }) => ({ id, name, private: own })),
+          .map(({ id, name, private: own }) => ({
+            id,
+            name,
+            private: own,
+            reconnects:
+              store.runtimes.sameComputer({
+                workspaceId: id,
+                ownerId: userId,
+                computerHash,
+              })?.name ?? null,
+          })),
       };
       return preview;
     }

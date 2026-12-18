@@ -70,6 +70,19 @@ export class PairedRuntimes {
     });
   }
 
+  sameComputer(
+    of: Pick<Pairing, "workspaceId" | "ownerId" | "computerHash">,
+  ): { id: string; name: string } | null {
+    const row = this.db
+      .prepare(
+        "SELECT id, name FROM runtimes WHERE workspace_id = ? AND owner_id = ? AND computer_hash = ?",
+      )
+      .get(of.workspaceId, of.ownerId, of.computerHash);
+    return row === undefined
+      ? null
+      : { id: textOf(row, "id"), name: textOf(row, "name") };
+  }
+
   recognise(id: string, computerHash: string): void {
     this.db
       .prepare("UPDATE OR IGNORE runtimes SET computer_hash = ? WHERE id = ?")
@@ -109,7 +122,9 @@ export class PairedRuntimes {
   }
 
   forget(id: string): void {
-    this.db.prepare("UPDATE runtimes SET removed = 1 WHERE id = ?").run(id);
+    this.db
+      .prepare("UPDATE runtimes SET shared = 0, removed = 1 WHERE id = ?")
+      .run(id);
     this.db
       .prepare("DELETE FROM runtimes WHERE id = ? AND computer_hash IS NULL")
       .run(id);
@@ -123,19 +138,12 @@ export class PairedRuntimes {
   }
 
   private keep(pairing: Pairing): Paired {
-    const known =
-      pairing.computerHash === null
-        ? undefined
-        : this.db
-            .prepare(
-              "SELECT id FROM runtimes WHERE workspace_id = ? AND owner_id = ? AND computer_hash = ?",
-            )
-            .get(pairing.workspaceId, pairing.ownerId, pairing.computerHash);
+    const known = this.sameComputer(pairing);
     const token = newToken();
     const id =
-      known === undefined
+      known === null
         ? this.add(pairing, token)
-        : this.bringBack(textOf(known, "id"), pairing, token);
+        : this.bringBack(known.id, pairing, token);
     const runtime = this.get(id);
     if (runtime === null) throw new Error("The computer was not kept");
     return { runtime, token };
@@ -165,7 +173,7 @@ export class PairedRuntimes {
   private bringBack(id: string, pairing: Pairing, token: string): string {
     this.db
       .prepare(
-        "UPDATE runtimes SET token_hash = ?, name = ?, public_key = ?, removed = 0 WHERE id = ?",
+        "UPDATE runtimes SET token_hash = ?, name = ?, public_key = ?, shared = 0, removed = 0 WHERE id = ?",
       )
       .run(hashToken(token), pairing.name, pairing.publicKey, id);
     return id;

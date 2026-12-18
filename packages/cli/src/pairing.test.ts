@@ -62,6 +62,7 @@ test("a pairing code is approved once and hands its token over once", async () =
         id: team.workspaceId,
         name: "Team notes",
         private: false,
+        reconnects: null,
       }),
     ),
   );

@@ -78,7 +78,17 @@ export class Runtimes {
   }
 
   paired(runtime: PairedComputer, owner: Person, workspace: string): void {
-    if (this.records.has(runtime.id)) return;
+    const known = this.records.get(runtime.id);
+    if (known !== undefined) {
+      this.update(known, {
+        ...known.status,
+        name: runtime.name,
+        permissionDefault: "ask",
+        membersUnlimited: false,
+        shared: false,
+      });
+      return;
+    }
     const status: RuntimeStatus = {
       name: runtime.name,
       local: false,

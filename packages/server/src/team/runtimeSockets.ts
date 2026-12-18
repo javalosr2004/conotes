@@ -80,7 +80,11 @@ export function runtimeLinks(
   });
   const byRuntime = new Map<string, Set<WebSocket>>();
 
-  const connect = (socket: WebSocket, paired: PairedRuntime): void => {
+  const connect = (
+    socket: WebSocket,
+    paired: PairedRuntime,
+    request: IncomingMessage,
+  ): void => {
     const links = byRuntime.get(paired.id) ?? new Set();
     links.add(socket);
     byRuntime.set(paired.id, links);
@@ -115,11 +119,11 @@ export function runtimeLinks(
     };
     socket.on("message", (data) => {
       if (!Buffer.isBuffer(data)) return;
-      if (store.runtimes.get(paired.id) === null) {
-        socket.terminate();
-        return;
-      }
       inOrder(async () => {
+        if (pairedRuntimeOf(store, request) === null) {
+          socket.terminate();
+          return;
+        }
         const parsed = runtimeToServerMessageSchema.safeParse(
           JSON.parse(data.toString()),
         );
@@ -173,7 +177,7 @@ export function runtimeLinks(
         store.runtimes.recognise(paired.id, computerHash);
       }
       sockets.handleUpgrade(request, stream, head, (socket) => {
-        connect(socket, paired);
+        connect(socket, paired, request);
       });
     },
     drop,

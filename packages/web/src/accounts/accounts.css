@@ -71,6 +71,11 @@
   text-align: center;
 }
 
+.pair-reconnects {
+  color: var(--ink);
+  font-size: 14px;
+}
+
 .field-input.pair-select {
   appearance: none;
   padding-right: 34px;

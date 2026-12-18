@@ -16,7 +16,7 @@ import { PersonMirrors } from "./personMirrors";
 import { RuntimeInbox } from "./runtimeInbox";
 import type { RuntimeConnection } from "./runtimeInbox";
 import { Runtimes } from "./runtimes";
-import type { Person, RuntimeLink } from "./runtimes";
+import type { PairedComputer, Person, RuntimeLink } from "./runtimes";
 import { TurnChanges } from "./turnChanges";
 import { answerTurn } from "./turnAnswers";
 import { snapshotBeforeTurn } from "./turnHistory";
@@ -293,6 +293,11 @@ export class AgentWork {
     mirrored: boolean,
   ): RuntimeConnection {
     return this.inbox.attach(owner, link, mirrored);
+  }
+
+  paired(runtime: PairedComputer, owner: Person, workspace: string): void {
+    this.runtimes.paired(runtime, owner, workspace);
+    this.people.reconcileWhere(({ runtimeId }) => runtimeId === runtime.id);
   }
 
   chatsRunOn(mirror: MirrorOwner): Set<string> {

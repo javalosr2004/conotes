@@ -3,9 +3,14 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { pairingStartedSchema, pairingStateSchema } from "@conotes/protocol";
+import {
+  pairingPreviewSchema,
+  pairingStartedSchema,
+  pairingStateSchema,
+} from "@conotes/protocol";
 import type { Connection } from "@conotes/protocol";
 import {
+  ComputerSettings,
   computerHeader,
   loadConnection,
   loadConnections,
@@ -71,7 +76,8 @@ async function copied(folder: string): Promise<void> {
     async () =>
       (await read(folder, "Plan.md")).includes("Second line.") &&
       (await read(folder, "kept.txt")) !== "" &&
-      (await read(folder, "notes.txt")) !== "",
+      (await read(folder, "notes.txt")) !== "" &&
+      (await read(folder, ".conotes/workspace.json")) !== "",
     "the workspace in its folder",
   );
 }
@@ -85,9 +91,29 @@ function computersOn(team: RemoteTeam): string[] {
 const settings = {
   permissionDefault: "allow-workspace-changes",
   agentHandoffs: 3,
-  membersUnlimited: false,
+  membersUnlimited: true,
   shared: true,
 };
+
+const afterReturning = {
+  permissionDefault: "ask",
+  agentHandoffs: 3,
+  membersUnlimited: false,
+  shared: false,
+};
+
+async function askToReturn(team: RemoteTeam, home: string) {
+  const proof = await computerHeader(home, new URL(team.url).origin);
+  const reply = await fetch(`${team.url}/api/pairing`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...proof },
+    body: JSON.stringify({
+      name: "Any name",
+      publicKey: newKeyPair().publicKey,
+    }),
+  });
+  return pairingStartedSchema.parse(await reply.json());
+}
 
 async function workWhileAway(folder: string): Promise<void> {
   const plan = await read(folder, "Plan.md");
@@ -112,7 +138,7 @@ async function arrived(team: RemoteTeam, folder: string): Promise<void> {
   assert.equal(await read(team.folder, "kept.txt"), files["kept.txt"]);
 }
 
-test("a computer that left a server and joins again is the same computer, with its chats, jobs, settings and folder", async () => {
+test("a computer that left a server and joins again is the same computer, with its chats, jobs and folder", async () => {
   const team = await startRemoteTeam(files);
   const home = await startHome(team);
   const first = await joinTeam(team, home);
@@ -150,7 +176,10 @@ test("a computer that left a server and joins again is the same computer, with i
   assert.equal(again.folder, first.folder);
   await arrived(team, first.folder);
   const joined = await serverIn(home, "joined");
-  assert.deepEqual(joined.state === "joined" && joined.settings, settings);
+  assert.deepEqual(
+    joined.state === "joined" && joined.settings,
+    afterReturning,
+  );
   const turnId = sendMessage(tab, chatId, "Hi");
   assert.equal(
     (await turnReaches(tab, chatId, turnId, ["finished", "failed"])).status,
@@ -196,6 +225,7 @@ test("conotes connect after leaving is the same computer, also when told to use 
   const team = await startRemoteTeam(files);
   const home = await startHome(team);
   const first = await joinTeam(team, home);
+  await copied(first.folder);
   await leave(team, home);
   await home.app.close();
   const again = await pairComputer(team, { home: home.home });
@@ -248,13 +278,7 @@ test("another person never takes over a computer, not even from the same machine
   const anasRow = team.server.store.runtimes.get(anas.runtimeId);
   await leave(team, home);
 
-  const proof = await computerHeader(home.home, new URL(team.url).origin);
-  const replayed = await fetch(`${team.url}/api/pairing`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...proof },
-    body: JSON.stringify({ name: "Laptop", publicKey: anas.publicKey }),
-  });
-  const started = pairingStartedSchema.parse(await replayed.json());
+  const started = await askToReturn(team, home.home);
   await approve(team, bea.cookie, started);
   const taken = pairingStateSchema.parse(
     (await team.call("/api/pairing/state", { token: started.pairingId })).body,
@@ -364,4 +388,83 @@ test("a connected computer whose folder changed or vanished copies the pages aga
   await copied(folder);
   assert.equal(await read(team.folder, "kept.txt"), files["kept.txt"]);
   assert.equal(Object.keys(await loadConnections(first.home)).length, 1);
+});
+
+for (const how of ["leaves", "is removed"]) {
+  test(`a shared computer that ${how} and comes back is named in the approval and shared with nobody`, async () => {
+    const team = await startRemoteTeam(files);
+    const bea = await member(team, "editor", "Bea");
+    const home = await startHome(team);
+    const first = await joinTeam(team, home);
+    await home.post("/api/home/servers/settings", {
+      server: team.url,
+      settings,
+    });
+    const beas = await teamTab(team, bea.cookie);
+    await eventually(
+      () => runtimeSeen(beas, first.runtimeId)?.shared === true,
+      "the computer shared with Bea",
+    );
+    if (how === "leaves") await leave(team, home);
+    else {
+      const anas = await teamTab(team, team.ownerCookie);
+      anas.send({ type: "runtime.forget", runtimeId: first.runtimeId });
+      await serverIn(home, "failed");
+    }
+
+    const started = await askToReturn(team, home.home);
+    const reconnects = async (cookie: string) => {
+      const { code } = started;
+      const reply = await team.call("/api/pairing/preview", { code }, cookie);
+      return pairingPreviewSchema
+        .parse(reply.body)
+        .workspaces.find(({ id }) => id === team.workspaceId)?.reconnects;
+    };
+    assert.equal(await reconnects(bea.cookie), null);
+    assert.equal(
+      await reconnects(team.ownerCookie),
+      (await ComputerSettings.of(home.home)).current.name,
+    );
+    await approve(team, team.ownerCookie, started);
+    assert.deepEqual(computersOn(team), [first.runtimeId]);
+    assert.equal(
+      team.server.store.runtimes.get(first.runtimeId)?.shared,
+      false,
+    );
+    await eventually(
+      () => runtimeSeen(beas, first.runtimeId) === null,
+      "the computer gone from Bea's list",
+    );
+
+    await joinTeam(team, home);
+    const joined = await serverIn(home, "joined");
+    assert.deepEqual(
+      joined.state === "joined" && joined.settings,
+      afterReturning,
+    );
+    const anas = await teamTab(team, team.ownerCookie);
+    await eventually(
+      () => runtimeSeen(anas, first.runtimeId)?.online === true,
+      "the computer online for Ana",
+    );
+    assert.equal(runtimeSeen(anas, first.runtimeId)?.shared, false);
+    assert.equal(runtimeSeen(beas, first.runtimeId), null);
+  });
+}
+
+test("a computer whose link is revoked leaves a newer connection at its address alone", async () => {
+  const team = await startRemoteTeam(files);
+  const computer = await pairComputer(team);
+  const saved = await loadConnection(computer.home, team.url);
+  assert.ok(saved !== null);
+  const newer = { ...saved, token: "n".repeat(43) };
+  await saveConnection(computer.home, newer);
+  const tab = await teamTab(team, team.ownerCookie);
+  tab.send({
+    type: "runtime.forget",
+    runtimeId: computer.connection.runtimeId,
+  });
+  assert.equal(await computer.ended, "revoked");
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.deepEqual(await loadConnection(computer.home, team.url), newer);
 });

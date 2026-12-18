@@ -256,7 +256,9 @@ export async function connect(
     });
   });
   void ended.then(async (reason) => {
-    if (reason === "revoked") await leaveServer(options.home, address);
+    if (reason === "revoked") {
+      await leaveServer(options.home, address, connection.token);
+    }
   });
   return {
     connection,
