@@ -197,6 +197,15 @@ export function WorkspaceSwitcher({
       })),
     ...accountItems(workspace, update, owner && shared, onNavigate),
     ...homeItems(workspace, servers),
+    {
+      id: "theme",
+      label: "Theme…",
+      section: "This browser",
+      onSelect: () => {
+        onNavigate();
+        openDialog(workspace, { kind: "theme" });
+      },
+    },
   ];
   return (
     <MenuButton

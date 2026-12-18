@@ -155,7 +155,7 @@ export function editorPlugins(
     ...editorKeymaps(),
     history(),
     collabPlugin(version, clientId),
-    dropCursor({ color: "#767676", width: 2 }),
+    dropCursor({ color: "var(--edge)", width: 2 }),
     authorTableEditing(),
     gapCursor(),
     blockIdsPlugin,

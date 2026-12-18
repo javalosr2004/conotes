@@ -143,8 +143,8 @@
 .block-box {
   position: fixed;
   z-index: 5;
-  border: 1px solid #5b82a6aa;
+  border: 1px solid color-mix(in srgb, var(--note) 66.667%, transparent);
   border-radius: 2px;
-  background: #5b82a622;
+  background: color-mix(in srgb, var(--note) 13.333%, transparent);
   pointer-events: none;
 }

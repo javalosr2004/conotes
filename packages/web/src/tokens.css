@@ -1,4 +1,6 @@
 :root {
+  color-scheme: dark;
+  --shadow-strength: 100%;
   --paper: #0c0c0c;
   --shell: #1a1a1a;
   --ink: #ececec;
@@ -23,6 +25,17 @@
   --series-6: #0aac23;
   --series-7: #9887ef;
   --series-8: #eb6263;
+  --app-canvas: #ffffff;
+  --strong: #ffffff;
+  --inverse: #000000;
+  --shadow: #000000;
+  --note: #5b82a6;
+  --tip: #5d8f72;
+  --important: #8d6b94;
+  --warning: #a8844c;
+  --caution: #a6685b;
+  --ramp-start: #0f4a96;
+  --ramp-end: #cce3fd;
   --serif: "Source Serif 4", "Iowan Old Style", Charter, Georgia, serif;
   --sans: Inter, system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -34,4 +47,44 @@
   --draft-time: 0.45s;
   --pulse-time: 1.6s;
   --drawer-time: 260ms;
+}
+
+:root:where([data-theme="light"]) {
+  color-scheme: light;
+  --shadow-strength: 32%;
+  --paper: #faf8f3;
+  --shell: #f1eee7;
+  --ink: #292720;
+  --soft: #49463e;
+  --muted: #605c52;
+  --edge: #80796b;
+  --bar: #847d70;
+  --line: #dbd6ca;
+  --hover: #e7e2d8;
+  --pressed: #ddd7ca;
+  --accent: #714b27;
+  --agent: #a64007;
+  --danger: #9c3424;
+  --danger-edge: #b86250;
+  --danger-hover: #f6ded6;
+  --good: #24663f;
+  --series-1: #165fa6;
+  --series-2: #b34313;
+  --series-3: #007260;
+  --series-4: #906000;
+  --series-5: #af2661;
+  --series-6: #317427;
+  --series-7: #6744b2;
+  --series-8: #b3323f;
+  --app-canvas: var(--paper);
+  --strong: #100f0b;
+  --inverse: #ffffff;
+  --shadow: #382812;
+  --note: #41698d;
+  --tip: #397052;
+  --important: #775180;
+  --warning: #885d22;
+  --caution: #994737;
+  --ramp-start: #cce3fd;
+  --ramp-end: #103867;
 }

@@ -11,7 +11,12 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--shell);
-  box-shadow: 0 14px 36px rgb(0 0 0 / 45%);
+  box-shadow: 0 14px 36px
+    color-mix(
+      in srgb,
+      var(--shadow) calc(var(--shadow-strength) * 0.45),
+      transparent
+    );
   animation: comment-card-in 180ms var(--ease-out);
   overscroll-behavior: contain;
 }
@@ -36,7 +41,12 @@
   width: auto;
   max-width: 460px;
   font: 15px/1.55 var(--sans);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  box-shadow: 0 8px 24px
+    color-mix(
+      in srgb,
+      var(--shadow) calc(var(--shadow-strength) * 0.35),
+      transparent
+    );
 }
 
 @keyframes comment-card-in {
