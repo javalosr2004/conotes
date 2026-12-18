@@ -133,7 +133,7 @@ function merge(
 
 export interface NativeSvg {
   readonly element: HTMLElement;
-  show(source: string, animate: boolean): void;
+  show(source: string, animate: boolean): boolean;
 }
 
 export function createNativeSvg(doc: Document): NativeSvg {
@@ -147,9 +147,9 @@ export function createNativeSvg(doc: Document): NativeSvg {
   return {
     element,
     show(source, animate) {
-      if (window === null) return;
+      if (window === null) return false;
       const next = cleanSvg(window, source);
-      if (next === null) return;
+      if (next === null) return false;
       const entered = (added: Element): void => {
         if (animate) reveal(added, window);
       };
@@ -160,6 +160,7 @@ export function createNativeSvg(doc: Document): NativeSvg {
       } else {
         merge(current, next, entered);
       }
+      return true;
     },
   };
 }

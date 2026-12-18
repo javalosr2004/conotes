@@ -4,7 +4,6 @@ import type {
   StateCore,
   Token,
 } from "markdown-it";
-import { chartSpecSchema } from "@conotes/protocol";
 import { calloutKinds } from "../schema/schema";
 
 export interface LineRange {
@@ -158,15 +157,6 @@ function everyTokenSupported(tokens: readonly Token[]): boolean {
   );
 }
 
-function parseChart(source: string): boolean {
-  try {
-    const parsed: unknown = JSON.parse(source);
-    return chartSpecSchema.safeParse(parsed).success;
-  } catch {
-    return false;
-  }
-}
-
 function markTask(item: Token, inline: Token | undefined): void {
   if (inline?.type !== "inline") return;
   const match = taskMarker.exec(inline.content);
@@ -227,19 +217,6 @@ export function createMarkdownTokenizer(): MarkdownParserEngine {
 
   const decodeEntities = (text: string): string =>
     text.replace(/&[#a-zA-Z0-9]+;/g, (entity) => md.utils.unescapeAll(entity));
-
-  const fenceToken = (state: StateCore, token: Token): Token => {
-    const language = token.info.trim().split(/\s+/)[0] ?? "";
-    if (
-      language === "svg" ||
-      (language === "chart" && parseChart(token.content))
-    ) {
-      const block = new state.Token(language, "", 0);
-      block.content = token.content;
-      return block;
-    }
-    return token;
-  };
 
   const imageOnlyParagraph = (state: StateCore, image: Token): Token | null => {
     const href = String(image.attrGet("src") ?? "");
@@ -353,8 +330,6 @@ export function createMarkdownTokenizer(): MarkdownParserEngine {
             ),
           );
         }
-      } else if (token.type === "fence") {
-        result.push(fenceToken(state, token));
       } else if (token.type === "blockquote_open") {
         calloutTokens(state, tokens, i);
         result.push(tokens[i] ?? token);

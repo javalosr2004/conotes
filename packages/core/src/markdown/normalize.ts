@@ -1,8 +1,6 @@
 import { Fragment, Mark } from "prosemirror-model";
 import type { Node, NodeType } from "prosemirror-model";
-import { chartSpecSchema } from "@conotes/protocol";
-import type { ChartSpec } from "@conotes/protocol";
-import { emptyChart, schema } from "../schema/schema";
+import { schema } from "../schema/schema";
 import { framesInline, linkTarget, normalizeHref } from "./blockTokens";
 import { shownInline } from "./inlineArtifacts";
 
@@ -112,18 +110,6 @@ function normalizeInline(parent: Node): Fragment {
   return Fragment.fromArray(trimLineEdges(children, edge));
 }
 
-export function canonicalChart(spec: unknown): ChartSpec {
-  const parsed = chartSpecSchema.safeParse(spec);
-  if (!parsed.success) return { ...emptyChart, data: [] };
-  const { type, title, unit, data } = parsed.data;
-  return {
-    type,
-    title,
-    unit,
-    data: data.map(({ label, value }) => ({ label, value })),
-  };
-}
-
 function artifactFromImage(only: Node | null): Node | null {
   if (only?.type.name !== "image" || only.marks.length > 0) return null;
   const src = stringAttr(only, "src");
@@ -177,19 +163,6 @@ function normalizeTable(table: Node): Node {
 
 function normalizeCodeBlock(node: Node): Node {
   const language = stringAttr(node, "language").trim();
-  const word = language.split(/\s+/)[0] ?? "";
-  const text = node.textContent;
-  if (word === "svg") return nodeType("svg").create(null, node.content);
-  if (word === "chart") {
-    try {
-      const parsed: unknown = JSON.parse(text);
-      if (chartSpecSchema.safeParse(parsed).success) {
-        return nodeType("chart").create({ spec: canonicalChart(parsed) });
-      }
-    } catch {
-      return node.type.create({ language }, node.content);
-    }
-  }
   return node.type.create({ language }, node.content);
 }
 
@@ -253,8 +226,6 @@ export function normalizeBlock(node: Node): Node | null {
       );
     case "code_block":
       return normalizeCodeBlock(node);
-    case "chart":
-      return node.type.create({ spec: canonicalChart(node.attrs.spec) });
     case "table":
       return normalizeTable(node);
     case "list_item": {
@@ -277,7 +248,6 @@ export function normalizeBlock(node: Node): Node | null {
     case "artifact":
     case "page_chip":
       return normalizeLink(node);
-    case "svg":
     case "raw":
     case "horizontal_rule":
       return node;

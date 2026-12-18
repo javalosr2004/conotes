@@ -1,4 +1,5 @@
-import { createNativeSvg, repairPartialSvg } from "@conotes/editor";
+import { createPreview, rendererFor } from "@conotes/editor";
+import type { Preview } from "@conotes/editor";
 import { useLayoutEffect, useRef } from "react";
 import type { ReactElement } from "react";
 import { workspaceFileUrl } from "../../files/fileUrl";
@@ -9,24 +10,23 @@ import {
 
 export function LiveSvg({ source }: { source: string }): ReactElement {
   const host = useRef<HTMLDivElement>(null);
-  const show = useRef<((svg: string) => void) | null>(null);
+  const preview = useRef<Preview | null>(null);
 
   useLayoutEffect(() => {
-    if (host.current === null) return;
-    const drawing = createNativeSvg(host.current.ownerDocument);
-    host.current.append(drawing.element);
-    show.current = (svg) => {
-      drawing.show(svg, true);
-    };
+    const renderer = rendererFor("svg");
+    if (host.current === null || renderer === null) return;
+    const shown = createPreview(host.current.ownerDocument, renderer);
+    host.current.append(shown.element);
+    preview.current = shown;
     return () => {
-      show.current = null;
-      drawing.element.remove();
+      preview.current = null;
+      shown.destroy();
+      shown.element.remove();
     };
   }, []);
 
   useLayoutEffect(() => {
-    const repaired = repairPartialSvg(source);
-    if (repaired !== null) show.current?.(repaired);
+    preview.current?.show(source, { animate: true, streaming: true });
   }, [source]);
 
   return <div ref={host} className="artifact-live" />;

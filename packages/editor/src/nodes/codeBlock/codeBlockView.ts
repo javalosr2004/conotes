@@ -1,5 +1,6 @@
 import type { Node } from "prosemirror-model";
 import type { EditorView, NodeView } from "prosemirror-view";
+import { rendererFor } from "../../renderers/renderers";
 import { stringAttr } from "../../schema/attrs";
 
 export function codeBlockNodeView(
@@ -47,7 +48,12 @@ export function codeBlockNodeView(
     dom: block,
     contentDOM: code,
     update(next) {
-      if (next.type !== current.type) return false;
+      if (
+        next.type !== current.type ||
+        rendererFor(stringAttr(next.attrs, "language")) !== null
+      ) {
+        return false;
+      }
       current = next;
       if (doc.activeElement !== language) {
         language.value = stringAttr(next.attrs, "language");

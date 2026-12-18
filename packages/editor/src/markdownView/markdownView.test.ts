@@ -28,7 +28,7 @@ test("a streaming svg block keeps one drawing, in the page, as it grows", () => 
   view.destroy();
 });
 
-test("a streaming chart shows its source, then draws each point as it arrives", () => {
+test("a streaming chart waits quietly for its first point, then draws each as it arrives", () => {
   const view = createMarkdownView(document, {
     className: "reply",
     openLink: () => undefined,
@@ -38,12 +38,19 @@ test("a streaming chart shows its source, then draws each point as it arrives", 
   const chart =
     '```chart\n{"type":"bar","title":"Harvest","unit":"kg","data":[{"label":"May","value":3},{"label":"June","value":5}]}\n```';
   view.show(chart.slice(0, 30), true);
-  assert.match(view.element.querySelector("pre")?.textContent ?? "", /"bar"/);
+  assert.equal(view.element.querySelector(".chart"), null);
+  assert.equal(view.element.querySelector(".drawing-note:not([hidden])"), null);
   view.show(chart.slice(0, chart.indexOf("},") + 1), true);
   const figure = view.element.querySelector(".chart");
   assert.equal(view.element.querySelectorAll(".chart-data dt").length, 1);
   view.show(chart, false);
   assert.equal(view.element.querySelector(".chart"), figure);
+  view.show("```chart\n{}\n```", false);
+  assert.match(
+    view.element.querySelector(".drawing-note:not([hidden])")?.textContent ??
+      "",
+    /needs/,
+  );
   assert.equal(view.element.querySelectorAll(".chart-data dt").length, 2);
   view.destroy();
 });

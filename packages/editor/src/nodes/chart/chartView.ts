@@ -1,7 +1,4 @@
 import type { ChartSpec } from "@conotes/protocol";
-import { chartSpecSchema } from "@conotes/protocol";
-import type { Node } from "prosemirror-model";
-import type { NodeView } from "prosemirror-view";
 import { formatValue, layoutChart } from "./chartLayout";
 import type { ChartLayout } from "./chartLayout";
 import { easeOut, tweenLayout } from "./chartTween";
@@ -10,7 +7,7 @@ const svgNamespace = "http://www.w3.org/2000/svg";
 
 export interface ChartElement {
   dom: HTMLElement;
-  update(spec: ChartSpec): void;
+  update(spec: ChartSpec, glide: boolean): void;
   destroy(): void;
 }
 
@@ -229,46 +226,13 @@ export function createChart(
   render(false);
   return {
     dom: figure,
-    update(nextSpec) {
+    update(nextSpec, glide) {
       spec = nextSpec;
-      render(true);
+      render(glide);
     },
     destroy() {
       window?.cancelAnimationFrame(frame);
       observer?.disconnect();
-    },
-  };
-}
-
-function specOf(node: Node): ChartSpec | null {
-  const parsed = chartSpecSchema.safeParse(node.attrs.spec);
-  return parsed.success ? parsed.data : null;
-}
-
-export function chartNodeView(node: Node, doc: Document): NodeView {
-  const spec = specOf(node);
-  if (spec === null) {
-    const empty = doc.createElement("div");
-    empty.className = "chart chart-empty";
-    empty.textContent = "This chart has no valid data";
-    return { dom: empty };
-  }
-  const chart = createChart(doc, spec);
-  return {
-    dom: chart.dom,
-    update(next) {
-      if (next.type !== node.type) return false;
-      const nextSpec = specOf(next);
-      if (nextSpec === null) return false;
-      chart.update(nextSpec);
-      return true;
-    },
-    stopEvent: (event) =>
-      event.target instanceof Element &&
-      event.target.closest(".chart-data") !== null,
-    ignoreMutation: () => true,
-    destroy: () => {
-      chart.destroy();
     },
   };
 }

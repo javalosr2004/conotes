@@ -230,7 +230,7 @@ test.describe("a drawing written into a page", () => {
     await composer.fill("Draw the beds in the page");
     await composer.press("Enter");
     const inChat = sidePanel(page).locator(".edit-card .svg-canvas");
-    const inPage = editor(page).locator(".svg-block .svg-canvas");
+    const inPage = editor(page).locator(".drawn-block .svg-canvas");
 
     await step("the drawing grows in the chat as one drawing", async () => {
       await expect(inChat).toHaveCount(1);

@@ -4,14 +4,15 @@ import type {
   MarkViewConstructor,
   NodeViewConstructor,
 } from "prosemirror-view";
+import { rendererFor } from "../renderers/renderers";
+import { stringAttr } from "../schema/attrs";
 import { markDOM, nodeDOM } from "../schema/domSpecs";
 import { artifactNodeView } from "./artifact/artifactView";
-import { chartNodeView } from "./chart/chartView";
 import { codeBlockNodeView } from "./codeBlock/codeBlockView";
+import { drawnBlockView } from "./codeBlock/drawnBlockView";
 import { imageNodeView } from "./image/imageView";
 import type { RemoteImages } from "./image/remoteImage";
 import { pageChipNodeView } from "./pageChip/pageChipView";
-import { svgNodeView } from "./svg/svgView";
 import { tableNodeView } from "./table/tableView";
 import { taskItemNodeView } from "./taskItem/taskItemView";
 import { toggleNodeView, toggleSummaryNodeView } from "./toggle/toggleView";
@@ -46,14 +47,17 @@ export function createNodeViews(
   }
   return {
     ...views,
-    chart: (node, view) => chartNodeView(node, view.dom.ownerDocument),
-    svg: svgNodeView,
     table: tableNodeView,
     artifact: (node, view, getPos) =>
       artifactNodeView(node, view, getPos, links),
     page_chip: (node, view) => pageChipNodeView(node, view, links),
     image: (node, view) => imageNodeView(node, view, links),
-    code_block: codeBlockNodeView,
+    code_block: (node, view, getPos) => {
+      const renderer = rendererFor(stringAttr(node.attrs, "language"));
+      return renderer === null
+        ? codeBlockNodeView(node, view, getPos)
+        : drawnBlockView(renderer, node, view, getPos);
+    },
     list_item: taskItemNodeView,
     toggle: toggleNodeView,
     toggle_summary: toggleSummaryNodeView,

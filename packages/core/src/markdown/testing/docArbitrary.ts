@@ -122,19 +122,6 @@ const plainText = fc
 const textNodes = (text: string): Node[] =>
   text === "" ? [] : [schema.text(text)];
 
-const chartSpec = fc.record({
-  type: fc.constantFrom("bar", "line"),
-  title: plainText,
-  unit: fc.constantFrom("", "%", "$"),
-  data: fc.array(
-    fc.record({
-      label: plainText,
-      value: fc.double({ noNaN: true, noDefaultInfinity: true }),
-    }),
-    { maxLength: 3 },
-  ),
-});
-
 const tableArbitrary = fc
   .record({
     width: fc.integer({ min: 1, max: 3 }),
@@ -195,16 +182,6 @@ const leafBlock: fc.Arbitrary<Node> = fc.oneof(
     arbitrary: fc
       .constant(null)
       .map(() => nodeType("horizontal_rule").create()),
-  },
-  {
-    weight: 1,
-    arbitrary: chartSpec.map((spec) => nodeType("chart").create({ spec })),
-  },
-  {
-    weight: 1,
-    arbitrary: plainText.map((text) =>
-      nodeType("svg").create(null, textNodes(text)),
-    ),
   },
   {
     weight: 1,

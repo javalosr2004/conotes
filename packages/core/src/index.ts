@@ -1,4 +1,4 @@
-export { schema, calloutKinds, emptyChart } from "./schema/schema";
+export { schema, calloutKinds } from "./schema/schema";
 export { parseMarkdown } from "./markdown/parse.hot";
 export type { MarkdownSource, SourceBlock } from "./markdown/parse.hot";
 export { normalizeDoc, normalizeBlock } from "./markdown/normalize";

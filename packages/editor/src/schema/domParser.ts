@@ -1,16 +1,6 @@
 import { DOMParser } from "prosemirror-model";
 import type { TagParseRule } from "prosemirror-model";
 import { calloutKinds, schema } from "@conotes/core";
-import { chartSpecSchema } from "@conotes/protocol";
-
-function chartFromJSON(text: string): unknown {
-  try {
-    const parsed = chartSpecSchema.safeParse(JSON.parse(text));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
 
 function cellAlign(dom: HTMLElement): { align: string | null } {
   const align = dom.style.textAlign;
@@ -66,12 +56,6 @@ const rules: TagParseRule[] = [
     }),
   },
   { tag: "li", node: "list_item", getAttrs: checkedOf },
-  {
-    tag: "pre[data-svg]",
-    node: "svg",
-    preserveWhitespace: "full",
-    priority: 60,
-  },
   { tag: "pre.raw", node: "raw", preserveWhitespace: "full", priority: 60 },
   {
     tag: "pre",
@@ -82,14 +66,6 @@ const rules: TagParseRule[] = [
   { tag: "hr", node: "horizontal_rule" },
   { tag: "details", node: "toggle" },
   { tag: "summary", node: "toggle_summary" },
-  {
-    tag: "div[data-chart]",
-    node: "chart",
-    getAttrs: (dom) => {
-      const spec = chartFromJSON(dom.getAttribute("data-chart") ?? "");
-      return spec === null ? false : { spec };
-    },
-  },
   {
     tag: "div[data-artifact]",
     node: "artifact",

@@ -2,29 +2,30 @@ import type { Node } from "prosemirror-model";
 import { Plugin, TextSelection } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
 import type { EditorView, NodeView } from "prosemirror-view";
-import { createNativeSvg } from "./nativeSvg";
+import type { Renderer } from "../../renderers/drawing";
+import { createPreview } from "../../renderers/preview";
+import { rendererFor } from "../../renderers/renderers";
+import { stringAttr } from "../../schema/attrs";
 
-export function svgNodeView(
+export function drawnBlockView(
+  renderer: Renderer,
   node: Node,
   view: EditorView,
   getPos: () => number | undefined,
 ): NodeView {
   const doc = view.dom.ownerDocument;
   const figure = doc.createElement("figure");
-  figure.className = "svg-block";
-  const preview = doc.createElement("div");
-  preview.className = "svg-preview";
-  preview.contentEditable = "false";
-  const drawing = createNativeSvg(doc);
-  preview.append(drawing.element);
+  figure.className = "drawn-block";
+  const preview = createPreview(doc, renderer);
+  preview.element.contentEditable = "false";
   const source = doc.createElement("pre");
-  source.className = "svg-source";
+  source.className = "drawn-source";
   const code = doc.createElement("code");
   source.append(code);
-  figure.append(preview, source);
+  figure.append(preview.element, source);
   let current = node;
-  drawing.show(node.textContent, false);
-  preview.addEventListener("mousedown", (event) => {
+  preview.show(node.textContent, { animate: false, streaming: false });
+  preview.element.addEventListener("mousedown", (event) => {
     const pos = getPos();
     if (pos === undefined) return;
     event.preventDefault();
@@ -38,26 +39,38 @@ export function svgNodeView(
     dom: figure,
     contentDOM: code,
     update(next) {
-      if (next.type !== current.type) return false;
+      if (
+        next.type !== current.type ||
+        rendererFor(stringAttr(next.attrs, "language")) !== renderer
+      ) {
+        return false;
+      }
       if (next.textContent !== current.textContent) {
-        drawing.show(next.textContent, true);
+        preview.show(next.textContent, { animate: true, streaming: false });
       }
       current = next;
       return true;
     },
     ignoreMutation: (mutation) => !code.contains(mutation.target),
+    destroy: () => {
+      preview.destroy();
+    },
   };
 }
 
-export const svgEditing = new Plugin({
+export const drawnBlockEditing = new Plugin({
   props: {
     decorations(state) {
       const { $from } = state.selection;
       for (let depth = $from.depth; depth > 0; depth -= 1) {
-        if ($from.node(depth).type.name === "svg") {
+        const node = $from.node(depth);
+        if (
+          node.type.name === "code_block" &&
+          rendererFor(stringAttr(node.attrs, "language")) !== null
+        ) {
           const start = $from.before(depth);
           return DecorationSet.create(state.doc, [
-            Decoration.node(start, start + $from.node(depth).nodeSize, {
+            Decoration.node(start, start + node.nodeSize, {
               class: "is-editing",
             }),
           ]);
