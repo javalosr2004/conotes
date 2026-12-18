@@ -19,11 +19,16 @@ export function OpenPages(): ReactElement {
   if (active === null) {
     return (
       <div className="no-page">
-        {joined && canCreate && (
-          <NewPageButton className="button" showLabel>
-            <Icon name="plus" />
-            New page
-          </NewPageButton>
+        {joined && (
+          <>
+            <h1 className="no-page-title">No page open</h1>
+            {canCreate && (
+              <NewPageButton className="button" showLabel>
+                <Icon name="plus" />
+                New page
+              </NewPageButton>
+            )}
+          </>
         )}
       </div>
     );

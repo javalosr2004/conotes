@@ -27,7 +27,7 @@ export function Sidebar({
     <div className="sidebar">
       <div className="sidebar-top">
         <Logo size={20} />
-        <WorkspaceSwitcher name={name || "CoNotes"} />
+        <WorkspaceSwitcher name={name || "CoNotes"} onNavigate={onNavigate} />
         {onClose && (
           <button
             type="button"

@@ -60,7 +60,7 @@ export function ChatList(): ReactElement {
   return (
     <div className="chat-list-view">
       <div className="chat-head">
-        <h2 className="chat-title">Chats</h2>
+        <h2 className="visually-hidden">Chats</h2>
         <button
           type="button"
           className="button"

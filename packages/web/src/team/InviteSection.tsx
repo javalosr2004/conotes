@@ -41,8 +41,8 @@ export function InviteSection({
         <input
           className="field-input share-email-input"
           type="email"
-          aria-label="Email (optional)"
-          placeholder="Email (optional)"
+          aria-label="Only for this email (optional)"
+          placeholder="Only for this email (optional)"
           value={email}
           onChange={(event) => {
             setEmail(event.target.value);
@@ -73,8 +73,8 @@ export function InviteSection({
         list.invitations.some((item) => item.id === fresh.id) && (
           <div className="share-fresh">
             <p className="share-note">
-              Send this link to the person you invited. It is shown only once
-              and works once, for seven days.
+              Send this link yourself. It works once, within seven days, and is
+              not shown again.
             </p>
             <CopyField
               label="Invitation link"
@@ -88,7 +88,7 @@ export function InviteSection({
             <li key={item.id} className="share-invitation">
               <span className="share-who">
                 <span className="share-name">
-                  {item.email ?? "Invitation without an email"}
+                  {item.email ?? "Anyone with the link"}
                 </span>
                 <span className="share-email">
                   {roleLabels[item.role]} · waiting until{" "}

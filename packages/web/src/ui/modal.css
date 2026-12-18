@@ -66,6 +66,39 @@
   overflow-y: auto;
 }
 
+.modal.is-small {
+  width: min(440px, calc(100vw - 24px));
+}
+
+.modal.is-small .modal-title {
+  padding: 12px 0;
+  white-space: normal;
+}
+
+.modal-text {
+  padding: 16px 20px 4px;
+  color: var(--soft);
+  line-height: 1.5;
+}
+
+.modal-form {
+  display: grid;
+  gap: 16px;
+  padding: 16px 20px 18px;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px 18px;
+}
+
+.modal-form .modal-text,
+.modal-form .modal-actions {
+  padding: 0;
+}
+
 .modal-empty {
   padding: 28px 20px;
   color: var(--muted);

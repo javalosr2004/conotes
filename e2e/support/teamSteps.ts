@@ -45,6 +45,14 @@ export async function openSwitcher(page: Page): Promise<void> {
   await switcher(page).click();
 }
 
+export async function openPageNamed(page: Page, name: string): Promise<void> {
+  await showSidebar(page);
+  await page.getByRole("treeitem", { name }).click();
+  await expect(
+    page.locator(".page-view:not([hidden]) .conotes-title"),
+  ).toHaveText(name);
+}
+
 export async function newTeamspace(page: Page, name: string): Promise<void> {
   await openSwitcher(page);
   await page.getByRole("menuitem", { name: "New teamspace…" }).click();

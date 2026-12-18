@@ -53,7 +53,7 @@ export function JobList(): ReactElement {
   return (
     <div className="chat-list-view">
       <div className="chat-head">
-        <h2 className="chat-title">Jobs</h2>
+        <h2 className="visually-hidden">Jobs</h2>
         {mayAddJobs && (
           <button
             type="button"

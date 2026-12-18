@@ -9,6 +9,7 @@ import {
   newPage,
   newTeamspace,
   openAsGuest,
+  openPageNamed,
   openShare,
   openSwitcher,
   owner,
@@ -39,7 +40,7 @@ teamTest(
       await expectAccessible(ana);
       await setUpOwner(ana, team.setupLink);
       await expect(pageTitle(ana)).toHaveText("Welcome");
-      await expect(editor(ana)).toContainText("Invite people.");
+      await expect(editor(ana)).toContainText("New teamspace…");
       await expect(editor(ana)).toContainText("Connect a computer.");
     });
 
@@ -57,6 +58,8 @@ teamTest(
       "the owner starts a teamspace with a page",
       async () => {
         await newTeamspace(ana, "Studio");
+        await expect(pageTitle(ana)).toHaveText("Welcome");
+        await expect(editor(ana)).toContainText("Invite people.");
         await pairComputer(ana, team, "Studio");
         await newPage(ana, "Roadmap", "First goal");
         await expect(editor(ana)).toContainText("First goal");
@@ -66,7 +69,9 @@ teamTest(
 
     let invitation = "";
     await teamTest.step("an invitation link is shown once", async () => {
-      const dialog = await openShare(ana);
+      await openSwitcher(ana);
+      await ana.getByRole("menuitem", { name: "Invite people…" }).click();
+      const dialog = ana.getByRole("dialog", { name: "Invite people" });
       invitation = await createInvitation(dialog);
       expect(invitation).toMatch(/\/invite#.+/);
       await expectAccessible(ana);
@@ -84,7 +89,7 @@ teamTest(
         .getByRole("button", { name: "Create account and join" })
         .click();
       await expect(switcher(ben)).toContainText("Studio");
-      await expect(pageTitle(ben)).toHaveText("Roadmap");
+      await openPageNamed(ben, "Roadmap");
       await editor(ben).click();
       await ben.keyboard.press("ControlOrMeta+End");
       await ben.keyboard.type(" and a second one");

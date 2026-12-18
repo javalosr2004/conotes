@@ -25,7 +25,7 @@ export function NewTeamspaceDialog(): ReactElement {
     return null;
   });
   return (
-    <Modal label="New teamspace" className="small-dialog" onClose={close}>
+    <Modal label="New teamspace" className="is-small" onClose={close}>
       <div className="modal-head">
         <h2 className="modal-title">New teamspace</h2>
         <button
@@ -37,14 +37,13 @@ export function NewTeamspaceDialog(): ReactElement {
           <Icon name="close" />
         </button>
       </div>
-      <form className="dialog-form" onSubmit={onSubmit}>
-        <p className="dialog-lead">
-          A teamspace is a workspace you share. Invite people to it from any
-          page&apos;s Share button.
+      <form className="modal-form" onSubmit={onSubmit}>
+        <p className="modal-text">
+          A workspace you share with people you invite.
         </p>
         <Field label="Name" name="name" autoComplete="off" autoFocus />
         <FormError message={error} />
-        <div className="dialog-actions">
+        <div className="modal-actions">
           <button type="button" className="button" onClick={close}>
             Cancel
           </button>

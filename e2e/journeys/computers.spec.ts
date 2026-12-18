@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { editor, pageTitle } from "../support/app";
+import { editor } from "../support/app";
 import { liveLine, lockedKey } from "../support/fakeAgent";
 import { computerName } from "../support/startTeam";
 import { expectAccessible } from "../support/test";
@@ -11,6 +11,7 @@ import {
   fillAccount,
   newPage,
   newTeamspace,
+  openPageNamed,
   openShare,
   pairComputer,
   setUpOwner,
@@ -62,7 +63,7 @@ teamTest(
         .getByRole("button", { name: "Create account and join" })
         .click();
       await expect(switcher(benPage)).toContainText("Studio");
-      await expect(pageTitle(benPage)).toHaveText("Roadmap");
+      await openPageNamed(benPage, "Roadmap");
     });
 
     const computer = await teamTest.step(

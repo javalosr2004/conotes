@@ -77,7 +77,7 @@ teamTest(
           "Only you can use this computer's agents.",
         );
         await expect(dialog).toContainText(
-          `run npx conotes on ${computerName}`,
+          `Only ${computerName} can change these`,
         );
         await ana.keyboard.press("Escape");
         const local = await people.open(1440, 900);

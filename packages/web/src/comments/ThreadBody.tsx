@@ -59,14 +59,15 @@ function ThreadChats({ threadId }: { threadId: string }): ReactElement | null {
             workspace.side.update((panel) => showChat(panel, chat.id));
           }}
         >
-          <Icon name="chat" />
+          {chat.status === "running" || chat.status === "asking" ? (
+            <WorkingDots />
+          ) : (
+            <Icon name="chat" />
+          )}
           <span className="sent-to-label">
             Open as chat
             {here.length > 1 && ` · ${agentName(runtimes, chat.agent)}`}
           </span>
-          {(chat.status === "running" || chat.status === "asking") && (
-            <WorkingDots />
-          )}
         </button>
       ))}
     </div>

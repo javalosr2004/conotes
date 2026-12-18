@@ -22,16 +22,14 @@ export function SelectionBubble({
   const { session, editor, pane, dock } = usePageEditor();
   const snapshot = usePageState((state) => state.snapshot);
   const proseFocused = usePageState((state) => state.proseFocused);
-  const composing = usePageState(
-    (state) => state.comments.card?.kind === "draft",
-  );
+  const commenting = usePageState((state) => state.comments.card !== null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [inside, setInside] = useState(false);
   const bar = useRef<HTMLDivElement | null>(null);
   const hasSelection = snapshot !== null && !snapshot.empty;
   const textual = !commentOnly && snapshot?.wholeBlocks === false;
   const visible =
-    hasSelection && !composing && (proseFocused || inside || menuOpen);
+    hasSelection && !commenting && (proseFocused || inside || menuOpen);
   const { setFloating, style } = useEditorFloating({
     rect: visible ? () => editor.selectionRect() : null,
     placement: "top",

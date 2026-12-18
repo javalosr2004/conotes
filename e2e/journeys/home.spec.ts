@@ -250,10 +250,17 @@ teamTest(
           await local
             .getByRole("button", { name: "Join a team server" })
             .click();
-          await local.getByLabel("Team server link").fill(team.url);
-          await local
-            .getByRole("button", { name: "Join", exact: true })
-            .click();
+          const address = local.getByLabel("Team server link");
+          const join = local.getByRole("button", { name: "Join", exact: true });
+          const invitation = `${team.url}/invite#a-pasted-invitation`;
+          await address.fill(invitation);
+          const opening = local.waitForEvent("popup");
+          await join.click();
+          const invited = await opening;
+          await expect(invited).toHaveURL(invitation);
+          await invited.close();
+          await expect(address).toHaveValue(team.url);
+          await join.click();
           await expect(
             local.getByText(/^Waiting for approval on/),
           ).toBeVisible();

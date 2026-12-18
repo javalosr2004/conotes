@@ -116,6 +116,17 @@ export const homeLooks: Record<string, HomeLook> = {
     await page.getByLabel("Team server link").waitFor();
     return page;
   },
+  "home-join-invite": async (look) => {
+    const page = await withWorkspaces(look);
+    const team = await look.team();
+    await page.getByRole("button", { name: "Join a team server" }).click();
+    await page
+      .getByLabel("Team server link")
+      .fill(`${team.url}/invite#a-pasted-invitation`);
+    await page.getByRole("button", { name: "Join", exact: true }).click();
+    await page.waitForTimeout(1000);
+    return page;
+  },
   "home-approving": async (look) => (await joining(look)).page,
   "home-joined": joined,
   "home-locked": async ({ home, browser, page }) => {

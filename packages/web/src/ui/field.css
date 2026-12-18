@@ -44,7 +44,7 @@
 }
 
 .form-error {
-  color: #f0b4a6;
+  color: var(--danger);
   font-size: 13px;
 }
 

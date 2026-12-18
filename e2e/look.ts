@@ -142,6 +142,26 @@ const states: Record<string, (page: Page) => Promise<void>> = {
       .click();
     await page.getByRole("menu", { name: "New page" }).waitFor();
   },
+  "no-page": async (page) => {
+    await page.locator(".tab-name").first().click({ button: "middle" });
+    await page.locator(".no-page").waitFor();
+  },
+  "chat-no-page": async (page) => {
+    await page.locator(".tab-name").first().click({ button: "middle" });
+    await page.locator(".no-page").waitFor();
+    await page.getByRole("button", { name: "Chat", exact: true }).click();
+    await page.locator(".chat-empty").waitFor();
+  },
+  "delete-chat": async (page) => {
+    await agentStates.chat?.(page);
+    await page.getByRole("button", { name: "Chat actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByRole("dialog", { name: "Delete chat" }).waitFor();
+  },
+  folder: async (page) => {
+    await page.goto(new URL("assets", page.url()).href);
+    await page.locator(".page-files").waitFor();
+  },
   trash: async (page) => {
     await showSidebar(page);
     await page.getByRole("button", { name: "Trash", exact: true }).click();

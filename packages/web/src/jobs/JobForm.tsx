@@ -97,12 +97,6 @@ export function JobForm({ jobId }: { jobId: string | null }): ReactElement {
         </h2>
       </div>
       <div className="job-form-body">
-        {job === null && (
-          <p className="job-intro">
-            A job gives an agent the same instructions on a schedule or when a
-            webhook calls it. Each run shows up in the job’s chat.
-          </p>
-        )}
         <label className="field">
           <span className="field-label">Name</span>
           <input
@@ -162,8 +156,7 @@ export function JobForm({ jobId }: { jobId: string | null }): ReactElement {
           </label>
         )}
         <p className="field-hint">
-          Runs act as you, with your current access to this workspace. If the
-          agent’s computer is off, a run waits for it.
+          Runs act as you, and wait if the agent’s computer is off.
         </p>
         {(problem ?? refusal) !== null && (
           <p className="form-error" role="alert">

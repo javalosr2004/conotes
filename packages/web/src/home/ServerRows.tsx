@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { serverOriginOf } from "@conotes/protocol";
 import type { JoinedServer } from "@conotes/protocol";
@@ -151,10 +151,19 @@ export function JoinServer({
   onJoined: () => void;
   onCancel: () => void;
 }): ReactElement {
+  const field = useRef<HTMLInputElement>(null);
+  const [accepting, setAccepting] = useState(false);
   const { busy, error, onSubmit } = useFormSubmit(async (form) => {
     const typed = textOf(form, "server");
     const server = serverOriginOf(typed);
     if (server === null) return `${typed.trim()} is not a server address`;
+    const invitation = /\/invite(#.+)$/.exec(typed.trim())?.[1];
+    if (invitation !== undefined) {
+      window.open(`${server}/invite${invitation}`, "_blank", "noopener");
+      if (field.current !== null) field.current.value = server;
+      setAccepting(true);
+      return null;
+    }
     const answer = await askHome("/api/home/servers", { server });
     if (!answer.ok) return answer.error.message;
     onJoined();
@@ -169,6 +178,7 @@ export function JoinServer({
       <label className="field">
         <span className="field-label">Team server link</span>
         <input
+          ref={field}
           className="field-input"
           name="server"
           required
@@ -180,19 +190,21 @@ export function JoinServer({
       </label>
       <ul className="home-join-terms" aria-label="What joining means">
         <li>
-          This computer keeps a copy of that server&apos;s workspace in a new
-          folder in ~/CoNotes, and your changes there go back to the server.
+          The workspace is copied to a folder in ~/CoNotes and kept in sync.
         </li>
+        <li>Your agents run here, with your sign-ins.</li>
         <li>
-          Your agents run here, with your sign-ins, when you use them on that
-          server.
-        </li>
-        <li>
-          The server sees nothing else on this computer. Whether others may use
-          it, and what agents may do, you set here, never the server.
+          The server sees nothing else here. Only you decide, on this computer,
+          who may use it and what agents may do.
         </li>
         <li>Leave any time from this list.</li>
       </ul>
+      {accepting && (
+        <p role="status">
+          That link is an invitation. Accept it in the tab that opened, then
+          press Join.
+        </p>
+      )}
       <FormError message={error} />
       <div className="home-create-actions">
         <button type="button" className="button" onClick={onCancel}>

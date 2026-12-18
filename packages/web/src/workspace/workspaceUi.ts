@@ -6,6 +6,7 @@ export type Dialog =
   | { kind: "file"; path: string }
   | { kind: "computers"; signIn?: { runtimeId: string; agent: string } }
   | { kind: "share"; pageId: string }
+  | { kind: "invite" }
   | { kind: "newTeamspace" };
 
 export interface Notice {

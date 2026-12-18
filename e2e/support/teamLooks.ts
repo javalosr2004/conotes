@@ -69,6 +69,30 @@ export const teamLooks: Record<string, TeamLook> = {
     await owner.getByRole("heading", { name: "Sign in" }).waitFor();
     return owner;
   },
+  "team-new-teamspace": async (owner, team) => {
+    await setUpOwner(owner, team.setupLink);
+    await openSwitcher(owner);
+    await owner.getByRole("menuitem", { name: "New teamspace…" }).click();
+    await owner.getByRole("dialog", { name: "New teamspace" }).waitFor();
+    return owner;
+  },
+  "team-new-teamspace-made": async (owner, team) => {
+    await setUpOwner(owner, team.setupLink);
+    await newTeamspace(owner, "Studio");
+    await owner.waitForTimeout(500);
+    return owner;
+  },
+  "team-no-computer": async (owner, team) => {
+    await setUpOwner(owner, team.setupLink);
+    await owner.getByText("Connect a computer.").waitFor();
+    await openChatPanel(owner);
+    await sidePanel(owner)
+      .getByRole("textbox")
+      .or(sidePanel(owner).getByRole("button"))
+      .first()
+      .waitFor();
+    return owner;
+  },
   "team-switcher": async (owner, team) => {
     await ownerWithPage(owner, team);
     await openSwitcher(owner);
@@ -80,6 +104,13 @@ export const teamLooks: Record<string, TeamLook> = {
     const dialog = await openShare(owner);
     await createViewLink(dialog);
     await createInvitation(dialog);
+    return owner;
+  },
+  "team-invite": async (owner, team) => {
+    await ownerWithPage(owner, team);
+    await openSwitcher(owner);
+    await owner.getByRole("menuitem", { name: "Invite people…" }).click();
+    await createInvitation(owner.getByRole("dialog"));
     return owner;
   },
   "team-pair": async (owner, team) => {

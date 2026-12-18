@@ -40,7 +40,7 @@
 }
 
 .runtime-dot[data-online="true"] {
-  background: #4ade80;
+  background: var(--good);
 }
 
 .runtime-text {
@@ -73,13 +73,13 @@
 }
 
 .button.danger {
-  color: #e8a598;
-  border: 1px solid #5a3a33;
+  color: var(--danger);
+  border: 1px solid var(--danger-edge);
 }
 
 .button.danger:hover:enabled {
-  color: #f3c3b8;
-  background: #3a2622;
+  color: var(--danger);
+  background: var(--danger-hover);
 }
 
 @media (max-width: 759px) {
@@ -249,12 +249,12 @@
 }
 
 .agent-row[data-state="ready"] .agent-state {
-  color: #86efac;
+  color: var(--good);
 }
 
 .agent-row[data-state="failed"] .agent-state,
 .agent-row[data-state="needs-sign-in"] .agent-state {
-  color: #f0a08a;
+  color: var(--danger);
 }
 
 .agent-message {
@@ -469,28 +469,6 @@
 
 .shared-computer .runtime-meta {
   grid-column: 2;
-}
-
-.members-confirm {
-  width: min(440px, calc(100vw - 24px));
-}
-
-.members-confirm .modal-head .modal-title {
-  padding: 12px 0;
-  white-space: normal;
-}
-
-.members-confirm-text {
-  padding: 16px 20px 4px;
-  color: var(--soft);
-  line-height: 1.5;
-}
-
-.members-confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 20px 18px;
 }
 
 .agent-handoffs input {

@@ -8,10 +8,14 @@ import type { MenuItem } from "../menus/Menu";
 import { useStore } from "../state/store";
 import { Icon } from "../ui/icons";
 import { openDialog } from "../workspace/actions";
-import { useWorkspace } from "../workspace/WorkspaceContext";
+import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";
 import type { Workspace } from "../workspace/workspace";
 
-function accountItems(workspace: Workspace): MenuItem[] {
+function accountItems(
+  workspace: Workspace,
+  mayInvite: boolean,
+  onNavigate: () => void,
+): MenuItem[] {
   const { account } = workspace;
   if (account === null) return [];
   const signedInAs =
@@ -21,11 +25,26 @@ function accountItems(workspace: Workspace): MenuItem[] {
       id: "new-teamspace",
       label: "New teamspace…",
       icon: "plus",
-      section: signedInAs,
+      section: "Teamspaces",
       onSelect: () => {
+        onNavigate();
         openDialog(workspace, { kind: "newTeamspace" });
       },
     },
+    ...(mayInvite
+      ? [
+          {
+            id: "invite",
+            label: "Invite people…",
+            icon: "people" as const,
+            section: "This teamspace",
+            onSelect: () => {
+              onNavigate();
+              openDialog(workspace, { kind: "invite" });
+            },
+          },
+        ]
+      : []),
     {
       id: "sign-out",
       label: "Sign out",
@@ -105,11 +124,21 @@ function useJoinedServers(local: boolean): readonly Joined[] {
   return servers;
 }
 
-export function WorkspaceSwitcher({ name }: { name: string }): ReactElement {
+export function WorkspaceSwitcher({
+  name,
+  onNavigate,
+}: {
+  name: string;
+  onNavigate: () => void;
+}): ReactElement {
   const workspace = useWorkspace();
+  const owner = useWorkspaceState((state) => state.access.role === "owner");
   const workspaces = useStore(
     workspace.client.workspaces,
     (list) => list ?? [],
+  );
+  const shared = workspaces.some(
+    (item) => item.id === workspace.id && !item.private,
   );
   const switchTo =
     workspace.account?.switchTo ?? workspace.home?.switchTo ?? null;
@@ -132,7 +161,7 @@ export function WorkspaceSwitcher({ name }: { name: string }): ReactElement {
           if (item.id !== workspace.id) switchTo?.(item.id);
         },
       })),
-    ...accountItems(workspace),
+    ...accountItems(workspace, owner && shared, onNavigate),
     ...homeItems(workspace, servers),
   ];
   return (

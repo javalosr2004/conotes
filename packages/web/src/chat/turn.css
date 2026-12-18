@@ -154,7 +154,7 @@
 }
 
 .step[data-status="failed"] small {
-  color: #f0a08a;
+  color: var(--danger);
 }
 
 .step small {
@@ -470,7 +470,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #f0a08a;
+  color: var(--danger);
 }
 
 .refusal {

@@ -33,17 +33,17 @@ function DeleteChat({
   onClose: () => void;
 }): ReactElement {
   return (
-    <Modal label="Delete chat" className="confirm" onClose={onClose}>
+    <Modal label="Delete chat" className="is-small" onClose={onClose}>
       <div className="modal-head">
         <h2 className="modal-title">Delete “{title}”?</h2>
       </div>
-      <p className="confirm-text">
+      <p className="modal-text">
         {job
           ? "The job stops, and its chat and run history are removed. "
           : "The chat and its history are removed. "}
         Changes the agent made to pages stay.
       </p>
-      <div className="confirm-actions">
+      <div className="modal-actions">
         <button type="button" className="button" onClick={onClose}>
           Cancel
         </button>

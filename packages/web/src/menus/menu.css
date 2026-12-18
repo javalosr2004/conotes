@@ -79,7 +79,7 @@
 }
 
 .menu-item[data-danger="true"][data-active="true"] {
-  color: #e8a598;
+  color: var(--danger);
 }
 
 .menu-label {

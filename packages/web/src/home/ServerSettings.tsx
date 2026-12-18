@@ -29,7 +29,7 @@ function AllowUnlimited({
   return (
     <Modal
       label="Let members' agents run without limits?"
-      className="members-confirm"
+      className="is-small"
       onClose={onClose}
     >
       <div className="modal-head">
@@ -37,12 +37,12 @@ function AllowUnlimited({
           Let members&apos; agents run without limits?
         </h2>
       </div>
-      <p className="members-confirm-text">
+      <p className="modal-text">
         Members&apos; agents will run as you on this computer. They can read any
         file you can, run commands, and use your agent sign-ins. Only turn this
         on for people you trust with this computer.
       </p>
-      <div className="members-confirm-actions">
+      <div className="modal-actions">
         <button ref={cancel} type="button" className="button" onClick={onClose}>
           Cancel
         </button>

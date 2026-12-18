@@ -24,22 +24,24 @@ function Suggestions({ agent }: { agent: AgentChoice | null }): ReactElement {
   return (
     <div className="chat-empty">
       <p className="chat-empty-title">What should we work on?</p>
-      <ul className="suggestions">
-        {suggestions.map((text) => (
-          <li key={text}>
-            <button
-              type="button"
-              className="button suggestion"
-              disabled={agent === null}
-              onClick={() => {
-                send(null, agent, text, context);
-              }}
-            >
-              {text}
-            </button>
-          </li>
-        ))}
-      </ul>
+      {context !== null && (
+        <ul className="suggestions">
+          {suggestions.map((text) => (
+            <li key={text}>
+              <button
+                type="button"
+                className="button suggestion"
+                disabled={agent === null}
+                onClick={() => {
+                  send(null, agent, text, context);
+                }}
+              >
+                {text}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

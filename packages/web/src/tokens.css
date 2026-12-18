@@ -11,6 +11,10 @@
   --pressed: #383838;
   --accent: #d9cbb8;
   --agent: #f97316;
+  --danger: #f0a08a;
+  --danger-edge: #5a3a33;
+  --danger-hover: #3a2622;
+  --good: #86efac;
   --serif: "Source Serif 4", "Iowan Old Style", Charter, Georgia, serif;
   --sans: Inter, system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;

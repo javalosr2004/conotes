@@ -39,17 +39,16 @@ export function ComputersDialog({
       </div>
       <div className="modal-body computers-body">
         <p className="computers-intro">
-          Agents run on computers you operate. A paired computer keeps a copy of
-          this workspace for its agents. Turn agents on or off and choose what
-          they may do without asking.
+          Agents run on your computers. Choose which ones to use here.
         </p>
         {mine.length === 0 ? (
           <p className="modal-empty">
             {shared.length === 0
               ? "No computer is connected. "
               : "You have not connected a computer of your own. "}
-            Run <code>npx conotes</code> on your computer, or{" "}
-            <code>conotes connect</code> to pair one with this server.
+            On yours, run <code>npx conotes</code>, choose{" "}
+            <strong>Join a team server</strong> and paste{" "}
+            <code>{window.location.origin}</code>.
           </p>
         ) : (
           mine.map((runtime) => (

@@ -145,6 +145,14 @@
   background: var(--shell);
 }
 
+.comment-card .thread-comments {
+  padding-left: 0;
+}
+
+.comment-card .thread-comments :is(li, p) {
+  margin-top: 0;
+}
+
 .thread-comments {
   display: flex;
   flex-direction: column;
@@ -200,7 +208,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  color: #f0a08a;
+  color: var(--danger);
   font-size: 12.5px;
 }
 

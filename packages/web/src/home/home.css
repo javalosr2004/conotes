@@ -165,7 +165,7 @@
 }
 
 .home-dot.online {
-  background: #7fbf8e;
+  background: var(--good);
 }
 
 .home-create {

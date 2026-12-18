@@ -47,13 +47,10 @@ export function ComputerRules({
           </dd>
         </div>
       </dl>
-      <p className="permission-detail">
-        Sharing, limits, permissions and your own agents are set in CoNotes on{" "}
-        {runtime.name} itself, so no server can change what runs there.
-      </p>
       {link === null ? (
         <p className="permission-detail">
-          To change them, run <code>npx conotes</code> on {runtime.name}.
+          Only {runtime.name} can change these. Run <code>npx conotes</code>{" "}
+          there.
         </p>
       ) : (
         <>
@@ -67,8 +64,7 @@ export function ComputerRules({
             <Icon name="external" />
           </a>
           <p className="permission-detail">
-            Opens CoNotes on {runtime.name}. From another device, change them on{" "}
-            {runtime.name} itself.
+            Only {runtime.name} can change these, so open this there.
           </p>
         </>
       )}

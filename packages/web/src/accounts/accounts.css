@@ -71,7 +71,7 @@
   text-align: center;
 }
 
-.pair-select {
+.field-input.pair-select {
   appearance: none;
   padding-right: 34px;
   background: var(--paper)

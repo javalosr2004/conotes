@@ -15,11 +15,6 @@
   overflow-y: auto;
 }
 
-.job-intro {
-  color: var(--muted);
-  font-size: 13px;
-}
-
 .job-prompt {
   height: auto;
   min-height: 110px;

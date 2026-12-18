@@ -6,6 +6,7 @@ import { HistoryDialog } from "../history/HistoryDialog";
 import { MoveDialog } from "../sidebar/MoveDialog";
 import { TrashDialog } from "../sidebar/TrashDialog";
 import { useStore } from "../state/store";
+import { InviteDialog } from "../team/InviteDialog";
 import { NewTeamspaceDialog } from "../team/NewTeamspaceDialog";
 import { ShareDialog } from "../team/ShareDialog";
 import { useUi, useWorkspace } from "../workspace/WorkspaceContext";
@@ -32,6 +33,8 @@ export function Dialogs(): ReactElement | null {
       return <ComputersDialog signIn={dialog.signIn ?? null} />;
     case "share":
       return <ShareDialog pageId={dialog.pageId} />;
+    case "invite":
+      return <InviteDialog />;
     case "newTeamspace":
       return <NewTeamspaceDialog />;
   }

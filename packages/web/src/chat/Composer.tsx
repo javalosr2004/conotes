@@ -9,7 +9,6 @@ import { commandChoices, contextChoices } from "./composerChoices";
 import type { ComposerChoice } from "./composerChoices";
 import { useAgents } from "../agents/useAgents";
 import { Icon } from "../ui/icons";
-import { openDialog } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { PlacesChip } from "../places/PlacesChip";
 import { AgentPicker } from "./AgentPicker";
@@ -28,7 +27,7 @@ export function Composer({
   onChoose: (choice: AgentChoice) => void;
   onStop: (() => void) | null;
   focusKey: number;
-}): ReactElement {
+}): ReactElement | null {
   const workspace = useWorkspace();
   const runtimes = useAgents((state) => state.runtimes);
   const context = useChatContext();
@@ -111,23 +110,7 @@ export function Composer({
     }
   };
 
-  if (!ready && runtimes.size === 0) {
-    return (
-      <div className="composer composer-empty">
-        <p>No agents yet. Connect a computer to start working with one.</p>
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            openDialog(workspace, { kind: "computers" });
-          }}
-        >
-          <Icon name="computer" />
-          Computers
-        </button>
-      </div>
-    );
-  }
+  if (!ready && runtimes.size === 0) return null;
 
   return (
     <form
