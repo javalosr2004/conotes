@@ -23,9 +23,11 @@ async function insertFiles(app: App, files: readonly File[]): Promise<void> {
   );
   if (place === null) return;
   const written: string[] = [];
+  const paths: string[] = [];
   for (const file of files) {
     try {
       const { path, href } = await app.files.save(file, { page: page.id });
+      paths.push(path);
       written.push(markdownFor(file.name, path, href));
     } catch (error) {
       app.ui.notice({
@@ -35,7 +37,12 @@ async function insertFiles(app: App, files: readonly File[]): Promise<void> {
     }
   }
   if (written.length === 0) place.release();
-  else place.insert(written.join("\n\n"));
+  else if (!place.insert(written.join("\n\n"))) {
+    app.ui.notice({
+      title: "Saved, but not added to the page",
+      detail: `The place for it is gone. Find it at ${paths.join(", ")}.`,
+    });
+  }
 }
 
 function pickFiles(accept: string, take: (files: File[]) => void): void {

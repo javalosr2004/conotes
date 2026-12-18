@@ -32,6 +32,16 @@ test("a held place follows edits and a fresh copy of the page", () => {
   editor.destroy();
 });
 
+test("a held place stays by its words when a fresh copy has new text above", () => {
+  const editor = open("First\n\nSecond\n");
+  editor.chooseSlash();
+  const place = editor.holdPlace("Saving…");
+  editor.rebase(parseMarkdown("New line\n\nFirst\n\nSecond\n").doc.toJSON(), 1);
+  assert.equal(place?.insert("![a](a.png)"), true);
+  assert.equal(editor.markdown(), "New line\n\n![a](a.png)First\n\nSecond\n");
+  editor.destroy();
+});
+
 test("a released place inserts nothing and a page for reading has none", () => {
   const editor = open("Text\n");
   const place = editor.holdPlace("Saving…");

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseMarkdown } from "@conotes/core";
-import { schema } from "@conotes/core";
+import { parseMarkdown, schema } from "@conotes/core";
 import { TextSelection } from "prosemirror-state";
 import {
   docOf,

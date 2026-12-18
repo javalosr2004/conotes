@@ -70,10 +70,21 @@ export const heldPlacesPlugin = new Plugin<readonly Held[]>({
 export function keepPlaces(from: EditorState, tr: Transaction): Transaction {
   const held = heldIn(from);
   if (held.length === 0) return tr;
-  const end = tr.doc.content.size;
+  const before = from.doc.content;
+  const after = tr.doc.content;
+  const start = before.findDiffStart(after);
+  const end = before.findDiffEnd(after);
+  if (start === null || end === null) return setHeld(tr, held);
+  const moved = (at: number): number => {
+    if (at <= start && at < end.a) return at;
+    return at >= end.a ? at + end.b - end.a : Math.max(start, end.b);
+  };
   return setHeld(
     tr,
-    held.map((place) => ({ ...place, at: Math.min(place.at, end) })),
+    held.map((place) => ({
+      ...place,
+      at: Math.min(moved(place.at), after.size),
+    })),
   );
 }
 
