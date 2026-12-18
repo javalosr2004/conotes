@@ -4,9 +4,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isMarkdownName, isStatePath, stateFolderName } from "@conotes/core";
 import {
   makeCheckedFolders,
+  otherSpelling,
   readCheckedFile,
   removeCheckedFile,
   replaceCheckedFile,
+  respellChecked,
 } from "@conotes/disk";
 import { mirrorFileLimit } from "@conotes/protocol";
 import type {
@@ -16,7 +18,11 @@ import type {
 import { hashText, idOf, readForSync } from "../watch/folderState";
 import type { KnownFile } from "../watch/folderState";
 import { watchFolder } from "../watch/watchFolder";
-import type { FileReport, FolderWatcher } from "../watch/watchFolder";
+import type {
+  FileReport,
+  FolderWatcher,
+  SyncedWatcher,
+} from "../watch/watchFolder";
 import { Explained } from "../sentErrors";
 import { copyName } from "./copyName";
 import { MirrorState } from "./mirrorState";
@@ -73,7 +79,7 @@ function nextCatchUp(): CatchUp {
 const uploadQuietMs = 250;
 
 export class Mirror implements FolderWatcher {
-  private watcher: FolderWatcher | null = null;
+  private watcher: SyncedWatcher | null = null;
   private work: Promise<void> = Promise.resolve();
   private catchUp = nextCatchUp();
   private closed = false;
@@ -201,6 +207,11 @@ export class Mirror implements FolderWatcher {
   }
 
   private async target(path: string): Promise<string> {
+    const folder = await realpath(this.options.folder);
+    await respellChecked(folder, path, (from, to) => {
+      this.watcher?.respelled(from, to);
+      this.state.respell(from, to);
+    });
     const place = await this.placeOf(path);
     if (place === null) throw new Error(`${path} leaves the mirror`);
     await makeCheckedFolders(place.root, place.parent);
@@ -208,6 +219,8 @@ export class Mirror implements FolderWatcher {
   }
 
   private async remove(path: string): Promise<void> {
+    const folder = await realpath(this.options.folder);
+    if ((await otherSpelling(folder, path)) !== null) return;
     const real = await this.inMirror(path);
     if (real !== null) await removeCheckedFile(real);
   }
@@ -239,6 +252,7 @@ export class Mirror implements FolderWatcher {
   private async update(message: Of<"file.update">): Promise<void> {
     const { path, content, version } = message;
     const shared = isStatePath(path);
+    if (content !== null) await this.target(path);
     const ours = !shared && (await this.changedHere(path));
     if (content === null) {
       if (!ours) {
@@ -248,7 +262,6 @@ export class Mirror implements FolderWatcher {
       this.state.forget(path);
       return;
     }
-    await this.target(path);
     const hash = hashText(content);
     const disk = await readForSync(this.options.folder, path);
     const same = disk !== null && disk !== "folder" && disk.hash === hash;
@@ -265,8 +278,8 @@ export class Mirror implements FolderWatcher {
 
   private async listed(message: Of<"file.listed">): Promise<void> {
     const { path, size, sha256 } = message;
-    await this.target(path);
     const fetching = await this.writing(async () => {
+      await this.target(path);
       const disk = await readForSync(this.options.folder, path);
       if (disk !== null && disk !== "folder" && disk.hash === sha256) {
         this.watcher?.serverWrote(message);

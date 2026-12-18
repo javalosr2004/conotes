@@ -19,6 +19,16 @@ export function beforeOf(file: KnownFile | undefined): BeforeField {
   };
 }
 
+export function respelledPath(
+  path: string,
+  from: string,
+  to: string,
+): string | null {
+  return path === from || path.startsWith(`${from}/`)
+    ? to + path.slice(from.length)
+    : null;
+}
+
 export class KnownFiles {
   private readonly files = new Map<string, KnownFile>();
   private readonly held = new Map<string, number>();
@@ -58,6 +68,15 @@ export class KnownFiles {
   delete(path: string): void {
     this.release(path);
     this.files.delete(path);
+  }
+
+  respell(from: string, to: string): void {
+    for (const [path, file] of [...this.files]) {
+      const now = respelledPath(path, from, to);
+      if (now === null) continue;
+      this.delete(path);
+      this.set(now, file);
+    }
   }
 
   private release(path: string): void {

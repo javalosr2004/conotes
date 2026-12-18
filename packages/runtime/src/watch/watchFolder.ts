@@ -16,7 +16,7 @@ import {
   textFile,
 } from "./folderState";
 import type { KnownFile, ReadFile } from "./folderState";
-import { beforeOf, KnownFiles } from "./knownFiles";
+import { beforeOf, KnownFiles, respelledPath } from "./knownFiles";
 import type { BeforeField } from "./knownFiles";
 
 export interface FolderWatcher {
@@ -30,6 +30,10 @@ export interface FolderWatcher {
   writing: <T>(write: () => Promise<T>) => Promise<T>;
   settled: () => Promise<void>;
   close: () => void;
+}
+
+export interface SyncedWatcher extends FolderWatcher {
+  respelled: (from: string, to: string) => void;
 }
 
 export type FileReport = Extract<
@@ -68,7 +72,7 @@ export async function watchFolder(
   send: (message: FileReport) => void,
   settleMs = 50,
   options: WatchOptions = {},
-): Promise<FolderWatcher> {
+): Promise<SyncedWatcher> {
   let ignored = await loadIgnored(folder);
   const known = new KnownFiles();
   const folders = new Set<string>();
@@ -293,6 +297,15 @@ export async function watchFolder(
         message.path,
         knownFile(textFile(message.path, message.content), message.version),
       );
+    },
+    respelled: (from, to) => {
+      known.respell(from, to);
+      for (const path of [...folders]) {
+        const now = respelledPath(path, from, to);
+        if (now === null) continue;
+        folders.delete(path);
+        folders.add(now);
+      }
     },
     runtimeWrote: (path, content) => {
       const before = known.get(path);
