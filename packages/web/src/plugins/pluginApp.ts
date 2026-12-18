@@ -143,6 +143,19 @@ export function createPluginApp(
         );
       },
     }),
+    inline: guard<App["inline"]>({
+      add(matcher) {
+        return track(
+          workspace.runtime.renderers.inline.add(matcher, (error) => {
+            fail(matcher.name, error);
+            base.ui.notice({
+              title: `${matcher.name} was turned off`,
+              detail: String(error),
+            });
+          }),
+        );
+      },
+    }),
     blocks: guard<App["blocks"]>({
       add(renderer) {
         return track(

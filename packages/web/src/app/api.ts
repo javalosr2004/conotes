@@ -74,6 +74,15 @@ export interface Renderer {
     destroy(): void;
   };
 }
+export interface InlineMatcher {
+  name: string;
+  pattern: RegExp;
+  draw(
+    match: readonly string[],
+    replace: Replace | null,
+    document: Document,
+  ): HTMLElement;
+}
 export interface PluginStorage {
   get(key: string): Promise<unknown>;
   set(key: string, value: unknown): Promise<void>;
@@ -83,6 +92,7 @@ export interface PluginStorage {
 }
 export interface App extends BaseApp {
   storage: { mine: PluginStorage; shared: PluginStorage };
+  inline: { add(matcher: InlineMatcher): Dispose };
   ui: BaseApp["ui"] & { setSettings(mount: Panel["mount"]): void };
 }
 export interface BaseApp {
