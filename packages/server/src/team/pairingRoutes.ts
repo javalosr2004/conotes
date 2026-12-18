@@ -81,7 +81,9 @@ export async function answerPairing(
         pairings.approve(pending, { state: "moving", token });
         return { workspaceIds: [moving.id] } satisfies PairingApproved;
       }
-      const workspaceIds = [...new Set(body.workspaceIds)];
+      const workspaceIds = [...new Set(body.workspaceIds)].filter(
+        (id) => joining?.has.includes(id) !== true,
+      );
       const [only, ...others] = workspaceIds;
       if (only === undefined || (joining === undefined && others.length > 0)) {
         throw new ApiRefusal("bad-request", "Choose a workspace");

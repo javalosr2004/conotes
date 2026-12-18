@@ -99,6 +99,32 @@ test("one approval connects several workspaces, and joining again offers only th
   ]);
 });
 
+test("pressing Join twice asks for one approval", async () => {
+  const team = await startRemoteTeam({});
+  const home = await startHome(team);
+  const join = () => home.post("/api/home/servers", { server: team.url });
+  const answers = await Promise.all([join(), join()]);
+  assert.deepEqual(answers.map(({ status }) => status).sort(), [200, 409]);
+  assert.equal(home.opened.length, 1);
+  assert.equal((await home.view()).servers.length, 1);
+});
+
+test("a workspace this computer already has is not connected twice", async () => {
+  const team = await startRemoteTeam({});
+  const home = await startHome(team);
+  await approveAll(team, home, ["Team notes"]);
+  await online(home, 1);
+  await home.post("/api/home/servers", { server: team.url });
+  const approving = await serverIn(home, "approving");
+  if (approving.state !== "approving") throw new Error("not approving");
+  const again = await team.call(
+    "/api/pairing/approve",
+    { code: approving.code, workspaceIds: [team.workspaceId] },
+    team.ownerCookie,
+  );
+  assert.equal(again.status, 400);
+});
+
 test("cancelling a second approval leaves the connected workspace alone", async () => {
   const team = await startRemoteTeam({});
   const home = await startHome(team);
