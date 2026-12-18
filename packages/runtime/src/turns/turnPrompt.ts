@@ -1,7 +1,5 @@
 import { quotedText } from "@conotes/core";
 import type { PluginUses, TurnInput } from "@conotes/protocol";
-import { catalog } from "../agents/catalog";
-import type { SessionWhere } from "../places/turnPlaces";
 import { agentsNote } from "./agentsFiles";
 import type { ChatSession } from "./chatSessions";
 
@@ -71,16 +69,12 @@ export function pluginsNote(
 export async function turnNotes(
   chat: ChatSession,
   { resumed }: { resumed: boolean },
-  where: SessionWhere,
-  { folder }: { folder: string },
+  folder: string,
   input: TurnInput,
 ): Promise<string> {
-  const agent = catalog.find(({ id }) => id === chat.agent);
-  const loadsItselfUpTo =
-    where.cwd === folder ? (agent?.loadsAgentsFileUpTo ?? 0) : 0;
   return (
     pluginsNote(chat, resumed) +
-    (await agentsNote(chat, resumed, folder, input, loadsItselfUpTo))
+    (await agentsNote(chat, resumed, folder, input))
   );
 }
 

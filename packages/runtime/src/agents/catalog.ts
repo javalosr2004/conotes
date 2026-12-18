@@ -15,7 +15,6 @@ export interface CatalogAgent {
   signInCommand?: string;
   reportsSignIn?: boolean;
   askingMode?: string;
-  loadsAgentsFileUpTo?: number;
   sessionMetaForOthers?: SessionMeta;
   launch: (found: string, adapter: string | null) => AgentCommand;
 }
@@ -67,7 +66,6 @@ export const catalog: readonly CatalogAgent[] = [
     },
     signInCommand: "codex login",
     reportsSignIn: true,
-    loadsAgentsFileUpTo: 32_768,
     launch: throughAdapter((found) => ({ CODEX_PATH: found })),
   },
   { id: "copilot", name: "Copilot", finds: "copilot", launch: speaks("--acp") },
