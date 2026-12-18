@@ -54,8 +54,11 @@ export function createPluginApp(
     return {
       ...panel,
       id: `${id}:${panel.id}`,
-      mount(element) {
+      mount(host) {
         if (!active) return () => undefined;
+        host.dataset.plugin = id;
+        const element = host.ownerDocument.createElement("div");
+        host.replaceChildren(element);
         try {
           const stop = panel.mount(element);
           if (typeof stop === "function") {
@@ -146,13 +149,25 @@ export function createPluginApp(
     inline: guard<App["inline"]>({
       add(matcher) {
         return track(
-          workspace.runtime.renderers.inline.add(matcher, (error) => {
-            fail(matcher.name, error);
-            base.ui.notice({
-              title: `${matcher.name} was turned off`,
-              detail: String(error),
-            });
-          }),
+          workspace.runtime.renderers.inline.add(
+            {
+              name: matcher.name,
+              pattern: matcher.pattern,
+              draw(match, replace, doc) {
+                const element = doc.createElement("span");
+                element.dataset.plugin = id;
+                element.append(matcher.draw(match, replace, doc));
+                return element;
+              },
+            },
+            (error) => {
+              fail(matcher.name, error);
+              base.ui.notice({
+                title: `${matcher.name} was turned off`,
+                detail: String(error),
+              });
+            },
+          ),
         );
       },
     }),
@@ -164,8 +179,11 @@ export function createPluginApp(
             create(doc) {
               try {
                 const drawing = renderer.create(doc);
+                const element = doc.createElement("div");
+                element.dataset.plugin = id;
+                element.append(drawing.element);
                 return {
-                  element: drawing.element,
+                  element,
                   async show(source, animate, replace) {
                     try {
                       return await drawing.show(source, animate, replace);

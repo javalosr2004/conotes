@@ -59,6 +59,7 @@ export function CommentForm({
       }}
     >
       <textarea
+        className="field-input"
         ref={field}
         value={body}
         rows={onCancel === null ? 1 : 2}

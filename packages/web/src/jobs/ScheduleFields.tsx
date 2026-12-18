@@ -67,7 +67,7 @@ export function ScheduleFields({
       <legend className="field-label">Runs</legend>
       <div className="job-schedule-row">
         <select
-          className="select"
+          className="field-input"
           aria-label="Repeats"
           value={draft.repeat}
           onChange={(event) => {
@@ -85,7 +85,7 @@ export function ScheduleFields({
         </select>
         {draft.repeat === "weekly" && (
           <select
-            className="select"
+            className="field-input"
             aria-label="Day"
             value={draft.weekday}
             onChange={(event) => {
@@ -101,7 +101,7 @@ export function ScheduleFields({
         )}
         {atTime && (
           <input
-            className="field-input job-time"
+            className="field-input"
             type="time"
             aria-label="Time"
             required
@@ -113,7 +113,7 @@ export function ScheduleFields({
         )}
         {draft.repeat === "hourly" && (
           <select
-            className="select"
+            className="field-input"
             aria-label="Minute"
             value={draft.minute}
             onChange={(event) => {
@@ -149,7 +149,7 @@ export function ScheduleFields({
         <label className="field">
           <span className="field-label">Time zone</span>
           <select
-            className="select job-zone"
+            className="field-input"
             value={draft.timeZone}
             onChange={(event) => {
               set({ timeZone: event.target.value });

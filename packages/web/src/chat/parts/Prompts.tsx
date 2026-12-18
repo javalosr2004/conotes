@@ -159,6 +159,7 @@ export function QuestionPrompt({
             }}
           >
             <input
+              className="field-input is-small"
               value={draft}
               aria-label={`Answer ${agent}`}
               placeholder={choices.length > 0 ? "Or write an answer" : "Answer"}
@@ -168,7 +169,7 @@ export function QuestionPrompt({
             />
             <button
               type="submit"
-              className="button"
+              className="button outlined"
               disabled={draft.trim() === ""}
             >
               Answer

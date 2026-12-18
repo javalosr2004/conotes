@@ -148,7 +148,8 @@ export function createPluginManager(
       if (manifest.styles !== undefined) {
         const style = document.createElement("link");
         style.rel = "stylesheet";
-        style.href = root + manifest.styles;
+        const scoped = "CSSScopeRule" in window ? "?scoped" : "";
+        style.href = root + manifest.styles + scoped;
         style.onerror = () => {
           instance.fail("Styles", `Could not load ${manifest.styles ?? ""}`);
         };

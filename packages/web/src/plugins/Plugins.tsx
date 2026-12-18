@@ -2,6 +2,7 @@ import "./plugins.css";
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { pluginFilesSchema, pluginLimit } from "@conotes/protocol";
+import type { Panel } from "../app/api";
 import { MountedPanel } from "../side/SidePanel";
 import { useStore } from "../state/store";
 import { Modal } from "../ui/Modal";
@@ -49,6 +50,21 @@ async function readPluginFolder(chosen: File[]): Promise<ParsedBundle> {
   return result.data;
 }
 
+function PluginSettings({ panel }: { panel: Panel }): ReactElement {
+  const [opened, setOpened] = useState(false);
+  return (
+    <details
+      className="plugins-settings"
+      onToggle={() => {
+        setOpened(true);
+      }}
+    >
+      <summary>Settings</summary>
+      {opened && <MountedPanel panel={panel} />}
+    </details>
+  );
+}
+
 function PluginItem({
   row,
   confirmingRemove,
@@ -90,9 +106,7 @@ function PluginItem({
         </p>
       )}
       {settings !== undefined && (
-        <div className="plugins-settings">
-          <MountedPanel panel={settings} />
-        </div>
+        <PluginSettings key={row.root} panel={settings} />
       )}
       {confirmingRemove ? (
         <div className="plugins-actions">
@@ -119,7 +133,11 @@ function PluginItem({
         </div>
       ) : (
         <div className="plugins-actions">
-          <button type="button" className="button" onClick={onStartRemove}>
+          <button
+            type="button"
+            className="button outlined"
+            onClick={onStartRemove}
+          >
             Remove
           </button>
         </div>
@@ -280,7 +298,7 @@ export function Plugins(): ReactElement | null {
             />
             <div className="plugins-actions">
               <button
-                className="button"
+                className="button outlined"
                 type="button"
                 onClick={() => {
                   input.current?.click();

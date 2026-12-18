@@ -11,7 +11,7 @@ Making one for the person
 Files
 - manifest.json, as the Manifest type below. id is lowercase letters, digits and dashes and never changes. main is main.js unless you set it. Describe every block language and inline pattern the plugin draws in blocks and inline, with a short example: the card shows them to the person and agents read them to learn what they can write in pages.
 - main.js: one ES module with no build step and no imports from other sites or packages. Relative imports of its own files work. The default export gets app and may return a function that cleans up.
-- styles.css is optional. Start every class name with the plugin's id.
+- styles.css is optional. Plain inputs, buttons, checkboxes, selects, tables and links already look like CoNotes, so write CSS only for layout and for what should look different; any rule of yours wins. It applies only inside what the plugin draws: rules for :root, html or body and @import do nothing. If you add an element to document.body, such as a dialog, set its data-plugin attribute to the plugin's id.
 
 Rules
 - Use only app and the DOM. Put nothing in window, and do not change CoNotes' own elements.

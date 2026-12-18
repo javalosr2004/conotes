@@ -61,7 +61,7 @@ export function AgentRow({
         {offerSignIn && (
           <button
             type="button"
-            className="button sign-in-start"
+            className="button outlined"
             disabled={!online}
             onClick={() => {
               const [only] = methods;

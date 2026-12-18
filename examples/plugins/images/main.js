@@ -77,7 +77,6 @@ export default async function activate(app) {
     const inputs = new Map();
     for (const option of options) {
       const label = document.createElement("label");
-      label.className = "conotes-images-choice";
       const input = document.createElement("input");
       input.type = "radio";
       input.name = "conotes-images-size";
@@ -123,7 +122,6 @@ export default async function activate(app) {
 
       const favOnlyButton = document.createElement("button");
       favOnlyButton.type = "button";
-      favOnlyButton.className = "conotes-images-fav-toggle";
       favOnlyButton.textContent = "Favourites";
       favOnlyButton.setAttribute("aria-pressed", "false");
 

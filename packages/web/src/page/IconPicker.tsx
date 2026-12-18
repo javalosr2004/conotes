@@ -172,7 +172,7 @@ export function IconPicker({
         <input
           ref={field}
           type="text"
-          className="field-input"
+          className="field-input is-small"
           aria-label="Emoji"
           aria-invalid={refused}
           aria-describedby={refused ? refusedId : undefined}

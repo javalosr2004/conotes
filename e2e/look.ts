@@ -12,6 +12,7 @@ import {
   showLongReply,
 } from "./support/longLooks";
 import { pluginStates } from "./support/pluginStates";
+import { dialogLooks } from "./support/dialogLooks";
 import { fileSlug, newRunFolder } from "./support/evidence";
 import { screenFor, screens } from "./support/screens";
 import { signInStates } from "./support/signInStates";
@@ -101,6 +102,7 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   "long-ask": askLongQuestion,
   "long-job": runLongJob,
   ...signInStates,
+  ...dialogLooks,
   "icon-picker": async (page) => {
     await page.locator(".page-view:not([hidden]) .conotes-title").hover();
     await page.getByRole("button", { name: "Add icon" }).click();
@@ -265,6 +267,15 @@ async function look(args: string[]): Promise<void> {
   const { path, widths, stateName, fixture, theme } = readArgs(args);
   const folder = newRunFolder("look");
   const browser = await chromium.launch();
+  browser.on("context", (context) => {
+    void context.addInitScript((choice) => {
+      if (window.top !== window) return;
+      localStorage.setItem(
+        "conotes.theme",
+        JSON.stringify({ choice, custom: null }),
+      );
+    }, theme);
+  });
   try {
     for (const width of widths) {
       if (stateName !== null && stateName in teamLooks) {
@@ -293,13 +304,6 @@ async function look(args: string[]): Promise<void> {
         locale: "en-US",
         timezoneId: "UTC",
       });
-      await context.addInitScript((choice) => {
-        if (window.top !== window) return;
-        localStorage.setItem(
-          "conotes.theme",
-          JSON.stringify({ choice, custom: null }),
-        );
-      }, theme);
       const page = await context.newPage();
       await page.goto(app.url);
       page.on("console", (message) => {
@@ -323,5 +327,5 @@ async function look(args: string[]): Promise<void> {
 
 look(process.argv.slice(2)).catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
+  process.exit(1);
 });

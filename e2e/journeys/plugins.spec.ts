@@ -1,9 +1,13 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
 import { startPluginDev } from "conotes";
 import { editor, openApp, treeItem } from "../support/app";
+import {
+  imagesPlugin,
+  installFolder,
+  linksPlugin,
+} from "../support/dialogLooks";
 import {
   createInvitation,
   fillAccount,
@@ -16,21 +20,6 @@ import {
 } from "../support/teamSteps";
 import { expect, teamTest } from "../support/teamTest";
 import { expectAccessible, test } from "../support/test";
-
-const repoRoot = join(import.meta.dirname, "..", "..");
-const linksPlugin = join(repoRoot, "examples", "plugins", "links");
-const imagesPlugin = join(repoRoot, "examples", "plugins", "images");
-
-async function installFolder(page: Page, folder: string): Promise<void> {
-  const dialog = await openPluginsDialog(page);
-  await dialog.locator('input[type="file"]').setInputFiles(folder);
-  await expect(
-    dialog.getByText(/can read and change everything you can in CoNotes/),
-  ).toBeVisible();
-  await dialog.getByRole("button", { name: /^(Install|Update)$/ }).click();
-  await dialog.getByRole("button", { name: "Done" }).click();
-  await expect(dialog).toBeHidden();
-}
 
 test("links and images plugins work through the app object alone", async ({
   page,
@@ -100,6 +89,8 @@ test("links and images plugins work through the app object alone", async ({
 
   await step("the setting and the switch survive a reload", async () => {
     const dialog = await openPluginsDialog(page);
+    await expect(dialog.getByRole("radio")).toHaveCount(0);
+    await dialog.getByText("Settings", { exact: true }).click();
     await dialog.getByRole("radio", { name: "Large" }).check();
     await dialog.getByRole("switch", { name: "Links" }).click();
     await expectAccessible(page);
@@ -109,6 +100,7 @@ test("links and images plugins work through the app object alone", async ({
     ).toHaveCount(0);
     await page.reload();
     const again = await openPluginsDialog(page);
+    await again.getByText("Settings", { exact: true }).click();
     await expect(again.getByRole("radio", { name: "Large" })).toBeChecked();
     await expect(
       again.getByRole("switch", { name: "Links" }),
@@ -298,6 +290,7 @@ teamTest(
     });
     await expect(starred).toBeVisible();
     const settings = await openPluginsDialog(ana);
+    await settings.getByText("Settings", { exact: true }).click();
     await settings.getByRole("radio", { name: "Large" }).check();
     await settings.getByRole("button", { name: "Done" }).click();
 

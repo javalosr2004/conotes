@@ -52,10 +52,12 @@ function sampleBundle(
           version,
           apiVersion: 1,
           main: "main.js",
+          styles: "styles.css",
         }),
       ),
     },
     { path: "main.js", data: b64(code) },
+    { path: "styles.css", data: b64("\uFEFFbutton { color: red }") },
   ];
 }
 
@@ -108,6 +110,22 @@ test("team plugins: isolation, CSRF, storage roles, bad plugin.json, erase acros
   });
   assert.equal(ownScript.status, 200);
   assert.match(await ownScript.text(), /export default/);
+
+  const styles = `${team.server.url}${first.root}styles.css`;
+  const cookie = { headers: { Cookie: anaCookie } };
+  assert.equal(
+    await (await fetch(styles, cookie)).text(),
+    "button { color: red }",
+  );
+  const script = await fetch(
+    `${team.server.url}${first.root}main.js?scoped`,
+    cookie,
+  );
+  assert.equal(await script.text(), "export default () => {};");
+  assert.equal(
+    await (await fetch(`${styles}?scoped`, cookie)).text(),
+    '@scope ([data-plugin="links"]) {\nbutton { color: red }\n}',
+  );
 
   const otherMember = await fetch(`${team.server.url}${first.root}main.js`, {
     headers: { Cookie: viewer.cookie, Origin: team.server.url },

@@ -173,29 +173,6 @@
   border: 0;
 }
 
-.places-defaults legend {
-  padding: 0;
-}
-
-.places-default input {
-  margin: 0;
-}
-
-.places-default {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 30px;
-  color: var(--soft);
-  font-size: 13.5px;
-  cursor: pointer;
-}
-
-.places-default:has(input:disabled) {
-  color: var(--muted);
-  cursor: default;
-}
-
 .places-made {
   display: flex;
   align-items: center;
