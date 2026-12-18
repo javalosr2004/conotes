@@ -10,6 +10,7 @@ import {
   loadConnection,
   loadConnections,
   newKeyPair,
+  recordMirrorFolder,
   saveConnection,
 } from "./connections";
 
@@ -83,4 +84,18 @@ test("two joins approved together keep both connections", async () => {
     "https://a.example",
     "https://b.example",
   ]);
+});
+
+test("two workspaces on one server are kept, found and left one at a time", async () => {
+  const home = await temporaryFolder("conotes-connections-home-");
+  const first = connection("https://a.example");
+  const second = connection("https://a.example");
+  const address = `https://a.example/w/${second.workspaceId}`;
+  await saveConnection(home, first);
+  await saveConnection(home, second, address);
+  await recordMirrorFolder(home, address, "/notes/second");
+  assert.deepEqual(await loadConnection(home, "https://a.example/"), first);
+  assert.equal((await loadConnection(home, address))?.folder, "/notes/second");
+  await forgetConnection(home, address);
+  assert.deepEqual(await loadConnections(home), { "https://a.example": first });
 });

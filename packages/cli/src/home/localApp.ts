@@ -4,10 +4,12 @@ import { basename, join } from "node:path";
 import { workspaceNameKey } from "@conotes/protocol";
 import type { HomeView, WorkspaceRef } from "@conotes/protocol";
 import {
+  adoptFolder,
   answerPlaces,
   ComputerSettings,
   listFolder,
   loadConnections,
+  mirrorStateFolder,
   PlacesStore,
 } from "@conotes/runtime";
 import type { CatalogAgent, Runtime, ToolBridge } from "@conotes/runtime";
@@ -18,6 +20,7 @@ import { JoinedServers } from "./joinedServers";
 import { rememberAddress } from "./localAddress";
 import { openLocalWorkspace } from "./localWorkspace";
 import type { LocalWorkspace } from "./localWorkspace";
+import { setStateAside } from "./movedFolder";
 import {
   folderToOpen,
   settleWorkspaceFile,
@@ -87,12 +90,17 @@ export async function startLocalApp(
     reopen: async (workspaceId) => {
       await openListed(workspaceId);
     },
-    moved: (workspaceId) => list.forget(workspaceId),
+    forget: (workspaceId) => list.forget(workspaceId),
     changed: () => {
       relist();
     },
-    joined: (server) => servers.knows(server),
-    join: (connection) => servers.joinPaired(connection),
+    sync: async (connection, uploaded) => {
+      const { folder, runtimeId } = connection;
+      await setStateAside(folder);
+      const state = mirrorStateFolder(options.home, runtimeId);
+      await adoptFolder(state, folder, uploaded);
+      await servers.joinPaired(connection);
+    },
   });
   const openFolder = async (folder: string): Promise<LocalWorkspace> => {
     if (moves.copying(folder)) {

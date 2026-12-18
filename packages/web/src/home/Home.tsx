@@ -3,7 +3,7 @@ import "../ui/button.css";
 import "../ui/field.css";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import type { HomeView, HomeWorkspace } from "@conotes/protocol";
+import type { HomeView, HomeWorkspace, JoinedServer } from "@conotes/protocol";
 import { AccountCard } from "../accounts/AccountCard";
 import { Logo } from "../brand/Logo";
 import { Starting } from "../app/Starting";
@@ -33,6 +33,15 @@ function openInUrl(): HomeOpen {
   return homeOpens.find((open) => open === asked) ?? "none";
 }
 
+function isFor(server: JoinedServer, asked: URLSearchParams): boolean {
+  const workspaceId = asked.get("workspace");
+  return (
+    server.state === "joined" &&
+    server.server === asked.get("server") &&
+    (workspaceId === null || server.workspaceId === workspaceId)
+  );
+}
+
 export function Home({
   onOpen,
 }: {
@@ -43,8 +52,8 @@ export function Home({
   const [renamed, setRenamed] = useState<{ id: string; from: string } | null>(
     null,
   );
-  const [settingsFor] = useState(() =>
-    new URLSearchParams(window.location.search).get("server"),
+  const [settingsFor] = useState(
+    () => new URLSearchParams(window.location.search),
   );
 
   const refresh = useCallback(
@@ -98,6 +107,7 @@ export function Home({
     ),
   );
   const here = home.workspaces.filter(({ id }) => !underWay.has(id));
+  const hosts = [...new Set(home.servers.map((item) => item.server))];
   const renamedAs =
     home.workspaces.find((workspace) => workspace.id === renamed?.id)?.name ??
     null;
@@ -160,21 +170,26 @@ export function Home({
         </section>
       )}
 
-      {home.servers.map((server) => {
-        const host = new URL(server.server).host;
+      {hosts.map((host) => {
+        const joined = home.servers.filter((item) => item.server === host);
+        const name = new URL(host).host;
         return (
           <section
-            key={server.server}
+            key={host}
             className="home-section"
-            aria-label={`On ${host}`}
+            aria-label={`On ${name}`}
           >
-            <h2 className="home-section-title">{host}</h2>
+            <h2 className="home-section-title">{name}</h2>
             <ul className="home-list">
-              <ServerRow
-                server={server}
-                settingsFirst={server.server === settingsFor}
-                onChanged={refresh}
-              />
+              {joined.map((server) => (
+                <ServerRow
+                  key={server.address}
+                  server={server}
+                  alone={joined.length === 1}
+                  settingsFirst={isFor(server, settingsFor)}
+                  onChanged={refresh}
+                />
+              ))}
             </ul>
           </section>
         );

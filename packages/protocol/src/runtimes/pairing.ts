@@ -68,15 +68,7 @@ export const pairingStateSchema = z.discriminatedUnion("state", [
   z.strictObject({ state: z.literal("approved"), ...pairedWith }),
 ]);
 
-export const moveFinishRequestSchema = z.strictObject({
-  connect: z.boolean(),
-});
-
-export const movedWorkspaceSchema = z.strictObject({
-  workspaceId: workspaceIdSchema,
-  workspaceName: z.string().min(1),
-  computer: z.strictObject(pairedWith).nullable(),
-});
+export const movedWorkspaceSchema = z.strictObject(pairedWith);
 
 export type PairingStartRequest = z.infer<typeof pairingStartRequestSchema>;
 export type PairingStarted = z.infer<typeof pairingStartedSchema>;

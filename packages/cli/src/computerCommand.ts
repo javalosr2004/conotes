@@ -4,11 +4,7 @@ import {
   permissionDefaultSchema,
 } from "@conotes/protocol";
 import type { JoinedServerSettings } from "@conotes/protocol";
-import {
-  ComputerSettings,
-  loadConnections,
-  serverOrigin,
-} from "@conotes/runtime";
+import { ComputerSettings, joinedAs, loadConnections } from "@conotes/runtime";
 import { launchCommand } from "./start/launchCommand";
 
 export const computerUsage = `  conotes computer
@@ -92,7 +88,7 @@ async function joinedServer(
   home: string,
   address: string,
 ): Promise<{ server: string; workspaceName: string }> {
-  const server = serverOrigin(address);
+  const server = await joinedAs(home, address);
   const connection = (await loadConnections(home))[server];
   if (connection === undefined) {
     throw new Error(

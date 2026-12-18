@@ -7,6 +7,7 @@ import {
   forgetConnection,
   loadConnections,
   saveConnection,
+  serverOrigin,
 } from "@conotes/runtime";
 import type {
   CatalogAgent,
@@ -61,26 +62,30 @@ export class JoinedServers {
   }
 
   view(): JoinedServer[] {
-    return [...this.servers].flatMap(([server, joining]): JoinedServer[] => {
+    return [...this.servers].flatMap(([address, joining]): JoinedServer[] => {
+      const server = serverOrigin(address);
       switch (joining.state) {
         case "connecting":
           return [];
         case "approving":
-          return [{ state: "approving", server, ...joining.prompt }];
+          return [{ state: "approving", address, server, ...joining.prompt }];
         case "failed":
-          return [{ state: "failed", server, message: joining.message }];
+          return [
+            { state: "failed", address, server, message: joining.message },
+          ];
         case "joined": {
           const { connection } = joining.computer;
           return [
             {
               state: "joined",
+              address,
               server,
               runtimeId: connection.runtimeId,
               workspaceId: connection.workspaceId,
               workspaceName: connection.workspaceName,
               owner: connection.owner,
               online: joining.computer.online(),
-              settings: this.options.computer.allowedFor(server),
+              settings: this.options.computer.allowedFor(address),
             },
           ];
         }
@@ -97,13 +102,13 @@ export class JoinedServers {
     await this.connect(server, true);
   }
 
-  knows(server: string): boolean {
-    return this.servers.has(server);
-  }
-
   async joinPaired(connection: Connection): Promise<void> {
-    await saveConnection(this.options.home, connection);
-    await this.connect(connection.server, false);
+    const server = serverOrigin(connection.server);
+    const address = this.servers.has(server)
+      ? `${server}/w/${connection.workspaceId}`
+      : server;
+    await saveConnection(this.options.home, connection, address);
+    await this.connect(address, false);
   }
 
   async configure(request: ServerSettingsRequest): Promise<void> {
@@ -117,7 +122,7 @@ export class JoinedServers {
   }
 
   async leave(address: string): Promise<void> {
-    const server = new URL(address).origin;
+    const server = this.servers.has(address) ? address : serverOrigin(address);
     const joining = this.servers.get(server);
     this.servers.delete(server);
     if (joining?.state === "joined") await joining.computer.close();

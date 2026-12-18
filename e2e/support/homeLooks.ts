@@ -13,7 +13,13 @@ import { startTeam } from "./startTeam";
 import type { Team } from "./startTeam";
 import { placesLooks } from "./placesLooks";
 import { openContextPage } from "./teamLooks";
-import { newTeamspace, openSwitcher, setUpOwner } from "./teamSteps";
+import {
+  newTeamspace,
+  openSwitcher,
+  owner as ownerAccount,
+  setUpOwner,
+  signIn,
+} from "./teamSteps";
 import { localHeaders } from "./startHome";
 
 export interface Look {
@@ -160,6 +166,18 @@ export const homeLooks: Record<string, HomeLook> = {
     await owner.getByRole("button", { name: "Move Garden here" }).click();
     await page.getByText("Connected").waitFor();
     await page.getByText(/^Garden moved to/).waitFor();
+    return page;
+  },
+  "home-moved-beside": async (look) => {
+    const page = await joined(look);
+    const team = await look.team();
+    await startMoveFromHome(page, "Garden", team.url);
+    const owner = await openContextPage(look.browser, wide);
+    await owner.goto(look.home.opened.at(-1) ?? "");
+    await signIn(owner, ownerAccount);
+    await owner.getByRole("button", { name: "Move Garden here" }).click();
+    await page.getByText(/^Garden moved to/).waitFor();
+    await page.getByText("Connected").nth(1).waitFor();
     return page;
   },
   "home-approving": async (look) => (await joining(look)).page,

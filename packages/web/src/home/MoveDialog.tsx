@@ -56,7 +56,10 @@ export function MoveDialog({
           </li>
           <li>Only you can open it there, until you invite people.</li>
           <li>Webhook links change. Running agents stop.</li>
-          <li>The folder on this computer stays as a backup.</li>
+          <li>
+            The folder on this computer stays in sync with the server. Deleting
+            a file in one deletes it in the other.
+          </li>
         </ul>
         <FormError message={error} />
         <div className="modal-actions">

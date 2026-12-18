@@ -51,8 +51,9 @@ export async function uploadWorkspace(
   to: MoveTarget,
   copied: (count: number, of: number) => void,
   signal: AbortSignal,
-): Promise<void> {
+): Promise<ReadonlyMap<string, number>> {
   const files = await filesToCopy(folder);
+  const uploaded = new Map<string, number>();
   const waiting = files.values();
   let count = 0;
   copied(count, files.length);
@@ -60,6 +61,7 @@ export async function uploadWorkspace(
   const stop = AbortSignal.any([signal, failed.signal]);
   const upload = async (): Promise<void> => {
     for (const path of waiting) {
+      const { ctimeMs } = await stat(join(folder, path));
       const parts = path.split("/").map((part) => encodeURIComponent(part));
       const response = await fetch(
         `${to.server}/api/move/files/${parts.join("/")}`,
@@ -72,6 +74,7 @@ export async function uploadWorkspace(
         },
       );
       await (await checked(response, path)).arrayBuffer();
+      if (!path.startsWith(`${stateFolderName}/`)) uploaded.set(path, ctimeMs);
       count += 1;
       copied(count, files.length);
     }
@@ -82,19 +85,13 @@ export async function uploadWorkspace(
     failed.abort();
     throw error;
   }
+  return uploaded;
 }
 
-async function askToFinish(
-  to: MoveTarget,
-  connect: boolean,
-): Promise<MovedWorkspace | null> {
+async function askToFinish(to: MoveTarget): Promise<MovedWorkspace | null> {
   const response = await fetch(`${to.server}/api/move/finish`, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${to.token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ connect }),
+    headers: { Authorization: `Bearer ${to.token}` },
   }).catch(() => null);
   if (response === null || response.status >= 500) return null;
   const answer = await checked(response, "Finishing the move");
@@ -103,12 +100,11 @@ async function askToFinish(
 
 export async function finishMove(
   to: MoveTarget,
-  connect: boolean,
   retryMs: number,
 ): Promise<MovedWorkspace> {
   for (let tries = 0; tries < finishTries; tries += 1) {
     if (tries > 0) await sleep(retryMs);
-    const moved = await askToFinish(to, connect);
+    const moved = await askToFinish(to);
     if (moved !== null) return moved;
   }
   throw new Error(

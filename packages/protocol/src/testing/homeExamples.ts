@@ -35,6 +35,7 @@ export const homeView = {
   servers: [
     {
       state: "approving",
+      address: "https://team.example",
       server: "https://team.example",
       link: "https://team.example/pair#WDJB-MJHT",
       code: "WDJB-MJHT",
@@ -42,6 +43,7 @@ export const homeView = {
     },
     {
       state: "joined",
+      address: `http://localhost:4747/w/${ids.workspace}`,
       server: "http://localhost:4747",
       runtimeId: "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
       workspaceId: ids.workspace,
@@ -57,6 +59,7 @@ export const homeView = {
     },
     {
       state: "failed",
+      address: "https://other.example",
       server: "https://other.example",
       message: "The pairing code expired",
     },
@@ -71,7 +74,7 @@ export const homeView = {
     },
     { state: "copying", ...movedFrom, copied: 3, files: 12 },
     { state: "finishing", ...movedFrom },
-    { state: "moved", ...movedFrom, connected: true },
+    { state: "moved", ...movedFrom, synced: true },
     { state: "failed", ...movedFrom, message: "The pairing code expired" },
   ],
 };

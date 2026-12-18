@@ -13,6 +13,13 @@ export const serverOriginSchema = z
     "a server is an origin such as https://notes.example.com",
   );
 
+const joinedAddressSchema = z.url({ protocol: /^https?$/ }).refine((url) => {
+  if (!URL.canParse(url)) return false;
+  const { origin } = new URL(url);
+  const [, workspaceId] = url.split(`${origin}/w/`);
+  return url === origin || workspaceIdSchema.safeParse(workspaceId).success;
+}, "a joined workspace is a server's origin, or that and /w/ and its id");
+
 export const homeWorkspaceSchema = z.strictObject({
   id: workspaceIdSchema,
   name: z.string().min(1).max(200),
@@ -23,6 +30,7 @@ export const homeWorkspaceSchema = z.strictObject({
 export const joinedServerSchema = z.discriminatedUnion("state", [
   z.strictObject({
     state: z.literal("approving"),
+    address: joinedAddressSchema,
     server: serverOriginSchema,
     link: z.url({ protocol: /^https?$/ }),
     code: pairingCodeSchema,
@@ -30,6 +38,7 @@ export const joinedServerSchema = z.discriminatedUnion("state", [
   }),
   z.strictObject({
     state: z.literal("joined"),
+    address: joinedAddressSchema,
     server: serverOriginSchema,
     runtimeId: runtimeIdSchema,
     workspaceId: workspaceIdSchema,
@@ -40,6 +49,7 @@ export const joinedServerSchema = z.discriminatedUnion("state", [
   }),
   z.strictObject({
     state: z.literal("failed"),
+    address: joinedAddressSchema,
     server: serverOriginSchema,
     message: z.string().min(1).max(2000),
   }),
@@ -70,7 +80,7 @@ export const workspaceMoveSchema = z.discriminatedUnion("state", [
   z.strictObject({
     state: z.literal("moved"),
     ...movedFrom,
-    connected: z.boolean(),
+    synced: z.boolean(),
   }),
   z.strictObject({
     state: z.literal("failed"),
@@ -108,7 +118,7 @@ export const moveRequestSchema = z.strictObject({
 });
 
 export const serverSettingsRequestSchema = z.strictObject({
-  server: serverOriginSchema,
+  server: joinedAddressSchema,
   settings: joinedServerSettingsSchema
     .partial()
     .refine(

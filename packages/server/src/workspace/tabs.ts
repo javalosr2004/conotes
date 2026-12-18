@@ -4,6 +4,7 @@ import type { WorkspaceAccess } from "../access/workspaceAccess";
 import type { Subscriber } from "../sync/livePages";
 import type { Clock } from "../jobs/clock";
 import type { PairedComputer, Person } from "../agents/runtimes";
+import { RequestError } from "./requestError";
 
 export interface Listener extends Subscriber {
   name: string;
@@ -52,6 +53,7 @@ export interface HostOptions {
 
 export class Tabs {
   private readonly open = new Map<Listener, Set<string>>();
+  private ended = false;
 
   constructor(private readonly access: WorkspaceAccess) {}
 
@@ -63,7 +65,22 @@ export class Tabs {
     return [...this.open.keys()].filter((tab) => tab.userId === userId);
   }
 
+  end(): Listener[] {
+    this.ended = true;
+    return [...this.open.keys()];
+  }
+
+  check(listener: Listener, message: ClientMessage): void {
+    if (this.ended || !this.open.has(listener)) {
+      throw new RequestError("not-found", "This workspace is closed");
+    }
+    this.access.check(listener.userId, message);
+  }
+
   add(listener: Listener): void {
+    if (this.ended) {
+      throw new RequestError("not-found", "This workspace is closed");
+    }
     this.open.set(listener, new Set());
   }
 

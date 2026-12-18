@@ -53,18 +53,10 @@ function put(
   });
 }
 
-function finish(
-  team: TestTeam,
-  token: string,
-  connect = false,
-): Promise<Response> {
+function finish(team: TestTeam, token: string): Promise<Response> {
   return fetch(`${team.url}/api/move/finish`, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ connect }),
+    headers: { Authorization: `Bearer ${token}` },
   });
 }
 
@@ -128,7 +120,7 @@ test("a moved workspace belongs to whoever approved it, whatever its files claim
   }
   assert.equal(team.server.store.workspaces.get(id), null);
   const done = movedWorkspaceSchema.parse(
-    await (await finish(team, token, true)).json(),
+    await (await finish(team, token)).json(),
   );
   assert.equal(done.workspaceId, id);
   assert.equal(team.server.store.workspaces.role(id, user.id), "owner");
@@ -147,10 +139,10 @@ test("a moved workspace belongs to whoever approved it, whatever its files claim
   assert.doesNotMatch(threads, /Mallory|someone-else/);
   const chat = await state("chats", `${chatId}.jsonl`);
   assert.doesNotMatch(chat, /someone-else|theirs/);
-  assert.match(chat, new RegExp(done.computer?.runtimeId ?? "none"));
+  assert.match(chat, new RegExp(done.runtimeId));
   await assert.rejects(access(at(team, id, ".conotes", "surprise.json")));
   assert.notEqual(await state("key").catch(() => ""), "their key");
-  const repeated = await finish(team, token, true);
+  const repeated = await finish(team, token);
   assert.deepEqual(movedWorkspaceSchema.parse(await repeated.json()), done);
   assert.equal((await put(team, token, "late.md", "x")).status, 409);
 });
@@ -225,7 +217,6 @@ test("a workspace moves to a server once, and a taken name gets a number", async
     await (await finish(team, token)).json(),
   );
   assert.equal(done.workspaceName, "Garden 2");
-  assert.equal(done.computer, null);
   const again = await team.call("/api/pairing", {
     name: "MacBook",
     publicKey,

@@ -1,16 +1,21 @@
 import type { RuntimeSummary } from "@conotes/protocol";
 import type { ReactElement } from "react";
 import { Icon } from "../ui/icons";
+import { useWorkspace } from "../workspace/WorkspaceContext";
 import {
   limitedDetail,
   permissionLabel,
   unlimitedDetail,
 } from "./permissionChoices";
 
-function settingsLink(runtime: RuntimeSummary): string | null {
+function settingsLink(
+  runtime: RuntimeSummary,
+  workspaceId: string,
+): string | null {
   if (runtime.localApp === undefined) return null;
   const link = new URL(runtime.localApp);
   link.searchParams.set("server", window.location.origin);
+  link.searchParams.set("workspace", workspaceId);
   return link.href;
 }
 
@@ -19,7 +24,8 @@ export function ComputerRules({
 }: {
   runtime: RuntimeSummary;
 }): ReactElement {
-  const link = settingsLink(runtime);
+  const workspace = useWorkspace();
+  const link = settingsLink(runtime, workspace.id);
   return (
     <div className="computer-rules">
       <h4 className="runtime-label">Set on {runtime.name}</h4>

@@ -13,14 +13,13 @@ import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import {
   freeWorkspaceName,
-  moveFinishRequestSchema,
   workspaceFileSchema,
   workspaceFormatVersion,
   workspacePathSchema,
 } from "@conotes/protocol";
 import type { MovedWorkspace } from "@conotes/protocol";
 import { readTextOrNull } from "../disk/files";
-import { ApiRefusal, readJson } from "../http/apiMessages";
+import { ApiRefusal } from "../http/apiMessages";
 import { newToken } from "../store/database";
 import type { Store } from "../store/store";
 import { statePath } from "../workspace/workspaceFolder";
@@ -192,11 +191,7 @@ async function adoptState(
   );
 }
 
-async function settle(
-  team: Team,
-  move: Move,
-  connect: boolean,
-): Promise<MovedWorkspace> {
+async function settle(team: Team, move: Move): Promise<MovedWorkspace> {
   const { store } = team;
   const { id } = move.workspace;
   const { userId } = move;
@@ -207,7 +202,7 @@ async function settle(
     "Private",
     ...store.workspaces.all().map((workspace) => workspace.name),
   ]);
-  const runtimeId = connect ? randomUUID() : null;
+  const runtimeId = randomUUID();
   await adoptState(
     move.folder,
     { id, name },
@@ -217,31 +212,21 @@ async function settle(
   await rename(move.folder, folder);
   try {
     store.workspaces.create(name, userId, id);
-    const paired =
-      runtimeId === null
-        ? null
-        : store.runtimes.pair({
-            id: runtimeId,
-            ownerId: userId,
-            workspaceId: id,
-            ...move.computer,
-          });
+    const paired = store.runtimes.pair({
+      id: runtimeId,
+      ownerId: userId,
+      workspaceId: id,
+      ...move.computer,
+    });
     if (paired === "not-member") throw new Error("The owner is not a member");
     await team.open(id);
     tellPerson(team, userId);
     return {
       workspaceId: id,
       workspaceName: name,
-      computer:
-        paired === null
-          ? null
-          : {
-              runtimeId: paired.runtime.id,
-              token: paired.token,
-              workspaceId: id,
-              workspaceName: name,
-              owner: owner.name,
-            },
+      runtimeId: paired.runtime.id,
+      token: paired.token,
+      owner: owner.name,
     };
   } catch (error) {
     store.workspaces.remove(id);
@@ -263,8 +248,7 @@ export async function answerMove(
     return {};
   }
   if (request.method === "POST" && pathname === "/api/move/finish") {
-    const { connect } = await readJson(request, moveFinishRequestSchema);
-    return moves.finish(request, (move) => settle(team, move, connect));
+    return moves.finish(request, (move) => settle(team, move));
   }
   throw new ApiRefusal("not-found", "No such request");
 }

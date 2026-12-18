@@ -52,43 +52,53 @@ export async function loadConnections(home: string): Promise<ConnectionsFile> {
   );
 }
 
+function keyIn(connections: ConnectionsFile, address: string): string {
+  return address in connections ? address : serverOrigin(address);
+}
+
+export async function joinedAs(home: string, address: string): Promise<string> {
+  return keyIn(await loadConnections(home), address);
+}
+
 export async function loadConnection(
   home: string,
-  server: string,
+  address: string,
 ): Promise<Connection | null> {
-  return (await loadConnections(home))[serverOrigin(server)] ?? null;
+  const connections = await loadConnections(home);
+  return connections[keyIn(connections, address)] ?? null;
 }
 
 export function saveConnection(
   home: string,
   connection: Connection,
+  address = serverOrigin(connection.server),
 ): Promise<void> {
   return changeConnections(home, (connections) => ({
     ...connections,
-    [serverOrigin(connection.server)]: connection,
+    [address]: connection,
   }));
 }
 
-export function forgetConnection(home: string, server: string): Promise<void> {
-  const origin = serverOrigin(server);
-  return changeConnections(home, (connections) =>
-    origin in connections
+export function forgetConnection(home: string, address: string): Promise<void> {
+  return changeConnections(home, (connections) => {
+    const key = keyIn(connections, address);
+    return key in connections
       ? Object.fromEntries(
-          Object.entries(connections).filter(([known]) => known !== origin),
+          Object.entries(connections).filter(([known]) => known !== key),
         )
-      : null,
-  );
+      : null;
+  });
 }
 
 export function recordMirrorFolder(
   home: string,
-  server: string,
+  address: string,
   folder: string,
 ): Promise<void> {
-  const origin = serverOrigin(server);
   return changeConnections(home, (connections) => {
-    const known = connections[origin];
+    const key = keyIn(connections, address);
+    const known = connections[key];
     if (known === undefined || known.folder === folder) return null;
-    return { ...connections, [origin]: { ...known, folder } };
+    return { ...connections, [key]: { ...known, folder } };
   });
 }

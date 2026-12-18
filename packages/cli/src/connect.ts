@@ -9,8 +9,10 @@ import {
   Runtime,
   conotesHome,
   forgetConnection,
+  joinedAs,
   linkToServer,
   loadConnection,
+  mirrorStateFolder,
   pair,
   recordMirrorFolder,
   saveConnection,
@@ -185,13 +187,9 @@ export async function connect(
     },
     ...(options.settleMs === undefined ? {} : { settleMs: options.settleMs }),
   });
-  const stateRoot = join(
-    conotesHome(options.home),
-    "mirrors",
-    connection.runtimeId,
-  );
+  const stateRoot = mirrorStateFolder(options.home, connection.runtimeId);
   const mirrorFolder = await mirrorFolderOf(options, connection);
-  await recordMirrorFolder(options.home, connection.server, mirrorFolder);
+  await recordMirrorFolder(options.home, options.server, mirrorFolder);
   const mirror = await Mirror.open({
     folder: mirrorFolder,
     stateFolder: stateRoot,
@@ -209,7 +207,7 @@ export async function connect(
     send,
     toolBridge: options.toolBridge,
     id: connection.runtimeId,
-    server: serverOrigin(connection.server),
+    server: await joinedAs(options.home, options.server),
     ...(options.localApp === undefined ? {} : { localApp: options.localApp }),
     mirror,
     people,

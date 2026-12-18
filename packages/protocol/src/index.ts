@@ -175,7 +175,6 @@ export {
   pairingPreviewSchema,
   pairingStartRequestSchema,
   pairingStartedSchema,
-  moveFinishRequestSchema,
   movedWorkspaceSchema,
   pairingStateSchema,
   publicKeySchema,

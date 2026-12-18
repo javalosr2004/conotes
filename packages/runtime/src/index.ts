@@ -32,10 +32,12 @@ export {
   conotesHome,
   joinedServerDefaults,
 } from "./settings/runtimeSettings";
+export { adoptFolder, mirrorStateFolder } from "./mirror/adoptFolder";
 export { Mirror, type MirrorOptions } from "./mirror/mirror";
 export { PersonMirrors, withMirror } from "./mirror/personMirrors";
 export {
   forgetConnection,
+  joinedAs,
   loadConnection,
   loadConnections,
   newKeyPair,

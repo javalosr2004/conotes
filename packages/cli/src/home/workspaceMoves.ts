@@ -14,10 +14,12 @@ export interface MoveOptions {
   pollMs: number | undefined;
   close: (folder: string) => Promise<void>;
   reopen: (workspaceId: string) => Promise<void>;
-  moved: (workspaceId: string) => Promise<void>;
+  forget: (workspaceId: string) => Promise<void>;
   changed: () => void;
-  joined: (server: string) => boolean;
-  join: (connection: Connection) => Promise<void>;
+  sync: (
+    connection: Connection & { folder: string },
+    uploaded: ReadonlyMap<string, number>,
+  ) => Promise<void>;
 }
 
 interface Moving {
@@ -124,7 +126,7 @@ export class WorkspaceMoves {
     options.changed();
     await options.close(base.folder);
     const to = { server: base.server, token: approved.token };
-    await uploadWorkspace(
+    const uploaded = await uploadWorkspace(
       base.folder,
       to,
       (copied, files) => {
@@ -134,21 +136,21 @@ export class WorkspaceMoves {
     );
     signal.throwIfAborted();
     moving.view = { state: "finishing", ...base };
-    const { computer } = await finishMove(
-      to,
-      !options.joined(base.server),
-      options.pollMs ?? 3000,
+    const moved = await finishMove(to, options.pollMs ?? 3000);
+    await options.forget(base.workspaceId);
+    const connection = {
+      server: base.server,
+      folder: base.folder,
+      ...moved,
+      ...keys,
+    };
+    const synced = await options.sync(connection, uploaded).then(
+      () => true,
+      (error: unknown) => {
+        console.error(`Could not connect to ${base.server}`, error);
+        return false;
+      },
     );
-    await options.moved(base.workspaceId);
-    const connected =
-      computer !== null &&
-      (await options.join({ server: base.server, ...computer, ...keys }).then(
-        () => true,
-        (error: unknown) => {
-          console.error(`Could not connect to ${base.server}`, error);
-          return false;
-        },
-      ));
-    moving.view = { state: "moved", ...base, connected };
+    moving.view = { state: "moved", ...base, synced };
   }
 }

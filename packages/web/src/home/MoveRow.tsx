@@ -88,11 +88,13 @@ export function MoveRow({
               {move.name} moved to {host}
             </span>
             <span className="home-row-detail">
-              {move.connected
-                ? "Your agents work there from this computer. "
-                : "This computer is not connected to it, so your agents do not work there yet. "}
-              The old folder stays at{" "}
-              <bdi>{shortPath(move.folder, homeFolder)}</bdi> as a backup.
+              {move.synced
+                ? "Your agents work there from this computer. Changes in "
+                : "This computer could not connect to it, so your agents do not work there yet. "}
+              <bdi>{shortPath(move.folder, homeFolder)}</bdi>
+              {move.synced
+                ? " and on the server stay in sync."
+                : " is now a separate copy, without its chats and jobs."}
             </span>
           </div>
           <div className="home-row-buttons">

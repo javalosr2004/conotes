@@ -38,6 +38,7 @@ test("joining a team server from the home pairs this computer, and a turn runs o
   const done = await serverIn(home, "joined");
   assert.deepEqual(done, {
     state: "joined",
+    address: new URL(team.url).origin,
     server: approving.server,
     runtimeId: done.state === "joined" ? done.runtimeId : "",
     workspaceId: team.workspaceId,

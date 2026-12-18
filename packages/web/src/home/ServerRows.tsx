@@ -27,17 +27,19 @@ export function teamLink(
 
 export function ServerRow({
   server,
+  alone,
   settingsFirst,
   onChanged,
 }: {
   server: JoinedServer;
+  alone: boolean;
   settingsFirst: boolean;
   onChanged: () => Promise<void>;
 }): ReactElement {
   const [settingsOpen, setSettingsOpen] = useState(settingsFirst);
   const host = hostOf(server.server);
   const leave = (): void => {
-    void askHome("/api/home/servers/leave", { server: server.server }).then(
+    void askHome("/api/home/servers/leave", { server: server.address }).then(
       onChanged,
     );
   };
@@ -107,7 +109,7 @@ export function ServerRow({
         </span>
       </a>
       <MenuButton
-        label={`More for ${host}`}
+        label={`More for ${server.workspaceName}`}
         menuLabel={host}
         className="button icon home-row-more"
         items={[
@@ -121,7 +123,7 @@ export function ServerRow({
           },
           {
             id: "leave",
-            label: "Leave this server",
+            label: alone ? "Leave this server" : "Leave this workspace",
             icon: "signOut",
             danger: true,
             onSelect: leave,

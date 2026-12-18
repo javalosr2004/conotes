@@ -10,7 +10,7 @@ import { jobFileText, parseJobFile } from "../jobs/jobFiles";
 export interface MovedTo {
   userId: string;
   name: string;
-  runtimeId: string | null;
+  runtimeId: string;
 }
 
 const uuid = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
@@ -63,21 +63,21 @@ function movedHistory(text: string, to: MovedTo): string | null {
 }
 
 function movedEvent(event: SavedChatEvent, to: MovedTo): SavedChatEvent {
-  const runs = to.runtimeId === null ? {} : { runtimeId: to.runtimeId };
+  const { runtimeId } = to;
   if (event.type === "chat.created") {
-    return { ...event, owner: to.userId, agent: { ...event.agent, ...runs } };
+    return { ...event, owner: to.userId, agent: { ...event.agent, runtimeId } };
   }
   if (event.type === "turn.queued") {
     return {
       ...event,
       startedBy: to.userId,
-      agent: { ...event.agent, ...runs },
+      agent: { ...event.agent, runtimeId },
     };
   }
   if (event.type === "chat.agentChosen") {
-    return { ...event, agent: { ...event.agent, ...runs } };
+    return { ...event, agent: { ...event.agent, runtimeId } };
   }
-  if (event.type === "session.started") return { ...event, ...runs };
+  if (event.type === "session.started") return { ...event, runtimeId };
   if (event.type === "turn.undone") return { ...event, undoneBy: to.userId };
   return event;
 }

@@ -103,7 +103,7 @@ Open `https://<the domain it printed>/setup#<code>`.
 
 ### Move a workspace to your server
 
-Start on your own computer and move later. Run `npx conotes`, choose **Move to a server…** in a workspace's menu, paste the server's address and approve it on the page that opens. Pages, files, comments, history, chats and jobs are copied into a teamspace only you can open, until you invite people. Hidden and ignored files stay behind, webhook links change, and the old folder is left as a backup.
+Start on your own computer and move later. Run `npx conotes`, choose **Move to a server…** in a workspace's menu, paste the server's address and approve it on the page that opens. Pages, files, comments, history, chats and jobs are copied into a teamspace only you can open, until you invite people. Hidden and ignored files stay behind, webhook links change, and the folder stays in sync with the server from then on. What the folder kept for itself, such as old chats and jobs, is set aside in `.conotes-before-move`.
 
 ### Updates
 

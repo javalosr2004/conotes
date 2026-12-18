@@ -119,7 +119,7 @@ function homeItems(
       },
     },
     ...servers.map((server): MenuItem => ({
-      id: `server-${server.server}`,
+      id: `server-${server.address}`,
       label: server.workspaceName,
       icon: "external",
       section: new URL(server.server).host,

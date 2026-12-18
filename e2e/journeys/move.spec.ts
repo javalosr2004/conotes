@@ -1,3 +1,5 @@
+import { appendFile, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { expect } from "@playwright/test";
 import {
   createFirstWorkspace,
@@ -76,6 +78,15 @@ teamTest(
         await showSidebar(ana);
         await ana.getByRole("treeitem", { name: "Beds" }).click();
         await expect(ana.getByText("Tulips along the wall.")).toBeVisible();
+      });
+
+      await teamTest.step("the folder here stays in sync", async () => {
+        const page = join(home.home, "CoNotes", "Garden", "Beds.md");
+        await expect
+          .poll(() => readFile(page, "utf8").catch(() => ""))
+          .toContain("Tulips along the wall.");
+        await appendFile(page, "\nRoses by the gate.\n");
+        await expect(ana.getByText("Roses by the gate.")).toBeVisible();
       });
 
       await teamTest.step("the notice can be put away", async () => {

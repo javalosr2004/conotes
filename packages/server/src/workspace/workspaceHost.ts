@@ -276,7 +276,7 @@ export class WorkspaceHost {
   }
 
   async handle(listener: Listener, message: ClientMessage): Promise<void> {
-    this.access.check(listener.userId, message);
+    this.tabs.check(listener, message);
     if (isAgentRequest(message)) {
       await this.agents.handle(listener, message);
       return;
@@ -394,6 +394,7 @@ export class WorkspaceHost {
   }
 
   async close(): Promise<void> {
+    for (const listener of this.tabs.end()) await this.leave(listener);
     await this.ops.catch(() => undefined);
     this.feed.close();
     this.agents.close();

@@ -75,7 +75,7 @@ export function ServerSettings({
   const save = (change: Partial<JoinedServerSettings>): void => {
     setSaving((all) => [...all, change]);
     void askHome("/api/home/servers/settings", {
-      server: server.server,
+      server: server.address,
       settings: change,
     }).then(async (answer) => {
       setError(answer.ok ? null : answer.error.message);

@@ -170,7 +170,10 @@ export async function onThisComputer(
   const app = await team.openOnComputer(computer);
   await page.goto(app.link);
   const host = new URL(team.url).host;
-  await page.getByRole("button", { name: `More for ${host}` }).click();
+  await page
+    .getByRole("region", { name: `On ${host}` })
+    .getByRole("button", { name: /^More for / })
+    .click();
   await page
     .getByRole("menuitem", { name: "What it may do on this computer" })
     .click();
