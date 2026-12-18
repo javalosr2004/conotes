@@ -228,7 +228,11 @@ export async function installCatalogAgent(
   } catch (error) {
     const said =
       error instanceof Error && "stderr" in error
-        ? String(error.stderr).trim()
+        ? String(error.stderr)
+            .split("\n")
+            .filter((line) => !line.startsWith("npm warn"))
+            .join("\n")
+            .trim()
         : "";
     console.error(
       said === ""
