@@ -160,6 +160,18 @@ export {
   type WorkspaceRef,
 } from "./accounts/accountRequests";
 export {
+  isNewerRelease,
+  npmReleaseSchema,
+  ownerUpdateSchema,
+  releaseManifestSchema,
+  releaseVersionSchema,
+  serverUpdateSchema,
+  updateRequestSchema,
+  type NpmRelease,
+  type ServerUpdate,
+  type UpdateRequest,
+} from "./updates/serverUpdate";
+export {
   pairingApproveRequestSchema,
   pairingCodeRequestSchema,
   pairingCodeSchema,

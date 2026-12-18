@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import type { JoinedServer } from "@conotes/protocol";
+import type { JoinedServer, ServerUpdate } from "@conotes/protocol";
 import { readHome } from "../home/homeApi";
 import { teamLink } from "../home/ServerRows";
 import { MenuButton } from "../menus/MenuButton";
@@ -10,13 +10,39 @@ import { Icon } from "../ui/icons";
 import { openDialog } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import type { Workspace } from "../workspace/workspace";
+import { useServerUpdate } from "./serverUpdateApi";
 
-function accountItems(workspace: Workspace): MenuItem[] {
+function updateItems(
+  workspace: Workspace,
+  update: ServerUpdate | null,
+  section: string,
+): MenuItem[] {
+  if (update === null) return [];
+  const available = update.state === "available";
+  return [
+    {
+      id: "server-update",
+      label: available ? "Update CoNotes…" : "Server updates…",
+      icon: "server",
+      section,
+      ...(available ? { detail: update.latest, unread: true } : {}),
+      onSelect: () => {
+        openDialog(workspace, { kind: "serverUpdate", update });
+      },
+    },
+  ];
+}
+
+function accountItems(
+  workspace: Workspace,
+  update: ServerUpdate | null,
+): MenuItem[] {
   const { account } = workspace;
   if (account === null) return [];
   const signedInAs =
     account.session.kind === "user" ? account.session.user.email : "";
   return [
+    ...updateItems(workspace, update, signedInAs),
     {
       id: "new-teamspace",
       label: "New teamspace…",
@@ -115,6 +141,7 @@ export function WorkspaceSwitcher({ name }: { name: string }): ReactElement {
     workspace.account?.switchTo ?? workspace.home?.switchTo ?? null;
   const local = workspace.home !== null;
   const servers = useJoinedServers(local);
+  const update = useServerUpdate(workspace.account?.session.kind === "user");
   const items: MenuItem[] = [
     ...[...workspaces]
       .sort((a, b) => Number(b.private) - Number(a.private))
@@ -132,7 +159,7 @@ export function WorkspaceSwitcher({ name }: { name: string }): ReactElement {
           if (item.id !== workspace.id) switchTo?.(item.id);
         },
       })),
-    ...accountItems(workspace),
+    ...accountItems(workspace, update),
     ...homeItems(workspace, servers),
   ];
   return (

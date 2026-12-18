@@ -23,7 +23,8 @@ import { WorkspaceHost } from "../workspace/workspaceHost";
 import type { HostOptions } from "../workspace/workspaceHost";
 import { answerAccessRequest } from "./accessRequests";
 import { answerAccountRequest } from "./accountRoutes";
-import { backUpTeam } from "./backup";
+import { backUpTeam, copyTeamTo } from "./backup";
+import type { PausedCopy } from "./backup";
 import { answerBackups } from "./backupSocket";
 import { Pairings } from "./pairings";
 import {
@@ -43,6 +44,8 @@ import {
 } from "./workspaceFolders";
 import type { Team } from "./team";
 import { teamWelcomePage } from "./teamWelcome";
+import { updatePath, updateRoutes } from "./updateRoutes";
+import type { ServerUpdates } from "./updateRoutes";
 
 export interface TeamServerOptions {
   dataFolder: string;
@@ -54,6 +57,7 @@ export interface TeamServerOptions {
   clientIpHeader?: string | undefined;
   publicUrl?: string | undefined;
   onOwnerSetUp?: ((owner: { name: string; email: string }) => void) | undefined;
+  updates?: ServerUpdates | undefined;
   now?: () => number;
   hostOptions?: Omit<
     HostOptions,
@@ -196,6 +200,15 @@ export async function startTeamServer(
     : null;
   if (setupCode !== null) store.accounts.setSetupCode(setupCode);
   const webAppFolder = resolve(options.webAppFolder);
+  const pausedCopy: PausedCopy = async (workspaceId, copy) => {
+    const host = await open(workspaceId);
+    await host.state.pause.hold(() => copy(host.folder));
+  };
+  const answerUpdate = updateRoutes(
+    options.updates ?? null,
+    join(dataFolder, "update-backups"),
+    (into) => copyTeamTo(dataFolder, into, store, pausedCopy),
+  );
 
   const answer = async (
     request: IncomingMessage,
@@ -211,6 +224,10 @@ export async function startTeamServer(
         failures: team.limits.hooks,
         client: clientAddress(request, clientAddresses),
       });
+      return;
+    }
+    if (pathname === updatePath) {
+      await answerUpdate(team, request, response);
       return;
     }
     if (pathname.startsWith("/api/")) {
@@ -302,10 +319,7 @@ export async function startTeamServer(
     });
   }
   const stopBackups = await answerBackups(dataFolder, (target) =>
-    backUpTeam(dataFolder, target, store, async (workspaceId, copy) => {
-      const host = await open(workspaceId);
-      await host.state.pause.hold(() => copy(host.folder));
-    }),
+    backUpTeam(dataFolder, target, store, pausedCopy),
   );
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;

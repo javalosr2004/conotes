@@ -1,3 +1,4 @@
+import type { ServerUpdate } from "@conotes/protocol";
 export type Dialog =
   | { kind: "find" }
   | { kind: "history"; pageId: string }
@@ -6,7 +7,8 @@ export type Dialog =
   | { kind: "file"; path: string }
   | { kind: "computers"; signIn?: { runtimeId: string; agent: string } }
   | { kind: "share"; pageId: string }
-  | { kind: "newTeamspace" };
+  | { kind: "newTeamspace" }
+  | { kind: "serverUpdate"; update: ServerUpdate };
 
 export interface Notice {
   id: number;
