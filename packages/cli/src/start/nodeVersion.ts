@@ -1,4 +1,4 @@
-export const neededNode = { major: 22, minor: 13 };
+export const neededNode = { major: 24, minor: 22 };
 
 export function nodeVersionProblem(version: string): string | null {
   const [major = 0, minor = 0] = version.split(".").map(Number);

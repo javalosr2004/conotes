@@ -1,10 +1,10 @@
-FROM --platform=$BUILDPLATFORM node:22-alpine AS build
+FROM --platform=$BUILDPLATFORM node:24-alpine AS build
 WORKDIR /src
 RUN corepack enable
 COPY . .
 RUN pnpm install --frozen-lockfile && pnpm build
 
-FROM node:22-alpine
+FROM node:24-alpine
 RUN apk add --no-cache su-exec \
   && mkdir /data /backups \
   && chown node:node /data /backups

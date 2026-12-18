@@ -25,7 +25,7 @@ The agent catalog is `packages/runtime/src/agents/catalog.ts`. Packages depend o
 
 | Command                      | Does                                                                      |
 | ---------------------------- | ------------------------------------------------------------------------- |
-| `pnpm install`               | installs; Node 22.13 or later                                             |
+| `pnpm install`               | installs; Node 24.22 or later                                             |
 | `pnpm build`                 | builds the web app and the CLI; needed once before `pnpm check`           |
 | `pnpm conotes`               | runs the built CLI, e.g. `pnpm conotes serve <folder>`                    |
 | `pnpm check`                 | rules, format, typecheck, lint, copy detection and every unit test        |

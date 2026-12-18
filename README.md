@@ -8,7 +8,7 @@ CoNotes is a writing app where you and your coding agents work on the same pages
 npx conotes
 ```
 
-It needs Node 22.13 or later, and opens CoNotes in your browser. From there you can make a workspace, open a folder of notes, or join a team server.
+It needs Node 24.22 or later, and opens CoNotes in your browser. From there you can make a workspace, open a folder of notes, or join a team server.
 
 ## What it does
 
@@ -57,7 +57,7 @@ Set `CONOTES_VERSION` in `.env` to pin a release, such as `0.1.0`; it defaults t
 
 ### Tailscale
 
-You need Tailscale on the computer, with MagicDNS and HTTPS turned on in the DNS page of the admin console, and Node 22.13 or later. Only your own tailnet can reach it.
+You need Tailscale on the computer, with MagicDNS and HTTPS turned on in the DNS page of the admin console, and Node 24.22 or later. Only your own tailnet can reach it.
 
 ```sh
 tailscale serve --bg 4747
