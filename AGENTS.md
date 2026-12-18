@@ -40,6 +40,7 @@ The agent catalog is `packages/runtime/src/agents/catalog.ts`. Packages depend o
 - Browser runs save their evidence under `.verify/<run>/`: a report, step screenshots and traces of failures.
 - `pnpm e2e --update` refreshes the baseline screenshots after an intended change.
 - A run that changes a file under `e2e/fixtures` fails. Tests start CoNotes on copies.
+- `pnpm test` and `pnpm e2e` hold one lock per computer, `~/.cache/conotes/heavy-run.lock`, so a run from another checkout waits and says which. `pnpm e2e` runs fewer workers when the computer is overloaded, unless given `--workers`.
 - Known flake: `agentUndo.test.ts` "two chats writing a page at the same moment", under heavy load. Rerun before treating it as real.
 - `serve.test.ts` fails with "The web app is not built" until `pnpm build` has run.
 

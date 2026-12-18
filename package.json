@@ -14,7 +14,7 @@
     "format:check": "prettier --check .",
     "lint": "eslint --max-warnings 0 .",
     "typecheck": "tsc -b",
-    "test": "node scripts/fixturesUnchanged.mjs node --import tsx --import ./scripts/propertySeed.mjs --test \"packages/*/src/**/*.test.ts\" \"scripts/*.test.mjs\"",
+    "test": "node scripts/oneRunAtATime.mjs node scripts/fixturesUnchanged.mjs node --import tsx --import ./scripts/propertySeed.mjs --test \"packages/*/src/**/*.test.ts\" \"scripts/*.test.mjs\"",
     "rules": "node scripts/rules.mjs",
     "copies": "jscpd",
     "check": "pnpm rules && pnpm format:check && pnpm typecheck && pnpm lint && pnpm copies && pnpm test",
