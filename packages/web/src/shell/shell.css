@@ -1,7 +1,12 @@
+html:has(.shell) {
+  overscroll-behavior-y: none;
+}
+
 .shell {
+  position: relative;
   display: flex;
   height: 100dvh;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .sidebar-panel {
