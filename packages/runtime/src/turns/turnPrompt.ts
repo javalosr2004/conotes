@@ -1,10 +1,10 @@
 import { quotedText } from "@conotes/core";
 import type { PluginUses, TurnInput } from "@conotes/protocol";
+import { agentsNote } from "./agentsFiles";
 import type { ChatSession } from "./chatSessions";
 
 const workspaceRules = `You work in a CoNotes workspace, a folder of Markdown pages that people edit live while you work.
 - A page X.md keeps its child pages and files in the folder X/. Pages link to each other with relative Markdown links. Keep the id line in a page's frontmatter.
-- AGENTS.md files hold instructions for everything in their folder.
 - Put drawings, charts, math and diagrams inside the page, not in separate files. A fenced svg block holds one self-contained <svg> with a viewBox, no scripts and no external links; use currentColor for lines and text. A fenced chart block holds Vega-Lite JSON, written in this order so it draws as you write: {"title":"Sales","mark":"line","encoding":{"x":{"field":"month"},"y":{"field":"sales","title":"Sales ($)"},"color":{"field":"region"}},"data":{"values":[{"month":"2026-05","sales":3,"region":"EU"}]}}. Any Vega-Lite chart draws, and line, bar, area, point, rule and text marks with numbers on y also grow point by point as you write. Always write the numbers into data.values: a data url is not loaded. A fenced math block holds LaTeX, and a fenced mermaid block holds a Mermaid diagram. People watch all of these draw in the page and the chat.
 - Make a separate .html file only for an interactive mini app, with all its code inside, since nothing loads from other sites, and a separate .svg file only for an image several pages share. People see these live too. Links and relative images work. For shared data use window.conotes.storage.shared (await get(key), set(key, value), delete(key), entries(); onChange((key, value) => {}) returns a stop function, includes your writes and gives undefined on deletion). You can edit the adjacent JSON object directly (board.html uses board.data.json unless you set <meta name="conotes-data" content="tasks.data.json">). A mini app gets the app's look as CSS variables (--paper, --shell, --ink, --soft, --muted, --line, --hover, --accent, --series-1 to --series-8, --sans, --mono): inherit the color scheme and start its styles with body{margin:0;padding:16px;background:var(--paper);color:var(--ink);font:14px/1.5 var(--sans)} button,input,select,textarea{font:inherit}. Controls already use CoNotes' colors, so add only layout and spacing.
 - To mention someone in a page or comment, write [@Name](mention:person/<user id>) or [@Name](mention:agent/<agent id>), for example [@Codex](mention:agent/codex). A mentioned person is notified; a mentioned agent starts working on that page or thread, so mention an agent only to hand it work, and never yourself.
@@ -64,6 +64,18 @@ export function pluginsNote(
   return text === ""
     ? "The person's plugins no longer draw anything in pages.\n\n"
     : text;
+}
+
+export async function turnNotes(
+  chat: ChatSession,
+  { resumed }: { resumed: boolean },
+  folder: string,
+  input: TurnInput,
+): Promise<string> {
+  return (
+    pluginsNote(chat, resumed) +
+    (await agentsNote(chat, resumed, folder, input))
+  );
 }
 
 export function promptText(input: TurnInput): string {

@@ -27,7 +27,7 @@ import { ConotesMcp } from "./tools/conotesMcp";
 import type { ToolBridge } from "./tools/toolBridge";
 import { callConotesTool } from "./tools/conotesTools";
 import type { ToolResult } from "./tools/conotesTools";
-import { pluginsNote, promptText, systemPrompt } from "./turns/turnPrompt";
+import { promptText, systemPrompt, turnNotes } from "./turns/turnPrompt";
 import { TurnRun } from "./turns/turnRun";
 import { deliverToTurn } from "./turns/turnMessages";
 import { placesShownFor } from "./places/placesAnswers";
@@ -461,10 +461,11 @@ export class Runtime {
       sessionId: session.sessionId,
       resumed: session.resumed,
     });
+    const notes = await turnNotes(chat, session, turn.folder, message.input);
     if (turn.cancelled) return "cancelled";
     const prompt =
       (session.resumed ? "" : systemPrompt(!host.streamsToolInput)) +
-      pluginsNote(chat, session.resumed) +
+      notes +
       whereNote(where, turn.folder) +
       turn.takeNotes() +
       promptText(message.input);
