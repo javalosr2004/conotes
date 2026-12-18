@@ -83,7 +83,23 @@ test.describe("bare controls", () => {
     await openApp(page, "/Controls");
 
     await step("a mini app", async () => {
-      await expectNative(page.frameLocator('iframe[title="Controls"]'));
+      const app = page.frameLocator('iframe[title="Controls"]');
+      const save = app.getByRole("button", { name: "Save" });
+      for (const control of [
+        save,
+        app.getByRole("textbox", { name: "Name" }),
+      ]) {
+        await expect(control).toHaveCSS("background-color", paper);
+        await expect(control).toHaveCSS("border-color", line);
+        await expect(control).toHaveCSS("border-radius", "6px");
+        await expect(control).toHaveCSS("border-width", "2px");
+      }
+      await expect(app.getByLabel("Mulched")).toHaveCSS("accent-color", accent);
+      await expect(save).toHaveCSS("padding", "1px 6px");
+      await expect(save).toHaveCSS("min-height", "0px");
+      await expect(app.getByLabel("Rows")).toHaveCSS("appearance", "auto");
+      await expect(app.getByText("Planted")).toHaveCSS("display", "inline");
+      await expect(app.getByRole("link")).not.toHaveCSS("color", ink);
     });
 
     await step("a plugin's panel and block", async () => {

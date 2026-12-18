@@ -90,7 +90,7 @@
   }
 
   @supports (appearance: base-select) {
-    :root:not([data-mini-app]) select:not([multiple], [size]) {
+    select:not([multiple], [size]) {
       align-items: center;
 
       &,
@@ -139,13 +139,12 @@
     height: 16px;
     padding: 0;
     background: var(--muted);
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 3.5h7a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM2.5 6.75h11M5.5 2v2.5M10.5 2v2.5' fill='none' stroke='%23000' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-      center / contain no-repeat;
+    mask: var(--calendar) center / contain no-repeat;
     cursor: pointer;
   }
 
   input[type="time"]::-webkit-calendar-picker-indicator {
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2.5a5.5 5.5 0 1 1 0 11a5.5 5.5 0 0 1 0-11zM8 5v3l2 1.5' fill='none' stroke='%23000' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    mask-image: var(--clock);
   }
 
   ::-webkit-calendar-picker-indicator:hover {
@@ -216,7 +215,7 @@
   }
 
   ::file-selector-button,
-  :where([data-plugin], [data-mini-app])
+  :where([data-plugin])
     :is(button, input:is([type="button"], [type="submit"], [type="reset"])) {
     min-height: 32px;
     padding: 0 14px;
@@ -236,7 +235,7 @@
   }
 
   input[type="file"]:enabled::file-selector-button:hover,
-  :where([data-plugin], [data-mini-app])
+  :where([data-plugin])
     :is(
       button,
       input:is([type="button"], [type="submit"], [type="reset"])
@@ -246,7 +245,7 @@
   }
 
   input[type="file"]:enabled::file-selector-button:active,
-  :where([data-plugin], [data-mini-app])
+  :where([data-plugin])
     :is(
       button,
       input:is([type="button"], [type="submit"], [type="reset"])
@@ -266,14 +265,7 @@
     white-space: normal;
   }
 
-  :where([data-mini-app]) body {
-    margin: 16px;
-    color: var(--ink);
-    background: var(--paper);
-    font: 14px/1.5 var(--sans);
-  }
-
-  :where([data-plugin], [data-mini-app]) {
+  :where([data-plugin]) {
     input:not(
       [type="checkbox"],
       [type="radio"],
