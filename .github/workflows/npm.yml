@@ -1,0 +1,54 @@
+name: npm
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Tag matches the package version
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./packages/cli/package.json').version")"
+      - run: pnpm install --frozen-lockfile
+      - name: Build and pack
+        working-directory: packages/cli
+        run: pnpm pack --pack-destination "$RUNNER_TEMP/package"
+      - run: pnpm check
+      - name: The packed command starts
+        run: |
+          npm install --global "$RUNNER_TEMP"/package/conotes-*.tgz
+          conotes --help
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: ${{ runner.temp }}/package/conotes-*.tgz
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push'
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+      - run: npm publish ./conotes-*.tgz

@@ -1,0 +1,8 @@
+{
+  "name": "conotes-site",
+  "compatibility_date": "2026-12-08",
+  "workers_dev": true,
+  "routes": [{ "pattern": "conotes.dev", "custom_domain": true }],
+  "observability": { "enabled": true },
+  "assets": { "directory": "site" },
+}
