@@ -129,7 +129,12 @@ async function scanFolder(context: ScanContext, folder: string): Promise<void> {
     };
     let claimedId: string | null = null;
     let birthtimeMs = 0;
-    if (kind === "page") {
+    if (kind !== "page") {
+      const info = await stat(join(context.root, path)).catch(() => null);
+      if (info !== null) {
+        item.entry.version = `${String(info.size)}-${String(info.mtimeMs)}`;
+      }
+    } else {
       item.entry.title = withoutMarkdownExtension(name);
       if (!isFolder) {
         context.seenFiles.add(path);

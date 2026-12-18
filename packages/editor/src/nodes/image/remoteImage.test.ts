@@ -14,7 +14,10 @@ function mount(markdown: string, trusted: string[]) {
     clientId: "tab-1",
     title: "Sketches",
     onSteps: () => undefined,
-    fileUrl: (href) => `/files/${href}`,
+    watchFileUrl: (href, show) => {
+      show(`/files/${href}`);
+      return () => undefined;
+    },
     remoteImages: {
       allowed: (host) => allowed.has(host),
       allow: (host) => allowed.add(host),

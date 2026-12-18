@@ -27,10 +27,9 @@ function TextFile({ url }: { url: string }): ReactElement {
 
 export function FileViewer({ path }: { path: string }): ReactElement {
   const workspace = useWorkspace();
-  const title = useWorkspaceState(
-    (state) => state.entries.get(path)?.title ?? path,
-  );
-  const url = workspaceFileUrl(workspace.place.filesRoot, path);
+  const entry = useWorkspaceState((state) => state.entries.get(path));
+  const title = entry?.title ?? path;
+  const url = workspaceFileUrl(workspace.place.filesRoot, path, entry?.version);
   const kind = viewerKind(path);
   const close = (): void => {
     openDialog(workspace, null);

@@ -7,7 +7,7 @@ import { canEditAs } from "@conotes/core";
 import type { Session } from "@conotes/protocol";
 import type { HomeOpen } from "../home/Home";
 import type { SocketClient } from "../connection/socketClient";
-import { linkedFileUrl, linkedPath } from "../files/fileUrl";
+import { linkedPath, workspaceFileUrl } from "../files/fileUrl";
 import { remoteImagesFor } from "../files/remoteImages";
 import { mountEditor } from "../page/editorBoundary";
 import type { MountEditor } from "../page/editorBoundary";
@@ -106,6 +106,22 @@ export function createWorkspace(
       ? undefined
       : (entries.get(path) ?? entries.get(path.replace(/\.md$/, "")));
   };
+  const watchLinked = <T>(read: () => T, show: (value: T) => void) => {
+    let shown = read();
+    show(shown);
+    return state.subscribe(() => {
+      const next = read();
+      if (next === shown) return;
+      shown = next;
+      show(next);
+    });
+  };
+  const linkedUrl = (pageId: string, href: string): string => {
+    const path = linkedPath(folderOfPage(pageId), href);
+    if (path === null) return href;
+    const version = state.get().entries.get(path)?.version;
+    return workspaceFileUrl(where.place.filesRoot, path, version);
+  };
   const workspace: Workspace = {
     id,
     client,
@@ -127,21 +143,12 @@ export function createWorkspace(
           const entry = entryOf(pageId);
           if (entry !== undefined) renamePage(workspace, entry, title);
         },
-        fileUrl: (pageId, href) =>
-          linkedFileUrl(where.place.filesRoot, folderOfPage(pageId), href),
+        watchFileUrl: (pageId, href, show) =>
+          watchLinked(() => linkedUrl(pageId, href), show),
         remoteImages: remoteImagesFor(id),
         readOnly: (pageId) => !canEditAs(roleOn(state.get(), pageId)),
-        watchPageIcon: (pageId, href, show) => {
-          let shown: string | null | undefined;
-          const refresh = (): void => {
-            const icon = linkedEntry(pageId, href)?.icon ?? null;
-            if (icon === shown) return;
-            shown = icon;
-            show(icon);
-          };
-          refresh();
-          return state.subscribe(refresh);
-        },
+        watchPageIcon: (pageId, href, show) =>
+          watchLinked(() => linkedEntry(pageId, href)?.icon ?? null, show),
         openLink: (pageId, href) => {
           if (href.startsWith("mention:")) return;
           const entry = linkedEntry(pageId, href);

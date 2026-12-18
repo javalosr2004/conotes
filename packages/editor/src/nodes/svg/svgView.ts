@@ -2,11 +2,12 @@ import type { Node } from "prosemirror-model";
 import { Plugin, TextSelection } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
 import type { EditorView, NodeView } from "prosemirror-view";
+import { repairPartialSvg } from "./partialSvg";
 
 const frameDocument = [
   "<!doctype html><html><head>",
   `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">`,
-  "<style>:root{color-scheme:dark}html,body{margin:0;background:transparent;overflow:hidden}svg{display:block;width:100%;height:auto}</style>",
+  "<style>:root{color-scheme:dark}html,body{height:100%;margin:0;background:transparent;overflow:hidden}svg{display:block;width:100%;height:100%}</style>",
   "</head><body></body></html>",
 ].join("");
 
@@ -46,9 +47,11 @@ export function createSvgFrame(doc: Document): {
   return {
     frame,
     show(source) {
-      const ratio = svgAspectRatio(source);
+      const whole = repairPartialSvg(source);
+      if (whole === null) return;
+      const ratio = svgAspectRatio(whole);
       frame.style.aspectRatio = ratio === null ? "" : String(ratio);
-      pending = source;
+      pending = whole;
       write();
     },
   };

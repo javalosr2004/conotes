@@ -22,7 +22,11 @@ export interface PageTransport {
 export interface PageLinks {
   titleOf: (pageId: string) => string;
   rename: (pageId: string, title: string) => void;
-  fileUrl: (pageId: string, href: string) => string;
+  watchFileUrl: (
+    pageId: string,
+    href: string,
+    show: (url: string) => void,
+  ) => () => void;
   watchPageIcon: (
     pageId: string,
     href: string,
@@ -159,7 +163,7 @@ export function createPageSession(
         unsentMentions.push(mentionId);
         sendMentions();
       },
-      fileUrl: (href) => links.fileUrl(pageId, href),
+      watchFileUrl: (href, show) => links.watchFileUrl(pageId, href, show),
       watchPageIcon: (href, show) => links.watchPageIcon(pageId, href, show),
       remoteImages: links.remoteImages,
     });

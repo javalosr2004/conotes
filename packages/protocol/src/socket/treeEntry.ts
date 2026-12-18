@@ -22,6 +22,7 @@ export const treeEntrySchema = z.strictObject({
   title: z.string(),
   kind: z.enum(["page", "artifact", "file"]),
   icon: pageIconSchema.optional(),
+  version: z.string().max(64).optional(),
 });
 
 export type TreeEntry = z.infer<typeof treeEntrySchema>;

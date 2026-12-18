@@ -15,12 +15,14 @@ export type Step = (name: string, body: () => Promise<void>) => Promise<void>;
 export const test = base.extend<{
   fixture: string;
   agents: "fake" | "to set up";
+  allowedErrors: readonly RegExp[];
   app: App;
   socket: SocketTap;
   step: Step;
 }>({
   fixture: ["notebook", { option: true }],
   agents: ["fake", { option: true }],
+  allowedErrors: [[], { option: true }],
   app: async ({ fixture, agents }, use) => {
     const app = await startApp(fixture, {}, agents);
     await use(app);
@@ -41,16 +43,23 @@ export const test = base.extend<{
   socket: async ({ page }, use) => {
     await use(await tapSocket(page));
   },
-  page: async ({ page }, use) => {
+  page: async ({ page, allowedErrors }, use) => {
     const errors: string[] = [];
     page.on("console", (message) => {
-      if (message.type() === "error") errors.push(message.text());
+      if (message.type() === "error") {
+        errors.push(`${message.text()} ${message.location().url}`.trim());
+      }
     });
     page.on("pageerror", (error) => {
       errors.push(error.message);
     });
     await use(page);
-    expect(errors, "console errors").toEqual([]);
+    expect(
+      errors.filter(
+        (error) => !allowedErrors.some((allowed) => allowed.test(error)),
+      ),
+      "console errors",
+    ).toEqual([]);
   },
   step: async ({ page }, use, testInfo) => {
     const folder = join(

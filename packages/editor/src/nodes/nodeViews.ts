@@ -17,7 +17,7 @@ import { taskItemNodeView } from "./taskItem/taskItemView";
 import { toggleNodeView, toggleSummaryNodeView } from "./toggle/toggleView";
 
 export interface FileLinks {
-  fileUrl(href: string): string;
+  watchFileUrl(href: string, show: (url: string) => void): () => void;
   openLink(href: string): void;
   watchPageIcon(href: string, show: (icon: string | null) => void): () => void;
   remoteImages: RemoteImages;

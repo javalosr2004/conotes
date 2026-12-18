@@ -26,7 +26,10 @@ export function DocPreview({
       title,
       readOnly: true,
       onSteps: () => undefined,
-      fileUrl: (href) => linkedFileUrl(filesRoot, folder, href),
+      watchFileUrl: (href, show) => {
+        show(linkedFileUrl(filesRoot, folder, href));
+        return () => undefined;
+      },
     });
     return () => {
       preview.destroy();

@@ -248,3 +248,35 @@ for (const [how, writeMidSave] of Object.entries(midSaveWriters)) {
     assert.match(saved, /Agent line/);
   });
 }
+
+test("a plain file rewritten on disk gets a new version in the tree", async () => {
+  const folder = await makeWorkspace({
+    "Space.md": "# Space\n\n![Map](Space/map.svg)\n",
+    "Space/notes.txt": "notes\n",
+  });
+  const host = await WorkspaceHost.open(folder, never);
+  const ana = new TestClient(host, "ana");
+  const versionOf = (): string | undefined =>
+    ana
+      .of("tree.changed")
+      .flatMap((message) => message.changes)
+      .flatMap((change) =>
+        change.kind === "upserted" && change.entry.path === "Space/map.svg"
+          ? [change.entry.version ?? ""]
+          : [],
+      )
+      .at(-1);
+  await writeOutside(host, folder, "Space/map.svg", '<svg width="100%"/>');
+  const first = versionOf();
+  assert.ok(first, "the new file is listed with a version");
+  await sleep(5);
+  await writeOutside(
+    host,
+    folder,
+    "Space/map.svg",
+    '<svg viewBox="0 0 1200 700" width="1200" height="700"/>',
+  );
+  const second = versionOf();
+  assert.ok(second !== undefined && second !== first, "a rewrite is announced");
+  await host.close();
+});

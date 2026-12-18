@@ -1,5 +1,6 @@
 import type { Writer } from "@conotes/protocol";
 import type { TextDiff } from "../turns/toolCalls";
+import { hashText } from "./folderState";
 import type { FileReport } from "./watchFolder";
 
 type FileChanged = Extract<FileReport, { type: "file.changed" }>;
@@ -64,11 +65,16 @@ export function attributeWrite(
     contents.unshift(earlier);
   }
   return candidates.map((candidate, index) => {
-    const before = index === 0 ? report.before : contents[index - 1];
+    const content = contents[index] ?? report.content;
+    const before = contents[index - 1];
+    if (index === 0 || before === undefined) {
+      return { ...report, content, by: candidate.by };
+    }
     return {
       ...report,
-      content: contents[index] ?? report.content,
-      ...(before === undefined ? {} : { before }),
+      content,
+      before,
+      baseSha256: hashText(before),
       by: candidate.by,
     };
   });

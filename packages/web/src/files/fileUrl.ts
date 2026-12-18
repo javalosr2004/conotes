@@ -1,5 +1,12 @@
-export function workspaceFileUrl(filesRoot: string, path: string): string {
-  return filesRoot + path.split("/").map(encodeURIComponent).join("/");
+export function workspaceFileUrl(
+  filesRoot: string,
+  path: string,
+  version?: string,
+): string {
+  const url = filesRoot + path.split("/").map(encodeURIComponent).join("/");
+  return version === undefined
+    ? url
+    : `${url}?v=${encodeURIComponent(version)}`;
 }
 
 export function linkedPath(folder: string, href: string): string | null {

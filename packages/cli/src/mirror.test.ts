@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { mirrorFileLimit } from "@conotes/protocol";
+import type { ScenarioStep } from "@conotes/runtime";
+import { sendMessage, turnEnded } from "./testing/agentTabs";
 import {
   eventually,
   member,
@@ -315,4 +317,72 @@ test("a computer that keeps asking to catch up without reading cannot grow the s
   await new Promise((resolve) => setTimeout(resolve, 6000));
   const grownMb = (process.memoryUsage().rss - before) / 1024 / 1024;
   assert.ok(grownMb < 150, `the server grew by ${grownMb.toFixed(0)} MB`);
+});
+
+test("an agent's two quick edits of a plain file on its computer land as one file, with no conflict copy, and reach the browser", async () => {
+  const path = "Space/space.svg";
+  const drawing =
+    '<svg viewBox="0 0 10 10"><text>SUN</text><text>1 star</text></svg>\n';
+  const edits = [
+    { oldText: "SUN", newText: "BEAVER" },
+    { oldText: "1 star", newText: "1 beaver" },
+  ];
+  const team = await startRemoteTeam({
+    "Space.md": "# Space\n",
+    [path]: drawing,
+  });
+  const steps: ScenarioStep[] = [
+    ...edits.map((edit, index): ScenarioStep => ({
+      type: "toolCall",
+      toolCallId: `edit-${String(index)}`,
+      title: `Edit ${path}`,
+      kind: "edit",
+      locations: [{ path }],
+      content: [{ type: "diff", path, ...edit }],
+    })),
+    ...edits.map((edit): ScenarioStep => ({ type: "editFile", path, ...edit })),
+    ...edits.map((_, index): ScenarioStep => ({
+      type: "toolCallUpdate",
+      toolCallId: `edit-${String(index)}`,
+      status: "completed",
+    })),
+    { type: "pause", ms: 300 },
+    { type: "text", text: "Drew a beaver." },
+  ];
+  const ana = await pairComputer(team, {
+    agents: { claude: { directWrites: true, scenario: { steps } } },
+  });
+  const owner = await teamTab(team, team.ownerCookie);
+  const chatId = randomUUID();
+  owner.send({
+    type: "chat.create",
+    chatId,
+    agent: { runtimeId: ana.connection.runtimeId, agent: "claude" },
+  });
+  await owner.wait("chat.changed", (message) => message.chat.id === chatId);
+  owner.send({ type: "chat.open", chatId });
+  await owner.wait("chat.opened", (message) => message.chatId === chatId);
+  const joined = await owner.wait("workspace.joined");
+  const before = joined.tree.find((entry) => entry.path === path)?.version;
+  assert.ok(before !== undefined);
+  await turnEnded(owner, chatId, sendMessage(owner, chatId, "Draw a beaver"));
+  const drawn = drawing.replace("SUN", "BEAVER").replace("1 star", "1 beaver");
+  await eventually(
+    async () =>
+      (await onServer(team, path)) === drawn &&
+      (await mirrored(ana, path)) === drawn,
+    "both edits on the server and the computer",
+  );
+  assert.deepEqual(await readdir(join(team.folder, "Space")), ["space.svg"]);
+  assert.deepEqual(await readdir(join(ana.mirror.folder, "Space")), [
+    "space.svg",
+  ]);
+  await owner.wait("tree.changed", (message) =>
+    message.changes.some(
+      (change) =>
+        change.kind === "upserted" &&
+        change.entry.path === path &&
+        change.entry.version !== before,
+    ),
+  );
 });

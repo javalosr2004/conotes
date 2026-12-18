@@ -47,11 +47,16 @@ export function imageNodeView(
   image.addEventListener("error", () => {
     frame.dataset.state = "failed";
   });
-  image.src = links.fileUrl(src);
+  const stopWatching = links.watchFileUrl(src, (url) => {
+    image.src = url;
+  });
   frame.append(image);
   return {
     dom: frame,
     ignoreMutation: () => true,
-    destroy: () => window?.removeEventListener("resize", fitColumn),
+    destroy: () => {
+      stopWatching();
+      window?.removeEventListener("resize", fitColumn);
+    },
   };
 }

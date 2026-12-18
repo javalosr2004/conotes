@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { hashText } from "./folderState";
 import { attributeWrite, editLanded } from "./writeAttribution";
 
 const report = {
@@ -48,4 +49,16 @@ test("a deletion has landed when its old text is gone from the write", () => {
   assert.ok(editLanded(cut, { before, content: "Alpha.\n\nCharlie.\n" }));
   assert.ok(!editLanded(cut, { before, content: `${before}Delta.\n` }));
   assert.ok(!editLanded(cut, { content: "Alpha.\n\nCharlie.\n" }));
+});
+
+test("each split report is based on the text the report before it left", () => {
+  const based = { ...report, baseSha256: hashText(report.before) };
+  const reports = attributeWrite(based, [
+    { by: byOf("a"), diffs: [{ oldText: "Alpha.", newText: "Alpha2." }] },
+    { by: byOf("c"), diffs: [{ oldText: "Charlie.", newText: "Charlie2." }] },
+  ]);
+  assert.deepEqual(
+    reports.map((item) => item.baseSha256),
+    reports.map((item) => hashText(item.before ?? "")),
+  );
 });

@@ -130,7 +130,7 @@ function harness(open = true) {
     {
       titleOf: () => "Plan",
       rename: () => undefined,
-      fileUrl: (_pageId, href) => href,
+      watchFileUrl: () => () => undefined,
       watchPageIcon: () => () => undefined,
       remoteImages: {
         allowed: () => false,

@@ -95,7 +95,7 @@ export interface EditorOptions {
   onKeyDown?: (event: KeyboardEvent) => boolean;
   onThreadClick?: (threadId: string) => void;
   onSendMention?: (mentionId: string) => void;
-  fileUrl?: (href: string) => string;
+  watchFileUrl?: (href: string, show: (url: string) => void) => () => void;
   watchPageIcon?: (
     href: string,
     show: (icon: string | null) => void,
@@ -188,7 +188,12 @@ export function createEditor(
   const root = doc.createElement("div");
   root.className = "conotes-editor";
   const links = {
-    fileUrl: options.fileUrl ?? ((href: string) => href),
+    watchFileUrl:
+      options.watchFileUrl ??
+      ((href: string, show: (url: string) => void) => {
+        show(href);
+        return () => undefined;
+      }),
     openLink: (href: string) => options.onOpenLink?.(href),
     watchPageIcon: options.watchPageIcon ?? (() => () => undefined),
     remoteImages: options.remoteImages ?? noRemoteImages,
