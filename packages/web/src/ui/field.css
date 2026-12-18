@@ -61,7 +61,6 @@ textarea.field-input {
 select.field-input {
   padding-right: 34px;
   background: var(--paper) var(--chevron) no-repeat right 10px center / 16px;
-  appearance: none;
   cursor: pointer;
 }
 
@@ -102,7 +101,6 @@ select.field-input {
   color: var(--ink);
   background: var(--paper) var(--chevron) no-repeat right 6px center / 14px;
   font: 13px var(--sans);
-  appearance: none;
   cursor: pointer;
   transition: border-color var(--hover-time);
 }

@@ -23,7 +23,7 @@ async function expectNative(area: Locator | FrameLocator): Promise<void> {
   for (const control of [save, name, area.getByRole("combobox")]) {
     await expect(control).toHaveCSS("background-color", paper);
     await expect(control).toHaveCSS("border-color", line);
-    await expect(control).toHaveCSS("border-radius", "6px");
+    await expect(control).toHaveCSS("border-radius", "8px");
     await expect(control).toHaveCSS("color", ink);
   }
   for (const name of ["Mulched", "Daily"]) {
@@ -92,6 +92,25 @@ test.describe("bare controls", () => {
       await expectNative(page.locator(".side-body [data-plugin=controls]"));
       await expectNative(page.locator(".drawing [data-plugin=controls]"));
       await expectAccessible(page);
+    });
+
+    await step("a drop-down list opens in the app's style", async () => {
+      const crop = page
+        .locator(".side-body [data-plugin=controls]")
+        .getByRole("combobox", { name: "Crop" });
+      await crop.click();
+      const beans = crop.getByRole("option", { name: "Beans" });
+      await expect(beans).toHaveCSS("border-radius", "6px");
+      await beans.hover();
+      await expect(beans).toBeVisible();
+    });
+
+    await step("choosing from it", async () => {
+      const crop = page
+        .locator(".side-body [data-plugin=controls]")
+        .getByRole("combobox", { name: "Crop" });
+      await crop.getByRole("option", { name: "Beans" }).click();
+      await expect(crop).toHaveValue("Beans");
     });
 
     await step("a plugin that styles bare elements", async () => {
