@@ -7,6 +7,7 @@ import { computerName } from "../support/startTeam";
 import { expectAccessible } from "../support/test";
 import { expect, teamTest } from "../support/teamTest";
 import {
+  approvePairing,
   createInvitation,
   fillAccount,
   newPage,
@@ -155,6 +156,20 @@ teamTest(
         dialog.getByRole("region", { name: computerName }),
       ).toHaveCount(0);
     });
+
+    await teamTest.step(
+      "connecting it again tells the owner which computer comes back",
+      async () => {
+        await team.reconnect(computer, async (link, code) => {
+          await ana.goto(link);
+          await expect(
+            ana.getByText(`This reconnects ${computerName} in Studio.`),
+          ).toBeVisible();
+          await expectAccessible(ana);
+          await approvePairing(ana, link, code, "Studio");
+        });
+      },
+    );
   },
 );
 

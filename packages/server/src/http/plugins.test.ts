@@ -376,7 +376,7 @@ test("migration adds plugin_data on an existing database", async () => {
   try {
     const db = new DatabaseSync(dbPath);
     db.exec("PRAGMA foreign_keys = ON;");
-    const prior = migrations.slice(0, -1);
+    const prior = migrations.slice(0, 3);
     for (const step of prior) {
       if (typeof step === "string") db.exec(step);
       else step(db);

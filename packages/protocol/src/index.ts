@@ -24,9 +24,11 @@ export {
 export {
   connectionSchema,
   connectionsFileSchema,
+  leftServersFileSchema,
   mirrorStateFileSchema,
   type Connection,
   type ConnectionsFile,
+  type LeftServer,
   type MirrorStateFile,
 } from "./files/mirrorFiles";
 export {

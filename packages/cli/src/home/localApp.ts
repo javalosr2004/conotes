@@ -85,6 +85,7 @@ export async function startLocalApp(
     places,
   });
   const moves = new WorkspaceMoves({
+    home: options.home,
     computerName: () => computer.current.name,
     openBrowser,
     pollMs: options.pollMs,

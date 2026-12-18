@@ -32,7 +32,13 @@ export {
   conotesHome,
   joinedServerDefaults,
 } from "./settings/runtimeSettings";
-export { adoptFolder, mirrorStateFolder } from "./mirror/adoptFolder";
+export {
+  adoptFolder,
+  mirrorStateFolder,
+  resumeFolder,
+} from "./mirror/adoptFolder";
+export { leftServer, recordLeftServer } from "./connect/leftServers";
+export { computerHeader } from "./settings/runtimeKey";
 export { Mirror, type MirrorOptions } from "./mirror/mirror";
 export { PersonMirrors, withMirror } from "./mirror/personMirrors";
 export {

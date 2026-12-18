@@ -9,6 +9,7 @@ export interface MovingFrom {
 }
 
 export interface MoveOptions {
+  home: string;
   computerName: () => string;
   openBrowser: (url: string) => void;
   pollMs: number | undefined;
@@ -104,6 +105,7 @@ export class WorkspaceMoves {
     const { signal } = moving.stop;
     const keys = newKeyPair();
     const approved = await askApproval(
+      options.home,
       base.server,
       {
         name: options.computerName(),

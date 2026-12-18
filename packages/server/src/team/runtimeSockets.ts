@@ -3,6 +3,7 @@ import type { Duplex } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   runtimeToServerMessageSchema,
+  secretTokenSchema,
   serverToRuntimeMessageSchema,
   userIdSchema,
 } from "@conotes/protocol";
@@ -10,6 +11,7 @@ import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
 import type { RuntimeConnection } from "../agents/runtimeInbox";
 import { accessEnded } from "../socket/acceptSockets";
+import { hashToken } from "../store/database";
 import type { PairedRuntime } from "../store/pairedRuntimes";
 import type { Store } from "../store/store";
 import type { WorkspaceHost } from "../workspace/workspaceHost";
@@ -46,6 +48,13 @@ export function bearerOf(request: IncomingMessage): string | null {
   return /^Bearer ([\w-]{43})$/.exec(header)?.[1] ?? null;
 }
 
+export function computerHashOf(request: IncomingMessage): string | null {
+  const proof = secretTokenSchema.safeParse(
+    request.headers["x-conotes-computer"],
+  );
+  return proof.success ? hashToken(proof.data) : null;
+}
+
 export function mirrorHeaderOf(request: IncomingMessage): string | undefined {
   const header = request.headers["x-conotes-mirror"];
   return typeof header === "string" && userIdSchema.safeParse(header).success
@@ -71,7 +80,11 @@ export function runtimeLinks(
   });
   const byRuntime = new Map<string, Set<WebSocket>>();
 
-  const connect = (socket: WebSocket, paired: PairedRuntime): void => {
+  const connect = (
+    socket: WebSocket,
+    paired: PairedRuntime,
+    request: IncomingMessage,
+  ): void => {
     const links = byRuntime.get(paired.id) ?? new Set();
     links.add(socket);
     byRuntime.set(paired.id, links);
@@ -106,11 +119,11 @@ export function runtimeLinks(
     };
     socket.on("message", (data) => {
       if (!Buffer.isBuffer(data)) return;
-      if (store.runtimes.get(paired.id) === null) {
-        socket.terminate();
-        return;
-      }
       inOrder(async () => {
+        if (pairedRuntimeOf(store, request) === null) {
+          socket.terminate();
+          return;
+        }
         const parsed = runtimeToServerMessageSchema.safeParse(
           JSON.parse(data.toString()),
         );
@@ -159,8 +172,12 @@ export function runtimeLinks(
         stream.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
         return;
       }
+      const computerHash = computerHashOf(request);
+      if (computerHash !== null) {
+        store.runtimes.recognise(paired.id, computerHash);
+      }
       sockets.handleUpgrade(request, stream, head, (socket) => {
-        connect(socket, paired);
+        connect(socket, paired, request);
       });
     },
     drop,

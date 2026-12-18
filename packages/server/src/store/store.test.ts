@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { ana, openTempStore } from "../testing/tempStore";
+import { hashToken, newToken } from "./database";
 import { migrations } from "./migrations";
 import { openStore } from "./store";
 
@@ -77,6 +78,7 @@ test("no secret is stored in the clear", async () => {
     workspaceId: workspace.id,
     name: "MacBook",
     publicKey: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE",
+    computerHash: null,
   });
   assert.ok(typeof paired !== "string");
   secrets.push(paired.token);
@@ -123,4 +125,42 @@ test("a backup never replaces an existing file", async () => {
   await writeFile(existing, "keep me");
   await assert.rejects(store.backup(existing), { code: "EEXIST" });
   assert.equal(await readFile(existing, "utf8"), "keep me");
+});
+
+test("computers connected before they could prove who they are stay connected after the upgrade", async () => {
+  const { folder } = await openTempStore();
+  const path = join(folder, "older.db");
+  const older = new DatabaseSync(path);
+  for (const step of migrations.slice(0, 3)) {
+    if (typeof step === "string") older.exec(step);
+    else step(older);
+  }
+  const tokens = [newToken(), newToken()];
+  older.exec(`
+    INSERT INTO users VALUES ('ana', 'ana@example.com', 'Ana', 'hash', 1);
+    INSERT INTO workspaces (id, name, private_to, created_at)
+      VALUES ('w1', 'Private', 'ana', 1);
+    INSERT INTO members VALUES ('w1', 'ana', 'owner');
+    PRAGMA user_version = 3;
+  `);
+  for (const [index, token] of tokens.entries()) {
+    older
+      .prepare(
+        "INSERT INTO runtimes VALUES (?, ?, 'ana', 'w1', 'MacBook', 'key', 0, ?)",
+      )
+      .run(`r${String(index)}`, hashToken(token), index);
+  }
+  older.close();
+  const store = await openStore(path);
+  assert.deepEqual(
+    tokens.map((token) => store.runtimes.byToken(token)?.id),
+    ["r0", "r1"],
+  );
+  store.runtimes.recognise("r1", "computer");
+  store.runtimes.forget("r0");
+  assert.deepEqual(
+    store.runtimes.inWorkspace("w1").map(({ id }) => id),
+    ["r1"],
+  );
+  store.close();
 });

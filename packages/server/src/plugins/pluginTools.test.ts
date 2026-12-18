@@ -281,6 +281,7 @@ test("a paired computer's credentials are refused by every plugin route", async 
     workspaceId: s.workspaceId,
     name: "Ben's laptop",
     publicKey: fakeRuntimeKey,
+    computerHash: null,
   });
   assert.ok(typeof paired === "object");
   const turn = await s.startTurn(s.ben.tab);

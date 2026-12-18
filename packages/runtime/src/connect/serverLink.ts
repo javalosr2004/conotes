@@ -11,6 +11,7 @@ import { WebSocket } from "ws";
 export interface ServerLinkOptions {
   server: string;
   token: string;
+  computer: Record<string, string>;
   opened: () => void;
   dropped?: () => void;
   receive: (message: ServerToRuntimeMessage) => void;
@@ -45,7 +46,10 @@ export function linkToServer(options: ServerLinkOptions): ServerLink {
 
   const open = (): void => {
     const current = new WebSocket(url, {
-      headers: { Authorization: `Bearer ${options.token}` },
+      headers: {
+        Authorization: `Bearer ${options.token}`,
+        ...options.computer,
+      },
       maxPayload: maxMessageBytes,
     });
     socket = current;

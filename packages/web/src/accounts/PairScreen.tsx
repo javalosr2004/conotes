@@ -27,6 +27,15 @@ function sharedFirst(workspaces: Workspaces): Workspaces[number] | undefined {
   return workspaces.find((item) => !item.private) ?? workspaces[0];
 }
 
+function reconnecting(workspaces: Workspaces): string | null {
+  const known = workspaces.filter(({ reconnects }) => reconnects !== null);
+  if (known.length === 0) return null;
+  const list = new Intl.ListFormat("en");
+  const names = new Set(known.flatMap(({ reconnects }) => reconnects ?? []));
+  const places = known.map(({ name }) => name);
+  return `This reconnects ${list.format(names)} in ${list.format(places)}.`;
+}
+
 function WorkspaceChoice({
   workspaces,
   several,
@@ -190,6 +199,7 @@ export function PairScreen({
       </AccountCard>
     );
   }
+  const reconnects = moving === null ? reconnecting(workspaces) : null;
   return (
     <AccountCard
       title={
@@ -202,6 +212,7 @@ export function PairScreen({
       }
     >
       <p className="pair-code">{code}</p>
+      {reconnects !== null && <p className="pair-reconnects">{reconnects}</p>}
       <form className="account-form" onSubmit={onSubmit}>
         {moving === null ? (
           <>

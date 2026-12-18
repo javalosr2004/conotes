@@ -71,6 +71,11 @@
   text-align: center;
 }
 
+.pair-reconnects {
+  color: var(--ink);
+  font-size: 14px;
+}
+
 .pair-workspaces {
   display: grid;
   gap: 2px;

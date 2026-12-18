@@ -3,13 +3,7 @@ import type {
   JoinedServer,
   ServerSettingsRequest,
 } from "@conotes/protocol";
-import {
-  forgetConnection,
-  loadConnections,
-  pairSeveral,
-  saveConnection,
-  serverOrigin,
-} from "@conotes/runtime";
+import { loadConnections, pairSeveral, serverOrigin } from "@conotes/runtime";
 import type {
   CatalogAgent,
   ComputerSettings,
@@ -19,6 +13,7 @@ import type {
 import { ApiRefusal } from "@conotes/server";
 import { connect } from "../connect";
 import type { ConnectedRuntime } from "../connect";
+import { leaveServer, saveJoined } from "./leaveAndReturn";
 
 export interface JoinOptions {
   home: string;
@@ -139,6 +134,7 @@ export class JoinedServers {
       (connection) => serverOrigin(connection.server) === server,
     );
     const connections = await pairSeveral(
+      home,
       server,
       computer.current.name,
       here.map((connection) => connection.workspaceId),
@@ -180,7 +176,7 @@ export class JoinedServers {
         server in (await loadConnections(this.options.home))
           ? `${server}/w/${connection.workspaceId}`
           : server;
-      await saveConnection(this.options.home, connection, address);
+      await saveJoined(this.options.home, connection, address);
       addresses.push(address);
     }
     for (const address of addresses) await this.connect(address);
@@ -207,17 +203,7 @@ export class JoinedServers {
     if (joining?.state === "approving" || joining?.state === "connecting") {
       joining.stop.abort();
     }
-    await forgetConnection(this.options.home, server);
-    if (server in this.options.computer.current.servers) {
-      await this.options.computer.change((settings) => ({
-        ...settings,
-        servers: Object.fromEntries(
-          Object.entries(settings.servers).filter(
-            ([known]) => known !== server,
-          ),
-        ),
-      }));
-    }
+    await leaveServer(this.options.home, server);
   }
 
   async close(): Promise<void> {

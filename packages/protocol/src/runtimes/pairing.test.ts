@@ -47,7 +47,14 @@ testExamples("pairing preview", pairingPreviewSchema, {
       expiresAt: ids.at,
       moving: null,
       several: true,
-      workspaces: [{ id: ids.workspace, name: "Team notes", private: false }],
+      workspaces: [
+        {
+          id: ids.workspace,
+          name: "Team notes",
+          private: false,
+          reconnects: "MacBook",
+        },
+      ],
     },
   ],
   rejects: [

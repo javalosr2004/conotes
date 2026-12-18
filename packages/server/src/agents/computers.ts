@@ -21,7 +21,7 @@ export class Computers {
   }
 
   paired(runtime: PairedComputer, owner: Person): void {
-    this.agents.runtimes.paired(runtime, owner, this.workspaceName);
+    this.agents.paired(runtime, owner, this.workspaceName);
   }
 
   forget(runtimeId: string): Promise<void> {

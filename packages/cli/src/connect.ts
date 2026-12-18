@@ -7,15 +7,15 @@ import {
   PersonMirrors,
   PlacesStore,
   Runtime,
+  computerHeader,
   conotesHome,
-  forgetConnection,
   joinedAs,
   linkToServer,
   loadConnection,
   mirrorStateFolder,
   pair,
   recordMirrorFolder,
-  saveConnection,
+  resumeFolder,
   serverOrigin,
   withMirror,
 } from "@conotes/runtime";
@@ -25,6 +25,7 @@ import type {
   ServerLink,
   ToolBridge,
 } from "@conotes/runtime";
+import { leaveServer, saveJoined } from "./home/leaveAndReturn";
 
 export interface ConnectOptions {
   server: string;
@@ -152,14 +153,14 @@ async function pairAndSave(
   name: string,
 ): Promise<Connection> {
   const paired = await pair(
+    options.home,
     options.server,
     name,
     options.showPairing,
     options.pollMs,
     options.signal,
   );
-  await saveConnection(options.home, paired);
-  return paired;
+  return saveJoined(options.home, paired, serverOrigin(paired.server));
 }
 
 export async function connect(
@@ -189,6 +190,12 @@ export async function connect(
   });
   const stateRoot = mirrorStateFolder(options.home, connection.runtimeId);
   const mirrorFolder = await mirrorFolderOf(options, connection);
+  if (
+    mirrorFolder !== connection.folder ||
+    (await emptyOrMissing(mirrorFolder))
+  ) {
+    await resumeFolder(stateRoot, mirrorFolder);
+  }
   const address = await joinedAs(options.home, options.server);
   await recordMirrorFolder(options.home, address, mirrorFolder);
   const mirror = await Mirror.open({
@@ -223,11 +230,16 @@ export async function connect(
     },
     ...(options.catalog === undefined ? {} : { catalog: options.catalog }),
   });
+  const computerProof = await computerHeader(
+    options.home,
+    serverOrigin(connection.server),
+  );
   let online = false;
   const ended = new Promise<"revoked" | "closed">((resolve) => {
     link = linkToServer({
       server: connection.server,
       token: connection.token,
+      computer: computerProof,
       dropped: () => {
         online = false;
       },
@@ -244,7 +256,9 @@ export async function connect(
     });
   });
   void ended.then(async (reason) => {
-    if (reason === "revoked") await forgetConnection(options.home, address);
+    if (reason === "revoked") {
+      await leaveServer(options.home, address, connection.token);
+    }
   });
   return {
     connection,

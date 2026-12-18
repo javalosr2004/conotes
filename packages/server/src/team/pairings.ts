@@ -20,6 +20,7 @@ export interface MovingWorkspace {
 interface Asked {
   name: string;
   publicKey: string;
+  computerHash: string | null;
   moving?: MovingWorkspace | undefined;
   joining?: { has: string[] } | undefined;
 }

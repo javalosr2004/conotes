@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { json } from "node:stream/consumers";
 import { after, test } from "node:test";
+import { temporaryFolder } from "../testing/runtimeHarness";
 import { pairSeveral } from "./pairing";
 
 async function olderServer(workspaceId: string): Promise<string> {
@@ -53,8 +54,10 @@ async function olderServer(workspaceId: string): Promise<string> {
 test("a server that connects one workspace at a time still connects the first, and says why it cannot add another", async () => {
   const workspaceId = randomUUID();
   const origin = await olderServer(workspaceId);
+  const home = await temporaryFolder("conotes-pairing-home-");
   const join = (has: string[]) =>
     pairSeveral(
+      home,
       origin,
       "Laptop",
       has,
