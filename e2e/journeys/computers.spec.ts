@@ -163,7 +163,7 @@ teamTest(
         await team.reconnect(computer, async (link, code) => {
           await ana.goto(link);
           await expect(
-            ana.getByText(`This reconnects ${computerName} in Studio.`),
+            ana.getByText(`Choosing Studio reconnects ${computerName}`),
           ).toBeVisible();
           await expectAccessible(ana);
           await approvePairing(ana, link, code, "Studio");

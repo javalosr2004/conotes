@@ -33,7 +33,7 @@ function reconnecting(workspaces: Workspaces): string | null {
   const list = new Intl.ListFormat("en");
   const names = new Set(known.flatMap(({ reconnects }) => reconnects ?? []));
   const places = known.map(({ name }) => name);
-  return `This reconnects ${list.format(names)} in ${list.format(places)}.`;
+  return `Choosing ${list.format(places)} reconnects ${list.format(names)}, which you had there before.`;
 }
 
 function WorkspaceChoice({
