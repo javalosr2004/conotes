@@ -1,8 +1,9 @@
-import { lstat } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { quotedText } from "@conotes/core";
+import { pageBody, quotedText } from "@conotes/core";
+import { readCheckedFile } from "@conotes/disk";
 import type { TurnInput } from "@conotes/protocol";
 import type { ChatSession } from "./chatSessions";
+import { realOf, within } from "./pathRoots";
 import { workspacePath } from "./toolCalls";
 
 const fileName = "AGENTS.md";
@@ -21,21 +22,31 @@ function placesFor(folder: string, input: TurnInput): string[] {
   return places;
 }
 
+async function instructionsIn(folder: string, path: string): Promise<string> {
+  const root = await realOf(folder);
+  const real = await realOf(join(folder, path));
+  if (root === null || real === null || within(root, real) === null) return "";
+  const bytes = await readCheckedFile(real).catch(() => null);
+  return pageBody(bytes?.toString("utf8") ?? "", true).trim();
+}
+
 export async function agentsNote(
   chat: Pick<ChatSession, "toldAgentsFiles">,
   resumed: boolean,
   folder: string,
   input: TurnInput,
 ): Promise<string> {
-  if (!resumed) chat.toldAgentsFiles.clear();
-  const untold = placesFor(folder, input).filter(
-    (path) => !chat.toldAgentsFiles.has(path),
-  );
-  const found = await Promise.all(
-    untold.map((path) => lstat(join(folder, path)).catch(() => null)),
-  );
-  const paths = untold.filter((_, index) => found[index]?.isFile() === true);
-  if (paths.length === 0) return "";
-  for (const path of paths) chat.toldAgentsFiles.add(path);
-  return `Instructions for agents are in ${paths.map(quotedText).join(" and ")}. Read them first. Each covers everything in its folder, and the closest one to a page wins.\n\n`;
+  const told = chat.toldAgentsFiles;
+  if (!resumed) told.clear();
+  let note = "";
+  for (const path of placesFor(folder, input)) {
+    const text = await instructionsIn(folder, path);
+    if (text === (told.get(path) ?? "")) continue;
+    told.set(path, text);
+    note +=
+      text === ""
+        ? `${quotedText(path)} no longer holds instructions.\n\n`
+        : `Follow these instructions from ${quotedText(path)} for everything in its folder. Where two such files disagree, the one closest to the page wins.\n<instructions>\n${text}\n</instructions>\n\n`;
+  }
+  return note;
 }

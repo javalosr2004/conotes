@@ -7,7 +7,7 @@ export interface ChatSession {
   notes: string[];
   plugins: readonly PluginUses[];
   toldPlugins: string;
-  toldAgentsFiles: Set<string>;
+  toldAgentsFiles: Map<string, string>;
 }
 
 export class ChatSessions extends Map<string, ChatSession> {
@@ -21,7 +21,7 @@ export class ChatSessions extends Map<string, ChatSession> {
       notes: [],
       plugins: [],
       toldPlugins: "",
-      toldAgentsFiles: new Set(),
+      toldAgentsFiles: new Map(),
     };
     this.set(chatId, created);
     return created;
