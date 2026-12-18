@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { parseMarkdown } from "@conotes/core";
 import { schema } from "@conotes/core";
 import { TextSelection } from "prosemirror-state";
 import {
@@ -253,4 +254,13 @@ test("Home and End move to the line's edges on every platform", () => {
     "move forward lineboundary",
     "extend backward lineboundary",
   ]);
+});
+
+test("a typed Markdown link or picture becomes one, and typing goes on after it", () => {
+  const view = mountView(docOf(paragraph()), 1);
+  typeText(view, "See [the **big** garden](Garden.md) now ![beds](beds.svg)");
+  const { doc } = parseMarkdown(
+    "See [the **big** garden](Garden.md) now ![beds](beds.svg)",
+  );
+  assert.deepEqual(view.state.doc.toJSON(), doc.toJSON());
 });
