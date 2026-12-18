@@ -30,15 +30,13 @@ test("plugin new creates a valid starter and refuses to overwrite", async () => 
   }
 });
 
-test("packPluginFolder packs the links and images examples and rejects symlinks", async () => {
-  const links = await packPluginFolder(
-    join(repoRoot, "examples", "plugins", "links"),
-  );
-  assert.equal(links.manifest.id, "links");
-  const images = await packPluginFolder(
-    join(repoRoot, "examples", "plugins", "images"),
-  );
-  assert.equal(images.manifest.id, "images");
+test("packPluginFolder packs every example and rejects symlinks", async () => {
+  for (const name of ["links", "images", "checklist"]) {
+    const { manifest } = await packPluginFolder(
+      join(repoRoot, "examples", "plugins", name),
+    );
+    assert.equal(manifest.id, name);
+  }
 
   const folder = await mkdtemp(join(tmpdir(), "conotes-plugin-link-"));
   try {

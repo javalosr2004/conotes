@@ -15,7 +15,7 @@ CoNotes is a writing app where people and their coding agents edit the same Mark
 | `packages/runtime`  | a computer's side: agents over ACP, mirrors, places, jobs                  |
 | `packages/cli`      | the `conotes` command and the npm package; bundles everything              |
 | `e2e`               | Playwright journeys, fixtures in `e2e/fixtures`, `pnpm look`               |
-| `examples/plugins`  | the Links and Images plugins, built with only `app` (`web/src/app/api.ts`) |
+| `examples/plugins`  | the plugins that show the API, made with `app` only (`web/src/app/api.ts`) |
 | `bench`             | benchmarks: `pnpm bench`                                                   |
 | `site`              | conotes.dev, static HTML and CSS, no build                                 |
 | `scripts`           | the repo rule checks behind `pnpm check`                                   |

@@ -1,10 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
-
-const api = join(import.meta.dirname, "src", "app", "api.ts");
-const examples = join(import.meta.dirname, "..", "..", "examples", "plugins");
-
-const rules = `CoNotes plugins
+CoNotes plugins
 
 A plugin is a folder of plain files that runs in the browser tab of the person who installed it, in every workspace they open on this CoNotes. It can read and change everything that person can.
 
@@ -25,23 +19,9 @@ Rules
 - Use the theme's CSS variables: --paper, --shell, --ink, --soft, --muted, --line, --hover, --accent, --danger, --sans, --mono. People use dark and light themes and phones 390 px wide.
 - Set text with textContent, never innerHTML with text from a page.
 - Use real buttons, inputs and links with a name a screen reader can say.
+- A block's show(source, animate, replace) runs again whenever the text changes, also from other people and agents. Change the elements you have instead of making new ones, so the focus stays where it is. Return null when it drew, or one sentence that says what is wrong with the text.
+- replace(text) writes new text for the block or the match into the page. It returns false when that text has changed or gone since, and replace itself is null where the page cannot be edited and in chat replies, so turn your controls off then. Call it only when the person does something, never on your own from show or draw: every open tab would do it.
+- Buttons, inputs, labels, links and elements with tabindex work inside a drawing or a chip. A click anywhere else puts the cursor in the text.
+- app.inline matches the text of a paragraph, heading or table cell, never code or links. The file keeps the text and draw makes what people see instead. match[0] is the whole match, then its groups, with "" for a missing one. The text shows while the cursor is in it. Keep draw fast and what it returns on one line. A pattern that runs for over a second, or a draw that throws or takes long, turns that pattern off. Avoid nested repeats such as (a+)+.
 - Keep data in the page where it can be: people and agents read and edit it there. app.storage is for settings and for what does not belong in a page.
 - Nothing loads from other sites: no remote scripts, fonts, pictures or fetch.
-`;
-
-export function pluginGuide(example: string): string {
-  const folder = join(examples, example);
-  const files = readdirSync(folder)
-    .toSorted()
-    .map((name) => {
-      const text = readFileSync(join(folder, name), "utf8").trim();
-      return `=== ${name}\n${text}\n`;
-    });
-  return [
-    rules,
-    "The whole API, as TypeScript. Write JavaScript.\n",
-    readFileSync(api, "utf8"),
-    `A complete plugin, ${example}\n`,
-    ...files,
-  ].join("\n");
-}
