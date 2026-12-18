@@ -102,12 +102,13 @@
     input:where([type="checkbox"], [type="radio"]) {
       display: inline-grid;
       flex: none;
-      place-content: center;
+      grid: 100% / 100%;
+      place-items: center;
       width: 18px;
       height: 18px;
       margin: 0;
       border: 1px solid var(--edge);
-      border-radius: 6px;
+      border-radius: 33%;
       background: var(--paper);
       appearance: none;
       cursor: pointer;
@@ -125,8 +126,8 @@
     }
 
     input:where([type="checkbox"], [type="radio"])::before {
-      width: 10px;
-      height: 10px;
+      width: 62.5%;
+      height: 62.5%;
       content: "";
     }
 
@@ -153,7 +154,7 @@
     }
 
     input[type="checkbox"][role="switch"] {
-      place-content: center start;
+      place-items: center start;
       width: 34px;
       height: 20px;
       padding: 0 3px;

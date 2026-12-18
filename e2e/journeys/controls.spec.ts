@@ -30,6 +30,10 @@ async function expectNative(area: Locator | FrameLocator): Promise<void> {
   for (const name of ["Mulched", "Daily"]) {
     await area.getByLabel(name).check();
     await expect(area.getByLabel(name)).toHaveCSS("background-color", accent);
+    const mark = await area
+      .getByLabel(name)
+      .evaluate((box) => getComputedStyle(box, "::before").width);
+    expect(mark).toBe("10px");
   }
   await name.focus();
   await expect(name).toHaveCSS("border-color", ink);
