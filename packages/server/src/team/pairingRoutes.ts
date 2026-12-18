@@ -5,7 +5,7 @@ import {
   pairingStartRequestSchema,
   tokenRequestSchema,
 } from "@conotes/protocol";
-import type { PairingPreview, WorkspaceRef } from "@conotes/protocol";
+import type { PairingApproved, PairingPreview } from "@conotes/protocol";
 import { ApiRefusal, readJson } from "../http/apiMessages";
 import { addressOf, limited, signedInUser } from "./accountRoutes";
 import { refuseKnownWorkspace } from "./moves";
@@ -33,11 +33,7 @@ export async function answerPairing(
         throw new ApiRefusal("rate-limited", "Too many tries. Wait a minute");
       }
       const body = await readJson(request, pairingStartRequestSchema);
-      const started = pairings.start(
-        body.name,
-        body.publicKey,
-        body.moving ?? null,
-      );
+      const started = pairings.start(body);
       if (started === null) {
         throw new ApiRefusal(
           "rate-limited",
@@ -56,12 +52,15 @@ export async function answerPairing(
       const pending = await limited(team, "pairing", userId, () =>
         waitingFor(team, body.code),
       );
+      const { name: computer, moving, joining } = pending.asked;
       const preview: PairingPreview = {
-        name: pending.name,
+        name: computer,
         expiresAt: new Date(pending.expiresAt).toISOString(),
-        moving: pending.moving?.name ?? null,
+        moving: moving?.name ?? null,
+        several: joining !== undefined,
         workspaces: store.workspaces
           .of(userId)
+          .filter(({ id }) => joining?.has.includes(id) !== true)
           .map(({ id, name, private: own }) => ({ id, name, private: own })),
       };
       return preview;
@@ -72,52 +71,50 @@ export async function answerPairing(
       const pending = await limited(team, "pairing", userId, () =>
         waitingFor(team, body.code),
       );
-      if (pending.moving !== null) {
-        refuseKnownWorkspace(store, pending.moving.id);
-        if (pending.approved !== null) {
-          throw new ApiRefusal("expired", stillWaiting);
-        }
-        const token = team.moves.start({
-          userId,
-          workspace: pending.moving,
-          computer: { name: pending.name, publicKey: pending.publicKey },
-        });
-        pairings.approve(pending, { state: "moving", token });
-        const moving: WorkspaceRef = { workspaceId: pending.moving.id };
-        return moving;
+      if (pending.approved !== null) {
+        throw new ApiRefusal("expired", stillWaiting);
       }
-      if (body.workspaceId === null) {
+      const { moving, joining, ...computer } = pending.asked;
+      if (moving !== undefined) {
+        refuseKnownWorkspace(store, moving.id);
+        const token = team.moves.start({ userId, workspace: moving, computer });
+        pairings.approve(pending, { state: "moving", token });
+        return { workspaceIds: [moving.id] } satisfies PairingApproved;
+      }
+      const workspaceIds = [...new Set(body.workspaceIds)];
+      const [only, ...others] = workspaceIds;
+      if (only === undefined || (joining === undefined && others.length > 0)) {
         throw new ApiRefusal("bad-request", "Choose a workspace");
       }
-      const workspace = store.workspaces.get(body.workspaceId);
-      const paired = store.runtimes.pair({
+      const owner = store.accounts.user(userId);
+      const paired = store.runtimes.pairAll(workspaceIds, {
         ownerId: userId,
-        workspaceId: body.workspaceId,
-        name: pending.name,
-        publicKey: pending.publicKey,
+        ...computer,
       });
-      if (paired === "not-member" || workspace === null) {
+      if (paired === "not-member" || owner === null) {
         throw new ApiRefusal(
           "forbidden",
           "Pair computers with your own workspaces",
         );
       }
-      const owner = store.accounts.user(userId);
-      pairings.approve(pending, {
-        state: "approved",
-        runtimeId: paired.runtime.id,
-        token: paired.token,
-        workspaceId: workspace.id,
-        workspaceName: workspace.name,
-        owner: owner?.name ?? "You",
-      });
-      const host = await team.open(workspace.id);
-      host.computers.paired(paired.runtime, {
-        userId,
-        name: owner?.name ?? "You",
-      });
-      const answer: WorkspaceRef = { workspaceId: workspace.id };
-      return answer;
+      const computers = paired.map(({ runtime, token }) => ({
+        runtimeId: runtime.id,
+        token,
+        workspaceId: runtime.workspaceId,
+        workspaceName: store.workspaces.get(runtime.workspaceId)?.name ?? "",
+        owner: owner.name,
+      }));
+      const [first] = computers;
+      if (joining !== undefined) {
+        pairings.approve(pending, { state: "joined", computers });
+      } else if (first !== undefined) {
+        pairings.approve(pending, { state: "approved", ...first });
+      }
+      for (const { runtime } of paired) {
+        const host = await team.open(runtime.workspaceId);
+        host.computers.paired(runtime, { userId, name: owner.name });
+      }
+      return { workspaceIds } satisfies PairingApproved;
     }
     default:
       return null;

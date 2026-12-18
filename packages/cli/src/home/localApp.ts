@@ -101,7 +101,7 @@ export async function startLocalApp(
       await adoptFolder(state, folder, uploaded).catch((error: unknown) => {
         console.error(`Could not record what ${folder} holds`, error);
       });
-      await servers.joinPaired(connection);
+      await servers.joinPaired([connection]);
     },
   });
   const openFolder = async (folder: string): Promise<LocalWorkspace> => {

@@ -20,6 +20,9 @@ export const pairingStartRequestSchema = z.strictObject({
   moving: z
     .strictObject({ id: workspaceIdSchema, name: workspaceNameSchema })
     .optional(),
+  joining: z
+    .strictObject({ has: z.array(workspaceIdSchema).max(1000) })
+    .optional(),
 });
 
 export const pairingStartedSchema = z.strictObject({
@@ -32,6 +35,7 @@ export const pairingPreviewSchema = z.strictObject({
   name: runtimeNameSchema,
   expiresAt: timestampSchema,
   moving: z.string().min(1).nullable(),
+  several: z.boolean(),
   workspaces: z.array(
     z.strictObject({
       id: workspaceIdSchema,
@@ -47,7 +51,11 @@ export const pairingCodeRequestSchema = z.strictObject({
 
 export const pairingApproveRequestSchema = z.strictObject({
   code: pairingCodeSchema,
-  workspaceId: workspaceIdSchema.nullable(),
+  workspaceIds: z.array(workspaceIdSchema).max(1000),
+});
+
+export const pairingApprovedSchema = z.strictObject({
+  workspaceIds: z.array(workspaceIdSchema),
 });
 
 const pairedWith = {
@@ -66,6 +74,10 @@ export const pairingStateSchema = z.discriminatedUnion("state", [
     token: secretTokenSchema,
   }),
   z.strictObject({ state: z.literal("approved"), ...pairedWith }),
+  z.strictObject({
+    state: z.literal("joined"),
+    computers: z.array(z.strictObject(pairedWith)).min(1),
+  }),
 ]);
 
 export const movedWorkspaceSchema = z.strictObject(pairedWith);
@@ -75,5 +87,6 @@ export type PairingStarted = z.infer<typeof pairingStartedSchema>;
 export type PairingPreview = z.infer<typeof pairingPreviewSchema>;
 export type PairingCodeRequest = z.infer<typeof pairingCodeRequestSchema>;
 export type PairingApproveRequest = z.infer<typeof pairingApproveRequestSchema>;
+export type PairingApproved = z.infer<typeof pairingApprovedSchema>;
 export type PairingState = z.infer<typeof pairingStateSchema>;
 export type MovedWorkspace = z.infer<typeof movedWorkspaceSchema>;

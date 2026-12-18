@@ -66,7 +66,7 @@ test("a pairing code is approved once and hands its token over once", async () =
     ),
   );
   const approved = await approve(team, team.ownerCookie, started);
-  assert.deepEqual(approved.body, { workspaceId: team.workspaceId });
+  assert.deepEqual(approved.body, { workspaceIds: [team.workspaceId] });
   const again = await approve(team, team.ownerCookie, started);
   assert.equal(again.status, 410);
   const state = await team.call("/api/pairing/state", {
@@ -121,7 +121,7 @@ test("only a signed-in member of the workspace can approve a computer", async ()
   const bea = await member(team, "editor", "Bea");
   const elsewhere = await team.call(
     "/api/pairing/approve",
-    { code: started.code, workspaceId: String(other.body.workspaceId) },
+    { code: started.code, workspaceIds: [String(other.body.workspaceId)] },
     bea.cookie,
   );
   assert.equal(elsewhere.status, 403);

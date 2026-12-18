@@ -17,8 +17,12 @@ const joinedAddressSchema = z.url({ protocol: /^https?$/ }).refine((url) => {
   if (!URL.canParse(url)) return false;
   const { origin } = new URL(url);
   const [, workspaceId] = url.split(`${origin}/w/`);
-  return url === origin || workspaceIdSchema.safeParse(workspaceId).success;
-}, "a joined workspace is a server's origin, or that and /w/ and its id");
+  return (
+    url === origin ||
+    url === `${origin}/pair` ||
+    workspaceIdSchema.safeParse(workspaceId).success
+  );
+}, "a joined workspace is a server's origin, or that and /w/ and its id, or /pair while it waits");
 
 export const homeWorkspaceSchema = z.strictObject({
   id: workspaceIdSchema,

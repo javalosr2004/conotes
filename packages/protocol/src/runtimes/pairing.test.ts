@@ -16,6 +16,11 @@ testExamples("pairing start request", pairingStartRequestSchema, {
       publicKey: secrets.publicKey,
       moving: { id: ids.workspace, name: "Garden" },
     },
+    {
+      name: "MacBook",
+      publicKey: secrets.publicKey,
+      joining: { has: [ids.workspace] },
+    },
   ],
   rejects: [
     { name: "MacBook" },
@@ -41,6 +46,7 @@ testExamples("pairing preview", pairingPreviewSchema, {
       name: "MacBook",
       expiresAt: ids.at,
       moving: null,
+      several: true,
       workspaces: [{ id: ids.workspace, name: "Team notes", private: false }],
     },
   ],
@@ -60,12 +66,12 @@ testExamples("pairing code request", pairingCodeRequestSchema, {
 
 testExamples("pairing approve request", pairingApproveRequestSchema, {
   accepts: [
-    { code: "WDJB-MJHT", workspaceId: ids.workspace },
-    { code: "WDJB-MJHT", workspaceId: null },
+    { code: "WDJB-MJHT", workspaceIds: [ids.workspace] },
+    { code: "WDJB-MJHT", workspaceIds: [] },
   ],
   rejects: [
     { code: "WDJB-MJHT" },
-    { code: "WDJB-MJHT", workspaceId: "Team notes" },
+    { code: "WDJB-MJHT", workspaceIds: ["Team notes"] },
   ],
 });
 
@@ -82,10 +88,23 @@ testExamples("pairing state", pairingStateSchema, {
       workspaceName: "Team notes",
       owner: "Ana",
     },
+    {
+      state: "joined",
+      computers: [
+        {
+          runtimeId: "6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          token: secrets.otherToken,
+          workspaceId: ids.workspace,
+          workspaceName: "Team notes",
+          owner: "Ana",
+        },
+      ],
+    },
   ],
   rejects: [
     { state: "approved", runtimeId: "mac", workspaceId: ids.workspace },
     { state: "denied" },
+    { state: "joined", computers: [] },
     { state: "waiting", token: secrets.token },
   ],
 });

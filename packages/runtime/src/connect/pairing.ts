@@ -11,6 +11,7 @@ import type {
   PairingState,
 } from "@conotes/protocol";
 import { newKeyPair, serverOrigin } from "./connections";
+import type { KeyPair } from "./connections";
 
 interface Schema<T> {
   parse: (value: unknown) => T;
@@ -90,6 +91,24 @@ export async function askApproval(
   }
 }
 
+type Paired = Extract<PairingState, { state: "joined" }>["computers"][number];
+
+function connectionOf(
+  server: string,
+  paired: Paired,
+  keys: KeyPair,
+): Connection {
+  return {
+    server,
+    runtimeId: paired.runtimeId,
+    token: paired.token,
+    workspaceId: paired.workspaceId,
+    workspaceName: paired.workspaceName,
+    owner: paired.owner,
+    ...keys,
+  };
+}
+
 export async function pair(
   server: string,
   name: string,
@@ -109,13 +128,39 @@ export async function pair(
   if (approved.state !== "approved") {
     throw new Error("The server answered for another request");
   }
-  return {
-    server: origin,
-    runtimeId: approved.runtimeId,
-    token: approved.token,
-    workspaceId: approved.workspaceId,
-    workspaceName: approved.workspaceName,
-    owner: approved.owner,
-    ...keys,
-  };
+  return connectionOf(origin, approved, keys);
+}
+
+export async function pairSeveral(
+  origin: string,
+  name: string,
+  has: string[],
+  show: (prompt: PairingPrompt) => void,
+  pollMs: number | undefined,
+  signal: AbortSignal,
+): Promise<Connection[]> {
+  const keys = newKeyPair();
+  const request = { name, publicKey: keys.publicKey, joining: { has } };
+  const approved = await askApproval(
+    origin,
+    request,
+    show,
+    pollMs,
+    signal,
+  ).catch(async (error: unknown) => {
+    const older =
+      error instanceof PairingRefused && error.code === "bad-request";
+    if (!older) throw error;
+    if (has.length > 0) {
+      throw new Error(
+        "That server runs an older CoNotes, which connects one workspace. Update it, then try again",
+      );
+    }
+    return pair(origin, name, show, pollMs, signal);
+  });
+  if (!("state" in approved)) return [approved];
+  if (approved.state !== "joined") {
+    throw new Error("The server answered for another request");
+  }
+  return approved.computers.map((paired) => connectionOf(origin, paired, keys));
 }

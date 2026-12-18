@@ -59,9 +59,13 @@ export async function approveFromHome(
   await expect(
     owner.getByRole("heading", { name: /^Connect .+\?$/ }),
   ).toBeVisible();
-  await owner
-    .getByLabel("Workspace to copy there")
-    .selectOption({ label: workspace });
+  const offered = owner.getByRole("group", {
+    name: "Workspaces to copy there",
+  });
+  for (const choice of await offered.getByRole("checkbox").all()) {
+    await choice.uncheck();
+  }
+  await offered.getByRole("checkbox", { name: workspace, exact: true }).check();
   await owner.getByRole("button", { name: /^Connect / }).click();
   await expect(
     owner.getByRole("heading", { name: "Computer connected" }),

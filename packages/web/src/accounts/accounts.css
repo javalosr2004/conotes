@@ -79,6 +79,40 @@
     no-repeat right 10px center / 16px;
 }
 
+.pair-workspaces {
+  display: grid;
+  gap: 2px;
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: none;
+}
+
+.pair-workspaces > legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.pair-workspace {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.pair-workspace > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pair-workspace input {
+  flex: none;
+  accent-color: var(--ink);
+}
+
 .pair-terms {
   display: grid;
   gap: 6px;

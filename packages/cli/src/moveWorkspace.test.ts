@@ -86,7 +86,7 @@ function approveMove(
 ): ReturnType<typeof approve> {
   return team.call(
     "/api/pairing/approve",
-    { code, workspaceId: null },
+    { code, workspaceIds: [] },
     team.ownerCookie,
   );
 }

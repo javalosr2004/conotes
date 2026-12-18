@@ -65,7 +65,7 @@ test("a workspace already named ../Documents mirrors inside ~/CoNotes and upload
     showPairing: (prompt) => {
       void team.call(
         "/api/pairing/approve",
-        { code: prompt.code, workspaceId: escaping.id },
+        { code: prompt.code, workspaceIds: [escaping.id] },
         team.ownerCookie,
       );
     },

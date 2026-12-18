@@ -1,24 +1,73 @@
 import { useState } from "react";
 import type { ReactElement } from "react";
-import { pairingPreviewSchema, workspaceRefSchema } from "@conotes/protocol";
-import type { Session } from "@conotes/protocol";
+import { pairingApprovedSchema, pairingPreviewSchema } from "@conotes/protocol";
+import type { PairingPreview, Session } from "@conotes/protocol";
 import { askServer } from "./accountApi";
-import { AccountCard, FormError, textOf } from "./AccountCard";
+import { AccountCard, FormError } from "./AccountCard";
 import { SignInForm } from "./SignInForm";
 import { useFormSubmit } from "./useFormSubmit";
 import { usePreview } from "./usePreview";
+
+type Workspaces = PairingPreview["workspaces"];
 
 type Outcome =
   | { kind: "asking" }
   | { kind: "declined" }
   | { kind: "moving"; workspaceName: string }
-  | { kind: "connected"; workspaceId: string; workspaceName: string };
+  | { kind: "connected"; workspaces: Workspaces };
 
 function timeOf(iso: string): string {
   return new Date(iso).toLocaleTimeString([], {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+function sharedFirst(workspaces: Workspaces): Workspaces[number] | undefined {
+  return workspaces.find((item) => !item.private) ?? workspaces[0];
+}
+
+function WorkspaceChoice({
+  workspaces,
+  several,
+}: {
+  workspaces: Workspaces;
+  several: boolean;
+}): ReactElement {
+  if (several) {
+    return (
+      <fieldset className="pair-workspaces">
+        <legend className="field-label">Workspaces to copy there</legend>
+        {workspaces.map((workspace) => (
+          <label key={workspace.id} className="pair-workspace">
+            <input
+              type="checkbox"
+              name="workspace"
+              value={workspace.id}
+              defaultChecked
+            />
+            <span>{workspace.name}</span>
+          </label>
+        ))}
+      </fieldset>
+    );
+  }
+  return (
+    <label className="field">
+      <span className="field-label">Workspace to copy there</span>
+      <select
+        className="field-input pair-select"
+        name="workspace"
+        defaultValue={sharedFirst(workspaces)?.id}
+      >
+        {workspaces.map((workspace) => (
+          <option key={workspace.id} value={workspace.id}>
+            {workspace.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 }
 
 export function PairScreen({
@@ -40,22 +89,25 @@ export function PairScreen({
   );
   const { busy, error, onSubmit } = useFormSubmit(async (form) => {
     const moving = preview?.ok === true ? preview.value.moving : null;
-    const workspaceId = moving === null ? textOf(form, "workspace") : null;
+    const workspaceIds = form.getAll("workspace").map(String);
+    if (moving === null && workspaceIds.length === 0) {
+      return "Choose at least one workspace";
+    }
     const answer = await askServer(
       "/api/pairing/approve",
-      { code, workspaceId },
-      workspaceRefSchema,
+      { code, workspaceIds },
+      pairingApprovedSchema,
     );
     if (!answer.ok) return answer.error.message;
-    if (workspaceId === null) {
-      setOutcome({ kind: "moving", workspaceName: moving ?? "" });
+    if (moving !== null) {
+      setOutcome({ kind: "moving", workspaceName: moving });
       return null;
     }
-    const workspaceName =
-      (preview?.ok === true
-        ? preview.value.workspaces.find((item) => item.id === workspaceId)?.name
-        : undefined) ?? "the workspace";
-    setOutcome({ kind: "connected", workspaceId, workspaceName });
+    const offered = preview?.ok === true ? preview.value.workspaces : [];
+    setOutcome({
+      kind: "connected",
+      workspaces: offered.filter((item) => workspaceIds.includes(item.id)),
+    });
     return null;
   });
   if (!signedIn) {
@@ -89,20 +141,27 @@ export function PairScreen({
     );
   }
   if (outcome.kind === "connected") {
+    const first = sharedFirst(outcome.workspaces);
+    const copied =
+      outcome.workspaces.length === 1
+        ? `${first?.name ?? "the workspace"} into a folder there`
+        : `${String(outcome.workspaces.length)} workspaces into folders there`;
     return (
       <AccountCard
         title="Computer connected"
-        lead={`It is copying ${outcome.workspaceName} into a folder there. Its agents now show in the agent picker.`}
+        lead={`It is copying ${copied}. Its agents now show in the agent picker.`}
       >
-        <button
-          type="button"
-          className="button primary pair-open"
-          onClick={() => {
-            onOpen(outcome.workspaceId);
-          }}
-        >
-          Open {outcome.workspaceName}
-        </button>
+        {first !== undefined && (
+          <button
+            type="button"
+            className="button primary pair-open"
+            onClick={() => {
+              onOpen(first.id);
+            }}
+          >
+            Open {first.name}
+          </button>
+        )}
       </AccountCard>
     );
   }
@@ -120,7 +179,17 @@ export function PairScreen({
       </AccountCard>
     );
   }
-  const { name, expiresAt, moving, workspaces } = preview.value;
+  const { name, expiresAt, moving, several, workspaces } = preview.value;
+  if (moving === null && several && workspaces.length === 0) {
+    return (
+      <AccountCard
+        title="Nothing left to connect"
+        lead={`${name} already has every workspace you can open here. You can close this tab.`}
+      >
+        {null}
+      </AccountCard>
+    );
+  }
   return (
     <AccountCard
       title={
@@ -136,23 +205,7 @@ export function PairScreen({
       <form className="account-form" onSubmit={onSubmit}>
         {moving === null ? (
           <>
-            <label className="field">
-              <span className="field-label">Workspace to copy there</span>
-              <select
-                className="field-input pair-select"
-                name="workspace"
-                defaultValue={
-                  (workspaces.find((item) => !item.private) ?? workspaces[0])
-                    ?.id
-                }
-              >
-                {workspaces.map((workspace) => (
-                  <option key={workspace.id} value={workspace.id}>
-                    {workspace.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <WorkspaceChoice workspaces={workspaces} several={several} />
             <ul className="pair-terms">
               <li>Its agents act as you, with your role on each page.</li>
               <li>It gets the pages you can open, and nothing else.</li>

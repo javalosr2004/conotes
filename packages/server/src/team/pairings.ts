@@ -7,19 +7,27 @@ export const maxPendingPairings = 1000;
 
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-type Approved = Extract<PairingState, { state: "approved" | "moving" }>;
+type Approved = Extract<
+  PairingState,
+  { state: "approved" | "moving" | "joined" }
+>;
 
 export interface MovingWorkspace {
   id: string;
   name: string;
 }
 
+interface Asked {
+  name: string;
+  publicKey: string;
+  moving?: MovingWorkspace | undefined;
+  joining?: { has: string[] } | undefined;
+}
+
 export interface Pending {
   pairingId: string;
   code: string;
-  name: string;
-  publicKey: string;
-  moving: MovingWorkspace | null;
+  asked: Asked;
   expiresAt: number;
   approved: Approved | null;
 }
@@ -34,11 +42,7 @@ export class Pairings {
 
   constructor(private readonly now: () => number) {}
 
-  start(
-    name: string,
-    publicKey: string,
-    moving: MovingWorkspace | null = null,
-  ): PairingStarted | null {
+  start(asked: Asked): PairingStarted | null {
     this.forgetExpired();
     if (this.byId.size >= maxPendingPairings) return null;
     let code = newCode();
@@ -46,9 +50,7 @@ export class Pairings {
     const pending: Pending = {
       pairingId: newToken(),
       code,
-      name,
-      publicKey,
-      moving,
+      asked,
       expiresAt: this.now() + pairingLifetime,
       approved: null,
     };

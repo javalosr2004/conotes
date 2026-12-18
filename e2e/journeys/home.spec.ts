@@ -216,6 +216,7 @@ teamTest(
     const ana = await people.open(1440, 900);
     await teamTest.step("the owner has a teamspace", async () => {
       await setUpOwner(ana, team.setupLink);
+      await newTeamspace(ana, "Garden");
       await newTeamspace(ana, "Studio");
       await newPage(ana, "Roadmap", "Ship the editor.");
     });
@@ -300,6 +301,41 @@ teamTest(
           chatPanel(ana).getByText("Here is a streamed reply."),
         ).toBeVisible();
       });
+
+      await teamTest.step(
+        "another of the server's workspaces connects beside the first",
+        async () => {
+          await row(local, "Studio")
+            .getByRole("button", { name: /^More for / })
+            .click();
+          await local
+            .getByRole("menuitem", { name: "Connect more workspaces" })
+            .click();
+          await expect.poll(() => home.opened.length).toBe(2);
+          const link = home.opened[1] ?? "";
+          await ana.goto(link);
+          const offered = ana.getByRole("group", {
+            name: "Workspaces to copy there",
+          });
+          const garden = offered.getByRole("checkbox", { name: "Garden" });
+          await expect(garden).toBeChecked();
+          await expect(
+            offered.getByRole("checkbox", { name: "Studio" }),
+          ).toHaveCount(0);
+          await expectAccessible(ana);
+          await approveFromHome(ana, link, "Garden");
+          await expect(row(local, "Garden")).toContainText("Connected");
+          await expect(row(local, "Studio")).toContainText("Connected");
+          await row(local, "Garden")
+            .getByRole("button", { name: /^More for / })
+            .click();
+          await local
+            .getByRole("menuitem", { name: "Leave this workspace" })
+            .click();
+          await expect(row(local, "Garden")).toHaveCount(0);
+          await expect(row(local, "Studio")).toContainText("Connected");
+        },
+      );
 
       await teamTest.step("leaving the server forgets it", async () => {
         await row(local, "Studio")

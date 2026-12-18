@@ -29,6 +29,8 @@ export interface Look {
   team: () => Promise<Team>;
 }
 
+const wide = { width: 1440, height: 900 };
+
 export type HomeLook = (look: Look) => Promise<Page>;
 
 async function firstRun({ page, home }: Look): Promise<Page> {
@@ -73,6 +75,20 @@ async function joining(look: Look): Promise<{ page: Page; link: string }> {
   return { page, link };
 }
 
+async function joinApproval(look: Look): Promise<Page> {
+  const team = await look.team();
+  const { width, height } = look.page.viewportSize() ?? wide;
+  const owner = await openContextPage(look.browser, { width, height });
+  await setUpOwner(owner, team.setupLink);
+  for (const name of ["Studio", "Garden", "Research"]) {
+    await newTeamspace(owner, name);
+  }
+  const { link } = await joining(look);
+  await owner.goto(link);
+  await owner.getByRole("checkbox", { name: "Studio" }).waitFor();
+  return owner;
+}
+
 async function joined(look: Look): Promise<Page> {
   const team = await look.team();
   const owner = await openContextPage(look.browser, {
@@ -87,8 +103,6 @@ async function joined(look: Look): Promise<Page> {
   await owner.context().close();
   return page;
 }
-
-const wide = { width: 1440, height: 900 };
 
 async function moving(look: Look): Promise<{ page: Page; owner: Page }> {
   const team = await look.team();
@@ -167,6 +181,13 @@ export const homeLooks: Record<string, HomeLook> = {
     await page.getByText("Connected").waitFor();
     await page.getByText(/^Garden moved to/).waitFor();
     return page;
+  },
+  "home-join-approve": joinApproval,
+  "home-join-connected": async (look) => {
+    const owner = await joinApproval(look);
+    await owner.getByRole("button", { name: /^Connect / }).click();
+    await owner.getByRole("heading", { name: "Computer connected" }).waitFor();
+    return owner;
   },
   "home-moved-beside": async (look) => {
     const page = await joined(look);

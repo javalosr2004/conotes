@@ -208,7 +208,7 @@ export async function approve(
 ): Promise<Reply> {
   return team.call(
     "/api/pairing/approve",
-    { code: prompt.code, workspaceId: team.workspaceId },
+    { code: prompt.code, workspaceIds: [team.workspaceId] },
     cookie,
   );
 }

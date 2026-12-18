@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { hashToken, newToken, numberOf, textOf, type Row } from "./database";
+import {
+  hashToken,
+  inTransaction,
+  newToken,
+  numberOf,
+  textOf,
+  type Row,
+} from "./database";
 
 export interface PairedRuntime {
   id: string;
@@ -58,6 +65,24 @@ export class PairedRuntimes {
         this.now(),
       );
     return { runtime, token };
+  }
+
+  pairAll(
+    workspaceIds: readonly string[],
+    computer: { ownerId: string; name: string; publicKey: string },
+  ): { runtime: PairedRuntime; token: string }[] | "not-member" {
+    return inTransaction(this.db, () => {
+      const paired: { runtime: PairedRuntime; token: string }[] = [];
+      for (const workspaceId of workspaceIds) {
+        const one = this.pair({ workspaceId, ...computer });
+        if (one === "not-member") {
+          for (const { runtime } of paired) this.forget(runtime.id);
+          return one;
+        }
+        paired.push(one);
+      }
+      return paired;
+    });
   }
 
   byToken(token: string): PairedRuntime | null {

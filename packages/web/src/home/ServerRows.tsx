@@ -122,6 +122,16 @@ export function ServerRow({
             },
           },
           {
+            id: "more",
+            label: "Connect more workspaces",
+            icon: "plus",
+            onSelect: () => {
+              void askHome("/api/home/servers", { server: server.server }).then(
+                onChanged,
+              );
+            },
+          },
+          {
             id: "leave",
             label: alone ? "Leave this server" : "Leave this workspace",
             icon: "signOut",
@@ -192,7 +202,8 @@ export function JoinServer({
       </label>
       <ul className="home-join-terms" aria-label="What joining means">
         <li>
-          The workspace is copied to a folder in ~/CoNotes and kept in sync.
+          The workspaces you pick are copied to folders in ~/CoNotes and kept in
+          sync.
         </li>
         <li>Your agents run here, with your sign-ins.</li>
         <li>

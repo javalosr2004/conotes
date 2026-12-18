@@ -48,6 +48,7 @@ export {
 export {
   askApproval,
   pair,
+  pairSeveral,
   PairingRefused,
   type PairingPrompt,
 } from "./connect/pairing";

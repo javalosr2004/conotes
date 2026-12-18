@@ -169,6 +169,7 @@ export {
   type UpdateRequest,
 } from "./updates/serverUpdate";
 export {
+  pairingApprovedSchema,
   pairingApproveRequestSchema,
   pairingCodeRequestSchema,
   pairingCodeSchema,
@@ -178,6 +179,7 @@ export {
   movedWorkspaceSchema,
   pairingStateSchema,
   publicKeySchema,
+  type PairingApproved,
   type PairingApproveRequest,
   type PairingCodeRequest,
   type PairingPreview,

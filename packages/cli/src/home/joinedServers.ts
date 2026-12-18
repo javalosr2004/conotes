@@ -6,6 +6,7 @@ import type {
 import {
   forgetConnection,
   loadConnections,
+  pairSeveral,
   saveConnection,
   serverOrigin,
 } from "@conotes/runtime";
@@ -58,7 +59,7 @@ export class JoinedServers {
     for (const server of Object.keys(
       await loadConnections(this.options.home),
     )) {
-      void this.connect(server, false);
+      void this.connect(server);
     }
   }
 
@@ -95,27 +96,87 @@ export class JoinedServers {
   }
 
   async join(address: string): Promise<void> {
-    const server = new URL(address).origin;
-    const known = this.servers.get(server);
+    const server = serverOrigin(address);
+    const asking = `${server}/pair`;
+    const known = this.servers.get(asking);
     if (known !== undefined && known.state !== "failed") {
-      throw new ApiRefusal("conflict", "You already joined that server");
+      throw new ApiRefusal("conflict", "You are already joining that server");
     }
-    await this.connect(server, true);
+    const saved = await loadConnections(this.options.home);
+    const broken = [...this.servers].filter(
+      ([joined, { state }]) =>
+        state === "failed" &&
+        joined in saved &&
+        serverOrigin(joined) === server,
+    );
+    if (broken.length > 0) {
+      await Promise.all(broken.map(([joined]) => this.connect(joined)));
+      return;
+    }
+    const stop = new AbortController();
+    this.servers.set(asking, { state: "connecting", stop });
+    await new Promise<void>((asked) => {
+      this.ask(server, asking, stop, asked)
+        .catch((error: unknown) => {
+          if (stop.signal.aborted) return;
+          const message = messageOf(error);
+          this.servers.set(asking, { state: "failed", message });
+        })
+        .finally(asked);
+    });
   }
 
-  joinPaired(connection: Connection): Promise<void> {
-    const joined = this.joining.then(() => this.joinNext(connection));
+  joinPaired(connections: readonly Connection[]): Promise<void> {
+    const joined = this.joining.then(() => this.joinNext(connections));
     this.joining = joined.catch(() => undefined);
     return joined;
   }
 
-  private async joinNext(connection: Connection): Promise<void> {
-    const server = serverOrigin(connection.server);
-    const address = this.servers.has(server)
-      ? `${server}/w/${connection.workspaceId}`
-      : server;
-    await saveConnection(this.options.home, connection, address);
-    await this.connect(address, false);
+  private async ask(
+    server: string,
+    asking: string,
+    stop: AbortController,
+    asked: () => void,
+  ): Promise<void> {
+    const { home, computer, openBrowser, pollMs } = this.options;
+    const here = Object.values(await loadConnections(home)).filter(
+      (connection) => serverOrigin(connection.server) === server,
+    );
+    const connections = await pairSeveral(
+      server,
+      computer.current.name,
+      here.map((connection) => connection.workspaceId),
+      (prompt) => {
+        if (stop.signal.aborted) return;
+        this.servers.set(asking, { state: "approving", stop, prompt });
+        asked();
+        openBrowser(prompt.link);
+      },
+      pollMs,
+      stop.signal,
+    );
+    if (stop.signal.aborted) return;
+    this.servers.delete(asking);
+    for (const [joined, { state }] of this.servers) {
+      if (state === "failed" && serverOrigin(joined) === server) {
+        this.servers.delete(joined);
+      }
+    }
+    await this.joinPaired(connections);
+  }
+
+  private async joinNext(connections: readonly Connection[]): Promise<void> {
+    const addresses: string[] = [];
+    for (const connection of connections) {
+      const server = serverOrigin(connection.server);
+      const address =
+        server in (await loadConnections(this.options.home))
+          ? `${server}/w/${connection.workspaceId}`
+          : server;
+      await saveConnection(this.options.home, connection, address);
+      addresses.push(address);
+    }
+    for (const address of addresses) await this.connect(address);
   }
 
   async configure(request: ServerSettingsRequest): Promise<void> {
@@ -129,7 +190,10 @@ export class JoinedServers {
   }
 
   async leave(address: string): Promise<void> {
-    const server = this.servers.has(address) ? address : serverOrigin(address);
+    const origin = serverOrigin(address);
+    const server =
+      [address, origin].find((known) => this.servers.has(known)) ??
+      `${origin}/pair`;
     const joining = this.servers.get(server);
     this.servers.delete(server);
     if (joining?.state === "joined") await joining.computer.close();
@@ -158,58 +222,40 @@ export class JoinedServers {
     }
   }
 
-  private connect(server: string, show: boolean): Promise<void> {
+  private async connect(address: string): Promise<void> {
     const stop = new AbortController();
-    this.servers.set(server, { state: "connecting", stop });
-    let announce = (): void => undefined;
-    const announced = new Promise<void>((resolve) => {
-      announce = resolve;
-    });
-    connect({
-      server,
-      home: this.options.home,
-      mirrorRoot: this.options.mirrorRoot,
-      toolBridge: this.options.toolBridge,
-      places: this.options.places,
-      signal: stop.signal,
-      ...(this.localApp === undefined ? {} : { localApp: this.localApp }),
-      ...(this.options.catalog === undefined
-        ? {}
-        : { catalog: this.options.catalog }),
-      ...(this.options.pollMs === undefined
-        ? {}
-        : { pollMs: this.options.pollMs }),
-      showPairing: (prompt) => {
-        if (stop.signal.aborted) return;
-        this.servers.set(server, { state: "approving", stop, prompt });
-        announce();
-        if (show) this.options.openBrowser(prompt.link);
-      },
-    }).then(
-      async (computer) => {
-        announce();
-        if (stop.signal.aborted) {
-          await computer.close();
-          return;
-        }
-        this.servers.set(server, { state: "joined", computer });
-        if ((await computer.ended) === "revoked") {
-          await computer.close();
-          this.servers.set(server, {
-            state: "failed",
-            message: "This computer was removed from that server",
-          });
-        }
-      },
-      (error: unknown) => {
-        announce();
-        if (stop.signal.aborted) return;
-        this.servers.set(server, {
+    this.servers.set(address, { state: "connecting", stop });
+    const { home, mirrorRoot, toolBridge, places, catalog, pollMs } =
+      this.options;
+    try {
+      const computer = await connect({
+        server: address,
+        home,
+        mirrorRoot,
+        toolBridge,
+        places,
+        signal: stop.signal,
+        ...(this.localApp === undefined ? {} : { localApp: this.localApp }),
+        ...(catalog === undefined ? {} : { catalog }),
+        ...(pollMs === undefined ? {} : { pollMs }),
+        showPairing: () => undefined,
+      });
+      if (stop.signal.aborted) {
+        await computer.close();
+        return;
+      }
+      this.servers.set(address, { state: "joined", computer });
+      void computer.ended.then(async (reason) => {
+        if (reason !== "revoked") return;
+        await computer.close();
+        this.servers.set(address, {
           state: "failed",
-          message: messageOf(error),
+          message: `This computer was removed from ${computer.connection.workspaceName}`,
         });
-      },
-    );
-    return announced;
+      });
+    } catch (error) {
+      if (stop.signal.aborted) return;
+      this.servers.set(address, { state: "failed", message: messageOf(error) });
+    }
   }
 }

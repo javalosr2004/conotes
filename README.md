@@ -101,6 +101,10 @@ echo $CODE
 
 Open `https://<the domain it printed>/setup#<code>`.
 
+### Join with your computer
+
+Run `npx conotes`, choose **Join a team server** and paste the server's address. The page that opens lists every workspace you can open there, all ticked; each one you keep is copied to its own folder and stays in sync. Choose **Connect more workspaces** in a connected workspace's menu to add others later.
+
 ### Move a workspace to your server
 
 Start on your own computer and move later. Run `npx conotes`, choose **Move to a server…** in a workspace's menu, paste the server's address and approve it on the page that opens. Pages, files, comments, history, chats and jobs are copied into a teamspace only you can open, until you invite people. Hidden and ignored files stay behind, webhook links change, and the folder stays in sync with the server from then on. What the folder kept for itself, such as old chats and jobs, is set aside in `.conotes-before-move`.

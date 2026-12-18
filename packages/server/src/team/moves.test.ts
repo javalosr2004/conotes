@@ -31,7 +31,7 @@ async function startMove(
   assert.equal(preview.body.moving, moving.name);
   const approved = await team.call(
     "/api/pairing/approve",
-    { code, workspaceId: null },
+    { code, workspaceIds: [] },
     cookie,
   );
   assert.equal(approved.status, 200);
@@ -224,7 +224,7 @@ test("a workspace moves to a server once, and a taken name gets a number", async
   });
   const refused = await team.call(
     "/api/pairing/approve",
-    { code: again.body.code, workspaceId: null },
+    { code: again.body.code, workspaceIds: [] },
     cookie,
   );
   assert.equal(refused.status, 409);
