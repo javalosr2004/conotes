@@ -13,6 +13,7 @@ export function accessList(team: Team, workspaceId: string): ServerMessage {
     v: 1,
     type: "access.changed",
     members: store.workspaces.members(workspaceId),
+    others: store.workspaces.nonMembers(workspaceId),
     invitations: store.sharing
       .invitations(workspaceId)
       .map(({ id, email, role, expiresAt }) => ({
@@ -65,6 +66,25 @@ export async function answerAccessRequest(
     case "access.list":
       listener.send(accessList(team, workspaceId));
       return;
+    case "member.add": {
+      const added = store.workspaces.addMember(
+        workspaceId,
+        message.userId,
+        message.role,
+      );
+      if (added === "no-user") {
+        throw new RequestError("not-found", "No such person on this server");
+      }
+      if (added === "private-workspace") {
+        throw new RequestError(
+          "forbidden",
+          "Add people to a teamspace, not a private workspace",
+        );
+      }
+      await host.accessChanged(message.userId);
+      tellPerson(team, message.userId);
+      break;
+    }
     case "member.setRole":
       memberChanged(
         store.workspaces.setRole(workspaceId, message.userId, message.role),

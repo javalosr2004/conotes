@@ -14,8 +14,20 @@ const pageGrantSchema = z.strictObject({
   role: pageRoleSchema,
 });
 
+const personSchema = z.strictObject({
+  userId: userIdSchema,
+  name: personNameSchema,
+  email: emailSchema,
+});
+
 export const accessClientMessageSchemas = [
   z.strictObject({ ...versionField, type: z.literal("access.list") }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("member.add"),
+    userId: userIdSchema,
+    role: roleSchema,
+  }),
   z.strictObject({
     ...versionField,
     type: z.literal("member.setRole"),
@@ -62,14 +74,8 @@ export const accessServerMessageSchemas = [
   z.strictObject({
     ...versionField,
     type: z.literal("access.changed"),
-    members: z.array(
-      z.strictObject({
-        userId: userIdSchema,
-        name: personNameSchema,
-        email: emailSchema,
-        role: roleSchema,
-      }),
-    ),
+    members: z.array(personSchema.extend({ role: roleSchema })),
+    others: z.array(personSchema),
     invitations: z.array(
       z.strictObject({
         id: z.uuid(),

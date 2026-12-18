@@ -153,6 +153,44 @@ export class Workspaces {
       }));
   }
 
+  nonMembers(workspaceId: string): Omit<MemberRecord, "role">[] {
+    return this.db
+      .prepare(
+        `SELECT u.id, u.name, u.email FROM users u
+         JOIN workspaces w ON w.id = ? AND w.private_to IS NULL
+         WHERE NOT EXISTS (
+           SELECT 1 FROM members m WHERE m.workspace_id = w.id AND m.user_id = u.id
+         ) ORDER BY u.name, u.email`,
+      )
+      .all(workspaceId)
+      .map((row) => ({
+        userId: textOf(row, "id"),
+        name: textOf(row, "name"),
+        email: textOf(row, "email"),
+      }));
+  }
+
+  addMember(
+    workspaceId: string,
+    userId: string,
+    role: Role,
+  ): "done" | "no-user" | "private-workspace" {
+    return inTransaction(this.db, () => {
+      if (this.get(workspaceId)?.private !== false) return "private-workspace";
+      const user = this.db
+        .prepare("SELECT 1 FROM users WHERE id = ?")
+        .get(userId);
+      if (user === undefined) return "no-user";
+      this.db
+        .prepare(
+          `INSERT INTO members (workspace_id, user_id, role) VALUES (?, ?, ?)
+           ON CONFLICT (workspace_id, user_id) DO NOTHING`,
+        )
+        .run(workspaceId, userId, role);
+      return "done";
+    });
+  }
+
   setRole(workspaceId: string, userId: string, role: Role): MemberChange {
     return this.changeMember(workspaceId, userId, role, () => {
       this.db

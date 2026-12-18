@@ -72,6 +72,7 @@ export function requirementsOf(message: ClientMessage): Requirement[] {
         ? [{ on: "page", pageId: message.target.pageId, role: "viewer" }]
         : [];
     case "access.list":
+    case "member.add":
     case "member.setRole":
     case "member.remove":
     case "invitation.create":

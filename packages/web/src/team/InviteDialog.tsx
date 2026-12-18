@@ -5,6 +5,7 @@ import { Icon } from "../ui/icons";
 import { Modal } from "../ui/Modal";
 import { openDialog } from "../workspace/actions";
 import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";
+import { AddPeople } from "./AddPeople";
 import { InviteSection } from "./InviteSection";
 import { useAccessList } from "./useAccessList";
 
@@ -32,7 +33,10 @@ export function InviteDialog(): ReactElement {
         {list === null ? (
           <p className="modal-empty">Loading who has access…</p>
         ) : (
-          <InviteSection workspaceName={name} list={list} created={created} />
+          <>
+            <AddPeople workspaceName={name} list={list} />
+            <InviteSection workspaceName={name} list={list} created={created} />
+          </>
         )}
       </div>
     </Modal>

@@ -4,6 +4,7 @@ const agent = { v: 1, runtimeId: "mac", agent: "claude-code" };
 
 export const teamClientMessages = [
   { v: 1, type: "access.list" },
+  { v: 1, type: "member.add", userId: "cy", role: "editor" },
   { v: 1, type: "member.setRole", userId: "ben", role: "commenter" },
   { v: 1, type: "member.remove", userId: "ben" },
   {
@@ -43,6 +44,7 @@ export const teamServerMessages = [
       { userId: "ana", name: "Ana", email: "ana@example.com", role: "owner" },
       { userId: "ben", name: "Ben", email: "ben@example.com", role: "viewer" },
     ],
+    others: [{ userId: "cy", name: "Cy", email: "cy@example.com" }],
     invitations: [
       { id: ids.invitation, email: null, role: "editor", expiresAt: ids.at },
     ],
@@ -60,6 +62,7 @@ export const teamServerMessages = [
     v: 1,
     type: "access.changed",
     members: [],
+    others: [],
     invitations: [],
     links: [],
     grants: [],

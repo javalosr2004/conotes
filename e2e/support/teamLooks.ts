@@ -14,6 +14,7 @@ import {
   pairComputer,
   setUpOwner,
   showSidebar,
+  switcher,
 } from "./teamSteps";
 
 export async function openContextPage(
@@ -111,6 +112,28 @@ export const teamLooks: Record<string, TeamLook> = {
     await openSwitcher(owner);
     await owner.getByRole("menuitem", { name: "Invite people…" }).click();
     await createInvitation(owner.getByRole("dialog"));
+    return owner;
+  },
+  "team-add-people": async (owner, team, browser) => {
+    await ownerWithPage(owner, team);
+    const invite = async (): Promise<Locator> => {
+      await openSwitcher(owner);
+      await owner.getByRole("menuitem", { name: "Invite people…" }).click();
+      return owner.getByRole("dialog");
+    };
+    const link = await createInvitation(await invite());
+    await owner.keyboard.press("Escape");
+    const ben = await openContextPage(browser, { width: 1024, height: 768 });
+    await ben.goto(link);
+    await fillAccount(ben, {
+      name: "Ben",
+      email: "ben@example.com",
+      password: "a long password",
+    });
+    await ben.getByRole("button", { name: "Create account and join" }).click();
+    await switcher(ben).waitFor();
+    await newTeamspace(owner, "Garden");
+    await (await invite()).getByLabel("Person to add").waitFor();
     return owner;
   },
   "team-pair": async (owner, team) => {

@@ -7,6 +7,7 @@ import { Modal } from "../ui/Modal";
 import { openDialog } from "../workspace/actions";
 import { ancestorsOf, entryById } from "../workspace/pageTree";
 import { useTree, useWorkspace } from "../workspace/WorkspaceContext";
+import { AddPeople } from "./AddPeople";
 import { InviteSection } from "./InviteSection";
 import { ShareLinks } from "./ShareLinks";
 import { SharePeople } from "./SharePeople";
@@ -57,6 +58,7 @@ export function ShareDialog({ pageId }: { pageId: string }): ReactElement {
                   ancestors={ancestors}
                   list={list}
                 />
+                <AddPeople workspaceName={tree.name} list={list} />
                 <InviteSection
                   workspaceName={tree.name}
                   list={list}

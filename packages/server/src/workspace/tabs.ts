@@ -15,6 +15,7 @@ export type AccessRequest = Extract<
   {
     type:
       | "access.list"
+      | "member.add"
       | "member.setRole"
       | "member.remove"
       | "invitation.create"

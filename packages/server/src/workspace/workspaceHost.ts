@@ -348,6 +348,7 @@ export class WorkspaceHost {
         await answerHistory(this.history, this.pages, listener, message);
         return;
       case "access.list":
+      case "member.add":
       case "member.setRole":
       case "member.remove":
       case "invitation.create":

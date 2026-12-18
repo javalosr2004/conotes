@@ -282,3 +282,71 @@ test("the nearest page rule up the tree wins", async () => {
     { pageId: plan, role: "editor" },
   ]);
 });
+
+test("an owner adds someone on the server to a teamspace, and nobody else can", async () => {
+  const { team, cookie, workspaceId, ana } = await workspaceWithOwner();
+  const { cookie: benCookie } = await member(team, ana, "viewer", ben);
+  const created = await team.call("/api/workspaces", { name: "Other" }, cookie);
+  const other = String(created.body.workspaceId);
+  const anaThere = await joinedTab(team, cookie, other, "ana-there");
+  anaThere.send({ v: 1, type: "access.list" });
+  const before = await anaThere.next("access.changed");
+  assert.deepEqual(
+    before.others.map(({ name, email }) => ({ name, email })),
+    [ben],
+  );
+  const userId = before.others[0]?.userId ?? "";
+  const listed = await openTab(team.url, benCookie);
+  await listed.next("workspaces.listed");
+  anaThere.send({ v: 1, type: "member.add", userId, role: "editor" });
+  const after = await anaThere.next("access.changed");
+  assert.deepEqual(after.others, []);
+  assert.equal(
+    after.members.find((item) => item.userId === userId)?.role,
+    "editor",
+  );
+  const now = await listed.next("workspaces.listed");
+  assert.equal(
+    now.workspaces.some((item) => item.id === other),
+    true,
+  );
+
+  const benTab = await joinedTab(team, benCookie, workspaceId, "ben");
+  assert.equal(
+    await refusal(benTab, { v: 1, type: "member.add", userId, role: "owner" }),
+    "forbidden",
+  );
+  assert.equal(
+    await refusal(anaThere, {
+      v: 1,
+      type: "member.add",
+      userId: randomUUID(),
+      role: "editor",
+    }),
+    "not-found",
+  );
+  const own = team.server.store.workspaces
+    .all()
+    .find(
+      (item) =>
+        item.private &&
+        team.server.store.workspaces.role(item.id, userId) === null,
+    );
+  const anaPrivate = await joinedTab(
+    team,
+    cookie,
+    own?.id ?? "",
+    "ana-private",
+  );
+  anaPrivate.send({ v: 1, type: "access.list" });
+  assert.deepEqual((await anaPrivate.next("access.changed")).others, []);
+  assert.equal(
+    await refusal(anaPrivate, {
+      v: 1,
+      type: "member.add",
+      userId,
+      role: "viewer",
+    }),
+    "forbidden",
+  );
+});
