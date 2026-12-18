@@ -62,6 +62,7 @@ async function holder(path: string): Promise<number | null> {
   if (started === null) return pid;
   const recorded = rest.join(" ").trim();
   if (recorded !== "") return recorded === started ? pid : null;
+  if (started.startsWith("boot+")) return pid;
   const lockedAt = (await stat(path)).mtimeMs;
   return Date.parse(started) > lockedAt ? null : pid;
 }
