@@ -117,6 +117,7 @@ async function removePlugin(
   const file = pluginFile(context.folder, action.id);
   await removeCheckedFile(file);
   await rm(join(context.folder, action.id), { recursive: true, force: true });
+  context.plugins.removed(context.user, action.id);
   if (action.erase) {
     if (context.store !== undefined) {
       context.store.preferences.erasePlugin(context.user, action.id);

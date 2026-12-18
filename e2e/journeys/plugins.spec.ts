@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { startPluginDev } from "conotes";
 import { editor, openApp, treeItem } from "../support/app";
 import {
@@ -9,8 +9,8 @@ import {
   fillAccount,
   newPage,
   newTeamspace,
+  openPluginsDialog,
   openShare,
-  openSwitcher,
   pairComputer,
   setUpOwner,
 } from "../support/teamSteps";
@@ -20,14 +20,6 @@ import { expectAccessible, test } from "../support/test";
 const repoRoot = join(import.meta.dirname, "..", "..");
 const linksPlugin = join(repoRoot, "examples", "plugins", "links");
 const imagesPlugin = join(repoRoot, "examples", "plugins", "images");
-
-async function openPluginsDialog(page: Page): Promise<Locator> {
-  await openSwitcher(page);
-  await page.getByRole("menuitem", { name: "Plugins…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Plugins" });
-  await expect(dialog).toBeVisible();
-  return dialog;
-}
 
 async function installFolder(page: Page, folder: string): Promise<void> {
   const dialog = await openPluginsDialog(page);

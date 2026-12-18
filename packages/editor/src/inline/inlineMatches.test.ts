@@ -212,6 +212,30 @@ test("a throwing, slow or unmatchable pattern turns itself off and leaves the te
   stuck.editor.destroy();
 });
 
+test("many quick chips take turns and do not turn their plugin off, though they need over half a second", async () => {
+  const lines = Array.from({ length: 700 }, () => "x due:2026-10-01");
+  let longest = 0;
+  let burst = 0;
+  const { editor, place, failures } = page(lines.join("\n\n"), {
+    matcher: {
+      draw(_match, _replace, doc) {
+        if (burst === 0) setTimeout(() => (burst = 0), 0);
+        burst += 1;
+        longest = Math.max(longest, burst);
+        const until = performance.now() + 1;
+        while (performance.now() < until);
+        return doc.createElement("i");
+      },
+    },
+  });
+  await eventually(() =>
+    place.querySelectorAll(".inline-match i").length === 700 ? true : null,
+  );
+  assert.deepEqual(failures, []);
+  assert.ok(longest <= 101, String(longest));
+  editor.destroy();
+});
+
 test("a page draws at most 1000 chips and removing the pattern removes them", async () => {
   const lines = Array.from({ length: 1100 }, () => "x due:2026-10-01");
   const { editor, chips, remove } = page(lines.join("\n\n"));

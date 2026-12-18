@@ -183,9 +183,9 @@ export class Turns {
     for (const turn of [...this.running.values()]) {
       if (turn.chatId !== chatId) continue;
       this.running.delete(turn.turnId);
+      this.settle(turn);
       this.changes.finish(turn.turnId);
       this.longEdits.abortFor(turn);
-      if (turn.stopTimer !== null) clearTimeout(turn.stopTimer);
       this.context.runtimes.send(turn.runtimeId, {
         v: 1,
         type: "turn.cancel",
@@ -208,7 +208,7 @@ export class Turns {
   async end(turn: RunningTurn, ending: Ending): Promise<void> {
     if (this.running.get(turn.turnId) !== turn) return;
     this.running.delete(turn.turnId);
-    if (turn.stopTimer !== null) clearTimeout(turn.stopTimer);
+    this.settle(turn);
     await this.longEdits.closeFor(turn);
     const record = this.changes.finish(turn.turnId);
     if (record !== null) {
@@ -239,6 +239,16 @@ export class Turns {
     await this.release(turn);
   }
 
+  close(): void {
+    for (const turn of this.running.values()) this.settle(turn);
+  }
+
+  private settle(turn: RunningTurn): void {
+    turn.over = true;
+    this.context.plugins?.turnEnded(turn.turnId);
+    if (turn.stopTimer !== null) clearTimeout(turn.stopTimer);
+  }
+
   private async pluginsOf(userId: string): Promise<PluginUses[]> {
     try {
       return (await this.context.plugins?.usesOf(userId)) ?? [];
@@ -249,8 +259,6 @@ export class Turns {
   }
 
   private async release(turn: RunningTurn): Promise<void> {
-    turn.over = true;
-    this.context.plugins?.turnEnded(turn.turnId);
     for (const message of this.context.presence.remove(
       caretPeer(turn).clientId,
     )) {

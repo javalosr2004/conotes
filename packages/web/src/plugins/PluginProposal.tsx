@@ -91,6 +91,14 @@ function Outcome({ part }: { part: PluginPart }): ReactElement {
   );
   switch (part.status) {
     case "installed":
+      if (row?.enabled === false) {
+        return (
+          <p className="prompt-answer">
+            {part.replaces === null ? "Installed" : "Updated"}. The plugin is
+            turned off in Plugins, so it is not running.
+          </p>
+        );
+      }
       return row?.error === undefined ? (
         <p className="prompt-answer">Installed.</p>
       ) : (

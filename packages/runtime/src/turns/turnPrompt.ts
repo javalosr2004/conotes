@@ -1,3 +1,4 @@
+import { quotedText } from "@conotes/core";
 import type { PluginUses, TurnInput } from "@conotes/protocol";
 import type { ChatSession } from "./chatSessions";
 
@@ -31,11 +32,11 @@ function usesOf({ name, blocks, inline }: PluginUses): string[] {
       use.example === undefined
         ? ""
         : ` Example: ${JSON.stringify(use.example)}`;
-    return `- ${what} (${quoted(name)}): ${quoted(use.description)}${example}\n`;
+    return `- ${what} (${quotedText(name)}): ${quotedText(use.description)}${example}\n`;
   };
   return [
     ...blocks.map((use) => line(`A fenced ${use.language} block`, use)),
-    ...inline.map((use) => line(`Inline ${quoted(use.name)}`, use)),
+    ...inline.map((use) => line(`Inline ${quotedText(use.name)}`, use)),
   ];
 }
 
@@ -65,10 +66,6 @@ export function pluginsNote(
     : text;
 }
 
-function quoted(text: string): string {
-  return `"${text.replace(/\s+/g, " ").trim()}"`;
-}
-
 export function promptText(input: TurnInput): string {
   switch (input.kind) {
     case "message": {
@@ -77,7 +74,7 @@ export function promptText(input: TurnInput): string {
       const selected =
         input.selection === null
           ? ""
-          : `They selected ${quoted(input.selection.quote)}. `;
+          : `They selected ${quotedText(input.selection.quote)}. `;
       const context = where + selected;
       return context === "" ? input.text : `${context}\n\n${input.text}`;
     }
@@ -85,7 +82,7 @@ export function promptText(input: TurnInput): string {
       const thread = input.comments
         .map((comment) => `${comment.name}: ${comment.body}`)
         .join("\n");
-      return `A comment thread on ${input.page.path} at ${quoted(input.anchor.quote)} (thread ${input.threadId}):\n${thread}\n\nAnswer in the thread with the comment tool, and change the page if they ask for it.`;
+      return `A comment thread on ${input.page.path} at ${quotedText(input.anchor.quote)} (thread ${input.threadId}):\n${thread}\n\nAnswer in the thread with the comment tool, and change the page if they ask for it.`;
     }
     case "job": {
       const how = input.scheduled ? " on its schedule" : "";

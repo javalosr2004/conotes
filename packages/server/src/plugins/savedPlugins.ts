@@ -18,16 +18,19 @@ export interface PluginPlace {
 
 const writes = new Map<string, Promise<void>>();
 
-export async function inTurn(
+export async function inTurn<T>(
   file: string,
-  run: () => Promise<void>,
-): Promise<void> {
+  run: () => Promise<T>,
+): Promise<T> {
   const turn = (writes.get(file) ?? Promise.resolve()).then(run);
-  const settled = turn.catch(() => undefined);
+  const settled = turn.then(
+    () => undefined,
+    () => undefined,
+  );
   writes.set(file, settled);
   await settled;
   if (writes.get(file) === settled) writes.delete(file);
-  await turn;
+  return turn;
 }
 
 export function pluginFile(folder: string, id: string): string {

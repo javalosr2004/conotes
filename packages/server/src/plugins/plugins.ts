@@ -20,7 +20,7 @@ export type PluginBundle = SavedPlugin["bundle"];
 
 const startWaitMs = 15_000;
 
-export type StartReport = { error: string | null } | "unheard";
+export type StartReport = { error: string | null } | "unheard" | "off";
 
 export type ProposalAnswer =
   | { kind: "installed"; started: Promise<StartReport> }
@@ -95,16 +95,20 @@ export class Plugins {
   async install(
     user: string,
     bundle: PluginBundle,
-    check: (current: SavedPlugin | null) => void = () => undefined,
-  ): Promise<string> {
+    staysOn: (current: SavedPlugin | null) => boolean = () => true,
+  ): Promise<{ revision: string; enabled: boolean }> {
     const place = await this.placeOf(user);
     const { id } = bundle.manifest;
     const revision = randomBytes(32).toString("hex");
-    await inTurn(pluginFile(place.folder, id), async () => {
-      check(await loadPlugin(place.folder, id));
-      await savePlugin(place, id, { bundle, revision, enabled: true });
+    return inTurn(pluginFile(place.folder, id), async () => {
+      const enabled = staysOn(await loadPlugin(place.folder, id));
+      await savePlugin(place, id, { bundle, revision, enabled });
+      return { revision, enabled };
     });
-    return revision;
+  }
+
+  removed(user: string, id: string): void {
+    this.errors.delete(`${user}/${id}`);
   }
 
   propose(proposed: Omit<Proposal, "settle">): {
@@ -158,15 +162,23 @@ export class Plugins {
     }
     try {
       const { bundle, replaces } = proposal;
-      const revision = await this.install(user, bundle, (current) => {
-        if (current?.revision !== replaces?.revision) {
-          throw new ApiRefusal(
-            "conflict",
-            "The installed plugin changed after this was proposed. Ask the agent to propose it again.",
-          );
-        }
-      });
-      proposal.settle({ kind: "installed", started: this.startOf(revision) });
+      const { revision, enabled } = await this.install(
+        user,
+        bundle,
+        (current) => {
+          if (current?.revision !== replaces?.revision) {
+            throw new ApiRefusal(
+              "conflict",
+              "The installed plugin changed after this was proposed. Ask the agent to propose it again.",
+            );
+          }
+          return current?.enabled ?? true;
+        },
+      );
+      const started = enabled
+        ? this.startOf(revision)
+        : Promise.resolve("off" as const);
+      proposal.settle({ kind: "installed", started });
     } catch (error) {
       proposal.settle({
         kind: "failed",

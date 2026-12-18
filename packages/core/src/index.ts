@@ -35,6 +35,7 @@ export {
 export { askedIn, chatStatus, isAsking } from "./chat/chatStatus";
 export { chatTitleFrom } from "./chat/chatTitle";
 export { chatLiveTail } from "./chat/chatLiveTail";
+export { quotedText } from "./chat/quotedText";
 export type {
   ChatState,
   EditPart,

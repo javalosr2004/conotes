@@ -4,6 +4,7 @@ import type { FileLinks } from "../nodes/nodeViews";
 import { isForControl, openLinksIn } from "../renderers/controls";
 import { replaceText } from "../renderers/replaceText";
 import type { Replace } from "../renderers/replaceText";
+import type { DrawInTurn } from "./drawInTurn";
 import type { Matcher } from "./matchers";
 
 const chipClass = "inline-match";
@@ -21,6 +22,7 @@ export function drawChip(
   matcher: Matcher,
   match: readonly string[],
   links: Pick<FileLinks, "openLink">,
+  drawInTurn: DrawInTurn,
 ): HTMLElement {
   const doc = view.dom.ownerDocument;
   const chip = doc.createElement("span");
@@ -39,7 +41,17 @@ export function drawChip(
     return true;
   };
 
-  chip.append(matcher.draw(match, view.editable ? replace : null, doc) ?? text);
+  chip.append(text);
+  drawInTurn(chip, () => {
+    const drawn = matcher.draw(match, view.editable ? replace : null, doc);
+    if (drawn !== null) chip.replaceChildren(drawn);
+    const pos = getPos();
+    if (pos === undefined || refocus.get(view) !== pos) return;
+    refocus.delete(view);
+    queueMicrotask(() => {
+      chip.querySelector<HTMLElement>("a, button, input, [tabindex]")?.focus();
+    });
+  });
   openLinksIn(chip, links);
   chip.addEventListener("mousedown", (event) => {
     const pos = getPos();
@@ -53,11 +65,5 @@ export function drawChip(
     );
     view.focus();
   });
-  if (refocus.get(view) === getPos()) {
-    refocus.delete(view);
-    queueMicrotask(() => {
-      chip.querySelector<HTMLElement>("a, button, input, [tabindex]")?.focus();
-    });
-  }
   return chip;
 }

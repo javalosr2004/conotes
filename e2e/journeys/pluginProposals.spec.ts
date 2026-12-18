@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { editor, openApp, treeItem } from "../support/app";
 import { launchPage } from "../support/pluginScenarios";
+import { openPluginsDialog } from "../support/teamSteps";
 import { expect, expectAccessible, test } from "../support/test";
 
 test.use({ fixture: "agents" });
@@ -165,6 +166,26 @@ test("an agent makes a plugin, the person installs it in the chat, and its block
     await page.keyboard.press("Escape");
     await expect(block.getByText("1 left")).toBeVisible();
     await expectAccessible(page);
+  });
+
+  const turn = async (name: "On" | "Off"): Promise<void> => {
+    const dialog = await openPluginsDialog(page);
+    await dialog.getByRole("switch", { name: "Checklist" }).click();
+    await expect(dialog.getByText(name, { exact: true })).toBeVisible();
+    await dialog.getByRole("button", { name: "Done" }).click();
+  };
+  await step("an update leaves a plugin that is off turned off", async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await turn("Off");
+    await expect(block).toHaveCount(0);
+    await ask(page, "Say left instead of done");
+    const update = card(page, /update for the plugin Checklist/);
+    await update.getByRole("button", { name: "Update", exact: true }).click();
+    await expect(update.getByText(/turned off in Plugins/)).toBeVisible();
+    await expect(block).toHaveCount(0);
+    await turn("On");
+    await expect(block.getByText("1 left")).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 800 });
   });
 
   await step("an update that cannot start says why", async () => {

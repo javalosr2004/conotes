@@ -1,3 +1,4 @@
+import { quotedText } from "@conotes/core";
 import { handleTool, pluginFilesSchema, serverTools } from "@conotes/protocol";
 import type { ServerToolHandler, ServerToolName } from "@conotes/protocol";
 import { now } from "../chats/chatBook";
@@ -45,14 +46,16 @@ async function listText(plugins: Plugins, userId: string): Promise<string> {
   return list
     .map(({ manifest, enabled, error }) =>
       [
-        `${manifest.id}: ${manifest.name} ${manifest.version}, ${enabled ? "on" : "off"}. ${manifest.description ?? ""}`.trim(),
+        `${manifest.id}: ${quotedText(manifest.name)}, version ${quotedText(manifest.version)}, ${enabled ? "on" : "off"}.${manifest.description === undefined ? "" : ` ${quotedText(manifest.description)}`}`,
         ...(manifest.blocks ?? []).map(
-          (use) => `  Fenced ${use.language} block: ${use.description}`,
+          (use) =>
+            `  Fenced ${use.language} block: ${quotedText(use.description)}`,
         ),
         ...(manifest.inline ?? []).map(
-          (use) => `  Inline ${use.name}: ${use.description}`,
+          (use) =>
+            `  Inline ${quotedText(use.name)}: ${quotedText(use.description)}`,
         ),
-        ...(error === null ? [] : [`  Last error: ${error}`]),
+        ...(error === null ? [] : [`  Last error: ${quotedText(error)}`]),
       ].join("\n"),
     )
     .join("\n")
@@ -111,12 +114,15 @@ function bundleFrom(
 }
 
 function startText(name: string, report: StartReport): string {
+  if (report === "off") {
+    return `The person accepted the update of ${name}, but they have turned the plugin off, so the new version is saved and not running. Only they can turn it on.`;
+  }
   if (report === "unheard") {
     return `The person installed ${name}, but no open tab said whether it started. list_plugins shows an error if one reports it later.`;
   }
   return report.error === null
     ? `The person installed ${name} and it is running.`
-    : `The person installed ${name}, but it failed to start: ${report.error}\nFix it and propose an update.`;
+    : `The person installed ${name}, but it failed to start: ${quotedText(report.error)}\nFix it and propose an update.`;
 }
 
 async function propose(
@@ -135,14 +141,12 @@ async function propose(
       "Nobody is here to approve a plugin: a job, a webhook or another agent started this turn. Say what you would propose, and propose it when the person writes to you in a chat.",
     );
   }
-  if (plugins.waiting(turnId)) {
-    refuse("The person has not answered the last plugin you proposed yet.");
-  }
   const { update } = input;
   const before =
     update === undefined ? null : await installed(plugins, turn, update);
   const bundle = bundleFrom(input.files, before);
-  const { id, name } = bundle.manifest;
+  const { id } = bundle.manifest;
+  const name = quotedText(bundle.manifest.name);
   if (update !== undefined && update !== id) {
     refuse(
       `The manifest's id is ${id}, but the plugin to update is ${update}. Keep the id the same.`,
@@ -154,6 +158,9 @@ async function propose(
     );
   }
   if (turn.over) refuse("The turn ended.");
+  if (plugins.waiting(turnId)) {
+    refuse("The person has not answered the last plugin you proposed yet.");
+  }
   const { proposalId, answer } = plugins.propose({
     turnId,
     user: userId,

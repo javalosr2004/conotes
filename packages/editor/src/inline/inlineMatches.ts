@@ -5,6 +5,7 @@ import { Decoration, DecorationSet } from "prosemirror-view";
 import type { EditorView } from "prosemirror-view";
 import type { FileLinks } from "../nodes/nodeViews";
 import { drawChip, isForChipControl } from "./chip";
+import { createDrawInTurn } from "./drawInTurn";
 import { outsideText } from "./findMatches";
 import type { InlineMatchers, Matcher } from "./matchers";
 
@@ -94,6 +95,7 @@ export function inlineMatchesPlugin(
   matchers: InlineMatchers,
   links: Pick<FileLinks, "openLink">,
 ): Plugin<DecorationSet> {
+  const drawInTurn = createDrawInTurn();
   let mounted: EditorView | null = null;
 
   function chip(
@@ -106,7 +108,8 @@ export function inlineMatchesPlugin(
     return [
       Decoration.widget(
         from,
-        (view, getPos) => drawChip(view, getPos, matcher, groups, links),
+        (view, getPos) =>
+          drawChip(view, getPos, matcher, groups, links, drawInTurn),
         {
           match,
           key: JSON.stringify([matcher.id, groups]),

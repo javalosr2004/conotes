@@ -39,12 +39,15 @@ export function drawnBlockView(
       return true;
     };
     drawing = true;
-    preview.show(source, {
-      animate,
-      streaming: false,
-      replace: view.editable ? replace : null,
-    });
-    drawing = false;
+    try {
+      preview.show(source, {
+        animate,
+        streaming: false,
+        replace: view.editable ? replace : null,
+      });
+    } finally {
+      drawing = false;
+    }
   };
   show(node.textContent, false);
   openLinksIn(preview.element, links);

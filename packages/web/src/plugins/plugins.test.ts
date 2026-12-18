@@ -384,7 +384,13 @@ test("an approved plugin tells the server whether it started in this tab", async
       { ...report, revision: bad, error: "Loading: Error: boom" },
     ]);
 
+    list = [pluginRow("demo", "1.1.1", false, off)];
+    await manager.installProposed("p3", "demo");
     paused.update(() => true);
+    await manager.installProposed("p3", "demo");
+    await settled();
+    assert.deepEqual(reports, []);
+
     list = [pluginRow("demo", "1.2.0", true, off)];
     await manager.installProposed("p3", "demo");
     assert.deepEqual(reports, [

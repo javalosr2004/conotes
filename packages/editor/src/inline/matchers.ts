@@ -28,7 +28,8 @@ export interface InlineMatchers {
 
 const batchChars = 50_000;
 const rememberedTexts = 20_000;
-const drawingMs = 500;
+const fairDrawMs = 10;
+const overtimeMs = 500;
 
 function batchesOf(texts: readonly string[]): string[][] {
   const batches: string[][] = [];
@@ -67,7 +68,7 @@ export function createInlineMatchers(
     const flags = `${pattern.flags.replace(/[gy]/g, "")}g`;
     const remembered = new Map<string, readonly Found[]>();
     let active = true;
-    let spent = 0;
+    let overtime = 0;
     const remove = (): void => {
       if (!active) return;
       active = false;
@@ -104,11 +105,6 @@ export function createInlineMatchers(
       },
       draw(...args) {
         if (!active) return null;
-        if (spent === 0) {
-          setTimeout(() => {
-            spent = 0;
-          }, 0);
-        }
         const start = performance.now();
         try {
           return inline.draw(...args);
@@ -116,8 +112,9 @@ export function createInlineMatchers(
           fail(error);
           return null;
         } finally {
-          spent += performance.now() - start;
-          if (spent > drawingMs) fail(new Error("Drawing took too long"));
+          const took = performance.now() - start;
+          overtime = Math.max(0, overtime + took - fairDrawMs);
+          if (overtime > overtimeMs) fail(new Error("Drawing took too long"));
         }
       },
     };

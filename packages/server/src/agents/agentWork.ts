@@ -453,9 +453,7 @@ export class AgentWork {
 
   close(): void {
     this.jobs.close();
-    for (const turn of this.turns.running.values()) {
-      if (turn.stopTimer !== null) clearTimeout(turn.stopTimer);
-    }
+    this.turns.close();
   }
 
   private async createChat(

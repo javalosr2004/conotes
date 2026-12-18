@@ -221,7 +221,7 @@ export function createPluginManager(
   async function installProposed(proposal: string, id: string): Promise<void> {
     const list = await refresh({ action: "answer", proposal, install: true });
     const row = list.find((plugin) => plugin.manifest.id === id);
-    if (row === undefined) return;
+    if (row?.enabled !== true) return;
     if (paused.get()) {
       report(row, "Plugins are turned off in this tab, so it did not start.");
       return;

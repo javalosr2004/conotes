@@ -5,7 +5,7 @@ import { storageOperationSchema } from "./socket/storage";
 export const pluginIdSchema = z.string().regex(/^[a-z0-9-]{1,64}$/);
 const path = workspacePathSchema.refine(
   (p) =>
-    !/[?:#%]/.test(p) &&
+    !/[?:#%\p{Cc}]/u.test(p) &&
     p.split("/").every((s) => s.trim() === s && !s.endsWith(".")),
   "Use plain relative paths",
 );
