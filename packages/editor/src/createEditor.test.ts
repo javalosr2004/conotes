@@ -174,3 +174,16 @@ test("node views render charts, tasks, toggles, callouts and page chips", () => 
   assert.equal(place.querySelectorAll(".chart-data tbody tr").length, 2);
   editor.destroy();
 });
+
+test("Markdown insertions undo independently", () => {
+  const { editor } = mount("world");
+  editor.insertMarkdown("**Hello**");
+  const first = editor.markdown();
+  assert.match(first, /Hello/);
+  editor.insertMarkdown("again");
+  assert.equal(editor.run("undo"), true);
+  assert.equal(editor.markdown(), first);
+  assert.equal(editor.run("undo"), true);
+  assert.equal(editor.markdown().trim(), "world");
+  editor.destroy();
+});

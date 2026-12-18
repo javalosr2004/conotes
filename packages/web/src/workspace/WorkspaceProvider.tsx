@@ -25,6 +25,17 @@ export function WorkspaceProvider({
   );
 
   useEffect(() => {
+    if (!import.meta.env.DEV && import.meta.env.VITE_CONOTES_E2E !== "1")
+      return;
+    Object.defineProperty(window, "conotesTestApp", {
+      value: workspace.runtime.app,
+      configurable: true,
+    });
+    return () => {
+      Reflect.deleteProperty(window, "conotesTestApp");
+    };
+  }, [workspace]);
+  useEffect(() => {
     const startUrl = window.location.pathname;
     const join = (): void => {
       client.send({

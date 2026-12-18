@@ -1,4 +1,5 @@
-import type { Problem, Renderer } from "./drawing";
+import { problemFrom } from "./latestOnly";
+import type { Drawing, Problem, Renderer } from "./drawing";
 
 export interface Preview {
   readonly element: HTMLElement;
@@ -9,7 +10,18 @@ export interface Preview {
 export function createPreview(doc: Document, renderer: Renderer): Preview {
   const element = doc.createElement("div");
   element.className = "drawing";
-  const drawing = renderer.create(doc);
+  let drawing: Drawing;
+  try {
+    drawing = renderer.create(doc);
+  } catch (error) {
+    drawing = {
+      element: doc.createElement("div"),
+      show() {
+        throw error;
+      },
+      destroy: () => undefined,
+    };
+  }
   const note = doc.createElement("p");
   note.className = "drawing-note";
   note.hidden = true;
@@ -40,14 +52,30 @@ export function createPreview(doc: Document, renderer: Renderer): Preview {
         if (showSource) element.append(undrawn);
         else undrawn.remove();
       };
-      const result = drawing.show(source, animate);
-      if (result instanceof Promise) void result.then(settle);
-      else settle(result);
+      const failed = (error: unknown): void => {
+        if (turn !== newest) return;
+        drew = false;
+        settle(problemFrom(error).slice(0, 120));
+        note.hidden = false;
+        element.classList.add("is-undrawn");
+        element.append(undrawn);
+      };
+      try {
+        const result = drawing.show(source, animate);
+        if (result instanceof Promise) void result.then(settle, failed);
+        else settle(result);
+      } catch (error) {
+        failed(error);
+      }
     },
     destroy: () => {
       newest += 1;
       doc.removeEventListener("conotes-theme", refresh);
-      drawing.destroy();
+      try {
+        drawing.destroy();
+      } catch {
+        return;
+      }
     },
   };
   return preview;

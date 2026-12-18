@@ -20,6 +20,8 @@ export interface PageTransport {
 }
 
 export interface PageLinks {
+  edit?(id: string): void;
+  selection?(id: string): void;
   titleOf: (pageId: string) => string;
   rename: (pageId: string, title: string) => void;
   mountApp?:
@@ -152,6 +154,8 @@ export function createPageSession(
         });
       },
       onChange,
+      onEdit: () => links.edit?.(pageId),
+      onSelection: () => links.selection?.(pageId),
       onTitleChange: (title) => {
         links.rename(pageId, title);
       },

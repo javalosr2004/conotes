@@ -81,6 +81,12 @@ const paths = {
 } as const;
 
 export type IconName = keyof typeof paths;
+export function commandIcon(name: string | undefined): IconName {
+  return isIcon(name) ? name : "artifact";
+}
+function isIcon(name: string | undefined): name is IconName {
+  return name !== undefined && Object.hasOwn(paths, name);
+}
 
 export function Icon({ name }: { name: IconName }): ReactElement {
   return (

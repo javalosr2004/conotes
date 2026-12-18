@@ -12,6 +12,7 @@ export function drawnBlockView(
   node: Node,
   view: EditorView,
   getPos: () => number | undefined,
+  find = rendererFor,
 ): NodeView {
   const doc = view.dom.ownerDocument;
   const figure = doc.createElement("figure");
@@ -41,7 +42,7 @@ export function drawnBlockView(
     update(next) {
       if (
         next.type !== current.type ||
-        rendererFor(stringAttr(next.attrs, "language")) !== renderer
+        find(stringAttr(next.attrs, "language")) !== renderer
       ) {
         return false;
       }
@@ -58,25 +59,26 @@ export function drawnBlockView(
   };
 }
 
-export const drawnBlockEditing = new Plugin({
-  props: {
-    decorations(state) {
-      const { $from } = state.selection;
-      for (let depth = $from.depth; depth > 0; depth -= 1) {
-        const node = $from.node(depth);
-        if (
-          node.type.name === "code_block" &&
-          rendererFor(stringAttr(node.attrs, "language")) !== null
-        ) {
-          const start = $from.before(depth);
-          return DecorationSet.create(state.doc, [
-            Decoration.node(start, start + node.nodeSize, {
-              class: "is-editing",
-            }),
-          ]);
+export const drawnBlockEditing = (find = rendererFor): Plugin =>
+  new Plugin({
+    props: {
+      decorations(state) {
+        const { $from } = state.selection;
+        for (let depth = $from.depth; depth > 0; depth -= 1) {
+          const node = $from.node(depth);
+          if (
+            node.type.name === "code_block" &&
+            find(stringAttr(node.attrs, "language")) !== null
+          ) {
+            const start = $from.before(depth);
+            return DecorationSet.create(state.doc, [
+              Decoration.node(start, start + node.nodeSize, {
+                class: "is-editing",
+              }),
+            ]);
+          }
         }
-      }
-      return DecorationSet.empty;
+        return DecorationSet.empty;
+      },
     },
-  },
-});
+  });

@@ -1,3 +1,4 @@
+import { createRuntime } from "../app/runtime";
 import { agentName } from "../agents/agentChoice";
 import { createAgents } from "../agents/agents";
 import type { Agents } from "../agents/agents";
@@ -55,6 +56,7 @@ export interface Where {
 }
 
 export interface Workspace {
+  readonly runtime: ReturnType<typeof createRuntime>;
   id: string;
   client: SocketClient;
   place: Place;
@@ -125,6 +127,9 @@ export function createWorkspace(
     return workspaceFileUrl(where.place.filesRoot, path, version);
   };
   const workspace: Workspace = {
+    get runtime() {
+      return (runtime ??= createRuntime(workspace));
+    },
     id,
     client,
     place: where.place,
@@ -158,6 +163,12 @@ export function createWorkspace(
     pages: createPageSessions(
       client,
       {
+        edit: (id) => {
+          workspace.runtime.events.edit(id);
+        },
+        selection: (id) => {
+          workspace.runtime.events.selection(id);
+        },
         titleOf: (pageId) => entryOf(pageId)?.title ?? "Untitled",
         rename: (pageId, title) => {
           const entry = entryOf(pageId);
@@ -187,9 +198,11 @@ export function createWorkspace(
           }
         },
       },
-      mount,
+      (place, options) =>
+        mount(place, { ...options, renderers: workspace.runtime.renderers }),
       warmPages,
     ),
   };
+  let runtime: ReturnType<typeof createRuntime> | undefined;
   return workspace;
 }

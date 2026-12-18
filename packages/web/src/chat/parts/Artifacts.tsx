@@ -1,4 +1,4 @@
-import { createPreview, rendererFor } from "@conotes/editor";
+import { createPreview } from "@conotes/editor";
 import type { Preview } from "@conotes/editor";
 import { useLayoutEffect, useRef } from "react";
 import type { ReactElement } from "react";
@@ -10,11 +10,12 @@ import {
 } from "../../workspace/WorkspaceContext";
 
 export function LiveSvg({ source }: { source: string }): ReactElement {
+  const { renderers } = useWorkspace().runtime;
   const host = useRef<HTMLDivElement>(null);
   const preview = useRef<Preview | null>(null);
 
   useLayoutEffect(() => {
-    const renderer = rendererFor("svg");
+    const renderer = renderers.find("svg");
     if (host.current === null || renderer === null) return;
     const shown = createPreview(host.current.ownerDocument, renderer);
     host.current.append(shown.element);
@@ -24,7 +25,7 @@ export function LiveSvg({ source }: { source: string }): ReactElement {
       shown.destroy();
       shown.element.remove();
     };
-  }, []);
+  }, [renderers]);
 
   useLayoutEffect(() => {
     preview.current?.show(source, { animate: true, streaming: true });

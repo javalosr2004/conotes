@@ -1,12 +1,20 @@
 import "./side.css";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { ChatPanel } from "../chat/ChatPanel";
-import { useNarrowScreen } from "../shell/useNarrowScreen";
-import { Icon } from "../ui/icons";
-import { useTabs, useWorkspace } from "../workspace/WorkspaceContext";
-import { showJobs } from "./panelState";
+import { JobForm } from "../jobs/JobForm";
 import { useSide } from "./useSide";
+import { useNarrowScreen } from "../shell/useNarrowScreen";
+import { Icon, commandIcon } from "../ui/icons";
+import { useTabs, useWorkspace } from "../workspace/WorkspaceContext";
+import { useStore } from "../state/store";
+import type { Panel } from "../app/api";
+function MountedPanel({ panel }: { panel: Panel }): ReactElement {
+  const host = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (host.current) return panel.mount(host.current);
+  }, [panel]);
+  return <div className="mounted-panel" ref={host} />;
+}
 
 function SideSheet({
   onClose,
@@ -18,7 +26,9 @@ function SideSheet({
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const element = dialog.current;
-    if (element !== null && !element.open) element.showModal();
+    if (element === null || element.open) return;
+    element.showModal();
+    element.querySelector("button")?.focus();
   }, []);
   return (
     <dialog
@@ -38,6 +48,9 @@ export function SidePanel(): ReactElement | null {
   const guest = workspace.account?.session.kind === "guest";
   const open = useSide((panel) => panel.open) && !guest;
   const tab = useSide((panel) => panel.tab);
+  const jobForm = useSide((panel) => panel.jobForm);
+  const panels = useStore(workspace.runtime.panels, (value) => value);
+  const selected = panels.find((item) => item.id === tab);
   const active = useTabs((tabs) => tabs.active);
   const shownPage = useRef(active);
 
@@ -56,32 +69,20 @@ export function SidePanel(): ReactElement | null {
     <>
       <div className="side-head">
         <div className="side-tabs" role="group" aria-label="Show">
-          <button
-            type="button"
-            className="button side-tab"
-            aria-pressed={tab === "chats"}
-            onClick={() => {
-              workspace.side.update((panel) => ({
-                ...panel,
-                tab: "chats",
-                jobForm: null,
-              }));
-            }}
-          >
-            <Icon name="chat" />
-            Chats
-          </button>
-          <button
-            type="button"
-            className="button side-tab"
-            aria-pressed={tab === "jobs"}
-            onClick={() => {
-              workspace.side.update(showJobs);
-            }}
-          >
-            <Icon name="clock" />
-            Jobs
-          </button>
+          {panels.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="button side-tab"
+              aria-pressed={tab === item.id}
+              onClick={() => {
+                workspace.runtime.app.ui.openPanel(item.id);
+              }}
+            >
+              <Icon name={commandIcon(item.icon)} />
+              {item.name}
+            </button>
+          ))}
         </div>
         <button
           type="button"
@@ -94,7 +95,13 @@ export function SidePanel(): ReactElement | null {
         </button>
       </div>
       <div className="side-body">
-        <ChatPanel />
+        {jobForm ? (
+          <JobForm jobId={jobForm.jobId} />
+        ) : selected && "mount" in selected ? (
+          <MountedPanel key={tab} panel={selected} />
+        ) : (
+          selected && <selected.Component />
+        )}
       </div>
     </>
   );

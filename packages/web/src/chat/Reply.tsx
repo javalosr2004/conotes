@@ -21,6 +21,7 @@ export function Reply({
     if (host.current === null) return;
     const created = createMarkdownView(host.current.ownerDocument, {
       className: "reply",
+      renderers: workspace.runtime.renderers,
       openLink: (href) => {
         openWorkspacePath(workspace, href);
       },

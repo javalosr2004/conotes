@@ -46,16 +46,7 @@ export function Shell(): ReactElement {
   };
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (!(event.metaKey || event.ctrlKey)) return;
-      if (event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        openDialog(workspace, { kind: "find" });
-      } else if (event.key.toLowerCase() === "j") {
-        event.preventDefault();
-        if (!guest) workspace.side.update(toggled);
-      }
-    };
+    const onKeyDown = workspace.runtime.keydown;
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);

@@ -1,9 +1,10 @@
+import { useCommands } from "./useCommands";
 import type { ReactElement } from "react";
 import type { Placement } from "@floating-ui/react-dom";
 import { MenuButton } from "../menus/MenuButton";
-import { usePageEditor, usePageState } from "../page/PageEditorContext";
+import { usePageState } from "../page/PageEditorContext";
 import { Icon } from "../ui/icons";
-import { blockLabel, turnIntoItems } from "./commands";
+import { blockLabel } from "./commands";
 
 export function BlockMenuButton({
   placement,
@@ -12,7 +13,7 @@ export function BlockMenuButton({
   placement: Placement;
   onOpenChange?: (open: boolean) => void;
 }): ReactElement {
-  const { editor } = usePageEditor();
+  const items = useCommands("turn");
   const block = usePageState((state) => state.snapshot?.block ?? null);
   return (
     <MenuButton
@@ -22,15 +23,7 @@ export function BlockMenuButton({
       showLabel
       placement={placement}
       {...(onOpenChange === undefined ? {} : { onOpenChange })}
-      items={turnIntoItems.map((item) => ({
-        id: item.id,
-        label: item.label,
-        icon: item.icon,
-        checked: item.id === block,
-        onSelect: () => {
-          editor.run(item.id);
-        },
-      }))}
+      items={items.map((item) => ({ ...item, checked: item.id === block }))}
     >
       <span className="visually-hidden">Turn into, current: </span>
       {blockLabel(block)}
