@@ -10,6 +10,7 @@ const styles = Buffer.from(
 const themeScript = Buffer.from(`<script>
   const tokens = document.createElement("style");
   document.currentScript.before(tokens);
+  document.documentElement.dataset.miniApp = "";
   document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
   addEventListener("message", ({ source, data }) => {
     if (source !== parent || !["dark", "light"].includes(data?.conotesTheme)) return;

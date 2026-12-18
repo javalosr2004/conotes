@@ -130,7 +130,7 @@ npx conotes plugin new ./my-plugin
 npx conotes plugin dev ./my-plugin
 ```
 
-`plugin new` creates a starter folder with `manifest.json`, `main.js` and `styles.css`. `plugin dev` installs it on the CoNotes running on this computer and reloads it in open tabs whenever a file changes. TypeScript types are exported from `conotes/plugin`.
+`plugin new` creates a starter folder with `manifest.json`, `main.js` and `styles.css`. `plugin dev` installs it on the CoNotes running on this computer and reloads it in open tabs whenever a file changes. Plain HTML controls already look like CoNotes, and any CSS you write overrides them. `styles.css` is one file and reaches only your panels, settings and blocks; put anything you add elsewhere, such as a dialog, inside an element with `data-plugin="<your plugin id>"`. TypeScript types are exported from `conotes/plugin`.
 
 ## License
 

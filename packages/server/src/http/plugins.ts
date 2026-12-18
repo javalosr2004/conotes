@@ -135,6 +135,8 @@ async function servePluginFile(
   }
   const file = saved.bundle.files.find((entry) => entry.path === name);
   if (file === undefined) return missing();
+  const data = Buffer.from(file.data, "base64");
+  const { searchParams } = new URL(request.url ?? "/", "http://localhost");
   response
     .writeHead(200, {
       "Content-Type": contentTypeFor(name),
@@ -143,7 +145,11 @@ async function servePluginFile(
       "Cross-Origin-Resource-Policy": "same-origin",
       "Content-Security-Policy": "default-src 'none'; sandbox",
     })
-    .end(Buffer.from(file.data, "base64"));
+    .end(
+      searchParams.has("scoped")
+        ? `@scope ([data-plugin="${id}"]) {\n${data.toString()}\n}`
+        : data,
+    );
 }
 
 async function listPlugins(folder: string): Promise<InstalledPlugin[]> {

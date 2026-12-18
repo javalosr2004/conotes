@@ -56,6 +56,7 @@ export function createPluginApp(
       id: `${id}:${panel.id}`,
       mount(element) {
         if (!active) return () => undefined;
+        element.dataset.plugin = id;
         try {
           const stop = panel.mount(element);
           if (typeof stop === "function") {
@@ -151,8 +152,11 @@ export function createPluginApp(
             create(doc) {
               try {
                 const drawing = renderer.create(doc);
+                const element = doc.createElement("div");
+                element.dataset.plugin = id;
+                element.append(drawing.element);
                 return {
-                  element: drawing.element,
+                  element,
                   async show(source, animate) {
                     try {
                       return await drawing.show(source, animate);

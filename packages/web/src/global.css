@@ -1,42 +1,62 @@
-:root {
-  color: var(--ink);
-  background: var(--paper);
-  font: 15px/1.55 var(--sans);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-}
+@import "./ui/controls.css";
 
-* {
-  box-sizing: border-box;
-}
+@layer conotes-base {
+  :root {
+    color: var(--ink);
+    background: var(--paper);
+    font: 15px/1.55 var(--sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
 
-body,
-h1,
-h2,
-h3,
-p,
-ul,
-ol,
-pre,
-blockquote,
-figure {
-  margin: 0;
-  padding: 0;
-}
+  * {
+    box-sizing: border-box;
+  }
 
-::selection {
-  background: color-mix(in srgb, var(--strong) 24%, transparent);
-}
+  body,
+  h1,
+  h2,
+  h3,
+  p,
+  ul,
+  ol,
+  pre,
+  blockquote,
+  figure {
+    margin: 0;
+    padding: 0;
+  }
 
-:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 1px;
-}
+  legend {
+    padding: 0;
+  }
 
-* {
-  scrollbar-color: var(--bar) transparent;
-  scrollbar-width: thin;
+  summary {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--strong) 24%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 1px;
+  }
+
+  * {
+    scrollbar-color: var(--bar) transparent;
+    scrollbar-width: thin;
+  }
+
+  kbd {
+    padding: 1px 5px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    color: var(--muted);
+    font: 11px/1.4 var(--sans);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -56,14 +76,6 @@ figure {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-kbd {
-  padding: 1px 5px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--muted);
-  font: 11px/1.4 var(--sans);
 }
 
 .starting {

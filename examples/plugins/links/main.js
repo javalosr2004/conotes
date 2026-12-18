@@ -116,16 +116,20 @@ function openPagePicker(app, onClose) {
   const list = document.createElement("ul");
   list.className = "conotes-links-picker-list";
   list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "Pages");
 
   dialog.append(header, list);
-  document.body.append(dialog);
+  const host = document.createElement("div");
+  host.dataset.plugin = "links";
+  host.append(dialog);
+  document.body.append(host);
 
   let selected = 0;
   let visible = pages;
 
   function close() {
     if (dialog.open) dialog.close();
-    dialog.remove();
+    host.remove();
     onClose();
   }
 
@@ -154,12 +158,15 @@ function openPagePicker(app, onClose) {
     if (visible.length === 0) {
       const empty = document.createElement("li");
       empty.className = "conotes-links-empty";
+      empty.setAttribute("role", "option");
+      empty.setAttribute("aria-disabled", "true");
       empty.textContent = "No matching pages.";
       list.append(empty);
       return;
     }
     visible.forEach((page, index) => {
       const item = document.createElement("li");
+      item.setAttribute("role", "presentation");
       const button = document.createElement("button");
       button.type = "button";
       button.className = "conotes-links-picker-option";
