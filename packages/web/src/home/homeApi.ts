@@ -53,6 +53,8 @@ export function workspaceFrom(
 export function askHome(
   path:
     | "/api/home/forget"
+    | "/api/home/moves"
+    | "/api/home/moves/clear"
     | "/api/home/servers"
     | "/api/home/servers/leave"
     | "/api/home/servers/settings",

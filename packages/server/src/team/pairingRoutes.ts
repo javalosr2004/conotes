@@ -8,6 +8,7 @@ import {
 import type { PairingPreview, WorkspaceRef } from "@conotes/protocol";
 import { ApiRefusal, readJson } from "../http/apiMessages";
 import { addressOf, limited, signedInUser } from "./accountRoutes";
+import { refuseKnownWorkspace } from "./moves";
 import type { Pending } from "./pairings";
 import type { Team } from "./team";
 
@@ -32,7 +33,11 @@ export async function answerPairing(
         throw new ApiRefusal("rate-limited", "Too many tries. Wait a minute");
       }
       const body = await readJson(request, pairingStartRequestSchema);
-      const started = pairings.start(body.name, body.publicKey);
+      const started = pairings.start(
+        body.name,
+        body.publicKey,
+        body.moving ?? null,
+      );
       if (started === null) {
         throw new ApiRefusal(
           "rate-limited",
@@ -54,6 +59,7 @@ export async function answerPairing(
       const preview: PairingPreview = {
         name: pending.name,
         expiresAt: new Date(pending.expiresAt).toISOString(),
+        moving: pending.moving?.name ?? null,
         workspaces: store.workspaces
           .of(userId)
           .map(({ id, name, private: own }) => ({ id, name, private: own })),
@@ -66,6 +72,20 @@ export async function answerPairing(
       const pending = await limited(team, "pairing", userId, () =>
         waitingFor(team, body.code),
       );
+      if (pending.moving !== null) {
+        refuseKnownWorkspace(store, pending.moving.id);
+        const token = await team.moves.start({
+          userId,
+          workspace: pending.moving,
+          computer: { name: pending.name, publicKey: pending.publicKey },
+        });
+        pairings.approve(pending, { state: "moving", token });
+        const moving: WorkspaceRef = { workspaceId: pending.moving.id };
+        return moving;
+      }
+      if (body.workspaceId === null) {
+        throw new ApiRefusal("bad-request", "Choose a workspace");
+      }
       const workspace = store.workspaces.get(body.workspaceId);
       const paired = store.runtimes.pair({
         ownerId: userId,

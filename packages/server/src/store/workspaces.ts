@@ -52,7 +52,11 @@ export class Workspaces {
     private readonly now: () => number,
   ) {}
 
-  create(name: string, ownerId: string): WorkspaceRecord {
+  create(
+    name: string,
+    ownerId: string,
+    id: string = randomUUID(),
+  ): WorkspaceRecord {
     return inTransaction(this.db, () => {
       const taken = this.db
         .prepare("SELECT name FROM workspaces WHERE private_to IS NULL")
@@ -61,7 +65,7 @@ export class Workspaces {
       if (freeWorkspaceName(name, ["Private", ...taken]) !== name.trim()) {
         throw new WorkspaceNameTaken(name.trim());
       }
-      const workspace = { id: randomUUID(), name, private: false };
+      const workspace = { id, name, private: false };
       this.db
         .prepare(
           "INSERT INTO workspaces (id, name, private_to, created_at) VALUES (?, ?, NULL, ?)",
@@ -81,6 +85,10 @@ export class Workspaces {
       .prepare("SELECT id, name, private_to FROM workspaces WHERE id = ?")
       .get(id);
     return row === undefined ? null : workspaceFrom(row);
+  }
+
+  remove(id: string): void {
+    this.db.prepare("DELETE FROM workspaces WHERE id = ?").run(id);
   }
 
   folderMade(id: string): boolean {

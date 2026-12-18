@@ -12,6 +12,13 @@ export const listing = {
   truncated: false,
 };
 
+const movedFrom = {
+  workspaceId: ids.workspace,
+  name: "Garden",
+  folder: "/Users/ana/CoNotes/Garden",
+  server: "https://team.example",
+};
+
 export const homeView = {
   homeFolder: "/Users/ana",
   here: "/Users/ana/Projects",
@@ -53,5 +60,17 @@ export const homeView = {
       server: "https://other.example",
       message: "The pairing code expired",
     },
+  ],
+  moves: [
+    { state: "starting", ...movedFrom },
+    {
+      state: "approving",
+      ...movedFrom,
+      link: "https://team.example/pair#WDJB-MJHT",
+      code: "WDJB-MJHT",
+    },
+    { state: "copying", ...movedFrom, copied: 3, files: 12 },
+    { state: "moved", ...movedFrom, connected: true },
+    { state: "failed", ...movedFrom, message: "The pairing code expired" },
   ],
 };

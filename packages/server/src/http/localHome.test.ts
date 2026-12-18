@@ -38,6 +38,7 @@ async function setUp() {
     suggestedName: "My notes",
     workspaces: [],
     servers: [],
+    moves: [],
   };
   const home: LocalHome = {
     workspaces: () =>
@@ -78,6 +79,13 @@ async function setUp() {
     configureServer: (request) => {
       calls.push(`configure ${request.server}`);
       return Promise.resolve();
+    },
+    moveWorkspace: (request) => {
+      calls.push(`move ${request.workspaceId} to ${request.server}`);
+      return Promise.resolve();
+    },
+    clearMove: (workspaceId) => {
+      calls.push(`clear ${workspaceId}`);
     },
     places: (request) => {
       calls.push(`places of ${request.workspaceId}`);

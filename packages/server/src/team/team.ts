@@ -14,6 +14,7 @@ import type { Store } from "../store/store";
 import type { UserRecord } from "../store/accounts";
 import type { WorkspaceRecord } from "../store/workspaces";
 import type { WorkspaceHost } from "../workspace/workspaceHost";
+import type { Moves } from "./moves";
 import type { Pairings } from "./pairings";
 import type { RuntimeLinks } from "./runtimeSockets";
 
@@ -22,6 +23,7 @@ export const sessionCookie = "conotes_session";
 export interface Team {
   store: Store;
   secret: Buffer;
+  dataFolder: string;
   open: (workspaceId: string) => Promise<WorkspaceHost>;
   makeWorkspace: (name: string, ownerId: string) => Promise<WorkspaceRecord>;
   ownerSetUp: (owner: UserRecord) => Promise<void>;
@@ -35,6 +37,7 @@ export interface Team {
   };
   clientAddresses: ClientAddressSource;
   pairings: Pairings;
+  moves: Moves;
   runtimeLinks: RuntimeLinks;
 }
 

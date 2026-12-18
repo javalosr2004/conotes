@@ -9,7 +9,7 @@ import {
   clientAddress,
   RateLimit,
 } from "../accounts/rateLimit";
-import { ApiRefusal, sendRefusal } from "../http/apiMessages";
+import { ApiRefusal, sendJson, sendRefusal } from "../http/apiMessages";
 import { WorkspaceNameTaken } from "../store/workspaces";
 import { respondWithWebApp } from "../http/webAppFiles";
 import { answerWebhook } from "../http/webhooks";
@@ -26,6 +26,7 @@ import { answerAccountRequest } from "./accountRoutes";
 import { backUpTeam, copyTeamTo } from "./backup";
 import type { PausedCopy } from "./backup";
 import { answerBackups } from "./backupSocket";
+import { answerMove, Moves } from "./moves";
 import { Pairings } from "./pairings";
 import {
   bearerOf,
@@ -155,6 +156,7 @@ export async function startTeamServer(
   };
   const team: Team = {
     store,
+    dataFolder,
     secret: await readOrCreateSecret(join(dataFolder, "secret")),
     connections: () => connections,
     limits: {
@@ -166,6 +168,7 @@ export async function startTeamServer(
     },
     clientAddresses,
     pairings: new Pairings(options.now ?? Date.now),
+    moves: await Moves.open(dataFolder, options.now ?? Date.now),
     runtimeLinks: runtimeLinks(store, open),
     open,
     makeWorkspace: async (name, ownerId) => {
@@ -233,6 +236,10 @@ export async function startTeamServer(
     }
     if (pathname === updatePath) {
       await answerUpdate(team, request, response);
+      return;
+    }
+    if (pathname.startsWith("/api/move/")) {
+      sendJson(response, await answerMove(team, request, pathname));
       return;
     }
     if (pathname.startsWith("/api/")) {

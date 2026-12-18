@@ -11,6 +11,7 @@ import { usePreview } from "./usePreview";
 type Outcome =
   | { kind: "asking" }
   | { kind: "declined" }
+  | { kind: "moving"; workspaceName: string }
   | { kind: "connected"; workspaceId: string; workspaceName: string };
 
 function timeOf(iso: string): string {
@@ -38,13 +39,18 @@ export function PairScreen({
     `${code} ${session.kind}`,
   );
   const { busy, error, onSubmit } = useFormSubmit(async (form) => {
-    const workspaceId = textOf(form, "workspace");
+    const moving = preview?.ok === true ? preview.value.moving : null;
+    const workspaceId = moving === null ? textOf(form, "workspace") : null;
     const answer = await askServer(
       "/api/pairing/approve",
       { code, workspaceId },
       workspaceRefSchema,
     );
     if (!answer.ok) return answer.error.message;
+    if (workspaceId === null) {
+      setOutcome({ kind: "moving", workspaceName: moving ?? "" });
+      return null;
+    }
     const workspaceName =
       (preview?.ok === true
         ? preview.value.workspaces.find((item) => item.id === workspaceId)?.name
@@ -65,8 +71,18 @@ export function PairScreen({
   if (outcome.kind === "declined") {
     return (
       <AccountCard
-        title="Nothing was connected"
+        title="Nothing was approved"
         lead="The code stops working in a few minutes. You can close this tab."
+      >
+        {null}
+      </AccountCard>
+    );
+  }
+  if (outcome.kind === "moving") {
+    return (
+      <AccountCard
+        title={`Moving ${outcome.workspaceName} here`}
+        lead="CoNotes on your computer shows how far it is, with a link to open it when it is done. You can close this tab."
       >
         {null}
       </AccountCard>
@@ -104,42 +120,65 @@ export function PairScreen({
       </AccountCard>
     );
   }
-  const { name, expiresAt, workspaces } = preview.value;
+  const { name, expiresAt, moving, workspaces } = preview.value;
   return (
     <AccountCard
-      title={`Connect ${name}?`}
-      lead="Only approve a computer you just asked to connect. It must show this code:"
+      title={
+        moving === null ? `Connect ${name}?` : `Move ${moving} to this server?`
+      }
+      lead={
+        moving === null
+          ? "Only approve a computer you just asked to connect. It must show this code:"
+          : `Only approve a move you just started on ${name}. It must show this code:`
+      }
     >
       <p className="pair-code">{code}</p>
       <form className="account-form" onSubmit={onSubmit}>
-        <label className="field">
-          <span className="field-label">Workspace to copy there</span>
-          <select
-            className="field-input pair-select"
-            name="workspace"
-            defaultValue={
-              (workspaces.find((item) => !item.private) ?? workspaces[0])?.id
-            }
-          >
-            {workspaces.map((workspace) => (
-              <option key={workspace.id} value={workspace.id}>
-                {workspace.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <ul className="pair-terms">
-          <li>Its agents act as you, with your role on each page.</li>
-          <li>It gets the pages you can open, and nothing else.</li>
-          <li>Remove it any time from Computers in the sidebar.</li>
-        </ul>
+        {moving === null ? (
+          <>
+            <label className="field">
+              <span className="field-label">Workspace to copy there</span>
+              <select
+                className="field-input pair-select"
+                name="workspace"
+                defaultValue={
+                  (workspaces.find((item) => !item.private) ?? workspaces[0])
+                    ?.id
+                }
+              >
+                {workspaces.map((workspace) => (
+                  <option key={workspace.id} value={workspace.id}>
+                    {workspace.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <ul className="pair-terms">
+              <li>Its agents act as you, with your role on each page.</li>
+              <li>It gets the pages you can open, and nothing else.</li>
+              <li>Remove it any time from Computers in the sidebar.</li>
+            </ul>
+          </>
+        ) : (
+          <ul className="pair-terms">
+            <li>It becomes a teamspace that only you can open.</li>
+            <li>Invite people to it once it is here.</li>
+            <li>Its comments, chats and jobs become yours here.</li>
+          </ul>
+        )}
         <FormError message={error} />
         <button
           type="submit"
           className="button primary"
-          disabled={busy || workspaces.length === 0}
+          disabled={busy || (moving === null && workspaces.length === 0)}
         >
-          {busy ? "Connecting…" : `Connect ${name}`}
+          {moving !== null
+            ? busy
+              ? "Starting…"
+              : `Move ${moving} here`
+            : busy
+              ? "Connecting…"
+              : `Connect ${name}`}
         </button>
       </form>
       <p className="account-foot">
@@ -151,7 +190,7 @@ export function PairScreen({
             setOutcome({ kind: "declined" });
           }}
         >
-          Do not connect
+          {moving === null ? "Do not connect" : "Do not move it"}
         </button>
       </p>
     </AccountCard>

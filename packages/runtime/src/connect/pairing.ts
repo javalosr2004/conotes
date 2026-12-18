@@ -4,7 +4,12 @@ import {
   pairingStartedSchema,
   pairingStateSchema,
 } from "@conotes/protocol";
-import type { Connection } from "@conotes/protocol";
+import type {
+  ApiError,
+  Connection,
+  PairingStartRequest,
+  PairingState,
+} from "@conotes/protocol";
 import { newKeyPair, serverOrigin } from "./connections";
 
 interface Schema<T> {
@@ -15,6 +20,15 @@ export interface PairingPrompt {
   link: string;
   code: string;
   expiresAt: string;
+}
+
+export class PairingRefused extends Error {
+  readonly code: ApiError["code"];
+
+  constructor(refusal: ApiError) {
+    super(refusal.message);
+    this.code = refusal.code;
+  }
 }
 
 async function post<T>(
@@ -33,28 +47,25 @@ async function post<T>(
   const json: unknown = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = apiErrorSchema.safeParse(json);
-    throw new Error(
-      error.success
-        ? error.data.message
-        : `The server answered ${response.status}`,
-    );
+    if (error.success) throw new PairingRefused(error.data);
+    throw new Error(`The server answered ${response.status}`);
   }
   return schema.parse(json);
 }
 
-export async function pair(
-  server: string,
-  name: string,
+type Approved = Exclude<PairingState, { state: "waiting" | "expired" }>;
+
+export async function askApproval(
+  origin: string,
+  request: PairingStartRequest,
   show: (prompt: PairingPrompt) => void,
   pollMs = 1000,
   signal?: AbortSignal,
-): Promise<Connection> {
-  const origin = serverOrigin(server);
-  const keys = newKeyPair();
+): Promise<Approved> {
   const started = await post(
     origin,
     "/api/pairing",
-    { name, publicKey: keys.publicKey },
+    request,
     pairingStartedSchema,
     signal,
   );
@@ -74,17 +85,37 @@ export async function pair(
     if (state.state === "expired") {
       throw new Error("The pairing code expired");
     }
-    if (state.state === "approved") {
-      return {
-        server: origin,
-        runtimeId: state.runtimeId,
-        token: state.token,
-        workspaceId: state.workspaceId,
-        workspaceName: state.workspaceName,
-        owner: state.owner,
-        ...keys,
-      };
-    }
+    if (state.state !== "waiting") return state;
     await sleep(pollMs, undefined, signal === undefined ? {} : { signal });
   }
+}
+
+export async function pair(
+  server: string,
+  name: string,
+  show: (prompt: PairingPrompt) => void,
+  pollMs?: number,
+  signal?: AbortSignal,
+): Promise<Connection> {
+  const origin = serverOrigin(server);
+  const keys = newKeyPair();
+  const approved = await askApproval(
+    origin,
+    { name, publicKey: keys.publicKey },
+    show,
+    pollMs,
+    signal,
+  );
+  if (approved.state !== "approved") {
+    throw new Error("The server answered for another request");
+  }
+  return {
+    server: origin,
+    runtimeId: approved.runtimeId,
+    token: approved.token,
+    workspaceId: approved.workspaceId,
+    workspaceName: approved.workspaceName,
+    owner: approved.owner,
+    ...keys,
+  };
 }

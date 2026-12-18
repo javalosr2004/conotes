@@ -45,6 +45,39 @@ export const joinedServerSchema = z.discriminatedUnion("state", [
   }),
 ]);
 
+const movedFrom = {
+  workspaceId: workspaceIdSchema,
+  name: z.string().min(1).max(200),
+  folder: absolutePathSchema,
+  server: serverOriginSchema,
+};
+
+export const workspaceMoveSchema = z.discriminatedUnion("state", [
+  z.strictObject({ state: z.literal("starting"), ...movedFrom }),
+  z.strictObject({
+    state: z.literal("approving"),
+    ...movedFrom,
+    link: z.url({ protocol: /^https?$/ }),
+    code: pairingCodeSchema,
+  }),
+  z.strictObject({
+    state: z.literal("copying"),
+    ...movedFrom,
+    copied: z.int().nonnegative(),
+    files: z.int().nonnegative(),
+  }),
+  z.strictObject({
+    state: z.literal("moved"),
+    ...movedFrom,
+    connected: z.boolean(),
+  }),
+  z.strictObject({
+    state: z.literal("failed"),
+    ...movedFrom,
+    message: z.string().min(1).max(2000),
+  }),
+]);
+
 export const homeViewSchema = z.strictObject({
   homeFolder: absolutePathSchema,
   here: absolutePathSchema,
@@ -52,6 +85,7 @@ export const homeViewSchema = z.strictObject({
   suggestedName: workspaceNameSchema,
   workspaces: z.array(homeWorkspaceSchema),
   servers: z.array(joinedServerSchema),
+  moves: z.array(workspaceMoveSchema),
 });
 
 export const newWorkspaceRequestSchema = z.strictObject({
@@ -65,6 +99,11 @@ export const openFolderRequestSchema = z.strictObject({
 
 export const serverRequestSchema = z.strictObject({
   server: z.url({ protocol: /^https?$/ }).max(2000),
+});
+
+export const moveRequestSchema = z.strictObject({
+  workspaceId: workspaceIdSchema,
+  server: serverOriginSchema,
 });
 
 export const serverSettingsRequestSchema = z.strictObject({
@@ -89,6 +128,8 @@ export const localKeyMessageSchema = z.strictObject({
 
 export type HomeWorkspace = z.infer<typeof homeWorkspaceSchema>;
 export type JoinedServer = z.infer<typeof joinedServerSchema>;
+export type WorkspaceMove = z.infer<typeof workspaceMoveSchema>;
+export type MoveRequest = z.infer<typeof moveRequestSchema>;
 export type HomeView = z.infer<typeof homeViewSchema>;
 export type NewWorkspaceRequest = z.infer<typeof newWorkspaceRequestSchema>;
 export type OpenFolderRequest = z.infer<typeof openFolderRequestSchema>;

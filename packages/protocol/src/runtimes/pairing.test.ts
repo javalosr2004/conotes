@@ -9,7 +9,14 @@ import {
 import { ids, secrets, testExamples } from "../testing/examples";
 
 testExamples("pairing start request", pairingStartRequestSchema, {
-  accepts: [{ name: "MacBook", publicKey: secrets.publicKey }],
+  accepts: [
+    { name: "MacBook", publicKey: secrets.publicKey },
+    {
+      name: "MacBook",
+      publicKey: secrets.publicKey,
+      moving: { id: ids.workspace, name: "Garden" },
+    },
+  ],
   rejects: [
     { name: "MacBook" },
     { name: " ", publicKey: secrets.publicKey },
@@ -33,6 +40,7 @@ testExamples("pairing preview", pairingPreviewSchema, {
     {
       name: "MacBook",
       expiresAt: ids.at,
+      moving: null,
       workspaces: [{ id: ids.workspace, name: "Team notes", private: false }],
     },
   ],
@@ -51,7 +59,10 @@ testExamples("pairing code request", pairingCodeRequestSchema, {
 });
 
 testExamples("pairing approve request", pairingApproveRequestSchema, {
-  accepts: [{ code: "WDJB-MJHT", workspaceId: ids.workspace }],
+  accepts: [
+    { code: "WDJB-MJHT", workspaceId: ids.workspace },
+    { code: "WDJB-MJHT", workspaceId: null },
+  ],
   rejects: [
     { code: "WDJB-MJHT" },
     { code: "WDJB-MJHT", workspaceId: "Team notes" },
@@ -62,6 +73,7 @@ testExamples("pairing state", pairingStateSchema, {
   accepts: [
     { state: "waiting" },
     { state: "expired" },
+    { state: "moving", token: secrets.token },
     {
       state: "approved",
       runtimeId: "6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",

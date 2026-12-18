@@ -115,6 +115,7 @@ test("a first run shows an empty home, suggests a name and a place, and turns no
     suggestedName: "My notes",
     workspaces: [],
     servers: [],
+    moves: [],
   });
   assert.equal(app.link, `${app.url}/`);
   assert.equal(await exists(join(where.here, ".conotes")), false);

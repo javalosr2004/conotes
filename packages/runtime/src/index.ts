@@ -43,7 +43,13 @@ export {
   saveConnection,
   serverOrigin,
 } from "./connect/connections";
-export { pair, type PairingPrompt } from "./connect/pairing";
+export {
+  askApproval,
+  pair,
+  PairingRefused,
+  type PairingPrompt,
+} from "./connect/pairing";
+export { filesUnder, loadIgnored } from "./watch/folderState";
 export { linkToServer, type ServerLink } from "./connect/serverLink";
 export { listFolder } from "./folders/listFolder";
 export { unsafeFolderReason } from "./folders/unsafeFolder";

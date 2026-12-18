@@ -31,6 +31,7 @@ export class PairedRuntimes {
   ) {}
 
   pair(pairing: {
+    id?: string;
     ownerId: string;
     workspaceId: string;
     name: string;

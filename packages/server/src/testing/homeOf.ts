@@ -20,6 +20,8 @@ export function homeOf(hosts: readonly WorkspaceHost[]): LocalHome {
     joinServer: refused,
     leaveServer: refused,
     configureServer: refused,
+    moveWorkspace: refused,
+    clearMove: () => undefined,
     places: refused,
   };
 }

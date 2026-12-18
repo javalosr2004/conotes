@@ -1,0 +1,195 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { access, mkdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { test } from "node:test";
+import { workspaceRefSchema } from "@conotes/protocol";
+import type { WorkspaceMove } from "@conotes/protocol";
+import { localPerson, statePath } from "@conotes/server";
+import { Tab } from "./testing/agentTabs";
+import {
+  approve,
+  eventually,
+  startRemoteTeam,
+  writeFiles,
+} from "./testing/remoteTeam";
+import type { RemoteTeam } from "./testing/remoteTeam";
+import { serverIn, startHome } from "./testing/teamHome";
+import type { Home } from "./testing/teamHome";
+
+const pageId = randomUUID();
+
+async function localGarden(
+  home: Home,
+): Promise<{ folder: string; workspaceId: string }> {
+  const folder = join(home.home, "Garden");
+  await mkdir(folder);
+  await writeFiles(folder, {
+    "Beds.md": `---\nid: ${pageId}\n---\n\n# Beds\n\nTulips\n`,
+    "Beds/North.md": "North\n",
+    "photo.bin": Buffer.from([0, 1, 2, 255]),
+    ".env": "SECRET=1",
+    ".gitignore": "private/\n",
+    "private/diary.md": "Mine\n",
+    [`.conotes/threads/${pageId}.json`]: JSON.stringify({
+      threads: [
+        {
+          id: randomUUID(),
+          anchor: { quote: "Tulips", before: "", after: "" },
+          resolved: false,
+          comments: [
+            {
+              id: randomUUID(),
+              author: { kind: "person", ...localPerson },
+              body: "Plant in autumn",
+              createdAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+        },
+      ],
+    }),
+  });
+  const opened = await home.post("/api/home/open", { folder });
+  return {
+    folder,
+    workspaceId: workspaceRefSchema.parse(await opened.json()).workspaceId,
+  };
+}
+
+async function moveIn(
+  home: Home,
+  state: WorkspaceMove["state"],
+): Promise<WorkspaceMove> {
+  let found: WorkspaceMove | undefined;
+  await eventually(async () => {
+    found = (await home.view()).moves[0];
+    return found?.state === state;
+  }, `the move to be ${state}`);
+  if (found === undefined) throw new Error("No move");
+  return found;
+}
+
+async function moveToApprove(
+  home: Home,
+): Promise<Extract<WorkspaceMove, { state: "approving" }>> {
+  const move = await moveIn(home, "approving");
+  if (move.state !== "approving") throw new Error("not approving");
+  return move;
+}
+
+function approveMove(
+  team: RemoteTeam,
+  code: string,
+): ReturnType<typeof approve> {
+  return team.call(
+    "/api/pairing/approve",
+    { code, workspaceId: null },
+    team.ownerCookie,
+  );
+}
+
+async function gone(path: string): Promise<boolean> {
+  return access(path).then(
+    () => false,
+    () => true,
+  );
+}
+
+test("a local workspace moves to a server with its comments, and this computer joins it", async () => {
+  const team = await startRemoteTeam({});
+  const home = await startHome(team);
+  const { folder, workspaceId } = await localGarden(home);
+  const server = new URL(team.url).origin;
+  const asked = await home.post("/api/home/moves", { workspaceId, server });
+  assert.equal(asked.status, 200);
+  const approving = await moveToApprove(home);
+  assert.deepEqual(home.opened, [approving.link]);
+  const twice = await home.post("/api/home/moves", { workspaceId, server });
+  assert.equal(twice.status, 409);
+  assert.equal((await approveMove(team, approving.code)).status, 200);
+  const moved = await moveIn(home, "moved");
+  assert.equal(moved.state === "moved" && moved.connected, true);
+
+  const view = await home.view();
+  assert.deepEqual(view.workspaces, []);
+  const joined = await serverIn(home, "joined");
+  if (joined.state !== "joined") throw new Error("not joined");
+  assert.equal(joined.workspaceId, workspaceId);
+  assert.equal(joined.workspaceName, "Garden");
+
+  const there = join(team.root, "data", "workspaces", workspaceId);
+  assert.match(await readFile(join(there, "Beds.md"), "utf8"), /Tulips/);
+  assert.equal(await readFile(join(there, "Beds/North.md"), "utf8"), "North\n");
+  assert.deepEqual(
+    [...(await readFile(join(there, "photo.bin")))],
+    [0, 1, 2, 255],
+  );
+  assert.equal(await gone(join(there, ".env")), true);
+  assert.equal(await gone(join(there, "private")), true);
+  const threads = await readFile(
+    statePath(there, "threads", `${pageId}.json`),
+    "utf8",
+  );
+  assert.match(threads, /Plant in autumn/);
+  assert.match(threads, /"name": "Ana"/);
+  assert.match(await readFile(join(folder, "Beds.md"), "utf8"), /Tulips/);
+  assert.equal(await readFile(join(folder, ".env"), "utf8"), "SECRET=1");
+
+  const tab = Tab.connect(team.url, team.ownerCookie, team.sockets);
+  await tab.wait("workspaces.listed");
+  await tab.join(workspaceId);
+  const tree = await tab.wait("workspace.joined");
+  assert.deepEqual(tree.tree.map((entry) => entry.path).toSorted(), [
+    "Beds.md",
+    "Beds/North.md",
+    "photo.bin",
+  ]);
+  await home.post("/api/home/moves/clear", { workspaceId });
+  assert.deepEqual((await home.view()).moves, []);
+});
+
+test("a move to a server this computer already joined keeps that connection", async () => {
+  const team = await startRemoteTeam({ "Plan.md": "# Plan\n" });
+  const home = await startHome(team);
+  await home.post("/api/home/servers", { server: team.url });
+  const pairing = await serverIn(home, "approving");
+  if (pairing.state !== "approving") throw new Error("not approving");
+  await approve(team, team.ownerCookie, pairing);
+  await serverIn(home, "joined");
+  const { workspaceId } = await localGarden(home);
+  const server = new URL(team.url).origin;
+  await home.post("/api/home/moves", { workspaceId, server });
+  await approveMove(team, (await moveToApprove(home)).code);
+  const moved = await moveIn(home, "moved");
+  assert.equal(moved.state === "moved" && !moved.connected, true);
+  const joined = await serverIn(home, "joined");
+  assert.equal(
+    joined.state === "joined" ? joined.workspaceId : "",
+    team.workspaceId,
+  );
+});
+
+test("a cancelled or failed move leaves the workspace open here", async () => {
+  const team = await startRemoteTeam({});
+  const home = await startHome(team);
+  const { workspaceId } = await localGarden(home);
+  const server = new URL(team.url).origin;
+  await home.post("/api/home/moves", { workspaceId, server });
+  const { code } = await moveToApprove(home);
+  await home.post("/api/home/moves/clear", { workspaceId });
+  assert.deepEqual((await home.view()).moves, []);
+  await approveMove(team, code);
+  assert.equal(team.server.store.workspaces.get(workspaceId), null);
+
+  await home.post("/api/home/moves", {
+    workspaceId,
+    server: "http://127.0.0.1:1",
+  });
+  await moveIn(home, "failed");
+  const view = await home.view();
+  assert.deepEqual(
+    view.workspaces.map((workspace) => workspace.id),
+    [workspaceId],
+  );
+  assert.notEqual(await home.app.runtimeOf(workspaceId), null);
+});

@@ -27,6 +27,7 @@ import {
   suggestedName,
   workspaceIdIn,
 } from "./workspaceFolders";
+import { WorkspaceMoves } from "./workspaceMoves";
 import { WorkspaceList } from "./workspaceList";
 
 export interface LocalAppOptions {
@@ -61,17 +62,42 @@ export async function startLocalApp(
   const places = new PlacesStore(options.home);
   const opened = new Map<string, Promise<LocalWorkspace>>();
   const renamed = new Map<string, string>();
+  const computer = await ComputerSettings.of(options.home);
+  const openBrowser = options.openBrowser ?? (() => undefined);
+  let relist = (): void => undefined;
   const servers = new JoinedServers({
     home: options.home,
-    computer: await ComputerSettings.of(options.home),
+    computer,
     mirrorRoot: defaultLocation,
     toolBridge: options.toolBridge,
     catalog: options.catalog,
     pollMs: options.pollMs,
-    openBrowser: options.openBrowser ?? (() => undefined),
+    openBrowser,
     places,
   });
+  const moves = new WorkspaceMoves({
+    computerName: () => computer.current.name,
+    openBrowser,
+    pollMs: options.pollMs,
+    close: async (folder) => {
+      const opening = opened.get(folder);
+      opened.delete(folder);
+      await (await opening)?.close();
+    },
+    reopen: async (workspaceId) => {
+      await openListed(workspaceId);
+    },
+    moved: (workspaceId) => list.forget(workspaceId),
+    changed: () => {
+      relist();
+    },
+    joined: (server) => servers.knows(server),
+    join: (connection) => servers.joinPaired(connection),
+  });
   const openFolder = async (folder: string): Promise<LocalWorkspace> => {
+    if (moves.copying(folder)) {
+      throw new ApiRefusal("conflict", "This workspace is moving to a server");
+    }
     const known = opened.get(folder);
     if (known !== undefined) return known;
     const opening = (async () => {
@@ -118,7 +144,7 @@ export async function startLocalApp(
     workspaceId: string,
   ): Promise<LocalWorkspace | null> => {
     const listed = list.byId(workspaceId);
-    if (listed === null) return null;
+    if (listed === null || moves.copying(listed.folder)) return null;
     const known = opened.get(listed.folder);
     if (known !== undefined) return known;
     if ((await workspaceIdIn(listed.folder)) !== workspaceId) return null;
@@ -146,8 +172,10 @@ export async function startLocalApp(
     workspaces: () =>
       list
         .all()
-        .filter((item) =>
-          existsSync(join(item.folder, ".conotes", "workspace.json")),
+        .filter(
+          (item) =>
+            !moves.copying(item.folder) &&
+            existsSync(join(item.folder, ".conotes", "workspace.json")),
         )
         .map((item) => ({ id: item.id, name: item.name, private: true })),
     open: async (workspaceId) => (await openListed(workspaceId))?.host ?? null,
@@ -168,6 +196,7 @@ export async function startLocalApp(
         })),
       ),
       servers: servers.view(),
+      moves: moves.view(),
     }),
     createWorkspace: async (request) => {
       const taken = list
@@ -196,6 +225,17 @@ export async function startLocalApp(
     joinServer: (server) => servers.join(server),
     leaveServer: (server) => servers.leave(server),
     configureServer: (request) => servers.configure(request),
+    moveWorkspace: async (request) => {
+      const workspace = await openListed(request.workspaceId);
+      if (workspace === null) {
+        throw new ApiRefusal("not-found", "No such workspace on this computer");
+      }
+      const { name, folder } = workspace.host;
+      await moves.start(request, { name, folder });
+    },
+    clearMove: (workspaceId) => {
+      moves.clear(workspaceId);
+    },
     places: (request) => {
       const known =
         request.server === "local"
@@ -237,6 +277,7 @@ export async function startLocalApp(
       home,
       key: await readOrCreateBrowserKey(options.home),
     });
+    relist = server.relist;
     await servers.start(`${server.url}/`);
     const start = startFolder === null ? "/" : `/w/${startFolder.workspaceId}`;
     const address = await rememberAddress(options.home, server.url);
@@ -246,6 +287,7 @@ export async function startLocalApp(
       runtimeOf: async (workspaceId) =>
         (await openListed(workspaceId))?.runtime ?? null,
       close: async () => {
+        moves.close();
         await address.forget();
         await server.close();
         await servers.close();

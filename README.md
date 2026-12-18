@@ -101,6 +101,10 @@ echo $CODE
 
 Open `https://<the domain it printed>/setup#<code>`.
 
+### Move a workspace to your server
+
+Start on your own computer and move later. Run `npx conotes`, choose **Move to a server…** in a workspace's menu, paste the server's address and approve it on the page that opens. Pages, files, comments, history, chats and jobs are copied into a teamspace only you can open, until you invite people. Hidden and ignored files stay behind, webhook links change, and the old folder is left as a backup.
+
 ### Updates
 
 When a new release is out, the server's owner sees **Update CoNotes…** in the workspace menu. Updating downloads the release from npm and checks it against npm's checksum. It then backs up the data into `update-backups` in the data folder, keeping the last two, and restarts the server. Everyone sees Reconnecting for a few seconds. If the new release fails to start, the server goes back to the one before.

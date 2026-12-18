@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   folderListRequestSchema,
+  moveRequestSchema,
   newWorkspaceRequestSchema,
   openFolderRequestSchema,
   placesRequestSchema,
@@ -12,6 +13,7 @@ import type {
   FolderAnswer,
   FolderListRequest,
   HomeView,
+  MoveRequest,
   NewWorkspaceRequest,
   OpenFolderRequest,
   PlacesAnswer,
@@ -34,6 +36,8 @@ export interface LocalHome {
   joinServer: (server: string) => Promise<void>;
   leaveServer: (server: string) => Promise<void>;
   configureServer: (request: ServerSettingsRequest) => Promise<void>;
+  moveWorkspace: (request: MoveRequest) => Promise<void>;
+  clearMove: (workspaceId: string) => void;
   places: (request: PlacesRequest) => Promise<PlacesAnswer>;
 }
 
@@ -70,6 +74,18 @@ export async function answerHomeRequest(
       const body = await readJson(request, workspaceRefSchema);
       await home.forgetWorkspace(body.workspaceId);
       relist();
+      sendJson(response, {});
+      return;
+    }
+    case "/api/home/moves": {
+      const body = await readJson(request, moveRequestSchema);
+      await home.moveWorkspace(body);
+      sendJson(response, {});
+      return;
+    }
+    case "/api/home/moves/clear": {
+      const body = await readJson(request, workspaceRefSchema);
+      home.clearMove(body.workspaceId);
       sendJson(response, {});
       return;
     }

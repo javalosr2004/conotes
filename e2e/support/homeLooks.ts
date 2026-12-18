@@ -2,7 +2,11 @@ import { mkdir, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { Browser, Page } from "@playwright/test";
 import { conotesInside } from "./cliInside";
-import { approveFromHome, createFirstWorkspace } from "./homeSteps";
+import {
+  approveFromHome,
+  createFirstWorkspace,
+  startMoveFromHome,
+} from "./homeSteps";
 import { startHome } from "./startHome";
 import type { HomeApp } from "./startHome";
 import { startTeam } from "./startTeam";
@@ -78,6 +82,19 @@ async function joined(look: Look): Promise<Page> {
   return page;
 }
 
+const wide = { width: 1440, height: 900 };
+
+async function moving(look: Look): Promise<{ page: Page; owner: Page }> {
+  const team = await look.team();
+  const owner = await openContextPage(look.browser, wide);
+  await setUpOwner(owner, team.setupLink);
+  const page = await withWorkspaces(look);
+  await startMoveFromHome(page, "Garden", team.url);
+  await owner.goto(look.home.opened[0] ?? "");
+  await owner.getByRole("button", { name: "Move Garden here" }).waitFor();
+  return { page, owner };
+}
+
 export const homeLooks: Record<string, HomeLook> = {
   "home-first-run": firstRun,
   "home-where": async (look) => {
@@ -123,6 +140,26 @@ export const homeLooks: Record<string, HomeLook> = {
       .fill(`${team.url}/invite#a-pasted-invitation`);
     await page.getByRole("button", { name: "Join", exact: true }).click();
     await page.waitForTimeout(1000);
+    return page;
+  },
+  "home-move": async (look) => {
+    const page = await withWorkspaces(look);
+    await page.getByRole("button", { name: "More for Garden" }).click();
+    await page.getByRole("menuitem", { name: "Move to a server…" }).click();
+    await page.getByRole("dialog").waitFor();
+    return page;
+  },
+  "home-moving": async (look) => (await moving(look)).page,
+  "home-move-approve": async (look) => {
+    const { owner } = await moving(look);
+    await owner.setViewportSize(look.page.viewportSize() ?? wide);
+    return owner;
+  },
+  "home-moved": async (look) => {
+    const { page, owner } = await moving(look);
+    await owner.getByRole("button", { name: "Move Garden here" }).click();
+    await page.getByText("Connected").waitFor();
+    await page.getByText(/^Garden moved to/).waitFor();
     return page;
   },
   "home-approving": async (look) => (await joining(look)).page,

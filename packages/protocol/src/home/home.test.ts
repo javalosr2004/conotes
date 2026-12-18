@@ -2,6 +2,7 @@ import { folderListRequestSchema, folderListingSchema } from "./folders";
 import {
   homeViewSchema,
   localKeyMessageSchema,
+  moveRequestSchema,
   newWorkspaceRequestSchema,
   openFolderRequestSchema,
   serverRequestSchema,
@@ -85,6 +86,15 @@ const settings = {
   membersUnlimited: true,
   shared: true,
 };
+
+testExamples("move request", moveRequestSchema, {
+  accepts: [{ workspaceId: ids.workspace, server: "https://team.example" }],
+  rejects: [
+    { workspaceId: ids.workspace },
+    { workspaceId: ids.workspace, server: "https://team.example/path" },
+    { workspaceId: "garden", server: "https://team.example" },
+  ],
+});
 
 testExamples("server settings request", serverSettingsRequestSchema, {
   accepts: [

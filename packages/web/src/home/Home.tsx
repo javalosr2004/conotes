@@ -3,13 +3,15 @@ import "../ui/button.css";
 import "../ui/field.css";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import type { HomeView } from "@conotes/protocol";
+import type { HomeView, HomeWorkspace } from "@conotes/protocol";
 import { AccountCard } from "../accounts/AccountCard";
 import { Logo } from "../brand/Logo";
 import { Starting } from "../app/Starting";
 import { CreateWorkspace } from "./CreateWorkspace";
 import { FolderBrowser } from "./FolderBrowser";
 import { JoinServer, ServerRow } from "./ServerRows";
+import { MoveDialog } from "./MoveDialog";
+import { MoveRow } from "./MoveRow";
 import { WorkspaceRow } from "./WorkspaceRow";
 import { listFolders, readHome, workspaceFrom } from "./homeApi";
 
@@ -58,19 +60,21 @@ export function Home({
   );
 
   const view = loaded.kind === "ready" ? loaded.view : null;
-  const approving =
-    view?.servers.some((server) => server.state === "approving") ?? false;
+  const busy =
+    view !== null &&
+    (view.servers.some((server) => server.state === "approving") ||
+      view.moves.some(
+        (move) => move.state !== "moved" && move.state !== "failed",
+      ));
+  const [moving, setMoving] = useState<HomeWorkspace | null>(null);
 
   useEffect(() => {
     void refresh();
-    const timer = window.setInterval(
-      () => void refresh(),
-      approving ? 1500 : 5000,
-    );
+    const timer = window.setInterval(() => void refresh(), busy ? 1000 : 5000);
     return () => {
       window.clearInterval(timer);
     };
-  }, [refresh, approving]);
+  }, [refresh, busy]);
 
   if (loaded.kind === "loading") return <Starting />;
   if (loaded.kind === "failed") {
@@ -84,7 +88,16 @@ export function Home({
     );
   }
   const { view: home } = loaded;
-  const firstRun = home.workspaces.length === 0 && home.servers.length === 0;
+  const firstRun =
+    home.workspaces.length === 0 &&
+    home.servers.length === 0 &&
+    home.moves.length === 0;
+  const underWay = new Set(
+    home.moves.flatMap((move) =>
+      move.state === "failed" ? [] : [move.workspaceId],
+    ),
+  );
+  const here = home.workspaces.filter(({ id }) => !underWay.has(id));
   const renamedAs =
     home.workspaces.find((workspace) => workspace.id === renamed?.id)?.name ??
     null;
@@ -112,18 +125,34 @@ export function Home({
         </p>
       )}
 
-      {home.workspaces.length > 0 && (
+      {home.moves.length > 0 && (
+        <ul className="home-list" aria-label="Moves to a server">
+          {home.moves.map((move) => (
+            <MoveRow
+              key={move.workspaceId}
+              move={move}
+              homeFolder={home.homeFolder}
+              onChanged={refresh}
+            />
+          ))}
+        </ul>
+      )}
+
+      {here.length > 0 && (
         <section className="home-section" aria-labelledby="local-title">
           <h2 id="local-title" className="home-section-title">
             On this computer
           </h2>
           <ul className="home-list" aria-label="Workspaces on this computer">
-            {home.workspaces.map((workspace) => (
+            {here.map((workspace) => (
               <WorkspaceRow
                 key={workspace.id}
                 workspace={workspace}
                 homeFolder={home.homeFolder}
                 onOpen={onOpen}
+                onMove={() => {
+                  setMoving(workspace);
+                }}
                 onForgot={refresh}
               />
             ))}
@@ -205,6 +234,23 @@ export function Home({
           </button>
         )}
       </nav>
+
+      {moving !== null && (
+        <MoveDialog
+          workspace={moving}
+          knownServer={
+            home.servers.find((server) => server.state === "joined")?.server ??
+            ""
+          }
+          onStarted={() => {
+            setMoving(null);
+            void refresh();
+          }}
+          onClose={() => {
+            setMoving(null);
+          }}
+        />
+      )}
 
       {open === "browse" && (
         <FolderBrowser

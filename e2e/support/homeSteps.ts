@@ -67,3 +67,15 @@ export async function approveFromHome(
     owner.getByRole("heading", { name: "Computer connected" }),
   ).toBeVisible();
 }
+
+export async function startMoveFromHome(
+  page: Page,
+  workspace: string,
+  server: string,
+): Promise<void> {
+  await page.getByRole("button", { name: `More for ${workspace}` }).click();
+  await page.getByRole("menuitem", { name: "Move to a server…" }).click();
+  await page.getByLabel("Team server link").fill(server);
+  await page.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(page.getByText(/^Waiting for approval to move/)).toBeVisible();
+}

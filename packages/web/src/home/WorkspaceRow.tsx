@@ -9,11 +9,13 @@ export function WorkspaceRow({
   workspace,
   homeFolder,
   onOpen,
+  onMove,
   onForgot,
 }: {
   workspace: HomeWorkspace;
   homeFolder: string;
   onOpen: (workspaceId: string) => void;
+  onMove: () => void;
   onForgot: () => Promise<void>;
 }): ReactElement {
   const forget = (): void => {
@@ -59,6 +61,12 @@ export function WorkspaceRow({
         menuLabel={workspace.name}
         className="button icon home-row-more"
         items={[
+          {
+            id: "move",
+            label: "Move to a server…",
+            icon: "server",
+            onSelect: onMove,
+          },
           {
             id: "forget",
             label: "Remove from this list",

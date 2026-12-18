@@ -1,5 +1,13 @@
-import type { JoinedServer, ServerSettingsRequest } from "@conotes/protocol";
-import { forgetConnection, loadConnections } from "@conotes/runtime";
+import type {
+  Connection,
+  JoinedServer,
+  ServerSettingsRequest,
+} from "@conotes/protocol";
+import {
+  forgetConnection,
+  loadConnections,
+  saveConnection,
+} from "@conotes/runtime";
 import type {
   CatalogAgent,
   ComputerSettings,
@@ -87,6 +95,15 @@ export class JoinedServers {
       throw new ApiRefusal("conflict", "You already joined that server");
     }
     await this.connect(server, true);
+  }
+
+  knows(server: string): boolean {
+    return this.servers.has(server);
+  }
+
+  async joinPaired(connection: Connection): Promise<void> {
+    await saveConnection(this.options.home, connection);
+    await this.connect(connection.server, false);
   }
 
   async configure(request: ServerSettingsRequest): Promise<void> {

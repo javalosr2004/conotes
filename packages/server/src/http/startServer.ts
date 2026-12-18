@@ -17,6 +17,7 @@ export type { LocalHome } from "./homeRoutes";
 
 export interface RunningServer {
   url: string;
+  relist: () => void;
   close: () => Promise<void>;
 }
 
@@ -120,6 +121,7 @@ export async function startServer(options: {
   const url = `http://${options.host}:${String(port)}`;
   return {
     url,
+    relist,
     close: async () => {
       for (const socket of sockets.clients) socket.terminate();
       sockets.close();

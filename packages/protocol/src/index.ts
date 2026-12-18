@@ -175,6 +175,8 @@ export {
   pairingPreviewSchema,
   pairingStartRequestSchema,
   pairingStartedSchema,
+  moveFinishRequestSchema,
+  movedWorkspaceSchema,
   pairingStateSchema,
   publicKeySchema,
   type PairingApproveRequest,
@@ -182,6 +184,7 @@ export {
   type PairingPreview,
   type PairingStartRequest,
   type PairingStarted,
+  type MovedWorkspace,
   type PairingState,
 } from "./runtimes/pairing";
 export {
@@ -264,6 +267,7 @@ export { freeWorkspaceName, workspaceNameKey } from "./accounts/workspaceNames";
 export { serverOriginOf } from "./home/serverAddress";
 export {
   homeViewSchema,
+  moveRequestSchema,
   homeWorkspaceSchema,
   joinedServerSchema,
   localKeyAnswerSchema,
@@ -273,6 +277,8 @@ export {
   serverRequestSchema,
   serverSettingsRequestSchema,
   type HomeView,
+  type MoveRequest,
+  type WorkspaceMove,
   type HomeWorkspace,
   type JoinedServer,
   type NewWorkspaceRequest,

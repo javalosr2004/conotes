@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { timestampSchema, workspaceIdSchema } from "../ids";
 import { personNameSchema, secretTokenSchema } from "../accounts/credentials";
+import { workspaceNameSchema } from "../accounts/accountRequests";
 
 export const publicKeySchema = z.base64().min(16).max(1000);
 
@@ -16,6 +17,9 @@ const runtimeNameSchema = z.string().trim().min(1).max(200);
 export const pairingStartRequestSchema = z.strictObject({
   name: runtimeNameSchema,
   publicKey: publicKeySchema,
+  moving: z
+    .strictObject({ id: workspaceIdSchema, name: workspaceNameSchema })
+    .optional(),
 });
 
 export const pairingStartedSchema = z.strictObject({
@@ -27,6 +31,7 @@ export const pairingStartedSchema = z.strictObject({
 export const pairingPreviewSchema = z.strictObject({
   name: runtimeNameSchema,
   expiresAt: timestampSchema,
+  moving: z.string().min(1).nullable(),
   workspaces: z.array(
     z.strictObject({
       id: workspaceIdSchema,
@@ -42,21 +47,36 @@ export const pairingCodeRequestSchema = z.strictObject({
 
 export const pairingApproveRequestSchema = z.strictObject({
   code: pairingCodeSchema,
-  workspaceId: workspaceIdSchema,
+  workspaceId: workspaceIdSchema.nullable(),
 });
+
+const pairedWith = {
+  runtimeId: z.uuid(),
+  token: secretTokenSchema,
+  workspaceId: workspaceIdSchema,
+  workspaceName: z.string().min(1),
+  owner: personNameSchema,
+};
 
 export const pairingStateSchema = z.discriminatedUnion("state", [
   z.strictObject({ state: z.literal("waiting") }),
   z.strictObject({ state: z.literal("expired") }),
   z.strictObject({
-    state: z.literal("approved"),
-    runtimeId: z.uuid(),
+    state: z.literal("moving"),
     token: secretTokenSchema,
-    workspaceId: workspaceIdSchema,
-    workspaceName: z.string().min(1),
-    owner: personNameSchema,
   }),
+  z.strictObject({ state: z.literal("approved"), ...pairedWith }),
 ]);
+
+export const moveFinishRequestSchema = z.strictObject({
+  connect: z.boolean(),
+});
+
+export const movedWorkspaceSchema = z.strictObject({
+  workspaceId: workspaceIdSchema,
+  workspaceName: z.string().min(1),
+  computer: z.strictObject(pairedWith).nullable(),
+});
 
 export type PairingStartRequest = z.infer<typeof pairingStartRequestSchema>;
 export type PairingStarted = z.infer<typeof pairingStartedSchema>;
@@ -64,3 +84,4 @@ export type PairingPreview = z.infer<typeof pairingPreviewSchema>;
 export type PairingCodeRequest = z.infer<typeof pairingCodeRequestSchema>;
 export type PairingApproveRequest = z.infer<typeof pairingApproveRequestSchema>;
 export type PairingState = z.infer<typeof pairingStateSchema>;
+export type MovedWorkspace = z.infer<typeof movedWorkspaceSchema>;
