@@ -28,14 +28,6 @@
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="site.css" />
-    <script>
-      try {
-        if (localStorage.getItem("seen")) {
-          document.documentElement.classList.add("seen");
-        }
-        localStorage.setItem("seen", "1");
-      } catch {}
-    </script>
   </head>
   <body>
     <main>
@@ -594,23 +586,19 @@
         video.addEventListener("loadeddata", () => {
           if (video.paused && video.currentTime === 0) video.currentTime = 0;
         });
-        const seen = document.documentElement.classList.contains("seen");
-        setTimeout(
-          async () => {
-            await loaded;
-            new IntersectionObserver(
-              (entries, observer) => {
-                if (!entries.some((entry) => entry.isIntersecting)) return;
-                observer.disconnect();
-                video.play().catch(() => {
-                  if (video.duration) video.currentTime = video.duration;
-                });
-              },
-              { threshold: 0.4 },
-            ).observe(video);
-          },
-          seen ? 0 : 2200,
-        );
+        setTimeout(async () => {
+          await loaded;
+          new IntersectionObserver(
+            (entries, observer) => {
+              if (!entries.some((entry) => entry.isIntersecting)) return;
+              observer.disconnect();
+              video.play().catch(() => {
+                if (video.duration) video.currentTime = video.duration;
+              });
+            },
+            { threshold: 0.4 },
+          ).observe(video);
+        }, 2200);
       }
     </script>
   </body>

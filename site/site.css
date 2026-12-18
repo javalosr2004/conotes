@@ -771,21 +771,6 @@ footer .logo .line {
   }
 }
 
-.seen .wordmark .half > span,
-.seen .wordmark .logo,
-.seen .wordmark .logo .caret,
-.seen .headline .w,
-.seen .headline .w::before,
-.seen .headline .w::after,
-.seen .start,
-.seen .shot {
-  animation: none;
-}
-
-.seen .headline .w:last-child::after {
-  animation: blink 1.06s steps(1) 1s infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
