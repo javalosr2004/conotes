@@ -17,7 +17,7 @@ const localHref = /^(?:#|data:image\/(?:png|jpeg|gif|webp);)/i;
 const sheet = `
 :host { display: block; color: var(--ink); font-family: var(--sans); }
 svg { display: block; max-width: 100%; height: auto; overflow: visible; }
-svg[viewBox] { width: 100%; max-height: 70vh; }
+svg[viewBox] { width: 100%; max-height: var(--drawing-height, 70vh); }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 @keyframes fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {

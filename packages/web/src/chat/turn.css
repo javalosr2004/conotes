@@ -308,9 +308,9 @@
   height: 320px;
 }
 
-.reply .svg-frame,
-.artifact-live .svg-frame {
-  max-height: 360px;
+.reply,
+.artifact-live {
+  --drawing-height: 360px;
 }
 
 .prompt-card {
