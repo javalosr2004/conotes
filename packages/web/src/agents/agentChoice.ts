@@ -61,16 +61,6 @@ export function agentName(
   return findAgent(runtimes, choice)?.agent.name ?? choice.agent;
 }
 
-export function choiceLabel(
-  runtimes: ReadonlyMap<string, RuntimeSummary>,
-  choice: AgentChoice,
-): string {
-  const found = findAgent(runtimes, choice);
-  const name = found?.agent.name ?? choice.agent;
-  const model = found?.agent.models.find((item) => item.id === choice.model);
-  return model === undefined ? name : `${name} · ${model.name}`;
-}
-
 export function isUsable(
   runtimes: ReadonlyMap<string, RuntimeSummary>,
   choice: AgentChoice,

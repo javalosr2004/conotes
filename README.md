@@ -101,9 +101,15 @@ echo $CODE
 
 Open `https://<the domain it printed>/setup#<code>`.
 
+### Updates
+
+When a new release is out, the server's owner sees **Update CoNotes…** in the workspace menu. Updating downloads the release from npm and checks it against npm's checksum. It then backs up the data into `update-backups` in the data folder, keeping the last two, and restarts the server. Everyone sees Reconnecting for a few seconds. If the new release fails to start, the server goes back to the one before.
+
+This works wherever the server runs the Docker image: Docker, Render, Fly.io and Railway. A release that needs a newer Node.js asks for a new image instead. Pull it where you host the server, such as with `docker compose pull && docker compose up -d`. With Tailscale, stop the server and start it again with `npx conotes@latest`.
+
 ### Backups
 
-`conotes backup --team <data folder> <backup folder>` copies a server's data while it runs. To restore, start a server on the copy.
+`conotes backup --team <data folder> <backup folder>` copies a server's data while it runs. To restore, start a server on the copy, or on a folder in `update-backups`.
 
 ## License
 

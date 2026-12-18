@@ -1,7 +1,6 @@
 import type { Token } from "markdown-it";
 import type { Node } from "prosemirror-model";
 import { MarkdownParser } from "prosemirror-markdown";
-import { chartSpecSchema } from "@conotes/protocol";
 import { schema } from "../schema/schema";
 import {
   GroupTokens,
@@ -43,11 +42,6 @@ function imageAlt(token: Token): string {
   return alt;
 }
 
-function chartSpec(token: Token): unknown {
-  const parsed: unknown = JSON.parse(token.content);
-  return chartSpecSchema.parse(parsed);
-}
-
 const tokenizer = createMarkdownTokenizer();
 
 const parser = new MarkdownParser(schema, createGroupFeeder(), {
@@ -82,8 +76,6 @@ const parser = new MarkdownParser(schema, createGroupFeeder(), {
   hr: { node: "horizontal_rule" },
   toggle: { block: "toggle" },
   toggle_summary: { block: "toggle_summary" },
-  chart: { node: "chart", getAttrs: (token) => ({ spec: chartSpec(token) }) },
-  svg: { block: "svg", noCloseToken: true },
   artifact: {
     node: "artifact",
     getAttrs: (token) => ({
@@ -174,11 +166,7 @@ function expectedTextLength(tokens: readonly Token[]): number {
           length += child.content.length;
         else if (child.type === "softbreak") length += 1;
       }
-    } else if (
-      token.nesting === 0 &&
-      token.type !== "hr" &&
-      token.type !== "chart"
-    ) {
+    } else if (token.nesting === 0 && token.type !== "hr") {
       if (token.type !== "artifact" && token.type !== "page_chip") {
         length += token.content.replace(/\n$/, "").length;
       }

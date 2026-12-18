@@ -44,36 +44,18 @@ test("a task item needs a paragraph first", () => {
   assert.equal(result.firstChild?.firstChild?.attrs.checked, null);
 });
 
-test("a chart or svg code block becomes the matching block, unless the chart is invalid", () => {
-  const svg = nodes.code_block.create(
-    { language: "svg" },
-    schema.text("<svg/>"),
-  );
-  const spec = '{"data":[],"unit":"","title":"t","type":"line"}';
-  const chart = nodes.code_block.create(
-    { language: "chart" },
-    schema.text(spec),
-  );
-  const broken = nodes.code_block.create(
-    { language: "chart" },
-    schema.text("{"),
-  );
-  const result = normalizeDoc(doc(svg, chart, broken));
-  assert.deepEqual(
-    [
-      result.child(0).type.name,
-      result.child(1).type.name,
-      result.child(2).type.name,
-    ],
-    ["svg", "chart", "code_block"],
-  );
-  const chartSpec: unknown = result.child(1).attrs.spec;
-  assert.deepEqual(
-    typeof chartSpec === "object" && chartSpec !== null
-      ? Object.keys(chartSpec)
-      : [],
-    ["type", "title", "unit", "data"],
-  );
+test("drawings and charts stay code blocks, their source untouched", () => {
+  const spec = '{ "type": "line",  "data": [] }';
+  const blocks = [
+    nodes.code_block.create({ language: "svg" }, schema.text("<svg/>")),
+    nodes.code_block.create({ language: "chart" }, schema.text(spec)),
+    nodes.code_block.create({ language: "chart" }, schema.text("{")),
+  ];
+  const result = normalizeDoc(doc(...blocks));
+  result.forEach((block, _offset, index) => {
+    assert.equal(block.type.name, "code_block");
+    assert.equal(block.textContent, blocks[index]?.textContent);
+  });
 });
 
 test("table rows are padded to the widest row", () => {

@@ -35,10 +35,9 @@ async function shownWidth(image: Locator): Promise<number> {
   return image.evaluate((element) => element.getBoundingClientRect().width);
 }
 
-async function rectsIn(frame: Locator): Promise<number> {
-  return frame.evaluate(
-    (element: HTMLIFrameElement) =>
-      element.contentDocument?.querySelectorAll("rect").length ?? 0,
+async function rectsIn(canvas: Locator): Promise<number> {
+  return canvas.evaluate(
+    (element) => element.shadowRoot?.querySelectorAll("rect").length ?? 0,
   );
 }
 
@@ -219,10 +218,6 @@ test.describe("a picture named before it exists", () => {
 });
 
 test.describe("a drawing written into a page", () => {
-  test.use({
-    allowedErrors: [/^Blocked script execution in 'about:srcdoc'/],
-  });
-
   test("a drawing an agent writes into a page shows live in the page and its chat, with no file", async ({
     page,
     app,
@@ -234,13 +229,13 @@ test.describe("a drawing written into a page", () => {
     const composer = sidePanel(page).getByRole("textbox", { name: /^Message/ });
     await composer.fill("Draw the beds in the page");
     await composer.press("Enter");
-    const inChat = sidePanel(page).locator(".edit-card .svg-preview iframe");
-    const inPage = editor(page).locator(".svg-block iframe");
+    const inChat = sidePanel(page).locator(".edit-card .svg-canvas");
+    const inPage = editor(page).locator(".drawn-block .svg-canvas");
 
-    await step("the drawing grows in the chat in one frame", async () => {
+    await step("the drawing grows in the chat as one drawing", async () => {
       await expect(inChat).toHaveCount(1);
-      await inChat.evaluate((frame) => {
-        frame.setAttribute("data-first", "");
+      await inChat.evaluate((canvas) => {
+        canvas.setAttribute("data-first", "");
       });
       await expect.poll(() => rectsIn(inChat)).toBe(3);
       await expect(inChat).toHaveAttribute("data-first", "");

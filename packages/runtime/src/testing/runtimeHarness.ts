@@ -89,6 +89,7 @@ export class RuntimeHarness {
       resume?: string;
       turnId?: string;
       pages?: string[];
+      picks?: { model: string; effort: string };
     } = {},
   ): string {
     const turnId = options.turnId ?? randomUUID();
@@ -97,7 +98,7 @@ export class RuntimeHarness {
       type: "turn.start",
       chatId,
       turnId,
-      agent: { runtimeId: this.runtime?.id ?? "", agent },
+      agent: { runtimeId: this.runtime?.id ?? "", agent, ...options.picks },
       startedBy: { userId: "local", name: "You" },
       role: "owner",
       input: {

@@ -1,0 +1,29 @@
+.modal.update-dialog {
+  width: min(460px, calc(100vw - 24px));
+}
+
+.update-body {
+  display: grid;
+  gap: 10px;
+  padding: 18px 20px 20px;
+}
+
+.update-body p {
+  margin: 0;
+}
+
+.update-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.update-body .form-error:empty {
+  display: none;
+}
+
+.update-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}

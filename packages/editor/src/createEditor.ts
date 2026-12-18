@@ -35,7 +35,7 @@ import { editorKeymaps } from "./input/keymap";
 import { createMarkViews, createNodeViews } from "./nodes/nodeViews";
 import { noRemoteImages } from "./nodes/image/remoteImage";
 import type { RemoteImages } from "./nodes/image/remoteImage";
-import { svgEditing } from "./nodes/svg/svgView";
+import { drawnBlockEditing } from "./nodes/codeBlock/drawnBlockView";
 import { cardSlotPlugin, setCardSlot } from "./plugins/cardSlot";
 import type { CardSlot } from "./plugins/cardSlot";
 import { authorTableEditing } from "./nodes/table/tableEditing";
@@ -166,7 +166,7 @@ export function editorPlugins(
     placeholderPlugin,
     presencePlugin(clientId),
     togglePlugin,
-    svgEditing,
+    drawnBlockEditing,
     tableCaretPlugin,
     blockSelectionPlugin,
     commentHighlightsPlugin(onThreadClick),

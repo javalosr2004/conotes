@@ -10,6 +10,9 @@ import { homeOf } from "../testing/homeOf";
 import { claimLocalKey } from "../testing/localKey";
 import { openLocalTab } from "../testing/socketTab";
 
+const miniAppPolicy =
+  "sandbox allow-scripts; default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src 'none'; object-src 'none'; frame-ancestors 'self'";
+
 async function serving(): Promise<{
   url: string;
   bare: string;
@@ -21,6 +24,7 @@ async function serving(): Promise<{
     "Garden/photo.png": "png",
     "Garden/notes.py": "print('hi')",
     "Garden/chart.html": "<script>document.title = 'ran'</script>",
+    "Garden/page.html": "<!-- mine -->\n<!DOCTYPE html>\n<p>Café</p>",
     ".env": "SECRET=1",
   });
   const outside = await makeWorkspace({ "secret.txt": "outside" });
@@ -71,10 +75,7 @@ test("files are served under the workspace's capability, with a type and a sandb
   const page = await fetch(`${url}/Garden.md`, { headers });
   assert.equal(await page.text(), "# Garden\n");
   const html = await fetch(`${url}/Garden/chart.html`, { headers });
-  assert.equal(
-    html.headers.get("content-security-policy"),
-    "sandbox allow-scripts; connect-src 'none'; frame-ancestors 'self'",
-  );
+  assert.equal(html.headers.get("content-security-policy"), miniAppPolicy);
   const script = await fetch(`${url}/Garden/notes.py`, { headers });
   assert.equal(script.headers.get("content-type"), "text/plain; charset=utf-8");
 });
@@ -88,16 +89,22 @@ test("an artifact shown in a page also reports its height, in the same sandbox",
     headers,
   });
   const body = await shown.text();
-  assert.ok(body.startsWith("<script>document.title = 'ran'</script>"));
+  const styles = '<link rel="stylesheet" href="/mini-app.css">';
+  assert.ok(
+    body.startsWith(`${styles}<script>document.title = 'ran'</script>`),
+  );
+  const page = await fetch(`${url}/Garden/page.html?embed`, { headers });
+  assert.ok(
+    (await page.text()).startsWith(
+      `<!-- mine -->\n<!DOCTYPE html>${styles}\n<p>Café</p>`,
+    ),
+  );
   assert.match(body, /conotesHeight/);
   assert.equal(
     Number(shown.headers.get("content-length")),
     Buffer.byteLength(body),
   );
-  assert.equal(
-    shown.headers.get("content-security-policy"),
-    "sandbox allow-scripts; connect-src 'none'; frame-ancestors 'self'",
-  );
+  assert.equal(shown.headers.get("content-security-policy"), miniAppPolicy);
   const svg = await fetch(`${url}/Garden/beds.svg?embed`, { headers });
   assert.doesNotMatch(await svg.text(), /conotesHeight/);
 });

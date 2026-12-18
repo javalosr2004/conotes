@@ -13,6 +13,7 @@ import { showRunning, startLocal } from "./start/startLocal";
 import { startTeam } from "./start/startTeam";
 import { runUntilStopped, shownPath } from "./start/terminal";
 import { hideSqliteWarning } from "./sqliteWarning";
+import { supervise } from "./updates/supervisor";
 
 const usage = `Usage:
   conotes [--port <number>] [--no-open]
@@ -45,6 +46,12 @@ Environment:
   CONOTES_HOST           The address a team server listens on, when --host is
                          not given. Default 127.0.0.1.
   CONOTES_SETUP_CODE     The one-time setup code of a new team server.
+  CONOTES_RELEASES       A folder for the releases a team server's owner
+                         installs from its menu. With it set, serve --team
+                         runs the newest release there, and goes back to
+                         the one before if a new release fails to start.
+  npm_config_registry    The npm registry those releases come from. Default
+                         https://registry.npmjs.org.
   CONOTES_PUBLIC_URL     The address people open, such as
                          https://notes.example.com, for the setup link.
   CONOTES_TRUSTED_PROXY  The IP address of the reverse proxy whose
@@ -213,7 +220,24 @@ async function main(args: string[]): Promise<void> {
   }
   hideSqliteWarning();
   if (values.team !== undefined) {
-    await startTeam(resolve(values.team), port, values.host, home);
+    const releases = nonEmpty(process.env.CONOTES_RELEASES);
+    if (releases !== undefined && process.send === undefined) {
+      process.exitCode = await supervise(
+        resolve(releases),
+        { version: version(), app: fileURLToPath(import.meta.url) },
+        args,
+      );
+      return;
+    }
+    await startTeam(
+      resolve(values.team),
+      port,
+      values.host,
+      home,
+      releases === undefined
+        ? null
+        : { folder: resolve(releases), running: version() },
+    );
     return;
   }
   await startLocal({

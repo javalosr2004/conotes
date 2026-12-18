@@ -1,6 +1,5 @@
 import type { Node } from "prosemirror-model";
 import { escapeText, linkDestination, serializeInline } from "./inline";
-import { canonicalChart } from "./normalize";
 
 const bulletMarkers = ["-", "*"];
 const orderedDelimiters = [".", ")"];
@@ -199,13 +198,6 @@ export function serializeBlock(
       return serializeList(node, avoidMarker, html);
     case "code_block":
       return codeFence(node.textContent, stringAttr(node, "language"));
-    case "svg":
-      return codeFence(node.textContent, "svg");
-    case "chart":
-      return codeFence(
-        JSON.stringify(canonicalChart(node.attrs.spec), null, 2),
-        "chart",
-      );
     case "horizontal_rule":
       return "---";
     case "toggle":

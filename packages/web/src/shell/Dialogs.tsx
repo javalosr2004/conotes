@@ -8,6 +8,7 @@ import { TrashDialog } from "../sidebar/TrashDialog";
 import { useStore } from "../state/store";
 import { InviteDialog } from "../team/InviteDialog";
 import { NewTeamspaceDialog } from "../team/NewTeamspaceDialog";
+import { ServerUpdateDialog } from "../team/ServerUpdateDialog";
 import { ShareDialog } from "../team/ShareDialog";
 import { useUi, useWorkspace } from "../workspace/WorkspaceContext";
 
@@ -37,5 +38,7 @@ export function Dialogs(): ReactElement | null {
       return <InviteDialog />;
     case "newTeamspace":
       return <NewTeamspaceDialog />;
+    case "serverUpdate":
+      return <ServerUpdateDialog update={dialog.update} />;
   }
 }

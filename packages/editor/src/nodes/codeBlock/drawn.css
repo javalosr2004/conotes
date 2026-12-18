@@ -1,0 +1,28 @@
+.conotes-prose .drawn-block {
+  margin: 1.5em 0;
+}
+
+.conotes-prose .drawn-block .drawing {
+  cursor: text;
+}
+
+.drawing-note {
+  margin: 0;
+  color: var(--muted);
+  font: 13px/1.5 var(--sans);
+}
+
+.undrawn-source {
+  margin: 8px 0 0;
+}
+
+.conotes-prose .undrawn-source,
+.conotes-prose .drawn-source {
+  display: none;
+  margin-top: 10px;
+}
+
+.conotes-prose .drawn-block.is-editing .drawn-source,
+.conotes-prose .drawing.is-undrawn + .drawn-source {
+  display: block;
+}

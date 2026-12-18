@@ -171,6 +171,6 @@ test("node views render charts, tasks, toggles, callouts and page chips", () => 
   assert.equal(place.querySelector(".page-chip")?.textContent, "Plan");
   assert.equal(place.querySelector(".chart figcaption")?.textContent, "Sales");
   assert.equal(place.querySelectorAll(".chart-bar").length, 2);
-  assert.equal(place.querySelectorAll(".chart-data dt").length, 2);
+  assert.equal(place.querySelectorAll(".chart-data tbody tr").length, 2);
   editor.destroy();
 });

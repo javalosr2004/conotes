@@ -124,6 +124,7 @@ export class AgentHost {
   speaksMcpOverHttp = false;
   streamsToolInput = false;
   extraFolders = false;
+  canClose = false;
   reportsSignIn = false;
   readonly stopped: Promise<string>;
 
@@ -170,6 +171,8 @@ export class AgentHost {
     host.signInMethods = signInMethodsOf(initialized.authMethods ?? []);
     host.speaksMcpOverHttp =
       initialized.agentCapabilities?.mcpCapabilities?.http === true;
+    host.canClose =
+      initialized.agentCapabilities?.sessionCapabilities?.close != null;
     host.extraFolders =
       initialized.agentCapabilities?.sessionCapabilities
         ?.additionalDirectories != null;
@@ -202,6 +205,17 @@ export class AgentHost {
       configOptions: opened.configOptions ?? [],
       modes: opened.modes ?? null,
     };
+  }
+
+  async sessionOptions(cwd: string): Promise<SessionConfigOption[]> {
+    const opened = await this.agent().request(methods.agent.session.new, {
+      cwd,
+      mcpServers: [],
+    });
+    await this.agent()
+      .request(methods.agent.session.close, { sessionId: opened.sessionId })
+      .catch(() => undefined);
+    return opened.configOptions ?? [];
   }
 
   async loadSession(

@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TreeEntry } from "@conotes/protocol";
 import {
-  chipText,
   labelOfView,
-  onlyFirstNote,
   pagesAt,
+  placeNotes,
   pickerHint,
   pickerUrl,
   pickRequest,
@@ -34,29 +33,6 @@ test("a page's chain is the page then every page above it, nearest first", () =>
   assert.deepEqual(pagesAt(tree, ids.roadmap), [ids.roadmap]);
   assert.deepEqual(pagesAt(tree, null), []);
   assert.deepEqual(pagesAt(tree, "44444444-4444-4444-8444-444444444444"), []);
-});
-
-test("the chip says where the agent works: the first folder and its branch, then how many more", () => {
-  const app = {
-    kind: "folder",
-    name: "app",
-    branch: "main",
-    missing: false,
-  } as const;
-  const notes = {
-    kind: "file",
-    name: "notes.md",
-    branch: null,
-    missing: false,
-  } as const;
-  assert.equal(chipText([]), "in this workspace");
-  assert.equal(chipText([app]), "in app · main");
-  assert.equal(chipText([app, notes]), "in app · main +1");
-  assert.equal(chipText([notes]), "in this workspace +1");
-  assert.equal(
-    chipText([{ ...app, branch: null, missing: true }]),
-    "app is gone",
-  );
 });
 
 test("a place shown on this computer is named by its last folder", () => {
@@ -133,7 +109,7 @@ test("the pick page reads which chat it picks for, and nothing else", () => {
   assert.equal(pickRequest("#server=javascript%3Ax&workspace=" + ids.q1), null);
 });
 
-test("the chip warns when the agent can use only the first of several folders", () => {
+test("a chip warns when its place is gone, or when the agent can use only the first folder", () => {
   const folder = (name: string) =>
     ({ kind: "folder", name, branch: null, missing: false }) as const;
   const file = {
@@ -142,12 +118,21 @@ test("the chip warns when the agent can use only the first of several folders", 
     branch: null,
     missing: false,
   } as const;
-  const both = [folder("app"), folder("site")];
-  assert.equal(
-    onlyFirstNote(both, "Fake narrow"),
-    "Fake narrow can only work in the first folder",
+  const narrow = "Fake narrow can only work in the first folder";
+  assert.deepEqual(placeNotes([folder("app"), folder("site")], "Fake narrow"), [
+    null,
+    narrow,
+  ]);
+  assert.deepEqual(placeNotes([folder("app"), folder("site")], null), [
+    null,
+    null,
+  ]);
+  assert.deepEqual(
+    placeNotes([file, folder("app"), folder("site")], "Fake narrow"),
+    [null, null, narrow],
   );
-  assert.equal(onlyFirstNote(both, null), null);
-  assert.equal(onlyFirstNote([folder("app"), file], "Fake narrow"), null);
-  assert.equal(onlyFirstNote([], "Fake narrow"), null);
+  assert.deepEqual(placeNotes([{ ...folder("app"), missing: true }], null), [
+    "app is gone",
+  ]);
+  assert.deepEqual(placeNotes([], "Fake narrow"), []);
 });

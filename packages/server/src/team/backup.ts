@@ -93,7 +93,20 @@ export async function backUpTeam(
   store: Store,
   pausedCopy: PausedCopy,
 ): Promise<void> {
-  const into = await checkedTarget(dataFolder, target);
+  await copyTeamTo(
+    dataFolder,
+    await checkedTarget(dataFolder, target),
+    store,
+    pausedCopy,
+  );
+}
+
+export async function copyTeamTo(
+  dataFolder: string,
+  into: string,
+  store: Store,
+  pausedCopy: PausedCopy,
+): Promise<void> {
   await mkdir(dirname(into), { recursive: true, mode: 0o700 });
   const partial = await mkdtemp(
     join(dirname(into), `.${basename(into)}.partial-`),

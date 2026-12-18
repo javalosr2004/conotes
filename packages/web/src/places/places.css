@@ -24,25 +24,35 @@
   height: 14px;
 }
 
-.places-chip-text {
+.place-chip-name {
   overflow: hidden;
+  color: var(--soft);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.places-chip.is-static {
-  min-height: 28px;
-}
-
-.places-chip[data-missing="true"],
-.places-chip[data-note="true"] {
+.place-chip[data-note="true"],
+.place-chip[data-note="true"] .place-chip-name,
+.places-more[data-note="true"] {
   color: var(--agent);
 }
 
-.places-elsewhere {
-  flex-basis: 100%;
-  padding: 2px 6px 4px;
+.context-chip.is-static {
+  cursor: default;
+}
+
+.places-message,
+.places-made-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--muted);
+  font-size: 12.5px;
+}
+
+.places-made-inline .button {
+  min-height: 24px;
+  padding: 0 6px;
   font-size: 12.5px;
 }
 

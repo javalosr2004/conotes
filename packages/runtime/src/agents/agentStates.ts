@@ -18,6 +18,7 @@ export interface AgentOptions {
   models: Choice[];
   defaultModel: string | null;
   efforts: Choice[];
+  defaultEffort: string | null;
   commands?: AgentStatus["commands"];
 }
 
@@ -82,6 +83,8 @@ export function optionsOf(configOptions: SessionConfigOption[]): AgentOptions {
     defaultModel:
       model?.type === "select" ? model.currentValue.slice(0, 200) : null,
     efforts: effort === undefined ? [] : choicesOf(effort),
+    defaultEffort:
+      effort?.type === "select" ? effort.currentValue.slice(0, 200) : null,
   };
 }
 
@@ -187,6 +190,9 @@ export async function resolveAgents(
         ? {}
         : { defaultModel: options.defaultModel }),
       efforts: options?.efforts ?? [],
+      ...(options?.defaultEffort == null
+        ? {}
+        : { defaultEffort: options.defaultEffort }),
       ...(options?.commands === undefined
         ? {}
         : { commands: options.commands }),

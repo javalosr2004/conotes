@@ -14,7 +14,10 @@ function composer(page: Page): Locator {
 }
 
 async function openChat(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const toggle = page.getByRole("button", { name: "Chat", exact: true });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+    await toggle.click();
+  }
   await expect(composer(page)).toBeVisible();
 }
 
@@ -317,4 +320,65 @@ test("a reply never loads a picture from elsewhere", async ({ page, step }) => {
     await page.waitForTimeout(300);
     expect(outside).toEqual([]);
   });
+});
+
+test("an agent's model and effort are picked beside it, and each agent comes back with its last picks", async ({
+  page,
+  step,
+}) => {
+  await openApp(page, "/Roadmap");
+  await openChat(page);
+  const panel = chatPanel(page);
+  const model = panel.getByRole("button", { name: /^Model: / });
+  const effort = panel.getByRole("button", { name: /^Effort: / });
+  const switchTo = async (from: string, to: string): Promise<void> => {
+    await panel.getByRole("button", { name: from, exact: true }).click();
+    await page.getByRole("menuitemcheckbox", { name: to }).click();
+  };
+
+  await step("an agent without models shows none", async () => {
+    await expect(model).toHaveCount(0);
+    await expect(effort).toHaveCount(0);
+  });
+
+  await step(
+    "another agent shows its models and efforts before its first turn",
+    async () => {
+      await switchTo("Fake agent", "Fake claude");
+      await expect(model).toHaveText("Opus");
+      await expect(effort).toHaveText("Low");
+      await model.click();
+      await page.getByRole("menuitemcheckbox", { name: "Sonnet" }).click();
+      await effort.click();
+      await page.getByRole("menuitemcheckbox", { name: "High" }).click();
+      await expect(model).toHaveText("Sonnet");
+      await expect(effort).toHaveText("High");
+      await expectAccessible(page);
+    },
+  );
+
+  await step("the turn runs with the model and effort picked", async () => {
+    await ask(page, "Which model are you");
+    await expect(
+      panel.getByText("Model: sonnet · effort: high", { exact: true }),
+    ).toBeVisible();
+  });
+
+  await step(
+    "switching away and back, even after a reload, brings the picks back",
+    async () => {
+      await switchTo("Fake claude", "Fake agent");
+      await expect(model).toHaveCount(0);
+      await switchTo("Fake agent", "Fake claude");
+      await expect(model).toHaveText("Sonnet");
+      await expect(effort).toHaveText("High");
+      await page.reload();
+      await openChat(page);
+      await panel.getByRole("button", { name: "New chat" }).click();
+      await switchTo("Fake claude", "Fake agent");
+      await switchTo("Fake agent", "Fake claude");
+      await expect(model).toHaveText("Sonnet");
+      await expect(effort).toHaveText("High");
+    },
+  );
 });

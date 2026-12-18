@@ -183,13 +183,63 @@
 
 .composer-context {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
+}
+
+.context-chip.removable-chip {
+  gap: 0;
+  padding: 0 3px 0 0;
+  cursor: default;
+}
+
+.removable-chip > .context-chip,
+.removable-chip > .chip-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0 4px 0 8px;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.chip-remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--muted);
+  background: none;
+  cursor: pointer;
+}
+
+.chip-remove:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.chip-remove .icon {
+  width: 12px;
+  height: 12px;
 }
 
 .composer-context .context-chip {
   flex: 0 1 auto;
+}
+
+.composer-context .form-error {
+  flex-basis: 100%;
 }
 
 .button.send {

@@ -1,7 +1,8 @@
 import { parseMarkdown } from "@conotes/core";
-import { chartSpecSchema } from "@conotes/protocol";
-import { createChart } from "../nodes/chart/chartView";
-import { createSvgFrame } from "../nodes/svg/svgView";
+import type { Renderer } from "../renderers/drawing";
+import { createPreview } from "../renderers/preview";
+import type { Preview } from "../renderers/preview";
+import { rendererFor } from "../renderers/renderers";
 import { clipboardSerializer } from "../schema/domSpecs";
 import {
   closeOpenSyntax,
@@ -26,25 +27,17 @@ interface RenderedBlock {
   source: string;
   nodes: ChildNode[];
   destroy: (() => void)[];
-  draw: ((svg: string) => void) | null;
+  live: { renderer: Renderer; preview: Preview } | null;
 }
 
-const svgFence =
-  /^ {0,3}(`{3,}|~{3,})svg[ \t]*\n([\s\S]*?)(?:\n {0,3}\1[`~]*[ \t]*)?$/;
+const drawnFence =
+  /^ {0,3}(`{3,}|~{3,})([^\n`]*)\n([\s\S]*?)(?:\n {0,3}\1[`~]*[ \t]*)?$/;
 
-function drawingIn(source: string): string | null {
-  return svgFence.exec(source.trimEnd())?.[2] ?? null;
-}
-
-function svgBox(doc: Document): {
-  box: HTMLElement;
-  draw: (svg: string) => void;
-} {
-  const box = doc.createElement("div");
-  box.className = "svg-preview";
-  const { frame, show } = createSvgFrame(doc);
-  box.append(frame);
-  return { box, draw: show };
+function fenceOf(source: string): { renderer: Renderer; body: string } | null {
+  const match = drawnFence.exec(source.trimEnd());
+  const renderer = rendererFor(match?.[2] ?? "");
+  if (renderer === null) return null;
+  return { renderer, body: match?.[3] ?? "" };
 }
 
 const external = /^(?:https?:|mailto:)/i;
@@ -71,21 +64,15 @@ function keepImagesLocal(
 
 function enhance(doc: Document, root: ParentNode): (() => void)[] {
   const destroy: (() => void)[] = [];
-  for (const holder of root.querySelectorAll("[data-chart]")) {
-    const parsed = chartSpecSchema.safeParse(
-      JSON.parse(holder.getAttribute("data-chart") ?? "null"),
-    );
-    if (!parsed.success) continue;
-    const chart = createChart(doc, parsed.data, false);
-    holder.replaceWith(chart.dom);
+  for (const holder of root.querySelectorAll("pre[data-language]")) {
+    const renderer = rendererFor(holder.getAttribute("data-language") ?? "");
+    if (renderer === null) continue;
+    const preview = createPreview(doc, renderer);
+    preview.show(holder.textContent, { animate: false, streaming: false });
+    holder.replaceWith(preview.element);
     destroy.push(() => {
-      chart.destroy();
+      preview.destroy();
     });
-  }
-  for (const holder of root.querySelectorAll("pre[data-svg]")) {
-    const { box, draw } = svgBox(doc);
-    draw(holder.textContent);
-    holder.replaceWith(box);
   }
   for (const wide of root.querySelectorAll("pre, table")) {
     wide.setAttribute("tabindex", "0");
@@ -103,12 +90,6 @@ function render(
   source: string,
   options: MarkdownViewOptions,
 ): RenderedBlock {
-  const drawing = drawingIn(source);
-  if (drawing !== null) {
-    const { box, draw } = svgBox(doc);
-    draw(drawing);
-    return { source, nodes: [box], destroy: [], draw };
-  }
   const parsed = parseMarkdown(source).doc;
   const inert = doc.implementation.createHTMLDocument("");
   const built = clipboardSerializer.serializeFragment(parsed.content, {
@@ -117,7 +98,28 @@ function render(
   keepImagesLocal(built, (href) => options.workspaceFileUrl(href));
   const fragment = doc.adoptNode(built);
   const destroy = enhance(doc, fragment);
-  return { source, nodes: [...fragment.childNodes], destroy, draw: null };
+  return { source, nodes: [...fragment.childNodes], destroy, live: null };
+}
+
+function renderDrawn(
+  doc: Document,
+  source: string,
+  renderer: Renderer,
+  body: string,
+  streaming: boolean,
+): RenderedBlock {
+  const preview = createPreview(doc, renderer);
+  preview.show(body, { animate: false, streaming });
+  return {
+    source,
+    nodes: [preview.element],
+    destroy: [
+      () => {
+        preview.destroy();
+      },
+    ],
+    live: { renderer, preview },
+  };
 }
 
 export function createMarkdownView(
@@ -144,15 +146,23 @@ export function createMarkdownView(
     for (const stop of block.destroy) stop();
   };
 
-  const place = (index: number, source: string, fade: boolean): void => {
+  const place = (
+    index: number,
+    source: string,
+    fade: boolean,
+    streaming: boolean,
+  ): void => {
     const old = blocks[index];
-    const drawing = old?.draw ? drawingIn(source) : null;
-    if (old?.draw && drawing !== null) {
-      old.draw(drawing);
+    const fence = fenceOf(source);
+    if (fence !== null && old?.live?.renderer === fence.renderer) {
+      old.live.preview.show(fence.body, { animate: true, streaming });
       old.source = source;
       return;
     }
-    const next = render(doc, source, options);
+    const next =
+      fence === null
+        ? render(doc, source, options)
+        : renderDrawn(doc, source, fence.renderer, fence.body, streaming);
     if (old === undefined) {
       for (const node of next.nodes) {
         if (fade && node instanceof Element) node.classList.add("block-in");
@@ -178,7 +188,9 @@ export function createMarkdownView(
       const fade = shown || streaming;
       shown = true;
       for (const [index, source] of sources.entries()) {
-        if (blocks[index]?.source !== source) place(index, source, fade);
+        if (blocks[index]?.source !== source) {
+          place(index, source, fade, streaming);
+        }
       }
       for (const extra of blocks.splice(sources.length)) drop(extra);
     },

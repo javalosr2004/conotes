@@ -7,7 +7,12 @@ export class LearnedOptions {
   constructor(private readonly changed: () => Promise<void>) {}
 
   learn(agent: string, options: Partial<AgentOptions>): void {
-    const empty = { models: [], defaultModel: null, efforts: [] };
+    const empty = {
+      models: [],
+      defaultModel: null,
+      efforts: [],
+      defaultEffort: null,
+    };
     const before = this.known.get(agent);
     const after = { ...empty, ...before, ...options };
     if (isDeepStrictEqual(before, after)) return;

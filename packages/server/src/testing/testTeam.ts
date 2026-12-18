@@ -6,6 +6,7 @@ import { sessionSchema } from "@conotes/protocol";
 import type { ClientMessage, ServerMessage } from "@conotes/protocol";
 import { startTeamServer } from "../team/teamServer";
 import type { RunningTeamServer } from "../team/teamServer";
+import type { ServerUpdates } from "../team/updateRoutes";
 import { openTab } from "./socketTab";
 import type { Tab } from "./socketTab";
 
@@ -46,6 +47,7 @@ export async function startTestTeam(
     trustedProxy?: string;
     clientIpHeader?: string;
     onOwnerSetUp?: (owner: { name: string; email: string }) => void;
+    updates?: ServerUpdates;
   } = {},
 ): Promise<TestTeam> {
   const data = await mkdtemp(join(tmpdir(), "conotes-team-"));
@@ -62,6 +64,7 @@ export async function startTestTeam(
     trustedProxy: options.trustedProxy,
     clientIpHeader: options.clientIpHeader,
     onOwnerSetUp: options.onOwnerSetUp,
+    updates: options.updates,
     now: () => clock.time,
     hostOptions: { saveDelayMs: 20, snapshotDelayMs: 600_000 },
   });

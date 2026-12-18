@@ -1,0 +1,10 @@
+.math-canvas {
+  overflow: auto hidden;
+  color: var(--ink);
+  font-size: 1.05em;
+}
+
+.math-canvas .katex-display {
+  margin: 0;
+  padding: 4px 0;
+}

@@ -1,5 +1,4 @@
 import { Schema } from "prosemirror-model";
-import type { ChartSpec } from "@conotes/protocol";
 
 export const calloutKinds = [
   "note",
@@ -10,13 +9,6 @@ export const calloutKinds = [
 ] as const;
 
 export type CalloutKind = (typeof calloutKinds)[number];
-
-export const emptyChart: ChartSpec = {
-  type: "bar",
-  title: "",
-  unit: "",
-  data: [],
-};
 
 const cellAttrs = {
   colspan: { default: 1 },
@@ -68,12 +60,6 @@ export const schema = new Schema({
       defining: true,
     },
     toggle_summary: { content: "text*", marks: "" },
-    chart: {
-      group: "block",
-      attrs: { spec: { default: emptyChart } },
-      atom: true,
-    },
-    svg: { group: "block", content: "text*", marks: "", code: true },
     artifact: {
       group: "block",
       attrs: { href: {}, title: { default: "" }, inline: { default: false } },

@@ -89,10 +89,18 @@ async function fileInside(
   }
 }
 
+const miniAppPolicy = [
+  "sandbox allow-scripts",
+  "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:",
+  "connect-src 'none'",
+  "object-src 'none'",
+  "frame-ancestors 'self'",
+].join("; ");
+
 function sandboxFor(path: string): string {
   const extension = extname(path).toLowerCase();
   return extension === ".html" || extension === ".htm"
-    ? "sandbox allow-scripts; connect-src 'none'; frame-ancestors 'self'"
+    ? miniAppPolicy
     : "sandbox; frame-ancestors 'self'";
 }
 

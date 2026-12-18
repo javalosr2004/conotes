@@ -14,7 +14,6 @@ export {
   workspaceIdSchema,
   workspacePathSchema,
 } from "./ids";
-export { chartSpecSchema, type ChartSpec } from "./blocks/chartSpec";
 export { workspaceFileSchema, type WorkspaceFile } from "./files/workspaceFile";
 export { orderFileSchema, type OrderFile } from "./files/orderFile";
 export { writtenFileSchema, type WrittenFile } from "./files/writtenFile";
@@ -159,6 +158,18 @@ export {
   type User,
   type WorkspaceRef,
 } from "./accounts/accountRequests";
+export {
+  isNewerRelease,
+  npmReleaseSchema,
+  ownerUpdateSchema,
+  releaseManifestSchema,
+  releaseVersionSchema,
+  serverUpdateSchema,
+  updateRequestSchema,
+  type NpmRelease,
+  type ServerUpdate,
+  type UpdateRequest,
+} from "./updates/serverUpdate";
 export {
   pairingApproveRequestSchema,
   pairingCodeRequestSchema,

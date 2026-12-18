@@ -1,8 +1,8 @@
-import type { AgentChoice } from "@conotes/protocol";
+import type { AgentChoice, AgentStatus } from "@conotes/protocol";
 import type { ReactElement } from "react";
 import {
+  agentName,
   agentOptions,
-  choiceLabel,
   findAgent,
   signInOptions,
 } from "../agents/agentChoice";
@@ -15,12 +15,44 @@ import { openDialog } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { signedInUser } from "../workspace/workspaceUser";
 
-function same(a: AgentChoice | null, b: AgentChoice): boolean {
+type Choices = AgentStatus["models"];
+
+function OptionPicker({
+  label,
+  choices,
+  current,
+  fallback,
+  onPick,
+}: {
+  label: string;
+  choices: Choices;
+  current: string | undefined;
+  fallback: string | undefined;
+  onPick: (id: string) => void;
+}): ReactElement | null {
+  if (choices.length === 0) return null;
+  const shown = current ?? fallback;
+  const items: MenuItem[] = choices.map((choice) => ({
+    id: choice.id,
+    label: choice.name,
+    ...(choice.description === undefined ? {} : { detail: choice.description }),
+    checked: shown === choice.id,
+    onSelect: () => {
+      onPick(choice.id);
+    },
+  }));
+  const name = choices.find((choice) => choice.id === shown)?.name ?? label;
   return (
-    a !== null &&
-    a.runtimeId === b.runtimeId &&
-    a.agent === b.agent &&
-    a.model === b.model
+    <MenuButton
+      label={`${label}: ${name}`}
+      menuLabel={label}
+      className="button agent-pick"
+      placement="top-start"
+      items={items}
+    >
+      <span>{name}</span>
+      <Icon name="down" />
+    </MenuButton>
   );
 }
 
@@ -43,43 +75,20 @@ export function AgentPicker({
       openSignIn(workspace, option);
     },
   }));
-  const items: MenuItem[] = agentOptions(runtimes, me).flatMap(
-    ({ runtime, agent }) => {
-      const where = several ? ` on ${runtime.name}` : "";
-      const offline = runtime.online ? "" : " · offline";
-      const base = { runtimeId: runtime.id, agent: agent.id };
-      const models: { choice: AgentChoice; name: string }[] =
-        agent.models.length === 0
-          ? [{ choice: base, name: agent.name }]
-          : agent.models.map((model) => ({
-              choice: { ...base, model: model.id },
-              name: `${agent.name} · ${model.name}`,
-            }));
-      return models.map((model) => ({
-        id: `${runtime.id}/${agent.id}/${model.choice.model ?? ""}`,
-        label: `${model.name}${where}${offline}`,
-        checked: same(choice, model.choice),
-        onSelect: () => {
-          onChoose(model.choice);
-        },
-      }));
-    },
+  const agents: MenuItem[] = agentOptions(runtimes, me).map(
+    ({ runtime, agent }) => ({
+      id: `${runtime.id}/${agent.id}`,
+      label: `${agent.name}${several ? ` on ${runtime.name}` : ""}${runtime.online ? "" : " · offline"}`,
+      checked: choice?.runtimeId === runtime.id && choice.agent === agent.id,
+      onSelect: () => {
+        if (choice?.runtimeId === runtime.id && choice.agent === agent.id) {
+          return;
+        }
+        onChoose({ runtimeId: runtime.id, agent: agent.id });
+      },
+    }),
   );
   const found = choice === null ? null : findAgent(runtimes, choice);
-  const efforts: MenuItem[] =
-    choice === null
-      ? []
-      : (found?.agent.efforts ?? []).map((effort) => ({
-          id: effort.id,
-          label: effort.name,
-          checked: choice.effort === effort.id,
-          onSelect: () => {
-            onChoose({ ...choice, effort: effort.id });
-          },
-        }));
-  const effortName = found?.agent.efforts.find(
-    (effort) => effort.id === choice?.effort,
-  )?.name;
   return (
     <div className="agent-picker">
       <MenuButton
@@ -88,7 +97,7 @@ export function AgentPicker({
         placement="top-start"
         showLabel
         items={[
-          ...items,
+          ...agents,
           ...signIns,
           {
             id: "manage",
@@ -101,21 +110,31 @@ export function AgentPicker({
         ]}
       >
         <span>
-          {choice === null ? "Choose an agent" : choiceLabel(runtimes, choice)}
+          {choice === null ? "Choose an agent" : agentName(runtimes, choice)}
         </span>
         <Icon name="down" />
       </MenuButton>
-      {efforts.length > 0 && (
-        <MenuButton
-          label="Effort"
-          className="button agent-pick"
-          placement="top-start"
-          showLabel
-          items={efforts}
-        >
-          <span>{effortName ?? "Effort"}</span>
-          <Icon name="down" />
-        </MenuButton>
+      {choice !== null && found !== null && (
+        <>
+          <OptionPicker
+            label="Model"
+            choices={found.agent.models}
+            current={choice.model}
+            fallback={found.agent.defaultModel}
+            onPick={(model) => {
+              onChoose({ ...choice, model });
+            }}
+          />
+          <OptionPicker
+            label="Effort"
+            choices={found.agent.efforts}
+            current={choice.effort}
+            fallback={found.agent.defaultEffort}
+            onPick={(effort) => {
+              onChoose({ ...choice, effort });
+            }}
+          />
+        </>
       )}
     </div>
   );

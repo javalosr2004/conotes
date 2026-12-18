@@ -8,12 +8,11 @@ import type {
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { FormError } from "../accounts/AccountCard";
-import { FolderBrowser } from "../home/FolderBrowser";
-import { listFolders } from "../home/homeApi";
 import { shortPath } from "../home/homePaths";
 import { Icon } from "../ui/icons";
 import { WorkingDots } from "../ui/WorkingDots";
-import { labelOfView } from "./placesWhere";
+import { AddPlace, withPlace } from "./AddPlace";
+import { labelOfView, placeOf } from "./placesWhere";
 import type { Places } from "./usePlaces";
 
 const levels: { level: DefaultLevel; label: string; needsPage: boolean }[] = [
@@ -29,16 +28,6 @@ const fromText = {
   workspace: "From this workspace's default",
   none: null,
 };
-
-function homeItself(path: string, home: string): string | null {
-  return path === home
-    ? "Open a folder inside your home folder to add it."
-    : null;
-}
-
-function placeOf(view: PlaceView): Place {
-  return { kind: view.kind, path: view.path };
-}
 
 function same(a: readonly Place[] | null, b: readonly Place[]): boolean {
   return (
@@ -127,10 +116,6 @@ export function PlacesEditor({
   const setList = (next: Place[]): void => {
     change({ kind: "chat", places: next });
   };
-  const withPlace = (place: Place): PlacesChange => ({
-    kind: "chat",
-    places: [...list.filter((item) => item.path !== place.path), place],
-  });
   const recent = view.recent.filter(
     (item) => !list.some((place) => place.path === item.path),
   );
@@ -209,7 +194,7 @@ export function PlacesEditor({
                     aria-label={`Add ${name}`}
                     title={shortPath(item.path, view.home)}
                     onClick={() => {
-                      change(withPlace(placeOf(item)));
+                      change(withPlace(list, placeOf(item)));
                     }}
                   >
                     <Icon name="plus" />
@@ -268,23 +253,13 @@ export function PlacesEditor({
       )}
       <FormError message={failed ?? problem} />
       {adding !== null && (
-        <FolderBrowser
-          title={adding === "folder" ? "Add a folder" : "Add a file"}
-          start={null}
-          list={listFolders}
-          shortcuts={[{ label: "Home", path: view.home }]}
-          choose="Add this folder"
-          files={adding === "file"}
-          refuse={homeItself}
-          onChoose={async (path) => {
-            const refused = await apply(withPlace({ kind: adding, path }));
-            if (refused === null) {
-              setFailed(null);
-              setAdding(null);
-            }
-            return refused;
-          }}
+        <AddPlace
+          kind={adding}
+          home={view.home}
+          list={list}
+          apply={apply}
           onClose={() => {
+            setFailed(null);
             setAdding(null);
           }}
         />

@@ -122,6 +122,13 @@ export class Accounts {
     return row === undefined ? null : userFrom(row);
   }
 
+  isServerOwner(id: string): boolean {
+    const row = this.db
+      .prepare("SELECT id FROM users ORDER BY created_at, rowid LIMIT 1")
+      .get();
+    return row !== undefined && textOf(row, "id") === id;
+  }
+
   signInDetails(
     email: string,
   ): { user: UserRecord; passwordHash: string } | null {
