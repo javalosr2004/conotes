@@ -16,6 +16,7 @@ const lockedSettings = [
   "altFontFamily",
 ];
 const seriesCount = 8;
+const smallestScale = 0.5;
 
 async function loadMermaid(doc: Document): Promise<Mermaid> {
   const { default: mermaid } = await import("mermaid");
@@ -40,6 +41,7 @@ async function loadMermaid(doc: Document): Promise<Mermaid> {
     htmlLabels: false,
     fontFamily: token("--sans"),
     theme: "base",
+    themeCSS: ".statediagram-state .label { text-anchor: middle }",
     themeVariables: {
       darkMode: true,
       background: token("--paper"),
@@ -67,6 +69,18 @@ async function loadMermaid(doc: Document): Promise<Mermaid> {
   return mermaid;
 }
 
+function readable(svg: string): string {
+  const centred = svg.replace(
+    /(class="node +statediagram-state"(?:(?!class="label").)*class="label"[^>]*translate\()-[\d.]+/gs,
+    (_whole, before: string) => `${before}0`,
+  );
+  return centred.replace(
+    /max-width: ([\d.]+)px;/,
+    (whole, width: string) =>
+      `${whole} min-width: ${String(Math.round(Number(width) * smallestScale))}px;`,
+  );
+}
+
 const throughLastLine = (source: string): string =>
   source.slice(0, Math.max(0, source.trimEnd().lastIndexOf("\n")));
 
@@ -75,13 +89,15 @@ export const mermaidRenderer: Renderer = {
   create(doc) {
     const id = `mermaid-${Math.random().toString(36).slice(2)}`;
     const drawing = createNativeSvg(doc);
+    drawing.element.style.overflowX = "auto";
     return {
       element: drawing.element,
       show: latestOnly(async (source, animate) => {
         const mermaid = await loadMermaid(doc);
         const draw = async (text: string): Promise<void> => {
           const { svg } = await mermaid.render(id, text);
-          if (!drawing.show(svg, animate)) throw new Error("Nothing to draw.");
+          if (!drawing.show(readable(svg), animate))
+            throw new Error("Nothing to draw.");
         };
         try {
           await draw(source);
