@@ -7,11 +7,13 @@ import "@fontsource/source-serif-4/600.css";
 import "@fontsource/source-serif-4/600-italic.css";
 import "./tokens.css";
 import "./global.css";
+import { startTheme } from "./theme/theme";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Start } from "./app/Start";
 import { takePickerHint } from "./places/pickers";
 
+startTheme();
 takePickerHint();
 
 const root = document.getElementById("root");

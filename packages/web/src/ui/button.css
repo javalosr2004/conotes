@@ -63,7 +63,7 @@ a.button {
 
 .button.primary:hover:enabled {
   color: var(--paper);
-  background: #ffffff;
+  background: var(--strong);
 }
 
 .button.primary:active:enabled {

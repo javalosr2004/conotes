@@ -1,3 +1,4 @@
+import { followTheme } from "../theme/theme";
 import { z } from "zod";
 import {
   appDataPath,
@@ -127,6 +128,7 @@ export function mountApp(
     frame.src = url;
     return () => undefined;
   }
+  const stopTheme = followTheme(frame);
   const nonce = crypto.randomUUID();
   const host = frame.ownerDocument.defaultView;
   let stop: (() => void) | undefined;
@@ -145,6 +147,7 @@ export function mountApp(
   host?.addEventListener("message", receive);
   frame.src = url + "&bridge=" + nonce;
   return () => {
+    stopTheme();
     host?.removeEventListener("message", receive);
     stop?.();
   };

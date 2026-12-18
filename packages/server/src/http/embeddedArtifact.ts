@@ -7,6 +7,17 @@ const styles = Buffer.from(
   '<base target="_blank"><link rel="stylesheet" href="/mini-app.css">',
 );
 
+const themeScript = Buffer.from(`<script>
+  const tokens = document.createElement("style");
+  document.currentScript.before(tokens);
+  document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  addEventListener("message", ({ source, data }) => {
+    if (source !== parent || !["dark", "light"].includes(data?.conotesTheme)) return;
+    document.documentElement.dataset.theme = data.conotesTheme;
+    tokens.textContent = ":root{" + Object.entries(data.tokens).map(([key, value]) => key + ":" + value).join(";") + "}";
+  });
+</script>`);
+
 const heightReporter = `<script>(() => {
   const px = (element, ...names) => names.reduce((sum, name) => sum + (parseFloat(getComputedStyle(element)[name]) || 0), 0);
   const bottomOf = (node) => {
@@ -57,6 +68,7 @@ export async function sendEmbeddedArtifact(
   const body = Buffer.concat([
     html.subarray(0, start),
     styles,
+    themeScript,
     storageScript,
     html.subarray(start),
     Buffer.from(`\n${heightReporter}\n`),

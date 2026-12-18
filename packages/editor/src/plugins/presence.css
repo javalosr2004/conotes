@@ -17,12 +17,20 @@
   padding: 1px 6px;
   border-radius: 4px 4px 4px 0;
   background: var(--caret-color, var(--bar));
-  color: #000;
+  color: var(--inverse);
   font: 500 11px/1.4 var(--sans);
   white-space: nowrap;
   user-select: none;
   pointer-events: none;
   animation: caret-label-out 2.4s ease forwards;
+}
+
+:root[data-theme="light"] .remote-caret-label {
+  background: color-mix(
+    in srgb,
+    var(--caret-color, var(--bar)) 68%,
+    var(--ink)
+  );
 }
 
 .remote-caret:hover .remote-caret-label {
@@ -37,7 +45,7 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--caret-color, var(--agent, #f97316));
+  background: var(--caret-color, var(--agent));
   content: "";
 }
 

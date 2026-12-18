@@ -66,7 +66,7 @@ export interface PageSession {
 }
 
 const presenceDelayMs = 60;
-const agentColor = "#f97316";
+const agentColor = "var(--agent)";
 
 type PresenceMessage = Extract<ServerMessage, { type: "presence.changed" }>;
 type StepsMessage = Extract<ServerMessage, { type: "page.steps" }>;

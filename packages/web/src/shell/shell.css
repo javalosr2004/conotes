@@ -124,7 +124,12 @@
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--shell);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+  box-shadow: 0 8px 24px
+    color-mix(
+      in srgb,
+      var(--shadow) calc(var(--shadow-strength) * 0.3),
+      transparent
+    );
   pointer-events: auto;
   animation: notice-in var(--enter-time, 160ms) var(--ease-out, ease-out);
 }

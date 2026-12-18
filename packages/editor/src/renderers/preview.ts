@@ -18,9 +18,15 @@ export function createPreview(doc: Document, renderer: Renderer): Preview {
   element.append(drawing.element, note);
   let newest = 0;
   let drew = false;
-  return {
+  let redraw: (() => void) | undefined;
+  const refresh = (): void => redraw?.();
+  doc.addEventListener("conotes-theme", refresh);
+  const preview: Preview = {
     element,
     show(source, { animate, streaming }) {
+      redraw = () => {
+        preview.show(source, { animate: false, streaming });
+      };
       newest += 1;
       const turn = newest;
       const settle = (problem: Problem): void => {
@@ -40,7 +46,9 @@ export function createPreview(doc: Document, renderer: Renderer): Preview {
     },
     destroy: () => {
       newest += 1;
+      doc.removeEventListener("conotes-theme", refresh);
       drawing.destroy();
     },
   };
+  return preview;
 }

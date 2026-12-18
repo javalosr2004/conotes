@@ -250,7 +250,7 @@
 
 .button.send:hover:enabled {
   color: var(--paper);
-  background: #ffffff;
+  background: var(--strong);
 }
 
 .button.send:disabled {
