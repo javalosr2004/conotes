@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { workspaceRefSchema } from "@conotes/protocol";
 import type { WorkspaceMove } from "@conotes/protocol";
-import { loadConnection } from "@conotes/runtime";
+import { loadConnection, loadConnections } from "@conotes/runtime";
 import { localPerson, statePath } from "@conotes/server";
 import { Tab } from "./testing/agentTabs";
 import {
@@ -213,6 +213,42 @@ test("a second workspace on the same server syncs beside the first, with its own
   const reopened = await home.post("/api/home/open", { folder });
   assert.equal(reopened.status, 200);
   assert.equal(await gone(join(folder, ".conotes", "jobs", "water.md")), true);
+});
+
+test("two workspaces moved at the same moment both stay synced", async () => {
+  const team = await startRemoteTeam({});
+  const home = await startHome(team);
+  const server = new URL(team.url).origin;
+  const garden = await localGarden(home);
+  const kitchen = workspaceRefSchema.parse(
+    await (
+      await home.post("/api/home/workspaces", {
+        name: "Kitchen",
+        location: join(home.home, "CoNotes"),
+      })
+    ).json(),
+  );
+  const ids = [garden.workspaceId, kitchen.workspaceId];
+  for (const workspaceId of ids) {
+    await home.post("/api/home/moves", { workspaceId, server });
+  }
+  const codes = (await home.view()).moves.flatMap((move) =>
+    move.state === "approving" ? [move.code] : [],
+  );
+  assert.equal(codes.length, 2);
+  await Promise.all(codes.map((code) => approveMove(team, code)));
+  await eventually(
+    async () =>
+      (await home.view()).servers.filter(
+        (item) => item.state === "joined" && item.online,
+      ).length === 2,
+    "both to be connected",
+  );
+  const kept = Object.values(await loadConnections(home.home));
+  assert.deepEqual(
+    kept.map((item) => item.workspaceId).toSorted(),
+    ids.toSorted(),
+  );
 });
 
 test("a cancelled or failed move leaves the workspace open here", async () => {

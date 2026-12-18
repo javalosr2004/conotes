@@ -71,10 +71,10 @@ export class Tabs {
   }
 
   check(listener: Listener, message: ClientMessage): void {
+    this.access.check(listener.userId, message);
     if (this.ended || !this.open.has(listener)) {
       throw new RequestError("not-found", "This workspace is closed");
     }
-    this.access.check(listener.userId, message);
   }
 
   add(listener: Listener): void {

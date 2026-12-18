@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import type { Connection } from "@conotes/protocol";
 import {
   ComputerSettings,
   joinedServerDefaults,
@@ -16,18 +17,22 @@ import {
 const server = "https://team.example";
 const bin = join(import.meta.dirname, "bin.ts");
 
-async function joinedHome(joined = server): Promise<string> {
-  const home = await mkdtemp(join(tmpdir(), "conotes-computer-"));
-  after(() => rm(home, { recursive: true, force: true }));
-  await saveConnection(home, {
+function connection(joined: string, workspaceName: string): Connection {
+  return {
     server: joined,
     runtimeId: randomUUID(),
     token: "t".repeat(43),
     workspaceId: randomUUID(),
-    workspaceName: "Acme",
+    workspaceName,
     owner: "Ada",
     ...newKeyPair(),
-  });
+  };
+}
+
+async function joinedHome(joined = server): Promise<string> {
+  const home = await mkdtemp(join(tmpdir(), "conotes-computer-"));
+  after(() => rm(home, { recursive: true, force: true }));
+  await saveConnection(home, connection(joined, "Acme"));
   return home;
 }
 
@@ -167,4 +172,19 @@ test("conotes computer writes nothing when there is nothing to change", async ()
   await assert.rejects(stat(join(home, ".conotes", "runtime.json")), {
     code: "ENOENT",
   });
+});
+
+test("with two workspaces on a server, conotes computer asks which one, and changes only that one", async () => {
+  const home = await joinedHome();
+  const garden = connection(server, "Garden");
+  const link = `${server}/w/${garden.workspaceId}`;
+  await saveConnection(home, garden, link);
+  const unclear = await conotes(home, "share", server, "on");
+  assert.notEqual(unclear.code, 0);
+  assert.match(unclear.errors, /several workspaces[^]+\(Acme\)[^]+\(Garden\)/);
+  const shared = await conotes(home, "share", link, "on");
+  assert.equal(shared.code, 0, shared.errors);
+  const computer = await ComputerSettings.of(home);
+  assert.equal(computer.allowedFor(link).shared, true);
+  assert.equal(computer.allowedFor(server).shared, false);
 });

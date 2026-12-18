@@ -189,7 +189,8 @@ export async function connect(
   });
   const stateRoot = mirrorStateFolder(options.home, connection.runtimeId);
   const mirrorFolder = await mirrorFolderOf(options, connection);
-  await recordMirrorFolder(options.home, options.server, mirrorFolder);
+  const address = await joinedAs(options.home, options.server);
+  await recordMirrorFolder(options.home, address, mirrorFolder);
   const mirror = await Mirror.open({
     folder: mirrorFolder,
     stateFolder: stateRoot,
@@ -207,7 +208,7 @@ export async function connect(
     send,
     toolBridge: options.toolBridge,
     id: connection.runtimeId,
-    server: await joinedAs(options.home, options.server),
+    server: address,
     ...(options.localApp === undefined ? {} : { localApp: options.localApp }),
     mirror,
     people,
@@ -243,8 +244,7 @@ export async function connect(
     });
   });
   void ended.then(async (reason) => {
-    if (reason === "revoked")
-      await forgetConnection(options.home, options.server);
+    if (reason === "revoked") await forgetConnection(options.home, address);
   });
   return {
     connection,

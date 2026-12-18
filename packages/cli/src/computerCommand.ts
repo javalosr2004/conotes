@@ -4,7 +4,11 @@ import {
   permissionDefaultSchema,
 } from "@conotes/protocol";
 import type { JoinedServerSettings } from "@conotes/protocol";
-import { ComputerSettings, joinedAs, loadConnections } from "@conotes/runtime";
+import {
+  ComputerSettings,
+  serverOrigin,
+  loadConnections,
+} from "@conotes/runtime";
 import { launchCommand } from "./start/launchCommand";
 
 export const computerUsage = `  conotes computer
@@ -88,14 +92,32 @@ async function joinedServer(
   home: string,
   address: string,
 ): Promise<{ server: string; workspaceName: string }> {
-  const server = await joinedAs(home, address);
-  const connection = (await loadConnections(home))[server];
-  if (connection === undefined) {
+  const origin = serverOrigin(address);
+  const joined = Object.entries(await loadConnections(home))
+    .filter(([server]) => serverOrigin(server) === origin)
+    .map(([server, { workspaceId, workspaceName }]) => ({
+      server,
+      workspaceName,
+      link: `${origin}/w/${workspaceId}`,
+    }));
+  const [first, ...others] = joined;
+  if (first === undefined) {
     throw new Error(
-      `This computer has not joined ${server}. Join it with: ${launchCommand()} connect ${server}`,
+      `This computer has not joined ${origin}. Join it with: ${launchCommand()} connect ${origin}`,
     );
   }
-  return { server, workspaceName: connection.workspaceName };
+  const named = joined.find(({ link }) =>
+    address.includes(new URL(link).pathname),
+  );
+  if (named === undefined && others.length > 0) {
+    const links = joined.map(
+      (item) => `  ${item.link} (${item.workspaceName})`,
+    );
+    throw new Error(
+      `This computer has several workspaces on ${origin}. Name one of them:\n${links.join("\n")}`,
+    );
+  }
+  return named ?? first;
 }
 
 export async function computerCommand(

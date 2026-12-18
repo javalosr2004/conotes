@@ -394,7 +394,7 @@ export class WorkspaceHost {
   }
 
   async close(): Promise<void> {
-    for (const listener of this.tabs.end()) await this.leave(listener);
+    await Promise.allSettled(this.tabs.end().map((tab) => this.leave(tab)));
     await this.ops.catch(() => undefined);
     this.feed.close();
     this.agents.close();

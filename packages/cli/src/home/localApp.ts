@@ -98,7 +98,9 @@ export async function startLocalApp(
       const { folder, runtimeId } = connection;
       await setStateAside(folder);
       const state = mirrorStateFolder(options.home, runtimeId);
-      await adoptFolder(state, folder, uploaded);
+      await adoptFolder(state, folder, uploaded).catch((error: unknown) => {
+        console.error(`Could not record what ${folder} holds`, error);
+      });
       await servers.joinPaired(connection);
     },
   });

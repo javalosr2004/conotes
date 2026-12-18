@@ -80,14 +80,13 @@ export function saveConnection(
 }
 
 export function forgetConnection(home: string, address: string): Promise<void> {
-  return changeConnections(home, (connections) => {
-    const key = keyIn(connections, address);
-    return key in connections
+  return changeConnections(home, (connections) =>
+    address in connections
       ? Object.fromEntries(
-          Object.entries(connections).filter(([known]) => known !== key),
+          Object.entries(connections).filter(([known]) => known !== address),
         )
-      : null;
-  });
+      : null,
+  );
 }
 
 export function recordMirrorFolder(
@@ -96,9 +95,8 @@ export function recordMirrorFolder(
   folder: string,
 ): Promise<void> {
   return changeConnections(home, (connections) => {
-    const key = keyIn(connections, address);
-    const known = connections[key];
+    const known = connections[address];
     if (known === undefined || known.folder === folder) return null;
-    return { ...connections, [key]: { ...known, folder } };
+    return { ...connections, [address]: { ...known, folder } };
   });
 }

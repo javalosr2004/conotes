@@ -49,6 +49,7 @@ function messageOf(error: unknown): string {
 export class JoinedServers {
   private readonly servers = new Map<string, Joining>();
   private localApp: string | undefined;
+  private joining: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: JoinOptions) {}
 
@@ -102,7 +103,13 @@ export class JoinedServers {
     await this.connect(server, true);
   }
 
-  async joinPaired(connection: Connection): Promise<void> {
+  joinPaired(connection: Connection): Promise<void> {
+    const joined = this.joining.then(() => this.joinNext(connection));
+    this.joining = joined.catch(() => undefined);
+    return joined;
+  }
+
+  private async joinNext(connection: Connection): Promise<void> {
     const server = serverOrigin(connection.server);
     const address = this.servers.has(server)
       ? `${server}/w/${connection.workspaceId}`
