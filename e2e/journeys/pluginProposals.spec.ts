@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { editor, openApp, treeItem } from "../support/app";
 import { launchPage } from "../support/pluginScenarios";
-import { openPluginsDialog } from "../support/teamSteps";
+import { openPluginsDialog, switcher } from "../support/teamSteps";
 import { expect, expectAccessible, test } from "../support/test";
 
 test.use({ fixture: "agents" });
@@ -176,6 +176,7 @@ test("an agent makes a plugin, the person installs it in the chat, and its block
   };
   await step("an update leaves a plugin that is off turned off", async () => {
     await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(switcher(page)).toBeVisible();
     await turn("Off");
     await expect(block).toHaveCount(0);
     await ask(page, "Say left instead of done");
