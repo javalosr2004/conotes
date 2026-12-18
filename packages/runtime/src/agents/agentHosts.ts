@@ -64,7 +64,7 @@ export class AgentHosts {
         if (host === null) return;
         const state = await host.signInState().catch(() => "unknown");
         this.options.signInChanged(agent, state ?? "authenticated");
-        if (state === null || state === "authenticated") {
+        if (state !== "unauthenticated") {
           await this.learnOptions(agent, host);
         }
       }),

@@ -386,7 +386,9 @@ export function fakeAgent({
         agentInfo: { name: "conotes-fake-agent", version: "0.0.0" },
       };
     })
-    .onRequest(methods.agent.auth.status, () => ({ state: auth.state() }))
+    .onRequest(methods.agent.auth.status, () => ({
+      state: auth.state(sessions.size),
+    }))
     .onRequest(
       methods.agent.authenticate,
       async ({ params, client, requestId }) => {
