@@ -275,30 +275,32 @@ export class WorkspaceHost {
     return this.computers.attach(owner, link, false);
   }
 
-  async handle(listener: Listener, message: ClientMessage): Promise<void> {
-    this.tabs.check(listener, message);
-    if (isAgentRequest(message)) {
-      await this.agents.handle(listener, message);
-      return;
-    }
+  handle(listener: Listener, message: ClientMessage): Promise<void> {
+    return this.tabs.during(listener, message, () =>
+      this.answer(listener, message),
+    );
+  }
+
+  private async answer(
+    listener: Listener,
+    message: ClientMessage,
+  ): Promise<void> {
+    if (isAgentRequest(message)) return this.agents.handle(listener, message);
     if (isTreeRequest(message)) {
-      await answerTreeRequest(
+      return answerTreeRequest(
         this.operations,
         (work) => this.operate(work),
         listener,
         message,
       );
-      return;
     }
     switch (message.type) {
       case "workspace.join":
         throw new RequestError("bad-message", "Already joined");
       case "page.subscribe":
-        await this.open.open(listener, message.pageId, message.version);
-        return;
+        return this.open.open(listener, message.pageId, message.version);
       case "page.unsubscribe":
-        await this.open.close(listener, message.pageId);
-        return;
+        return this.open.close(listener, message.pageId);
       case "page.steps":
         if (message.clientId !== listener.clientId) {
           throw new RequestError("forbidden", "Send steps as your own client");
@@ -345,8 +347,7 @@ export class WorkspaceHost {
       case "history.list":
       case "history.read":
       case "history.restore":
-        await answerHistory(this.history, this.pages, listener, message);
-        return;
+        return answerHistory(this.history, this.pages, listener, message);
       case "access.list":
       case "member.add":
       case "member.setRole":
@@ -357,14 +358,12 @@ export class WorkspaceHost {
       case "link.revoke":
       case "grant.set":
         if (this.options.accessRequests !== undefined) {
-          await this.options.accessRequests(listener, message);
-          return;
+          return this.options.accessRequests(listener, message);
         }
         throw new RequestError("forbidden", "This needs a team server");
       case "runtime.forget":
         if (this.options.runtimeRequests !== undefined) {
-          await this.options.runtimeRequests(listener, message);
-          return;
+          return this.options.runtimeRequests(listener, message);
         }
         throw new RequestError("forbidden", "This needs a team server");
     }
@@ -394,7 +393,8 @@ export class WorkspaceHost {
   }
 
   async close(): Promise<void> {
-    await Promise.allSettled(this.tabs.end().map((tab) => this.leave(tab)));
+    const tabs = await this.tabs.end();
+    await Promise.allSettled(tabs.map((tab) => this.leave(tab)));
     await this.ops.catch(() => undefined);
     this.feed.close();
     this.agents.close();

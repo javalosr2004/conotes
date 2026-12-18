@@ -26,3 +26,24 @@ test("a closed workspace has saved every tab's page and takes nothing more from 
   assert.equal(await readFile(join(folder, "Notes.md"), "utf8"), saved);
   await assert.rejects(stat(join(folder, ".conotes")));
 });
+
+test("closing waits for a request that is still being answered", async () => {
+  const folder = await makeWorkspace({ "Notes.md": "Hi\n" });
+  let answer = (): void => undefined;
+  let answered = false;
+  const host = await WorkspaceHost.open(folder, {
+    accessRequests: async () => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      answered = true;
+    },
+  });
+  const ana = new TestClient(host, "ana");
+  await ana.joined;
+  const asked = ana.request({ v: 1, type: "access.list" });
+  const closing = host.close().then(() => answered);
+  answer();
+  assert.equal(await closing, true);
+  await asked;
+});

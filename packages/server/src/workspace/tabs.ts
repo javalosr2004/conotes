@@ -53,6 +53,7 @@ export interface HostOptions {
 
 export class Tabs {
   private readonly open = new Map<Listener, Set<string>>();
+  private readonly handling = new Set<Promise<void>>();
   private ended = false;
 
   constructor(private readonly access: WorkspaceAccess) {}
@@ -65,12 +66,28 @@ export class Tabs {
     return [...this.open.keys()].filter((tab) => tab.userId === userId);
   }
 
-  end(): Listener[] {
+  async end(): Promise<Listener[]> {
     this.ended = true;
+    await Promise.allSettled(this.handling);
     return [...this.open.keys()];
   }
 
-  check(listener: Listener, message: ClientMessage): void {
+  async during(
+    listener: Listener,
+    message: ClientMessage,
+    answer: () => Promise<void>,
+  ): Promise<void> {
+    this.check(listener, message);
+    const answering = answer();
+    this.handling.add(answering);
+    try {
+      await answering;
+    } finally {
+      this.handling.delete(answering);
+    }
+  }
+
+  private check(listener: Listener, message: ClientMessage): void {
     this.access.check(listener.userId, message);
     if (this.ended || !this.open.has(listener)) {
       throw new RequestError("not-found", "This workspace is closed");
