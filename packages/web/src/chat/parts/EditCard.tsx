@@ -43,6 +43,8 @@ function Writing({ part }: { part: EditPart }): ReactElement | null {
   );
 }
 
+const drawingFence = /^ {0,3}(?:`{3,}|~{3,})(?:svg|chart)\b/m;
+
 function usePageInView(path: string): boolean {
   const narrow = useNarrowScreen();
   const active = useEntryById(useTabs((tabs) => tabs.active));
@@ -92,9 +94,10 @@ export function EditCard({
           <span className="visually-hidden"> {name}</span>
         </button>
       </header>
-      {part.status === "open" && !(inView && !part.artifact) && (
-        <Writing part={part} />
-      )}
+      {part.status === "open" &&
+        (!inView || part.artifact || drawingFence.test(part.writing)) && (
+          <Writing part={part} />
+        )}
       {applied && part.artifact && (
         <ArtifactView path={part.path} version={part.editId} />
       )}

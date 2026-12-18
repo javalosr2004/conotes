@@ -26,6 +26,25 @@ interface RenderedBlock {
   source: string;
   nodes: ChildNode[];
   destroy: (() => void)[];
+  draw: ((svg: string) => void) | null;
+}
+
+const svgFence =
+  /^ {0,3}(`{3,}|~{3,})svg[ \t]*\n([\s\S]*?)(?:\n {0,3}\1[`~]*[ \t]*)?$/;
+
+function drawingIn(source: string): string | null {
+  return svgFence.exec(source.trimEnd())?.[2] ?? null;
+}
+
+function svgBox(doc: Document): {
+  box: HTMLElement;
+  draw: (svg: string) => void;
+} {
+  const box = doc.createElement("div");
+  box.className = "svg-preview";
+  const { frame, show } = createSvgFrame(doc);
+  box.append(frame);
+  return { box, draw: show };
 }
 
 const external = /^(?:https?:|mailto:)/i;
@@ -64,11 +83,8 @@ function enhance(doc: Document, root: ParentNode): (() => void)[] {
     });
   }
   for (const holder of root.querySelectorAll("pre[data-svg]")) {
-    const box = doc.createElement("div");
-    box.className = "svg-preview";
-    const { frame, show } = createSvgFrame(doc);
-    box.append(frame);
-    show(holder.textContent);
+    const { box, draw } = svgBox(doc);
+    draw(holder.textContent);
     holder.replaceWith(box);
   }
   for (const wide of root.querySelectorAll("pre, table")) {
@@ -87,6 +103,12 @@ function render(
   source: string,
   options: MarkdownViewOptions,
 ): RenderedBlock {
+  const drawing = drawingIn(source);
+  if (drawing !== null) {
+    const { box, draw } = svgBox(doc);
+    draw(drawing);
+    return { source, nodes: [box], destroy: [], draw };
+  }
   const parsed = parseMarkdown(source).doc;
   const inert = doc.implementation.createHTMLDocument("");
   const built = clipboardSerializer.serializeFragment(parsed.content, {
@@ -95,7 +117,7 @@ function render(
   keepImagesLocal(built, (href) => options.workspaceFileUrl(href));
   const fragment = doc.adoptNode(built);
   const destroy = enhance(doc, fragment);
-  return { source, nodes: [...fragment.childNodes], destroy };
+  return { source, nodes: [...fragment.childNodes], destroy, draw: null };
 }
 
 export function createMarkdownView(
@@ -123,8 +145,14 @@ export function createMarkdownView(
   };
 
   const place = (index: number, source: string, fade: boolean): void => {
-    const next = render(doc, source, options);
     const old = blocks[index];
+    const drawing = old?.draw ? drawingIn(source) : null;
+    if (old?.draw && drawing !== null) {
+      old.draw(drawing);
+      old.source = source;
+      return;
+    }
+    const next = render(doc, source, options);
     if (old === undefined) {
       for (const node of next.nodes) {
         if (fade && node instanceof Element) node.classList.add("block-in");
