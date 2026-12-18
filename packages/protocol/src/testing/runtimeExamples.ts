@@ -183,6 +183,23 @@ export const serverToRuntimeMessages = [
     },
     resume: null,
   },
+  {
+    ...turn,
+    type: "turn.plugins",
+    plugins: [
+      {
+        name: "Checklist",
+        blocks: [
+          {
+            language: "checklist",
+            description: "A list with boxes to tick",
+            example: "[ ] Milk",
+          },
+        ],
+        inline: [{ name: "Due date", description: "Shows a date as a chip" }],
+      },
+    ],
+  },
   { ...turn, type: "turn.cancel" },
   { v: 1, type: "chat.deleted", chatId: ids.chat },
   { ...turn, type: "permission.answer", requestId: "p1", optionId: "deny" },

@@ -9,7 +9,7 @@ import type { MirrorFeed } from "../mirror/mirrorFeed";
 import type { PersonMirrors } from "./personMirrors";
 import type { PlacesRelay } from "./placesRelay";
 import type { Person, RuntimeLink, RuntimeRecord } from "./runtimes";
-import { callServerTool } from "./serverTools";
+import { callServerTool, waitsForPerson } from "./serverTools";
 import type { ServerToolHandlers } from "./serverTools";
 import type { Turns } from "./turns";
 
@@ -237,21 +237,34 @@ export class RuntimeInbox {
       case "edit.dropped":
         this.parts.longEdits.dropDraft(turn, message.editId);
         return;
-      case "tool.call":
-        this.context.runtimes.send(turn.runtimeId, {
-          v: 1,
-          type: "tool.result",
-          chatId: turn.chatId,
-          turnId: turn.turnId,
-          requestId: message.requestId,
-          ...(await callServerTool(
-            this.parts.tools,
-            turn,
-            message.name,
-            message.input,
-          )),
-        });
+      case "tool.call": {
+        const answering = this.answerTool(turn, message);
+        if (waitsForPerson(message.name)) {
+          answering.catch((error: unknown) => {
+            console.error("Could not answer a waiting tool", error);
+          });
+        } else await answering;
         return;
+      }
     }
+  }
+
+  private async answerTool(
+    turn: RunningTurn,
+    message: Extract<TurnMessage, { type: "tool.call" }>,
+  ): Promise<void> {
+    this.context.runtimes.send(turn.runtimeId, {
+      v: 1,
+      type: "tool.result",
+      chatId: turn.chatId,
+      turnId: turn.turnId,
+      requestId: message.requestId,
+      ...(await callServerTool(
+        this.parts.tools,
+        turn,
+        message.name,
+        message.input,
+      )),
+    });
   }
 }

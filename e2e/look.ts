@@ -11,6 +11,7 @@ import {
   runLongJob,
   showLongReply,
 } from "./support/longLooks";
+import { pluginStates } from "./support/pluginStates";
 import { fileSlug, newRunFolder } from "./support/evidence";
 import { screenFor, screens } from "./support/screens";
 import { signInStates } from "./support/signInStates";
@@ -95,6 +96,7 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   ...agentStates,
   ...jobStates,
   ...mentionLooks,
+  ...pluginStates,
   "long-chat": showLongReply,
   "long-ask": askLongQuestion,
   "long-job": runLongJob,

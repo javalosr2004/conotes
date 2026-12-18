@@ -3,6 +3,7 @@ import { mentionHref, newMentionId, schema } from "@conotes/core";
 import type { MentionTarget } from "@conotes/core";
 import type { ServerToRuntimeMessage } from "@conotes/protocol";
 import { WorkspaceHost } from "../workspace/workspaceHost";
+import type { HostOptions } from "../workspace/workspaceHost";
 import { FakeRuntime, fakeRuntimeStatus } from "./fakeRuntime";
 import { TestClient, pageIdAt } from "./testClient";
 import { makeWorkspace } from "./workspaceFolder";
@@ -44,6 +45,7 @@ export async function attachRuntime(
 export async function openMentions(
   agentHandoffs = 10,
   folder: string | null = null,
+  options: HostOptions = {},
 ): Promise<{
   host: WorkspaceHost;
   ana: TestClient;
@@ -55,6 +57,7 @@ export async function openMentions(
     folder ?? (await makeWorkspace({ "Plan.md": "Plan for the week\n" }));
   const host = await WorkspaceHost.open(used, {
     ...never,
+    ...options,
     people: () => [
       { userId: "ana", name: "Ana" },
       { userId: "bo", name: "Bo" },

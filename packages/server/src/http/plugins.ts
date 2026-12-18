@@ -1,22 +1,19 @@
-import { randomBytes } from "node:crypto";
-import { mkdir, readdir, realpath, rm } from "node:fs/promises";
+import { readdir, realpath, rm } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { canEditAs } from "@conotes/core";
-import {
-  makeCheckedFolders,
-  readCheckedEntry,
-  readCheckedText,
-  removeCheckedFile,
-  replaceCheckedFile,
-} from "@conotes/disk";
-import {
-  pluginIdSchema,
-  pluginRequestSchema,
-  savedPluginSchema,
-} from "@conotes/protocol";
-import type { InstalledPlugin } from "@conotes/protocol";
+import { readCheckedEntry, removeCheckedFile } from "@conotes/disk";
+import { pluginRequestSchema } from "@conotes/protocol";
 import { missingAsNull } from "../disk/files";
+import type { Plugins } from "../plugins/plugins";
+import {
+  inTurn,
+  listPlugins,
+  loadPlugin,
+  pluginFile,
+  savePlugin,
+} from "../plugins/savedPlugins";
+import type { PluginPlace, SavedPlugin } from "../plugins/savedPlugins";
 import type { Connection } from "../socket/acceptSockets";
 import type { Store } from "../store/store";
 import { RequestError } from "../workspace/requestError";
@@ -24,64 +21,23 @@ import { applyStorage, fileStorage } from "../workspace/storage";
 import type { WorkspaceHost } from "../workspace/workspaceHost";
 import { ApiRefusal, readJson, sameOrigin, sendJson } from "./apiMessages";
 
-type SavedPlugin = ReturnType<typeof savedPluginSchema.parse>;
 type PluginRequest = ReturnType<typeof pluginRequestSchema.parse>;
 type StorageAction = Extract<PluginRequest, { action: "storage" }>;
-type InstallAction = Extract<PluginRequest, { action: "install" }>;
 type ToggleAction = Extract<PluginRequest, { action: "toggle" }>;
 type RemoveAction = Extract<PluginRequest, { action: "remove" }>;
 
-interface PluginContext {
-  base: string;
-  folder: string;
+interface PluginContext extends PluginPlace {
+  plugins: Plugins;
   user: string;
   connections: ReadonlySet<Connection>;
   open: (id: string) => Promise<WorkspaceHost | null>;
   store: Store | undefined;
 }
 
-const writes = new Map<string, Promise<void>>();
-
-async function inTurn(file: string, run: () => Promise<void>): Promise<void> {
-  const turn = (writes.get(file) ?? Promise.resolve()).then(run);
-  const settled = turn.catch(() => undefined);
-  writes.set(file, settled);
-  await settled;
-  if (writes.get(file) === settled) writes.delete(file);
-  await turn;
-}
-
 const maxPluginBodyBytes = 8 * 1024 * 1024;
 
 function missing(): never {
   throw new ApiRefusal("not-found", "No such plugin");
-}
-
-function pluginFile(folder: string, id: string): string {
-  return join(folder, id, "plugin.json");
-}
-
-function parseSaved(source: string): SavedPlugin | null {
-  let value: unknown;
-  try {
-    value = JSON.parse(source);
-  } catch {
-    return null;
-  }
-  const parsed = savedPluginSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-async function loadPlugin(
-  folder: string,
-  id: string,
-): Promise<SavedPlugin | null> {
-  if (!pluginIdSchema.safeParse(id).success) return null;
-  const source = await missingAsNull(readCheckedText(pluginFile(folder, id)));
-  if (source === null) return null;
-  const saved = parseSaved(source);
-  if (saved?.bundle.manifest.id !== id) return null;
-  return saved;
 }
 
 async function requirePlugin(folder: string, id: string): Promise<SavedPlugin> {
@@ -146,49 +102,6 @@ async function servePluginFile(
     .end(Buffer.from(file.data, "base64"));
 }
 
-async function listPlugins(folder: string): Promise<InstalledPlugin[]> {
-  const list: InstalledPlugin[] = [];
-  const entries = (await missingAsNull(readdir(folder))) ?? [];
-  for (const id of entries) {
-    if (!pluginIdSchema.safeParse(id).success) continue;
-    const saved = await loadPlugin(folder, id);
-    if (saved !== null) {
-      list.push({
-        manifest: saved.bundle.manifest,
-        enabled: saved.enabled,
-        root: `/api/plugins/${id}/${saved.revision}/`,
-      });
-    }
-  }
-  return list;
-}
-
-async function savePlugin(
-  context: PluginContext,
-  id: string,
-  saved: SavedPlugin,
-): Promise<void> {
-  const file = pluginFile(context.folder, id);
-  await makeCheckedFolders(context.base, dirname(file));
-  await replaceCheckedFile(
-    { root: context.base, folder: join(context.base, "tmp") },
-    file,
-    JSON.stringify({ ...saved, bundle: saved.bundle.files }),
-  );
-}
-
-async function installPlugin(
-  context: PluginContext,
-  action: InstallAction,
-): Promise<void> {
-  const id = action.bundle.manifest.id;
-  await savePlugin(context, id, {
-    bundle: action.bundle,
-    revision: randomBytes(32).toString("hex"),
-    enabled: true,
-  });
-}
-
 async function togglePlugin(
   context: PluginContext,
   action: ToggleAction,
@@ -204,6 +117,7 @@ async function removePlugin(
   const file = pluginFile(context.folder, action.id);
   await removeCheckedFile(file);
   await rm(join(context.folder, action.id), { recursive: true, force: true });
+  context.plugins.removed(context.user, action.id);
   if (action.erase) {
     if (context.store !== undefined) {
       context.store.preferences.erasePlugin(context.user, action.id);
@@ -218,15 +132,19 @@ async function removePlugin(
 
 async function changePlugins(
   context: PluginContext,
-  action: InstallAction | ToggleAction | RemoveAction,
+  action: Exclude<PluginRequest, { action: "storage" | "review" | "report" }>,
 ): Promise<void> {
-  const id =
-    action.action === "install" ? action.bundle.manifest.id : action.id;
-  await inTurn(pluginFile(context.folder, id), async () => {
-    if (action.action === "install") await installPlugin(context, action);
-    else if (action.action === "toggle") await togglePlugin(context, action);
-    else await removePlugin(context, action);
-  });
+  const { plugins, user } = context;
+  if (action.action === "install") {
+    await plugins.install(user, action.bundle);
+  } else if (action.action === "answer") {
+    await plugins.answer(user, action.proposal, action.install);
+  } else {
+    await inTurn(pluginFile(context.folder, action.id), async () => {
+      if (action.action === "toggle") await togglePlugin(context, action);
+      else await removePlugin(context, action);
+    });
+  }
   notifyPlugins(context, "list");
 }
 
@@ -295,11 +213,11 @@ export async function pruneRemovedUserPlugins(
 }
 
 export async function answerPlugins(
+  plugins: Plugins,
   request: IncomingMessage,
   response: ServerResponse,
   path: string,
   user: string,
-  home: string,
   connections: ReadonlySet<Connection>,
   open: (id: string) => Promise<WorkspaceHost | null>,
   store?: Store,
@@ -307,13 +225,9 @@ export async function answerPlugins(
   if (!sameOrigin(request)) {
     throw new ApiRefusal("forbidden", "Requests must come from this site");
   }
-  await mkdir(home, { recursive: true, mode: 0o700 });
-  const base = await realpath(home);
-  const folder =
-    store !== undefined ? join(base, "plugins", user) : join(base, "plugins");
   const context: PluginContext = {
-    base,
-    folder,
+    ...(await plugins.placeOf(user)),
+    plugins,
     user,
     connections,
     open,
@@ -333,9 +247,18 @@ export async function answerPlugins(
       await answerPluginStorage(context, action, response);
       return;
     }
+    if (action.action === "review") {
+      sendJson(response, plugins.review(user, action.proposal));
+      return;
+    }
+    if (action.action === "report") {
+      await plugins.reported(user, action);
+      sendJson(response, {});
+      return;
+    }
     await changePlugins(context, action);
   } else if (request.method !== "GET") {
     return missing();
   }
-  sendJson(response, await listPlugins(folder));
+  sendJson(response, await listPlugins(context.folder));
 }

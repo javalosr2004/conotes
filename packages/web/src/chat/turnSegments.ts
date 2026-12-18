@@ -1,6 +1,7 @@
 import type {
   EditPart,
   PermissionPart,
+  PluginPart,
   QuestionPart,
   ShownPart,
   StepPart,
@@ -13,6 +14,7 @@ export type Segment =
   | { kind: "edit"; key: string; part: EditPart }
   | { kind: "permission"; key: string; part: PermissionPart }
   | { kind: "question"; key: string; part: QuestionPart }
+  | { kind: "plugin"; key: string; part: PluginPart }
   | { kind: "shown"; key: string; part: ShownPart };
 
 function shownByEdits(turn: TurnState): Set<string> {
@@ -46,6 +48,9 @@ export function turnSegments(turn: TurnState): Segment[] {
         break;
       case "question":
         segments.push({ kind: "question", key, part });
+        break;
+      case "plugin":
+        segments.push({ kind: "plugin", key, part });
         break;
       case "shown":
         segments.push({ kind: "shown", key, part });

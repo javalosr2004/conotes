@@ -1,5 +1,6 @@
 import type {
   AgentChoice,
+  Manifest,
   PermissionOption,
   StepKind,
   StopReason,
@@ -65,8 +66,23 @@ export interface ShownPart {
   readonly path: string;
 }
 
+export interface PluginPart {
+  readonly kind: "plugin";
+  readonly proposalId: string;
+  readonly manifest: Manifest;
+  readonly replaces: string | null;
+  readonly status: "waiting" | "installed" | "dismissed" | "failed" | "expired";
+  readonly error: string | null;
+}
+
 export type TurnPart =
-  TextPart | StepPart | EditPart | PermissionPart | QuestionPart | ShownPart;
+  | TextPart
+  | StepPart
+  | EditPart
+  | PermissionPart
+  | QuestionPart
+  | PluginPart
+  | ShownPart;
 
 export interface Source {
   readonly url: string;

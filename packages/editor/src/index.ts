@@ -1,5 +1,6 @@
 import "./prose.css";
 import "./title/title.css";
+import "./inline/inline.css";
 import "./plugins/arrival.css";
 import "./plugins/presence.css";
 import "./plugins/agentEdits.css";

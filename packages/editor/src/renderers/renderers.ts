@@ -1,3 +1,5 @@
+import { createInlineMatchers } from "../inline/matchers";
+import type { InlineMatchers } from "../inline/matchers";
 import { chartRenderer } from "../nodes/chart/chartDrawing";
 import { mathRenderer } from "../nodes/math/mathDrawing";
 import { mermaidRenderer } from "../nodes/mermaid/mermaidDrawing";
@@ -5,6 +7,7 @@ import { svgRenderer } from "../nodes/svg/svgDrawing";
 import type { Renderer } from "./drawing";
 
 export interface Renderers {
+  readonly inline: InlineMatchers;
   add(renderer: Renderer): () => void;
   find: (language: string) => Renderer | null;
   subscribe(listener: (languages: readonly string[]) => void): () => void;
@@ -36,6 +39,7 @@ export function createRenderers(): Renderers {
   add(mathRenderer);
   add(mermaidRenderer);
   return {
+    inline: createInlineMatchers(),
     add,
     find(language: string): Renderer | null {
       return entries.get(languageWord(language)) ?? null;

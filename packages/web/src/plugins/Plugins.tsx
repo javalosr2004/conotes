@@ -1,15 +1,15 @@
 import "./plugins.css";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { pluginFilesSchema, pluginLimit } from "@conotes/protocol";
-import type { Manifest } from "@conotes/protocol";
 import { MountedPanel } from "../side/SidePanel";
 import { useStore } from "../state/store";
 import { Modal } from "../ui/Modal";
 import { openDialog } from "../workspace/actions";
 import { useUi, useWorkspace } from "../workspace/WorkspaceContext";
-import { createPluginManager, lastStartUnfinished } from "./manager";
+import { lastStartUnfinished } from "./manager";
 import type { PluginRow } from "./manager";
+import { PluginDetails, PluginTrust } from "./PluginDetails";
 
 const pausedMessage = lastStartUnfinished
   ? "Plugins are off because CoNotes did not finish starting last time."
@@ -47,25 +47,6 @@ async function readPluginFolder(chosen: File[]): Promise<ParsedBundle> {
   const result = pluginFilesSchema.safeParse(encoded);
   if (!result.success) throw new Error(result.error.issues[0]?.message);
   return result.data;
-}
-
-function PluginDetails({ manifest }: { manifest: Manifest }): ReactElement {
-  return (
-    <div>
-      <div>
-        <strong>{manifest.name}</strong>{" "}
-        <span className="plugins-meta">
-          {manifest.version}
-          {manifest.author !== undefined && manifest.author !== ""
-            ? ` · ${manifest.author}`
-            : ""}
-        </span>
-      </div>
-      {manifest.description !== undefined && manifest.description !== "" && (
-        <div className="plugins-description">{manifest.description}</div>
-      )}
-    </div>
-  );
 }
 
 function PluginItem({
@@ -150,7 +131,7 @@ function PluginItem({
 export function Plugins(): ReactElement | null {
   const workspace = useWorkspace();
   const show = useUi((ui) => ui.dialog?.kind === "plugins");
-  const service = useMemo(() => createPluginManager(workspace), [workspace]);
+  const service = workspace.runtime.plugins;
   const rows = useStore(service.rows, (state) => state);
   const paused = useStore(service.paused, (state) => state);
   const input = useRef<HTMLInputElement | null>(null);
@@ -250,10 +231,7 @@ export function Plugins(): ReactElement | null {
                 ? ` · ${existing.manifest.version} → ${candidate.manifest.version}`
                 : ""}
             </p>
-            <p>
-              A plugin can read and change everything you can in CoNotes.
-              Install only plugins you trust.
-            </p>
+            <PluginTrust />
             <div className="plugins-actions">
               <button
                 className="button primary"

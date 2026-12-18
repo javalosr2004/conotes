@@ -18,6 +18,7 @@ Object.assign(globalThis, {
   Element: browser.Element,
   Node: browser.Node,
   KeyboardEvent: browser.KeyboardEvent,
+  MouseEvent: browser.MouseEvent,
   ClipboardEvent: browser.ClipboardEvent,
   MutationObserver: browser.MutationObserver,
   getComputedStyle: browser.getComputedStyle.bind(browser),

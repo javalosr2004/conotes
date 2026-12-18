@@ -40,6 +40,10 @@ import { prepareWorkspaceFolder, statePath } from "./workspaceFolder";
 
 export type { AccessRequest, HostOptions, Listener } from "./tabs";
 
+function needsTeam(): never {
+  throw new RequestError("forbidden", "This needs a team server");
+}
+
 export class WorkspaceHost {
   private tree: Tree;
   private seq = 0;
@@ -168,6 +172,7 @@ export class WorkspaceHost {
         wrote: wroteFile,
         rescan: () => this.rescanSoon(),
         mirrors: mirrors.writes,
+        plugins: options.plugins ?? null,
       },
       { clock: options.clock ?? systemClock, workspaceId: id },
     );
@@ -357,15 +362,9 @@ export class WorkspaceHost {
       case "link.create":
       case "link.revoke":
       case "grant.set":
-        if (this.options.accessRequests !== undefined) {
-          return this.options.accessRequests(listener, message);
-        }
-        throw new RequestError("forbidden", "This needs a team server");
+        return (this.options.accessRequests ?? needsTeam)(listener, message);
       case "runtime.forget":
-        if (this.options.runtimeRequests !== undefined) {
-          return this.options.runtimeRequests(listener, message);
-        }
-        throw new RequestError("forbidden", "This needs a team server");
+        return (this.options.runtimeRequests ?? needsTeam)(listener, message);
     }
   }
 

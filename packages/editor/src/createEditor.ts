@@ -32,6 +32,7 @@ import type {
   Heading,
 } from "./commands/editorCommands";
 import { setLink } from "./commands/marks";
+import { inlineMatchesPlugin } from "./inline/inlineMatches";
 import { markdownInputRules } from "./input/inputRules";
 import { editorKeymaps } from "./input/keymap";
 import {
@@ -191,6 +192,20 @@ export function createEditor(
     options.onSendMention?.(mentionId);
   };
 
+  const pluginsAt = (version: number): Plugin[] => [
+    ...editorPlugins(
+      version,
+      options.clientId,
+      threadClick,
+      sendMention,
+      options.renderers,
+    ),
+    cardSlotPlugin,
+    ...(options.renderers === undefined
+      ? []
+      : [inlineMatchesPlugin(options.renderers.inline, links)]),
+  ];
+
   const keepFollowing = (): void => {
     const followed = follower.followed;
     if (followed === null) return;
@@ -214,16 +229,7 @@ export function createEditor(
     {
       state: EditorState.create({
         doc: confirmed,
-        plugins: [
-          ...editorPlugins(
-            options.version,
-            options.clientId,
-            threadClick,
-            sendMention,
-            options.renderers,
-          ),
-          cardSlotPlugin,
-        ],
+        plugins: pluginsAt(options.version),
       }),
       editable: () => editable,
       attributes: editable
@@ -324,16 +330,7 @@ export function createEditor(
       let state = EditorState.create({
         doc: target,
         selection: Selection.near(target.resolve(head)),
-        plugins: [
-          ...editorPlugins(
-            version,
-            options.clientId,
-            threadClick,
-            sendMention,
-            options.renderers,
-          ),
-          cardSlotPlugin,
-        ],
+        plugins: pluginsAt(version),
       });
       if (rebased.length > 0) {
         const tr = state.tr;

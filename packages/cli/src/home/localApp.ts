@@ -7,13 +7,14 @@ import {
   adoptFolder,
   answerPlaces,
   ComputerSettings,
+  conotesHome,
   listFolder,
   loadConnections,
   mirrorStateFolder,
   PlacesStore,
 } from "@conotes/runtime";
 import type { CatalogAgent, Runtime, ToolBridge } from "@conotes/runtime";
-import { ApiRefusal, LockHeld, startServer } from "@conotes/server";
+import { ApiRefusal, LockHeld, Plugins, startServer } from "@conotes/server";
 import type { HostOptions, LocalHome, RunningServer } from "@conotes/server";
 import { readOrCreateBrowserKey } from "./browserKey";
 import { JoinedServers } from "./joinedServers";
@@ -63,6 +64,11 @@ export async function startLocalApp(
   const defaultLocation = join(options.home, "CoNotes");
   const list = await WorkspaceList.load(options.home);
   const places = new PlacesStore(options.home);
+  const plugins = new Plugins({
+    home: conotesHome(options.home),
+    folderPerPerson: false,
+    webAppFolder: options.webAppFolder,
+  });
   const opened = new Map<string, Promise<LocalWorkspace>>();
   const renamed = new Map<string, string>();
   const computer = await ComputerSettings.of(options.home);
@@ -128,7 +134,7 @@ export async function startLocalApp(
         home: options.home,
         toolBridge: options.toolBridge,
         catalog: options.catalog,
-        hostOptions: options.hostOptions,
+        hostOptions: { plugins, ...options.hostOptions },
         places,
       }).catch((error: unknown) => {
         if (!(error instanceof LockHeld)) throw error;
@@ -285,7 +291,7 @@ export async function startLocalApp(
       host: "127.0.0.1",
       port: options.port,
       home,
-      pluginHome: join(options.home, ".conotes"),
+      plugins,
       key: await readOrCreateBrowserKey(options.home),
     });
     relist = server.relist;

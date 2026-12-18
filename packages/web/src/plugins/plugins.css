@@ -112,3 +112,37 @@
     bottom: 72px;
   }
 }
+
+.plugin-adds {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.plugin-adds code {
+  font: 12px var(--mono);
+}
+
+.plugin-files {
+  font-size: 13px;
+}
+
+.plugin-files summary {
+  padding-block: 4px;
+  cursor: pointer;
+}
+
+.plugin-files details {
+  margin-left: 12px;
+}
+
+.plugin-files pre {
+  max-height: 320px;
+  margin: 4px 0;
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 12px/1.5 var(--mono);
+}

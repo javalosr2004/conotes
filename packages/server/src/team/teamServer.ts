@@ -1,4 +1,5 @@
 import { answerPlugins, pruneRemovedUserPlugins } from "../http/plugins";
+import { Plugins } from "../plugins/plugins";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -120,6 +121,11 @@ export async function startTeamServer(
   });
   await noteWorkspaceFolders(store, dataFolder);
   await pruneRemovedUserPlugins(dataFolder, store);
+  const plugins = new Plugins({
+    home: dataFolder,
+    folderPerPerson: true,
+    webAppFolder: resolve(options.webAppFolder),
+  });
   const hosts = new Map<string, Promise<WorkspaceHost>>();
   let connections: ReadonlySet<Connection> = new Set();
   const open = (workspaceId: string): Promise<WorkspaceHost> => {
@@ -132,6 +138,7 @@ export async function startTeamServer(
       .then(() =>
         WorkspaceHost.open(folder, {
           ...options.hostOptions,
+          plugins,
           identity: { id: record.id, name: record.name },
           computers: store.runtimes.inWorkspace(workspaceId).map((paired) => ({
             runtime: paired,
@@ -245,11 +252,11 @@ export async function startTeamServer(
       if (visitor?.session.kind !== "user")
         throw new ApiRefusal("not-found", "No such plugin");
       await answerPlugins(
+        plugins,
         request,
         response,
         pathname,
         visitor.person.userId,
-        dataFolder,
         connections,
         open,
         store,

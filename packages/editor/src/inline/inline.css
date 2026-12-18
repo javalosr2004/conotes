@@ -1,0 +1,7 @@
+.conotes-prose .inline-match {
+  cursor: text;
+}
+
+.conotes-prose .inline-match-text {
+  display: none;
+}

@@ -13,6 +13,10 @@ export interface ServerToolResult {
   isError: boolean;
 }
 
+export function waitsForPerson(name: string): boolean {
+  return name === "propose_plugin";
+}
+
 export async function callServerTool(
   handlers: ServerToolHandlers,
   turn: RunningTurn,

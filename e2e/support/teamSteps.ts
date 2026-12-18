@@ -193,3 +193,11 @@ export async function conotesOn(
     env: { ...process.env, CONOTES_HOME: home },
   });
 }
+
+export async function openPluginsDialog(page: Page): Promise<Locator> {
+  await openSwitcher(page);
+  await page.getByRole("menuitem", { name: "Plugins…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Plugins" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}

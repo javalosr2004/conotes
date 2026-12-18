@@ -123,6 +123,8 @@ This works wherever the server runs the Docker image: Docker, Render, Fly.io and
 
 Personal plugins extend CoNotes for you alone across all your workspaces on a server. Open **Plugins…** in the workspace menu to install a plugin folder, turn plugins on or off, or remove them. Open CoNotes with `?plugins=off` to start with plugins paused.
 
+You can also ask an agent in a chat to make or change a plugin, such as "make me a checklist block". It shows as a card with its files, and nothing runs until you press **Install**.
+
 To write a plugin:
 
 ```sh

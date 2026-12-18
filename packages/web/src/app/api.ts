@@ -61,6 +61,7 @@ export interface Panel {
   icon: string;
   mount: ((element: HTMLElement) => void) | ((element: HTMLElement) => Dispose);
 }
+export type Replace = (text: string) => boolean;
 export interface Renderer {
   languages: readonly string[];
   create(document: Document): {
@@ -68,9 +69,19 @@ export interface Renderer {
     show(
       source: string,
       animate: boolean,
+      replace: Replace | null,
     ): string | null | Promise<string | null>;
     destroy(): void;
   };
+}
+export interface InlineMatcher {
+  name: string;
+  pattern: RegExp;
+  draw(
+    match: readonly string[],
+    replace: Replace | null,
+    document: Document,
+  ): HTMLElement;
 }
 export interface PluginStorage {
   get(key: string): Promise<unknown>;
@@ -81,6 +92,7 @@ export interface PluginStorage {
 }
 export interface App extends BaseApp {
   storage: { mine: PluginStorage; shared: PluginStorage };
+  inline: { add(matcher: InlineMatcher): Dispose };
   ui: BaseApp["ui"] & { setSettings(mount: Panel["mount"]): void };
 }
 export interface BaseApp {
@@ -131,3 +143,18 @@ export interface BaseApp {
     listener: (value: Events[K]) => unknown,
   ): Dispose;
 }
+export interface Manifest {
+  id: string;
+  name: string;
+  version: string;
+  apiVersion: 1;
+  author?: string;
+  description?: string;
+  main?: string;
+  styles?: string;
+  blocks?: { language: string; description: string; example?: string }[];
+  inline?: { name: string; description: string; example?: string }[];
+}
+export type PluginActivate = (
+  app: App,
+) => undefined | Dispose | Promise<undefined | Dispose>;

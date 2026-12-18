@@ -1,4 +1,6 @@
-import type { TurnInput } from "@conotes/protocol";
+import { quotedText } from "@conotes/core";
+import type { PluginUses, TurnInput } from "@conotes/protocol";
+import type { ChatSession } from "./chatSessions";
 
 const workspaceRules = `You work in a CoNotes workspace, a folder of Markdown pages that people edit live while you work.
 - A page X.md keeps its child pages and files in the folder X/. Pages link to each other with relative Markdown links. Keep the id line in a page's frontmatter.
@@ -8,7 +10,7 @@ const workspaceRules = `You work in a CoNotes workspace, a folder of Markdown pa
 - To mention someone in a page or comment, write [@Name](mention:person/<user id>) or [@Name](mention:agent/<agent id>), for example [@Codex](mention:agent/codex). A mentioned person is notified; a mentioned agent starts working on that page or thread, so mention an agent only to hand it work, and never yourself.
 `;
 const otherTools =
-  "ask asks the person a question, comment replies to, opens or resolves a comment thread, show opens a page or artifact beside the chat, and list_jobs, create_job, update_job, run_job and delete_job manage the person's jobs, which run you on a schedule or by webhook.";
+  "ask asks the person a question, comment replies to, opens or resolves a comment thread, show opens a page or artifact beside the chat, list_jobs, create_job, update_job, run_job and delete_job manage the person's jobs, which run you on a schedule or by webhook, and plugin_guide, list_plugins, read_plugin and propose_plugin let you make CoNotes itself do more for the person, such as a new kind of block, chips over matching text, a command or a panel: call plugin_guide first.";
 
 export function systemPrompt(longEdits: boolean): string {
   const writing = longEdits
@@ -19,8 +21,49 @@ export function systemPrompt(longEdits: boolean): string {
   return `${workspaceRules}${writing}\n\n`;
 }
 
-function quoted(text: string): string {
-  return `"${text.replace(/\s+/g, " ").trim()}"`;
+const pluginsLimit = 1500;
+
+function usesOf({ name, blocks, inline }: PluginUses): string[] {
+  const line = (
+    what: string,
+    use: { description: string; example?: string | undefined },
+  ): string => {
+    const example =
+      use.example === undefined
+        ? ""
+        : ` Example: ${JSON.stringify(use.example)}`;
+    return `- ${what} (${quotedText(name)}): ${quotedText(use.description)}${example}\n`;
+  };
+  return [
+    ...blocks.map((use) => line(`A fenced ${use.language} block`, use)),
+    ...inline.map((use) => line(`Inline ${quotedText(use.name)}`, use)),
+  ];
+}
+
+export function pluginsText(plugins: readonly PluginUses[]): string {
+  let text = "";
+  let left = 0;
+  for (const line of plugins.flatMap(usesOf)) {
+    if (text.length + line.length <= pluginsLimit) text += line;
+    else left += 1;
+  }
+  if (text === "" && left === 0) return "";
+  const more =
+    left === 0 ? "" : `- ${String(left)} more: list_plugins shows them.\n`;
+  return `The person's plugins draw these in pages. Use one where it fits.\n${text}${more}\n`;
+}
+
+export function pluginsNote(
+  chat: Pick<ChatSession, "plugins" | "toldPlugins">,
+  resumed: boolean,
+): string {
+  const text = pluginsText(chat.plugins);
+  const told = resumed ? chat.toldPlugins : "";
+  chat.toldPlugins = text;
+  if (text === told) return "";
+  return text === ""
+    ? "The person's plugins no longer draw anything in pages.\n\n"
+    : text;
 }
 
 export function promptText(input: TurnInput): string {
@@ -31,7 +74,7 @@ export function promptText(input: TurnInput): string {
       const selected =
         input.selection === null
           ? ""
-          : `They selected ${quoted(input.selection.quote)}. `;
+          : `They selected ${quotedText(input.selection.quote)}. `;
       const context = where + selected;
       return context === "" ? input.text : `${context}\n\n${input.text}`;
     }
@@ -39,7 +82,7 @@ export function promptText(input: TurnInput): string {
       const thread = input.comments
         .map((comment) => `${comment.name}: ${comment.body}`)
         .join("\n");
-      return `A comment thread on ${input.page.path} at ${quoted(input.anchor.quote)} (thread ${input.threadId}):\n${thread}\n\nAnswer in the thread with the comment tool, and change the page if they ask for it.`;
+      return `A comment thread on ${input.page.path} at ${quotedText(input.anchor.quote)} (thread ${input.threadId}):\n${thread}\n\nAnswer in the thread with the comment tool, and change the page if they ask for it.`;
     }
     case "job": {
       const how = input.scheduled ? " on its schedule" : "";

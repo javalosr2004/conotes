@@ -563,7 +563,7 @@ test("an agent without MCP over HTTP gets the tools through a stdio bridge bound
   );
   after(() => client.close());
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 10);
+  assert.equal(tools.length, 14);
   const late = await client.callTool({ name: "edit_end", arguments: {} });
   assert.equal(late.isError, true);
   assert.match(JSON.stringify(late.content), /No turn is running/);

@@ -32,13 +32,15 @@ export {
   isLiveChatEvent,
   reduceChat,
 } from "./chat/reduceChat.hot";
-export { chatStatus } from "./chat/chatStatus";
+export { askedIn, chatStatus, isAsking } from "./chat/chatStatus";
 export { chatTitleFrom } from "./chat/chatTitle";
 export { chatLiveTail } from "./chat/chatLiveTail";
+export { quotedText } from "./chat/quotedText";
 export type {
   ChatState,
   EditPart,
   PermissionPart,
+  PluginPart,
   QuestionPart,
   ShownPart,
   Source,

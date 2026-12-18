@@ -2,6 +2,7 @@ import { chatTitleFrom } from "@conotes/core";
 import type { TurnState } from "@conotes/core";
 import type {
   AgentChoice,
+  PluginUses,
   RuntimeToServerMessage,
   SavedChatEvent,
   TurnInput,
@@ -182,9 +183,9 @@ export class Turns {
     for (const turn of [...this.running.values()]) {
       if (turn.chatId !== chatId) continue;
       this.running.delete(turn.turnId);
+      this.settle(turn);
       this.changes.finish(turn.turnId);
       this.longEdits.abortFor(turn);
-      if (turn.stopTimer !== null) clearTimeout(turn.stopTimer);
       this.context.runtimes.send(turn.runtimeId, {
         v: 1,
         type: "turn.cancel",
@@ -207,7 +208,7 @@ export class Turns {
   async end(turn: RunningTurn, ending: Ending): Promise<void> {
     if (this.running.get(turn.turnId) !== turn) return;
     this.running.delete(turn.turnId);
-    if (turn.stopTimer !== null) clearTimeout(turn.stopTimer);
+    this.settle(turn);
     await this.longEdits.closeFor(turn);
     const record = this.changes.finish(turn.turnId);
     if (record !== null) {
@@ -236,6 +237,25 @@ export class Turns {
       });
     }
     await this.release(turn);
+  }
+
+  close(): void {
+    for (const turn of this.running.values()) this.settle(turn);
+  }
+
+  private settle(turn: RunningTurn): void {
+    turn.over = true;
+    this.context.plugins?.turnEnded(turn.turnId);
+    if (turn.stopTimer !== null) clearTimeout(turn.stopTimer);
+  }
+
+  private async pluginsOf(userId: string): Promise<PluginUses[]> {
+    try {
+      return (await this.context.plugins?.usesOf(userId)) ?? [];
+    } catch (error) {
+      console.error("Could not read a person's plugins for a turn", error);
+      return [];
+    }
   }
 
   private async release(turn: RunningTurn): Promise<void> {
@@ -342,6 +362,11 @@ export class Turns {
         status.agents.find((agent) => agent.id === turn.agent.agent)?.name ??
         turn.agent.agent,
       startedBy,
+      attended:
+        chainOf(turn.trigger) === null &&
+        turn.trigger.kind !== "job" &&
+        turn.trigger.kind !== "webhook",
+      over: false,
       role,
       edits: new Set(),
       writingSteps: new Map(),
@@ -363,6 +388,13 @@ export class Turns {
       });
       return;
     }
+    this.context.runtimes.send(running.runtimeId, {
+      v: 1,
+      type: "turn.plugins",
+      chatId,
+      turnId: turn.turnId,
+      plugins: await this.pluginsOf(turn.startedBy),
+    });
     this.context.runtimes.send(running.runtimeId, {
       v: 1,
       type: "turn.start",

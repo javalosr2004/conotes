@@ -1,9 +1,17 @@
 import { problemFrom } from "./latestOnly";
 import type { Drawing, Problem, Renderer } from "./drawing";
+import type { Replace } from "./replaceText";
 
 export interface Preview {
   readonly element: HTMLElement;
-  show(source: string, options: { animate: boolean; streaming: boolean }): void;
+  show(
+    source: string,
+    options: {
+      animate: boolean;
+      streaming: boolean;
+      replace?: Replace | null;
+    },
+  ): void;
   destroy(): void;
 }
 
@@ -35,9 +43,9 @@ export function createPreview(doc: Document, renderer: Renderer): Preview {
   doc.addEventListener("conotes-theme", refresh);
   const preview: Preview = {
     element,
-    show(source, { animate, streaming }) {
+    show(source, { animate, streaming, replace = null }) {
       redraw = () => {
-        preview.show(source, { animate: false, streaming });
+        preview.show(source, { animate: false, streaming, replace });
       };
       newest += 1;
       const turn = newest;
@@ -61,7 +69,7 @@ export function createPreview(doc: Document, renderer: Renderer): Preview {
         element.append(undrawn);
       };
       try {
-        const result = drawing.show(source, animate);
+        const result = drawing.show(source, animate, replace);
         if (result instanceof Promise) void result.then(settle, failed);
         else settle(result);
       } catch (error) {

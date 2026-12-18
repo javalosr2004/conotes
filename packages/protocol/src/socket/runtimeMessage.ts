@@ -33,6 +33,7 @@ import {
   turnAddress,
 } from "./answerMessages";
 import { versionField } from "./envelope";
+import { pluginUsesSchema } from "../plugins";
 import {
   placeRuntimeToServerSchemas,
   placeServerToRuntimeSchemas,
@@ -213,6 +214,11 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
 ]);
 
 export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    ...turnAddress,
+    type: z.literal("turn.plugins"),
+    plugins: z.array(pluginUsesSchema).max(100),
+  }),
   z.strictObject({
     ...turnAddress,
     type: z.literal("turn.start"),

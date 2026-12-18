@@ -29,6 +29,7 @@ import {
 } from "../testing/testTeam";
 import { makeWorkspace } from "../testing/workspaceFolder";
 import { WorkspaceHost } from "../workspace/workspaceHost";
+import { Plugins } from "../plugins/plugins";
 import { pruneRemovedUserPlugins } from "./plugins";
 import { startServer } from "./startServer";
 
@@ -298,7 +299,11 @@ test("local plugins: removing with erase deletes mine data in every workspace", 
     webAppFolder,
     host: "127.0.0.1",
     port: 0,
-    pluginHome: join(home, ".conotes"),
+    plugins: new Plugins({
+      home: join(home, ".conotes"),
+      folderPerPerson: false,
+      webAppFolder,
+    }),
     key,
     home: homeOf([hostA, hostB]),
   });
