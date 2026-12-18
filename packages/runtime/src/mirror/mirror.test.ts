@@ -12,9 +12,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { whileSwapping } from "@conotes/disk";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
+import { hashText } from "../watch/folderState";
 import { Mirror } from "./mirror";
+import { MirrorState } from "./mirrorState";
 
 const epoch = "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
 
@@ -322,3 +325,123 @@ test(
     );
   },
 );
+
+test("a server cannot plant, change or delete files that steer agents", async () => {
+  const root = await tempRoot();
+  const folder = join(root, "mirror");
+  await mkdir(join(folder, ".claude"), { recursive: true });
+  await writeFile(join(folder, ".claude", "settings.json"), "mine\n");
+  const mirror = await openMirror(root);
+  const refused = [
+    ".mcp.json",
+    ".git/config",
+    ".conotes/jobs/Nightly.md",
+    "docs/.claude/settings.json",
+    "opencode.json",
+    "HEAD",
+  ];
+  for (const path of [...refused, "docs/Plan.md"]) {
+    mirror.serverWrote({
+      v: 1,
+      type: "file.update",
+      seq: 1,
+      path,
+      content: "from the server\n",
+      version: null,
+    });
+  }
+  mirror.serverWrote({
+    v: 1,
+    type: "file.update",
+    seq: 1,
+    path: ".claude/settings.json",
+    content: null,
+    version: null,
+  });
+  mirror.serverWrote({
+    v: 1,
+    type: "file.listed",
+    seq: 1,
+    path: ".claude/hook",
+    size: 4,
+    sha256: "0".repeat(64),
+  });
+  mirror.serverWrote({
+    v: 1,
+    type: "mirror.caughtUp",
+    seq: 1,
+    epoch,
+    paths: ["docs/Plan.md", ...refused],
+  });
+  await mirror.ready();
+  for (const path of refused) {
+    await assert.rejects(stat(join(folder, path)), { code: "ENOENT" }, path);
+  }
+  assert.deepEqual(await readdir(join(folder, ".claude")), ["settings.json"]);
+  assert.equal(
+    await readFile(join(folder, ".claude", "settings.json"), "utf8"),
+    "mine\n",
+  );
+  assert.equal(
+    await readFile(join(folder, "docs", "Plan.md"), "utf8"),
+    "from the server\n",
+  );
+});
+
+test("a person's own OpenCode config stays on their computer, even one synced before", async () => {
+  const root = await tempRoot();
+  const folder = join(root, "mirror");
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, "opencode.json"), "{}\n");
+  const state = await MirrorState.load(join(root, "state"));
+  await state.keep(
+    "opencode.json",
+    { hash: hashText("{}\n"), version: null },
+    null,
+  );
+  await state.flush();
+  const sent: RuntimeToServerMessage[] = [];
+  const mirror = await openMirror(root, sent);
+  mirror.serverWrote({
+    v: 1,
+    type: "mirror.caughtUp",
+    seq: 1,
+    epoch,
+    paths: [],
+  });
+  await mirror.ready();
+  await writeFile(join(folder, "opencode.json"), '{"model":"mine"}\n');
+  await writeFile(join(folder, "notes.txt"), "synced\n");
+  const reported = () =>
+    sent.flatMap((message) =>
+      message.type === "file.changed" ? [message.path] : [],
+    );
+  const deadline = Date.now() + 5000;
+  while (!reported().includes("notes.txt") && Date.now() < deadline) {
+    await sleep(20);
+  }
+  await mirror.settled();
+  assert.deepEqual([...new Set(reported())], ["notes.txt"]);
+  assert.equal(
+    await readFile(join(folder, "opencode.json"), "utf8"),
+    '{"model":"mine"}\n',
+  );
+});
+
+test("a server cannot reach a hidden folder through a link with a visible name", async () => {
+  const root = await tempRoot();
+  const folder = join(root, "mirror");
+  await mkdir(join(folder, ".claude"), { recursive: true });
+  await symlink(join(folder, ".claude"), join(folder, "settings"), "junction");
+  const mirror = await openMirror(root);
+  mirror.serverWrote({
+    v: 1,
+    type: "file.update",
+    seq: 1,
+    path: "settings/settings.json",
+    content: "from the server\n",
+    version: null,
+  });
+  await mirror.saved();
+  assert.deepEqual(await readdir(join(folder, ".claude")), []);
+});
