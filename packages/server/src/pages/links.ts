@@ -118,12 +118,17 @@ export function relinkSteps(
       const value: unknown = node.attrs[key];
       if (typeof value !== "string") continue;
       const href = movedHref(value, oldFile, newFile, moved);
-      if (href === null) continue;
-      const attrs: Record<string, unknown> = { ...node.attrs, [key]: href };
+      const attrs: Record<string, unknown> = { ...node.attrs };
+      if (href !== null) attrs[key] = href;
       const target = resolveHref(oldFile, value);
-      if (node.type.name === "page_chip" && target !== null) {
+      if (
+        node.type.name === "page_chip" &&
+        target !== null &&
+        moved(target) !== null
+      ) {
         attrs.title = retitle(target, String(node.attrs.title));
       }
+      if (href === null && attrs.title === node.attrs.title) continue;
       transform.setNodeMarkup(position, undefined, attrs);
     }
     const link = node.marks.find((mark: Mark) => mark.type.name === "link");

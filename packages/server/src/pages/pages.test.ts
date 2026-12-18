@@ -490,7 +490,56 @@ test("names that differ only by case or accent form get their own file", async (
     path: "Notes 2.md",
     title: "NOTES",
   });
-  assert.ok((await filesIn(folder)).includes("NOTES 2.md"));
+  assert.ok((await filesIn(folder)).includes("Notes 2.md"));
+  assert.equal(
+    host.entries().find((item) => item.entry.path === "Notes 2.md")?.entry
+      .title,
+    "NOTES",
+  );
+  await host.close();
+});
+
+test("a rename that only changes capital letters keeps the file's name", async () => {
+  const folder = await makeWorkspace({
+    "Daily Plans.md": "- [Today](Daily%20Plans/Today.md)\n",
+    "Daily Plans/Today.md": "Plan\n",
+    "Home.md": "[Daily Plans](Daily%20Plans.md)\n",
+    "photo.PNG": "png",
+  });
+  const host = await WorkspaceHost.open(folder, quick);
+  const daily = pageIdAt(host, "Daily Plans.md");
+  const ana = new TestClient(host, "ana");
+  await ana.request({
+    v: 1,
+    type: "page.rename",
+    path: "Daily Plans.md",
+    title: "Daily plans",
+  });
+  assert.deepEqual(await filesIn(folder), [
+    "Daily Plans",
+    "Daily Plans.md",
+    "Daily Plans/Today.md",
+    "Home.md",
+    "photo.PNG",
+  ]);
+  assert.equal(
+    await readText(folder, "Daily Plans.md"),
+    `---\nid: ${daily}\ntitle: Daily plans\n---\n- [Today](Daily%20Plans/Today.md)\n`,
+  );
+  assert.match(
+    await readText(folder, "Home.md"),
+    /\[Daily plans\]\(Daily%20Plans\.md\)\n$/,
+  );
+  assert.equal(pageIdAt(host, "Daily Plans.md"), daily);
+  await assert.rejects(
+    ana.request({
+      v: 1,
+      type: "page.rename",
+      path: "photo.PNG",
+      title: "photo.png",
+    }),
+    /only in capital letters/,
+  );
   await host.close();
 });
 

@@ -350,10 +350,17 @@ export async function renameItem(
   ];
   const taken = await takenNames(context.root, item.folder, ownNames);
   const isPage = item.entry.kind === "page";
-  const stem = freeStem(title, taken);
-  const name = isPage
-    ? `${stem}.md`
+  const fresh = isPage
+    ? `${freeStem(title, taken)}.md`
     : freeFileName(title.replaceAll("/", "-"), taken);
+  const caseOnly = nameKey(fresh) === nameKey(item.name);
+  if (caseOnly && !isPage) {
+    throw new RequestError(
+      "bad-message",
+      "Mac and Windows treat names that differ only in capital letters as the same file. Choose a different name",
+    );
+  }
+  const name = caseOnly ? item.name : fresh;
   const index = tree.order.get(item.folder)?.indexOf(item.name) ?? -1;
   await placeInOrder(
     context.state,
@@ -368,7 +375,7 @@ export async function renameItem(
     item,
     item.folder,
     name,
-    isPage ? titleField(stem, title) : undefined,
+    isPage ? titleField(childrenFolder(name), title) : undefined,
   );
 }
 
