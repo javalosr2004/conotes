@@ -10,10 +10,10 @@
   margin-right: 6px;
 }
 
-.chat-row-title .unread-dot {
-  display: inline-block;
-  margin-left: 6px;
-  vertical-align: middle;
+.chat-row-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .inbox-button {

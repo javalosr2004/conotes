@@ -88,9 +88,11 @@ export function ChatList(): ReactElement {
                     open(chat.id);
                   }}
                 >
-                  <span className="chat-row-title">
-                    {job !== undefined && <Icon name="clock" />}
-                    {chat.title}
+                  <span className="chat-row-head">
+                    <span className="chat-row-title">
+                      {job !== undefined && <Icon name="clock" />}
+                      {chat.title}
+                    </span>
                     {(unread.has(chat.id) || chat.status === "asking") && (
                       <span className="unread-dot" aria-label="New" />
                     )}
