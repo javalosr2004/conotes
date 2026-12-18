@@ -55,6 +55,7 @@ export function ComputersDialog({
             <RuntimeCard
               key={runtime.id}
               runtime={runtime}
+              alone={mine.length === 1}
               signingIn={signIn?.runtimeId === runtime.id ? signIn.agent : null}
             />
           ))

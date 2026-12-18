@@ -14,10 +14,18 @@
   font-size: 13.5px;
 }
 
-.runtime {
+.runtime,
+.runtime-body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.runtime-body[hidden] {
+  display: none;
+}
+
+.runtime {
   padding: 14px 16px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -90,6 +98,11 @@
   .runtime-confirm {
     flex-basis: 100%;
   }
+
+  .runtime-toggle {
+    min-height: 44px;
+    margin-block: -11px;
+  }
 }
 
 .runtime-name {
@@ -97,6 +110,45 @@
   align-items: center;
   gap: 8px;
   font: 500 15px/1.4 var(--sans);
+}
+
+.runtime-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-inline: -4px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 4px;
+  outline-offset: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.runtime-toggle .icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+  transition: transform var(--slide-time) var(--ease-out);
+}
+
+.runtime-toggle:hover .icon {
+  color: var(--ink);
+}
+
+.runtime-toggle[aria-expanded="true"] .icon {
+  transform: rotate(90deg);
+}
+
+.runtime-trouble {
+  color: var(--danger);
+  font-size: 12.5px;
 }
 
 .runtime-tag {

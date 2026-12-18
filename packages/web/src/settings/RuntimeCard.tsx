@@ -5,10 +5,12 @@ import type {
 } from "@conotes/protocol";
 import { useId, useState } from "react";
 import type { ReactElement } from "react";
+import { Icon } from "../ui/icons";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { AgentHandoffs } from "./AgentHandoffs";
 import { AgentRow } from "./AgentRow";
 import { ComputerRules } from "./ComputerRules";
+import { rememberOpen, startsOpen } from "./openComputers";
 import { permissionChoices } from "./permissionChoices";
 
 function isFeatured(agent: AgentStatus): boolean {
@@ -133,14 +135,29 @@ function RemoveComputer({
   );
 }
 
+function troublesOf(runtime: RuntimeSummary): string[] {
+  if (!runtime.online) return [];
+  return runtime.agents.flatMap(({ name, state }) => {
+    if (state === "needs-sign-in") return [`${name} needs sign-in`];
+    return state === "failed" ? [`${name} failed`] : [];
+  });
+}
+
 export function RuntimeCard({
   runtime,
+  alone,
   signingIn,
 }: {
   runtime: RuntimeSummary;
+  alone: boolean;
   signingIn: string | null;
 }): ReactElement {
   const { agents } = useWorkspace();
+  const bodyId = useId();
+  const [open, setOpen] = useState(
+    () => signingIn !== null || startsOpen(runtime, alone),
+  );
+  const troubles = open ? [] : troublesOf(runtime);
   const [checkedAt, setCheckedAt] = useState<RuntimeSummary | null>(null);
   const configure = (change: RuntimeChange): void => {
     agents.configure(runtime.id, change);
@@ -158,10 +175,22 @@ export function RuntimeCard({
         />
         <div className="runtime-text">
           <h3 className="runtime-name">
-            {runtime.name}
-            {runtime.local && (
-              <span className="runtime-tag">This computer</span>
-            )}
+            <button
+              type="button"
+              className="runtime-toggle"
+              aria-expanded={open}
+              aria-controls={bodyId}
+              onClick={() => {
+                rememberOpen(runtime.id, !open);
+                setOpen(!open);
+              }}
+            >
+              {runtime.name}
+              {runtime.local && (
+                <span className="runtime-tag">This computer</span>
+              )}
+              <Icon name="chevron" />
+            </button>
           </h3>
           <p className="runtime-meta">
             <span>
@@ -175,6 +204,9 @@ export function RuntimeCard({
               <bdi>{runtime.folder}</bdi>
             </span>
           </p>
+          {troubles.length > 0 && (
+            <p className="runtime-trouble">{troubles.join(" · ")}</p>
+          )}
         </div>
         {!runtime.local && (
           <RemoveComputer
@@ -185,65 +217,68 @@ export function RuntimeCard({
           />
         )}
       </header>
-      <div className="agents-head">
-        <h4 className="runtime-label">Agents</h4>
-        <button
-          type="button"
-          className="button agents-check"
-          disabled={!runtime.online}
-          onClick={() => {
-            setCheckedAt(runtime);
-            configure({ kind: "agents.check" });
-          }}
-        >
-          {checkedAt === runtime ? "Checking…" : "Check again"}
-        </button>
-      </div>
-      <ul className="agent-list">
-        {featured.map((agent) => (
-          <AgentRow
-            key={agent.id}
-            runtime={runtime}
-            agent={agent}
-            configure={configure}
-            signingIn={signingIn === agent.id}
+      <div id={bodyId} className="runtime-body" hidden={!open}>
+        <div className="agents-head">
+          <h4 className="runtime-label">Agents</h4>
+          <button
+            type="button"
+            className="button agents-check"
+            disabled={!runtime.online}
+            onClick={() => {
+              setCheckedAt(runtime);
+              configure({ kind: "agents.check" });
+            }}
+          >
+            {checkedAt === runtime ? "Checking…" : "Check again"}
+          </button>
+        </div>
+        <ul className="agent-list">
+          {featured.map((agent) => (
+            <AgentRow
+              key={agent.id}
+              runtime={runtime}
+              agent={agent}
+              configure={configure}
+              signingIn={signingIn === agent.id}
+            />
+          ))}
+        </ul>
+        {others.length > 0 && (
+          <details className="more-agents">
+            <summary>
+              Other agents{" "}
+              <span className="more-agents-names">{otherNames}</span>
+            </summary>
+            <ul className="agent-list">
+              {others.map((agent) => (
+                <AgentRow
+                  key={agent.id}
+                  runtime={runtime}
+                  agent={agent}
+                  configure={configure}
+                  signingIn={signingIn === agent.id}
+                />
+              ))}
+            </ul>
+          </details>
+        )}
+        {!runtime.local && <ComputerRules runtime={runtime} />}
+        {runtime.local && (
+          <AddAgent online={runtime.online} configure={configure} />
+        )}
+        {runtime.local && (
+          <PermissionDefault runtime={runtime} configure={configure} />
+        )}
+        {runtime.local && (
+          <AgentHandoffs
+            value={runtime.agentHandoffs}
+            disabled={!runtime.online}
+            onSave={(agentHandoffs) => {
+              configure({ kind: "handoffs", agentHandoffs });
+            }}
           />
-        ))}
-      </ul>
-      {others.length > 0 && (
-        <details className="more-agents">
-          <summary>
-            Other agents <span className="more-agents-names">{otherNames}</span>
-          </summary>
-          <ul className="agent-list">
-            {others.map((agent) => (
-              <AgentRow
-                key={agent.id}
-                runtime={runtime}
-                agent={agent}
-                configure={configure}
-                signingIn={signingIn === agent.id}
-              />
-            ))}
-          </ul>
-        </details>
-      )}
-      {!runtime.local && <ComputerRules runtime={runtime} />}
-      {runtime.local && (
-        <AddAgent online={runtime.online} configure={configure} />
-      )}
-      {runtime.local && (
-        <PermissionDefault runtime={runtime} configure={configure} />
-      )}
-      {runtime.local && (
-        <AgentHandoffs
-          value={runtime.agentHandoffs}
-          disabled={!runtime.online}
-          onSave={(agentHandoffs) => {
-            configure({ kind: "handoffs", agentHandoffs });
-          }}
-        />
-      )}
+        )}
+      </div>
     </section>
   );
 }
