@@ -1,6 +1,5 @@
 @layer conotes-controls {
   :root {
-    color: var(--ink);
     accent-color: var(--accent);
   }
 
