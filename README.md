@@ -111,7 +111,7 @@ Start on your own computer and move later. Run `npx conotes`, choose **Move to a
 
 ### Updates
 
-When a new release is out, the server's owner sees **Update available** in the workspace menu. Until then it says **Check for updates…**, which looks for one right away. Updating downloads the release from npm and checks it against npm's checksum. It then backs up the data into `update-backups` in the data folder, keeping the last two, and restarts the server. Everyone sees Reconnecting for a few seconds. If the new release fails to start, the server goes back to the one before.
+When a new release is out, the server's owner sees **Update available** in the workspace menu. Until then it says **Check for updates…**, which looks for one right away. Updating downloads the release from npm and checks it against npm's checksum. It then backs up the data into `update-backups` in the data folder, keeping the last two, and restarts the server. Everyone sees Reconnecting for a few seconds. If the new release fails to start, the server goes back to the one before. If the new release had already changed the database, the one before can't open it: restore the copy in `update-backups`.
 
 This works wherever the server runs the Docker image: Docker, Render, Fly.io and Railway. A release that needs a newer Node.js asks for a new image instead. Pull it where you host the server, such as with `docker compose pull && docker compose up -d`. With Tailscale, stop the server and start it again with `npx conotes@latest`.
 
@@ -121,9 +121,9 @@ This works wherever the server runs the Docker image: Docker, Render, Fly.io and
 
 ## Plugins
 
-Personal plugins extend CoNotes for you alone across all your workspaces on a server. Open **Plugins…** in the workspace menu to install a plugin folder, turn plugins on or off, or remove them. Open CoNotes with `?plugins=off` to start with plugins paused.
+Personal plugins extend CoNotes for you alone across all your workspaces on a server. Open **Plugins…** in the workspace menu to install a plugin folder, turn plugins on or off, or remove them. Open CoNotes with `?plugins=off` to start with plugins paused. A plugin can read and change everything you can in CoNotes, so install only ones you trust.
 
-You can also ask an agent in a chat to make or change a plugin, such as "make me a checklist block". It shows as a card with its files, and nothing runs until you press **Install**.
+You can also ask an agent in a chat to make or change a plugin, such as "make me a checklist block". It shows a card with the plugin's files, and the plugin runs once you press **Install**.
 
 To write a plugin:
 
