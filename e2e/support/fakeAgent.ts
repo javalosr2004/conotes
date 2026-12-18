@@ -186,8 +186,13 @@ const handTo = (name: string, id: string): Scenario =>
 export const claudeLikeAgent: FakeAgent = {
   directWrites: true,
   claudeCode: true,
+  reportsSignIn: true,
+  choices: { models: ["opus", "sonnet"], efforts: ["low", "high"] },
   scenario: nativeWrite,
-  byPrompt: { [passAlong]: handTo("Fake agent", "agent") },
+  byPrompt: {
+    [passAlong]: handTo("Fake agent", "agent"),
+    "Which model": { steps: [{ type: "sayChoices" }] },
+  },
 };
 
 export const fakeAgent: FakeAgent = {

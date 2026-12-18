@@ -4,6 +4,7 @@ import { z } from "zod";
 import { fakeAgent } from "./fakeAgent";
 import {
   byPromptEnv,
+  choicesEnv,
   claudeCodeEnv,
   directWritesEnv,
   modesEnv,
@@ -14,6 +15,7 @@ import {
   signInEnv,
   stateDirEnv,
 } from "./fakeAgentCommand";
+import { fakeChoicesSchema } from "./fakeChoices";
 import { fakeSignInSchema } from "./fakeSignIn";
 import { scenarioSchema } from "./scenario";
 import { fakeScenarios } from "./scenarios";
@@ -46,6 +48,11 @@ const connection = fakeAgent({
         modes: z
           .object({ current: z.string(), available: z.array(z.string()) })
           .parse(JSON.parse(process.env[modesEnv])),
+      }),
+  ...(process.env[choicesEnv] === undefined
+    ? {}
+    : {
+        choices: fakeChoicesSchema.parse(JSON.parse(process.env[choicesEnv])),
       }),
   ...(process.env[signInEnv] === undefined
     ? {}

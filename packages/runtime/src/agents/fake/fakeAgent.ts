@@ -14,6 +14,7 @@ import {
   type McpServer,
   type StopReason,
 } from "@agentclientprotocol/sdk";
+import { choiceOptions, choicesText, type FakeChoices } from "./fakeChoices";
 import { fakeAuth, type FakeSignIn } from "./fakeSignIn";
 import { callMcpTool, type ToolResult } from "./mcpCall";
 import {
@@ -36,6 +37,7 @@ interface Session extends SessionRecord {
   updateDelayMs: number;
   rawStream: boolean;
   mode?: string;
+  picked?: Record<string, unknown>;
 }
 
 interface FakeAgentOptions {
@@ -48,6 +50,7 @@ interface FakeAgentOptions {
   reportsSignIn?: boolean;
   signIn?: FakeSignIn;
   modes?: { current: string; available: string[] };
+  choices?: FakeChoices;
 }
 
 const allowOptionId = "allow";
@@ -107,6 +110,7 @@ export function fakeAgent({
   reportsSignIn = false,
   signIn,
   modes,
+  choices,
 }: FakeAgentOptions): AgentApp {
   const modeState = (session: Session) =>
     modes === undefined
@@ -262,11 +266,12 @@ export function fakeAgent({
           step.content,
         );
         return undefined;
-      case "sayMode": {
-        const said: UpdateStep = {
-          type: "text",
-          text: `Mode: ${session.mode ?? modes?.current ?? "none"}`,
-        };
+      case "sayMode":
+      case "sayChoices": {
+        const mode = `Mode: ${session.mode ?? modes?.current ?? "none"}`;
+        const text =
+          step.type === "sayMode" ? mode : choicesText(choices, session.picked);
+        const said: UpdateStep = { type: "text", text };
         session.history.push(said);
         await send(client, sessionId, session, said);
         return undefined;
@@ -367,9 +372,10 @@ export function fakeAgent({
         protocolVersion: PROTOCOL_VERSION,
         agentCapabilities: {
           loadSession: true,
-          ...(extraFolders
-            ? { sessionCapabilities: { additionalDirectories: {} } }
-            : {}),
+          sessionCapabilities: {
+            close: {},
+            ...(extraFolders ? { additionalDirectories: {} } : {}),
+          },
           mcpCapabilities: { http: mcpOverHttp, sse: false },
           ...(reportsSignIn ? { auth: { status: {} } } : {}),
           ...(claudeCode
@@ -414,7 +420,7 @@ export function fakeAgent({
           })
           .catch(() => undefined);
       }, 0);
-      return { sessionId, ...modeState(session) };
+      return { sessionId, ...modeState(session), ...choiceOptions(choices) };
     })
     .onRequest(methods.agent.session.load, async ({ params, client }) => {
       auth.required();
@@ -443,6 +449,15 @@ export function fakeAgent({
       }
       session.mode = params.modeId;
       return {};
+    })
+    .onRequest(methods.agent.session.close, ({ params }) => {
+      sessions.delete(params.sessionId);
+      return {};
+    })
+    .onRequest(methods.agent.session.setConfigOption, ({ params }) => {
+      const session: Partial<Session> = sessions.get(params.sessionId) ?? {};
+      session.picked = { ...session.picked, [params.configId]: params.value };
+      return choiceOptions(choices, session.picked);
     })
     .onRequest(methods.agent.session.prompt, async ({ params, client }) => {
       const session = sessions.get(params.sessionId);

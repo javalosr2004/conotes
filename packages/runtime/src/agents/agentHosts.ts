@@ -1,4 +1,5 @@
 import { AgentHost } from "./agentHost";
+import { optionsOf } from "./agentStates";
 import type { SignInMethod } from "./agentHost";
 import type { AgentCommand } from "./catalog";
 import type { LearnedOptions } from "./learnedOptions";
@@ -8,6 +9,7 @@ export interface AgentHostsOptions {
   stopped: (agent: string) => void;
   signInChanged: (agent: string, state: string) => void;
   learned: LearnedOptions;
+  folder: string;
 }
 
 export class AgentHosts {
@@ -58,8 +60,21 @@ export class AgentHosts {
         if (host === null) return;
         const state = await host.signInState().catch(() => "unknown");
         this.options.signInChanged(agent, state ?? "authenticated");
+        if (state === null || state === "authenticated") {
+          await this.learnOptions(agent, host);
+        }
       }),
     );
+  }
+
+  private async learnOptions(agent: string, host: AgentHost): Promise<void> {
+    const known = this.options.learned.known.get(agent);
+    if (!host.canClose || (known?.models.length ?? 0) > 0) return;
+    const options = await host
+      .sessionOptions(this.options.folder)
+      .catch(() => null);
+    if (options === null || options.length === 0) return;
+    this.options.learned.learn(agent, optionsOf(options));
   }
 
   running(agent: string): Promise<AgentHost> | undefined {

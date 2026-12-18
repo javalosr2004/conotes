@@ -54,6 +54,7 @@ export const agentStatusSchema = z.strictObject({
   models: z.array(configChoiceSchema),
   defaultModel: configValueSchema.optional(),
   efforts: z.array(configChoiceSchema),
+  defaultEffort: configValueSchema.optional(),
   install: z
     .strictObject({
       command: z.string().min(1).max(500),

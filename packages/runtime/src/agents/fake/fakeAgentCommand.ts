@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import type { AgentCommand, CatalogAgent, SessionMeta } from "../catalog";
 import type { Scenario } from "./scenario";
+import type { FakeChoices } from "./fakeChoices";
 import type { FakeSignIn } from "./fakeSignIn";
 
 export const scenarioEnv = "CONOTES_FAKE_AGENT_SCENARIO";
@@ -13,6 +14,7 @@ export const signInEnv = "CONOTES_FAKE_AGENT_SIGN_IN";
 export const modesEnv = "CONOTES_FAKE_AGENT_MODES";
 export const noExtraFoldersEnv = "CONOTES_FAKE_AGENT_NO_EXTRA_FOLDERS";
 export const reportsSignInEnv = "CONOTES_FAKE_AGENT_REPORTS_SIGN_IN";
+export const choicesEnv = "CONOTES_FAKE_AGENT_CHOICES";
 
 export interface FakeAgent {
   scenario: Scenario;
@@ -23,6 +25,7 @@ export interface FakeAgent {
   extraFolders?: boolean;
   signIn?: FakeSignIn;
   modes?: { current: string; available: string[] };
+  choices?: FakeChoices;
   askingMode?: string;
   sessionMetaForOthers?: SessionMeta;
   reportsSignIn?: boolean;
@@ -62,6 +65,9 @@ export function fakeAgentCommand(
       ...(agent.modes === undefined
         ? {}
         : { [modesEnv]: JSON.stringify(agent.modes) }),
+      ...(agent.choices === undefined
+        ? {}
+        : { [choicesEnv]: JSON.stringify(agent.choices) }),
     },
   };
 }

@@ -3,7 +3,8 @@ import "./turn.css";
 import type { AgentChoice } from "@conotes/protocol";
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import { defaultChoice } from "../agents/agentChoice";
+import { defaultChoice, findAgent } from "../agents/agentChoice";
+import { rememberPicks, withLastPicks } from "../agents/agentPicks";
 import { useAgents } from "../agents/useAgents";
 import { JobBar } from "../jobs/JobBar";
 import { JobForm } from "../jobs/JobForm";
@@ -73,11 +74,16 @@ function ChatView(): ReactElement {
     if (chatId !== null) agents.open(chatId);
   }, [agents, chatId]);
 
+  const lastPicks = (picked: AgentChoice): AgentChoice =>
+    withLastPicks(picked, findAgent(state.runtimes, picked)?.agent);
+  const fallback = defaultChoice(state);
   const choice: AgentChoice | null =
     chatId === null
-      ? (draftAgent ?? defaultChoice(state))
+      ? (draftAgent ?? (fallback === null ? null : lastPicks(fallback)))
       : (summary?.agent ?? chat?.agent ?? null);
-  const choose = (agent: AgentChoice): void => {
+  const choose = (picked: AgentChoice): void => {
+    const agent = lastPicks(picked);
+    rememberPicks(agent);
     if (chatId === null) {
       side.update((panel) => ({ ...panel, draftAgent: agent }));
     } else {

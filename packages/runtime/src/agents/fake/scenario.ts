@@ -68,6 +68,7 @@ const actionStepSchema = z.discriminatedUnion("type", [
     locations: z.array(locationSchema).exactOptional(),
   }),
   z.strictObject({ type: z.literal("sayMode") }),
+  z.strictObject({ type: z.literal("sayChoices") }),
   z.strictObject({ type: z.literal("sayWhere") }),
   z.strictObject({
     type: z.literal("writeFile"),

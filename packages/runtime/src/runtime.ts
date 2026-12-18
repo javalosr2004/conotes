@@ -111,6 +111,7 @@ export class Runtime {
         if (state !== "unauthenticated") this.signIns.retryNow(agent);
       },
       learned: this.learned,
+      folder: options.folder,
     });
     this.signIns = new SignIns({
       runtimeId: () => this.id,

@@ -155,6 +155,38 @@ test("the slash commands an agent announces reach the server's status", async ()
   ]);
 });
 
+test("an agent's models and efforts reach the status before its first turn, and a turn runs with the ones picked", async () => {
+  const harness = await RuntimeHarness.start({
+    fake: {
+      scenario: { steps: [{ type: "sayChoices" }] },
+      reportsSignIn: true,
+      choices: { models: ["small", "large"], efforts: ["low", "high"] },
+    },
+  });
+  const status = await harness.wait("runtime.status", (message) =>
+    message.status.agents.some((agent) => agent.models.length > 0),
+  );
+  const fake = status.status.agents.find((agent) => agent.id === "fake");
+  assert.ok(fake);
+  assert.deepEqual(
+    fake.models.map((model) => model.id),
+    ["small", "large"],
+  );
+  assert.equal(fake.defaultModel, "small");
+  assert.deepEqual(
+    fake.efforts.map((effort) => effort.id),
+    ["low", "high"],
+  );
+  assert.equal(fake.defaultEffort, "low");
+  const turnId = harness.startTurn(randomUUID(), "fake", {
+    picks: { model: "large", effort: "high" },
+  });
+  await harness.wait("turn.ended", (message) => message.turnId === turnId);
+  assert.deepEqual(harness.events(turnId), [
+    { type: "text.delta", delta: "Model: large · effort: high" },
+  ]);
+});
+
 test("tool calls become steps with paths and sources", async () => {
   const harness = await RuntimeHarness.start({
     fake: { scenario: fakeScenarios.toolCalls },
