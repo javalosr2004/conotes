@@ -1,7 +1,7 @@
 import type { ServerMessage } from "@conotes/protocol";
 import type { Workspace } from "../workspace/workspace";
 import type { WorkspaceState } from "../workspace/workspaceState";
-import type { App, Dispose, Events } from "./api";
+import type { BaseApp as App, Dispose, Events } from "./api";
 import { pagesOf } from "./content";
 
 type Emit = <K extends keyof Events>(event: K, value: Events[K]) => void;
@@ -12,6 +12,7 @@ export function eventBus(): { on: App["on"]; emit: Emit } {
       "page.removed": new Set(),
       "page.renamed": new Set(),
       "page.moved": new Set(),
+      "files.changed": new Set(),
       "page.opened": new Set(),
       "page.closed": new Set(),
       "page.active": new Set(),
@@ -46,6 +47,14 @@ export function eventBus(): { on: App["on"]; emit: Emit } {
   return { on, emit };
 }
 
+function filesOf(tree: WorkspaceState): string {
+  return [...tree.entries.values()]
+    .filter((entry) => entry.kind !== "page")
+    .map(({ path, version = "" }) => `${path}\n${version}`)
+    .sort()
+    .join("\n");
+}
+
 export function treeEvents(
   emit: Emit,
 ): (
@@ -73,6 +82,7 @@ export function treeEvents(
       if (page.parent !== previous.parent) emit("page.moved", page);
     }
     for (const page of old.values()) emit("page.removed", page);
+    if (filesOf(before) !== filesOf(after)) emit("files.changed", null);
   };
 }
 

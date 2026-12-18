@@ -15,6 +15,7 @@ type HostOptions = NonNullable<Parameters<typeof serve>[0]["hostOptions"]>;
 export interface App {
   url: string;
   folder: string;
+  home: string;
   close: () => Promise<void>;
 }
 
@@ -29,11 +30,12 @@ export async function startApp(
   const temporary = await mkdtemp(join(tmpdir(), "conotes-e2e-"));
   const folder = join(temporary, fixture);
   await cp(fixtureFolder(fixture), folder, { recursive: true });
+  const home = join(temporary, "home");
   const server = await serve({
     folder,
     port: 0,
     hostOptions,
-    home: join(temporary, "home"),
+    home,
     toolBridge: sourceToolBridge(),
     catalog: fakeCatalog(
       agents === "fake"
@@ -45,6 +47,7 @@ export async function startApp(
   return {
     url: server.link,
     folder,
+    home,
     close: async () => {
       await server.close();
       await rm(temporary, { recursive: true, force: true });

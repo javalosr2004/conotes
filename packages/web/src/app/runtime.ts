@@ -12,7 +12,7 @@ import { openDialog } from "../workspace/actions";
 import type { Workspace } from "../workspace/workspace";
 import { withNotice } from "../workspace/workspaceUi";
 import { agentApi } from "./agents";
-import type { App, Panel } from "./api";
+import type { BaseApp as App, Panel } from "./api";
 import { commands } from "./commands";
 import { content } from "./content";
 import { eventBus, watchEvents } from "./events";

@@ -17,6 +17,7 @@ const uuid = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 
 const keptAsIs = [
   /^(?:written|order|favorites|mentions)\.json$/,
+  /^plugins\/[a-z0-9-]{1,64}\/data\.json$/,
   new RegExp(`^history/(?:turns/${uuid}\\.json|${uuid}/${uuid}\\.md)$`),
   new RegExp(`^log/${uuid}\\.base$`),
   new RegExp(`^trash/${uuid}/(?:item\\.json|files/.+)$`),

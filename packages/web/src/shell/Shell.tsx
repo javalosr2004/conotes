@@ -1,3 +1,4 @@
+import { Plugins } from "../plugins/Plugins";
 import "../ui/button.css";
 import "./shell.css";
 import { useEffect, useState } from "react";
@@ -141,6 +142,7 @@ export function Shell(): ReactElement {
       <SidePanel />
       <Notices />
       <Dialogs />
+      {!guest && <Plugins />}
       <ExternalLink />
     </div>
   );

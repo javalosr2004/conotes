@@ -249,6 +249,10 @@ export default defineConfig(
     languageOptions: { globals: globals.node },
   },
   {
+    files: ["examples/plugins/**/*.js"],
+    languageOptions: { globals: globals.browser },
+  },
+  {
     files: ["**/*.tsx"],
     extends: [reactHooks.configs.flat.recommended],
     rules: {

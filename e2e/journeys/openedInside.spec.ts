@@ -75,6 +75,7 @@ test("conotes started inside a workspace opens it, and the header still switches
       "All workspaces…",
       "New workspace…",
       "Open folder…",
+      "Plugins…",
       "Theme…",
     ]);
     await expectAccessible(page);

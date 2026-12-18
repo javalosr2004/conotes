@@ -2,11 +2,18 @@ import type { Store } from "../state/store";
 import { createStore } from "../state/store";
 import type { App, Command, CommandInfo, Context, Dispose } from "./api";
 
+export const reservedShiftHotkeys: ReadonlySet<string> = new Set(
+  "abcdfghijmnoprstuvwz".split(""),
+);
 function normalize(key: string) {
   const hotkey = key
     .toLowerCase()
     .replace(/^(cmd|ctrl|meta|control|cmdorctrl)\+/, "mod+");
-  if (!/^mod\+(?:[jk]|shift\+[klxy])$/.test(hotkey))
+  if (
+    !/^mod\+(?:[jk]|shift\+[a-z0-9])$/.test(hotkey) ||
+    (hotkey.startsWith("mod+shift+") &&
+      reservedShiftHotkeys.has(hotkey.slice(-1)))
+  )
     throw new Error("Unsupported or reserved hotkey: " + key);
   return hotkey;
 }
@@ -33,8 +40,13 @@ export function commands(
         throw new Error("Command already registered: " + item.id);
       if (item.hotkey) {
         const key = normalize(item.hotkey);
-        if (items.get().some((c) => c.hotkey && normalize(c.hotkey) === key))
-          throw new Error("Hotkey already taken: " + item.hotkey);
+        const owner = items
+          .get()
+          .find((c) => c.hotkey && normalize(c.hotkey) === key);
+        if (owner)
+          throw new Error(
+            "Hotkey already taken: " + item.hotkey + " by " + owner.id,
+          );
       }
       items.update((all) => [...all, item]);
       return track(() => {
@@ -77,7 +89,11 @@ export function commands(
     )
       return;
     const key =
-      "mod+" + (event.shiftKey ? "shift+" : "") + event.key.toLowerCase();
+      "mod+" +
+      (event.shiftKey ? "shift+" : "") +
+      (/^Digit[0-9]$/.test(event.code)
+        ? event.code.slice(-1)
+        : event.key.toLowerCase());
     const item = items
       .get()
       .find((c) => c.hotkey && normalize(c.hotkey) === key);

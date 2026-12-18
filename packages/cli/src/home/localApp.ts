@@ -285,6 +285,7 @@ export async function startLocalApp(
       host: "127.0.0.1",
       port: options.port,
       home,
+      pluginHome: join(options.home, ".conotes"),
       key: await readOrCreateBrowserKey(options.home),
     });
     relist = server.relist;

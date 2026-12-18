@@ -123,16 +123,41 @@ export function content(
           stop();
         }
       });
+      const state = { stopped: false };
       const stop = track(() => {
+        state.stopped = true;
         clearTimeout(timer);
         off();
         finish?.();
         reject(new Error("Page request cancelled or timed out"));
       });
-      send();
+      if (!state.stopped) send();
     });
   }
-  async function read(id: string) {
+  const pending = new Map<string, Promise<string>>();
+  const queue: (() => void)[] = [];
+  let running = 0;
+  function read(id: string) {
+    const existing = pending.get(id);
+    if (existing) return existing;
+    const result = new Promise<string>((resolve, reject) => {
+      function start() {
+        running++;
+        void fetchPage(id)
+          .then(resolve, reject)
+          .finally(() => {
+            pending.delete(id);
+            running--;
+            queue.shift()?.();
+          });
+      }
+      if (running < 4) start();
+      else queue.push(start);
+    });
+    pending.set(id, result);
+    return result;
+  }
+  async function fetchPage(id: string) {
     requirePage(id);
     const current = editor(id);
     if (current) return current.markdown();

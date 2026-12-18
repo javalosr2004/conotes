@@ -1,3 +1,4 @@
+import { answerPlugins, pruneRemovedUserPlugins } from "../http/plugins";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -118,6 +119,7 @@ export async function startTeamServer(
     throw error;
   });
   await noteWorkspaceFolders(store, dataFolder);
+  await pruneRemovedUserPlugins(dataFolder, store);
   const hosts = new Map<string, Promise<WorkspaceHost>>();
   let connections: ReadonlySet<Connection> = new Set();
   const open = (workspaceId: string): Promise<WorkspaceHost> => {
@@ -236,6 +238,22 @@ export async function startTeamServer(
         failures: team.limits.hooks,
         client: clientAddress(request, clientAddresses),
       });
+      return;
+    }
+    if (pathname === "/api/plugins" || pathname.startsWith("/api/plugins/")) {
+      const visitor = visitorOf(team, request);
+      if (visitor?.session.kind !== "user")
+        throw new ApiRefusal("not-found", "No such plugin");
+      await answerPlugins(
+        request,
+        response,
+        pathname,
+        visitor.person.userId,
+        dataFolder,
+        connections,
+        open,
+        store,
+      );
       return;
     }
     if (pathname === updatePath) {

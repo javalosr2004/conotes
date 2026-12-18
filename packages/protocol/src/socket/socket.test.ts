@@ -254,6 +254,11 @@ const serverMessages = [
   },
   {
     v: 1,
+    type: "plugins.changed",
+    scope: "list",
+  },
+  {
+    v: 1,
     type: "search.results",
     query: "march",
     results: [

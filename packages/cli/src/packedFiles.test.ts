@@ -24,6 +24,7 @@ test("the npm package builds before packing and holds only the bundle, the web a
     for (const path of [
       "dist/conotes.mjs",
       "dist/app.mjs",
+      "dist/plugin.d.ts",
       "dist/THIRD_PARTY_LICENSES",
       "dist/web/index.html",
       "dist/web/assets/app.js",
@@ -52,6 +53,7 @@ test("the npm package builds before packing and holds only the bundle, the web a
       "dist/THIRD_PARTY_LICENSES",
       "dist/app.mjs",
       "dist/conotes.mjs",
+      "dist/plugin.d.ts",
       "dist/web/assets/app.js",
       "dist/web/index.html",
       "package.json",

@@ -130,4 +130,15 @@ export const migrations: readonly (string | ((db: DatabaseSync) => void))[] = [
     CHECK (folder_made IN (0, 1));
   `,
   renameSharedDuplicates,
+  `
+  CREATE TABLE plugin_data (
+    user_id TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    plugin TEXT NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (user_id, workspace_id, plugin),
+    FOREIGN KEY (workspace_id, user_id)
+      REFERENCES members (workspace_id, user_id) ON DELETE CASCADE
+  ) STRICT, WITHOUT ROWID;
+  `,
 ];

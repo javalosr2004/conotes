@@ -28,6 +28,7 @@ export interface Events {
   "page.removed": Page;
   "page.renamed": Page;
   "page.moved": Page;
+  "files.changed": null;
   "page.opened": string;
   "page.closed": string;
   "page.active": string | null;
@@ -71,7 +72,18 @@ export interface Renderer {
     destroy(): void;
   };
 }
-export interface App {
+export interface PluginStorage {
+  get(key: string): Promise<unknown>;
+  set(key: string, value: unknown): Promise<void>;
+  delete(key: string): Promise<void>;
+  entries(): Promise<[string, unknown][]>;
+  onChange(listener: (key: string, value: unknown) => unknown): Dispose;
+}
+export interface App extends BaseApp {
+  storage: { mine: PluginStorage; shared: PluginStorage };
+  ui: BaseApp["ui"] & { setSettings(mount: Panel["mount"]): void };
+}
+export interface BaseApp {
   readonly apiVersion: 1;
   readonly workspace: { id: string; name: string };
   pages: {
@@ -116,6 +128,6 @@ export interface App {
   blocks: { add(renderer: Renderer): Dispose };
   on<K extends keyof Events>(
     event: K,
-    listener: (value: Events[K]) => void,
+    listener: (value: Events[K]) => unknown,
   ): Dispose;
 }

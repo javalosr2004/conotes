@@ -19,6 +19,8 @@ export function Dialogs(): ReactElement | null {
   const sessions = useStore(workspace.pages.sessions, (all) => all);
   if (dialog === null) return null;
   switch (dialog.kind) {
+    case "plugins":
+      return null;
     case "theme":
       return <ThemeDialog />;
     case "find":

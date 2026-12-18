@@ -57,6 +57,11 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
   storageResultSchema,
   z.strictObject({
     ...versionField,
+    type: z.literal("plugins.changed"),
+    scope: z.enum(["list", "mine", "shared"]),
+  }),
+  z.strictObject({
+    ...versionField,
     type: z.literal("workspaces.listed"),
     workspaces: z.array(
       z.strictObject({

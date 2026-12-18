@@ -8,10 +8,25 @@ import { Icon, commandIcon } from "../ui/icons";
 import { useTabs, useWorkspace } from "../workspace/WorkspaceContext";
 import { useStore } from "../state/store";
 import type { Panel } from "../app/api";
-function MountedPanel({ panel }: { panel: Panel }): ReactElement {
+export function MountedPanel({ panel }: { panel: Panel }): ReactElement {
   const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (host.current) return panel.mount(host.current);
+    const element = host.current;
+    if (!element) return;
+    try {
+      const cleanup = panel.mount(element);
+      return () => {
+        try {
+          if (typeof cleanup === "function") cleanup();
+        } catch (error) {
+          element.textContent = String(error);
+        } finally {
+          element.replaceChildren();
+        }
+      };
+    } catch (error) {
+      element.textContent = String(error);
+    }
   }, [panel]);
   return <div className="mounted-panel" ref={host} />;
 }

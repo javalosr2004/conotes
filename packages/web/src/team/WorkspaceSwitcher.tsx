@@ -198,6 +198,15 @@ export function WorkspaceSwitcher({
     ...accountItems(workspace, update, owner && shared, onNavigate),
     ...homeItems(workspace, servers),
     {
+      id: "plugins",
+      label: "Plugins…",
+      section: "Personal",
+      onSelect: () => {
+        onNavigate();
+        openDialog(workspace, { kind: "plugins" });
+      },
+    },
+    {
       id: "theme",
       label: "Theme…",
       section: "This browser",

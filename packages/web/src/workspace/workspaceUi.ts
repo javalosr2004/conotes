@@ -1,5 +1,6 @@
 import type { ServerUpdate } from "@conotes/protocol";
 export type Dialog =
+  | { kind: "plugins" }
   | { kind: "theme" }
   | { kind: "find" }
   | { kind: "history"; pageId: string }

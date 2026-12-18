@@ -46,27 +46,45 @@ async function openInRunningApp(
   };
 }
 
-export async function linkFromRunningApp(
+export interface LocalAppConnection {
+  url: string;
+  key: string;
+}
+
+export async function runningLocalApp(
   home: string,
-  folder: string | null,
-): Promise<RunningLink | null> {
+): Promise<LocalAppConnection | null> {
   const url = (
     await readFile(addressFile(home), "utf8").catch(() => "")
   ).trim();
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(url)) return null;
-  const key = await readOrCreateBrowserKey(home);
-  const ask = async (path: string, body: unknown): Promise<unknown> => {
-    const response = await fetch(`${url}${path}`, {
-      method: "POST",
-      headers: { "X-CoNotes-Key": key, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }).catch(() => null);
-    return response?.json().catch(() => null) ?? null;
-  };
   const session = await fetch(`${url}/api/session`)
     .then((response) => response.json())
     .catch(() => null);
   if (sessionSchema.safeParse(session).data?.kind !== "local") return null;
+  const key = await readOrCreateBrowserKey(home);
+  return { url, key };
+}
+
+export async function linkFromRunningApp(
+  home: string,
+  folder: string | null,
+): Promise<RunningLink | null> {
+  const app = await runningLocalApp(home);
+  if (app === null) return null;
+  const { url, key } = app;
+  const ask = async (path: string, body: unknown): Promise<unknown> => {
+    const response = await fetch(`${url}${path}`, {
+      method: "POST",
+      headers: {
+        "X-CoNotes-Key": key,
+        Origin: url,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    }).catch(() => null);
+    return response?.json().catch(() => null) ?? null;
+  };
   if (folder === null) return { link: `${url}/`, refused: null };
   const opened = await openInRunningApp(ask, folder);
   return {

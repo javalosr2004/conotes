@@ -119,6 +119,19 @@ This works wherever the server runs the Docker image: Docker, Render, Fly.io and
 
 `conotes backup --team <data folder> <backup folder>` copies a server's data while it runs. To restore, start a server on the copy, or on a folder in `update-backups`.
 
+## Plugins
+
+Personal plugins extend CoNotes for you alone across all your workspaces on a server. Open **Plugins…** in the workspace menu to install a plugin folder, turn plugins on or off, or remove them. Open CoNotes with `?plugins=off` to start with plugins paused.
+
+To write a plugin:
+
+```sh
+npx conotes plugin new ./my-plugin
+npx conotes plugin dev ./my-plugin
+```
+
+`plugin new` creates a starter folder with `manifest.json`, `main.js` and `styles.css`. `plugin dev` installs it on the CoNotes running on this computer and reloads it in open tabs whenever a file changes. TypeScript types are exported from `conotes/plugin`.
+
 ## License
 
 CoNotes is free software under the [GNU Affero General Public License v3.0](LICENSE).
