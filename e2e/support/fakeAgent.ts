@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { fakeScenarios, nativeCall } from "@conotes/runtime";
 import type { FakeAgent, Scenario } from "@conotes/runtime";
+import { redrawInPage } from "./drawingEdits";
 import { longScenarios } from "./longContent";
 import { pluginScenarios } from "./pluginScenarios";
 
@@ -193,6 +194,7 @@ export const claudeLikeAgent: FakeAgent = {
   byPrompt: {
     [passAlong]: handTo("Fake agent", "agent"),
     "Which model": { steps: [{ type: "sayChoices" }] },
+    "Turn the pond into beds": redrawInPage,
   },
 };
 

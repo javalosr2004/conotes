@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { editor, openApp } from "../support/app";
+import { finalDrawing, firstDrawing } from "../support/drawingEdits";
 import { bedsPath, redrawnBeds } from "../support/fakeAgent";
 import { openChatPanel, sidePanel } from "../support/jobSteps";
 import { screenFor } from "../support/screens";
@@ -264,5 +265,44 @@ test.describe("a drawing written into a page", () => {
         ).toEqual(["beds.svg"]);
       },
     );
+  });
+
+  test("a drawing an agent changes in place redraws live and stays one drawing", async ({
+    page,
+    app,
+    step,
+  }) => {
+    await page.setViewportSize(screenFor(1440));
+    await addToGarden(app.folder, `\`\`\`svg\n${firstDrawing}\n\`\`\``);
+    await openApp(page, "/Garden");
+    await openChatPanel(page);
+    const panel = sidePanel(page);
+    await panel
+      .getByRole("button", { name: "Fake agent", exact: true })
+      .click();
+    await page.getByRole("menuitemcheckbox", { name: "Fake claude" }).click();
+    const composer = panel.getByRole("textbox", { name: /^Message/ });
+    await composer.fill("Turn the pond into beds");
+    await composer.press("Enter");
+    const live = editor(page).locator(".agent-preview .svg-canvas");
+    const visible = editor(page).locator(".svg-canvas:visible");
+
+    await step("the new drawing grows in place of the old one", async () => {
+      await expect.poll(() => rectsIn(live.first())).toBe(1);
+      await expect.poll(() => rectsIn(live.first())).toBe(2);
+      await expect(visible).toHaveCount(1);
+    });
+
+    await step("quick edits leave one drawing with all of them", async () => {
+      await expect(panel.getByText("Painted two beds.")).toBeVisible();
+      await expect(live).toHaveCount(0);
+      await expect(visible).toHaveCount(1);
+      await expect
+        .poll(async () => {
+          const text = await readFile(join(app.folder, "Garden.md"), "utf8");
+          return text.match(/<svg[\s\S]*?<\/svg>/g);
+        })
+        .toEqual([finalDrawing]);
+    });
   });
 });

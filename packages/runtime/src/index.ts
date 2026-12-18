@@ -14,6 +14,7 @@ export {
   nativeCall,
   nativeScenarios,
   q2Edit,
+  streamedToolInput,
   type NativeCall,
 } from "./agents/fake/nativeScenarios";
 export {
