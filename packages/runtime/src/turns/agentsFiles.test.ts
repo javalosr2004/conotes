@@ -39,7 +39,7 @@ test("a chat gets each AGENTS.md from the workspace down to the page's folder, a
       ),
     ].map(([, text]) => text);
   const plan = on("Projects/Launch/Plan.md");
-  const long = "Be brief. ".repeat(5000).trim();
+  const long = "é".repeat(16_384);
 
   assert.equal(await note(plan, false), "");
   await write("AGENTS.md", `---\nid: 1\n---\n\n${long}\n`);
@@ -69,4 +69,17 @@ test("an AGENTS.md that links outside the workspace is left out", async (t) => {
   await symlink(join(outside, "secret.md"), join(folder, "AGENTS.md"));
   const chat = { toldAgentsFiles: new Map<string, string>() };
   assert.equal(await agentsNote(chat, false, folder, job), "");
+});
+
+test("an AGENTS.md over 32 KB is cut there, between characters, and says so", async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "conotes-agents-files-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  await writeFile(join(folder, "AGENTS.md"), `a${"é".repeat(20_000)}`);
+  const chat = { toldAgentsFiles: new Map<string, string>() };
+  const note = await agentsNote(chat, false, folder, job);
+  assert.ok(
+    note.includes(
+      `\na${"é".repeat(16_383)}\n[Only the first 32 KB of this file is here.]\n`,
+    ),
+  );
 });

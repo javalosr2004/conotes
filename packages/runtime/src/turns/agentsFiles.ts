@@ -7,6 +7,7 @@ import { realOf, within } from "./pathRoots";
 import { workspacePath } from "./toolCalls";
 
 const fileName = "AGENTS.md";
+const longestBytes = 32 * 1024;
 
 function placesFor(folder: string, input: TurnInput): string[] {
   const page = "page" in input ? (input.page?.path ?? "") : "";
@@ -27,7 +28,13 @@ async function instructionsIn(folder: string, path: string): Promise<string> {
   const real = await realOf(join(folder, path));
   if (root === null || real === null || within(root, real) === null) return "";
   const bytes = await readCheckedFile(real).catch(() => null);
-  return pageBody(bytes?.toString("utf8") ?? "", true).trim();
+  const text = pageBody(bytes?.toString("utf8") ?? "", true).trim();
+  const whole = Buffer.from(text);
+  if (whole.length <= longestBytes) return text;
+  const start = new TextDecoder().decode(whole.subarray(0, longestBytes), {
+    stream: true,
+  });
+  return `${start}\n[Only the first 32 KB of this file is here.]`;
 }
 
 export async function agentsNote(
