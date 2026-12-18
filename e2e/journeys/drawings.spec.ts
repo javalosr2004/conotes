@@ -33,8 +33,8 @@ test("drawings render in the page, cleaned, in the page's own ink", async ({
     outside.push(route.request().url());
     await route.abort();
   });
-  await writeFile(join(app.folder, "Drawings.md"), page);
-  await openApp(browser, "/Drawings");
+  await writeFile(join(app.folder, "Garden.md"), page);
+  await openApp(browser, "/Garden");
 
   await step("the drawing is part of the page, not a frame", async () => {
     const canvas = editor(browser).locator(".svg-canvas");
@@ -92,8 +92,8 @@ test("a chart with several series has a legend, a tooltip and a data table", asy
   step,
 }) => {
   const block = `Runs so far.\n\n\`\`\`chart\n${JSON.stringify(loss)}\n\`\`\`\n`;
-  await writeFile(join(app.folder, "Runs.md"), block);
-  await openApp(page, "/Runs");
+  await writeFile(join(app.folder, "Garden.md"), block);
+  await openApp(page, "/Garden");
   const chart = editor(page).locator(".chart");
 
   await step("every layer is drawn", async () => {
@@ -140,17 +140,16 @@ test("math and diagrams load when a page has them and draw in the page", async (
   page.on("request", (request) => asked.push(request.url()));
   const libraries = (): string[] =>
     asked.filter((url) => /mermaid|mathLibrary|katex/i.test(url));
-  await writeFile(join(app.folder, "Plain.md"), "Only words.\n");
-  await writeFile(join(app.folder, "Diagrams.md"), diagrams);
+  await writeFile(join(app.folder, "Garden.md"), diagrams);
 
   await step("a page without them loads neither library", async () => {
-    await openApp(page, "/Plain");
+    await openApp(page, "/Welcome");
     await page.waitForLoadState("networkidle");
     expect(libraries()).toEqual([]);
   });
 
   await step("math is typeset, and broken math shows why", async () => {
-    await openApp(page, "/Diagrams");
+    await openApp(page, "/Garden");
     const drawn = editor(page).locator(".drawn-block");
     await expect(drawn.nth(0).locator(".katex-display")).toBeVisible();
     await expect(drawn.nth(1).locator(".drawing-note")).toBeVisible();
@@ -204,8 +203,8 @@ test("charts beyond the native ones draw too, without reaching outside", async (
   page.on("request", (request) => {
     if (request.url().includes("example.com")) outside.push(request.url());
   });
-  await writeFile(join(app.folder, "Compute.md"), otherCharts);
-  await openApp(page, "/Compute");
+  await writeFile(join(app.folder, "Garden.md"), otherCharts);
+  await openApp(page, "/Garden");
   const canvas = editor(page).locator(".chart .svg-canvas");
   await expect(canvas).toHaveCount(3);
   await expect(canvas.nth(0).locator(".mark-arc path")).toHaveCount(2);
