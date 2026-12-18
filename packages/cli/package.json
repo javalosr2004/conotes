@@ -1,6 +1,6 @@
 {
   "name": "conotes",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "license": "AGPL-3.0-only",
   "description": "A writing app where people and their own agents work on the same Markdown pages live",
   "type": "module",
