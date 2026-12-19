@@ -6,6 +6,7 @@ import type {
   ChatSummary,
   RuntimeSummary,
   ServerMessage,
+  Thread,
 } from "@conotes/protocol";
 
 export interface PendingSend {
@@ -165,9 +166,11 @@ export function panelChats(
 export function threadChats(
   chats: ReadonlyMap<string, ChatSummary>,
   threadId: string,
+  comments: Thread["comments"],
 ): ChatSummary[] {
+  const asked = new Set(comments.map(({ sentTo }) => sentTo?.chatId));
   return [...chats.values()].filter(
-    (chat) => chat.thread?.threadId === threadId,
+    (chat) => chat.thread?.threadId === threadId || asked.has(chat.id),
   );
 }
 

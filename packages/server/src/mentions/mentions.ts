@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import {
-  chatTitleFrom,
   mentionMarkdown,
   mentionsInDoc,
   mentionsInText,
@@ -9,7 +8,7 @@ import {
 import type { Mention } from "@conotes/core";
 import type { ClientMessage, Thread, TurnTrigger } from "@conotes/protocol";
 import type { Step } from "prosemirror-transform";
-import { now, untitledChat } from "../chats/chatBook";
+import { now } from "../chats/chatBook";
 import type { AgentContext, RunningTurn } from "../agents/agentContext";
 import type { Inbox } from "../inbox/inbox";
 import type { Author, LivePage } from "../sync/livePage";
@@ -366,7 +365,7 @@ export class Mentions {
       { pageId: where.pageId, threadId: where.threadId },
       origin.userId,
       { runtimeId, agent },
-      chatTitleFrom(snippet(where.text)) ?? untitledChat,
+      snippet(where.text),
     );
     const trigger: MentionTrigger = {
       kind: "mention",

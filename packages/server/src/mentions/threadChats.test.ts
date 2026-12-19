@@ -225,3 +225,40 @@ test("a plain reply to an agent's answer stays between people", async () => {
   assert.equal(starts(runtime).length, 1);
   await host.close();
 });
+
+test("a comment goes on with its writer's own chat, and is answered in the thread", async () => {
+  const { host, ana, runtime, pageId } = await openMentions();
+  const bo = new TestClient(host, "bo-tab", "Bo", "bo");
+  await bo.joined;
+  await ana.open(pageId);
+  const chatId = randomUUID();
+  await ana.request({
+    v: 1,
+    type: "chat.create",
+    chatId,
+    agent: { runtimeId: "ana-computer", agent: "other" },
+  });
+  const comment = {
+    v: 1 as const,
+    type: "comment.create" as const,
+    pageId,
+    threadId: randomUUID(),
+    commentId: randomUUID(),
+    anchor: { quote: "Plan", before: "", after: "" },
+    body: `${other} shorten this`,
+    toAgent: { chatId },
+  };
+  await assert.rejects(bo.request(comment), /Only the chat's owner/);
+  assert.deepEqual(bodies(ana, comment.threadId), []);
+  await ana.request(comment);
+  const start = await runtime.waitFor("turn.start");
+  assert.equal(start.chatId, chatId);
+  assert.equal(threadOf(start), comment.threadId);
+  await says(runtime, start, "Shortened.");
+  await ended(runtime, start);
+  await eventually(() => bodies(ana, comment.threadId).length === 2);
+  assert.equal(bodies(ana, comment.threadId)[1], "Shortened.");
+  await settle(host);
+  assert.equal(starts(runtime).length, 1);
+  await host.close();
+});

@@ -138,6 +138,13 @@ export const agentClientMessages = [
     body: "Please fix it",
     toAgent: { agent: agentChoice },
   },
+  {
+    ...comment,
+    type: "comment.reply",
+    commentId: ids.comment,
+    body: "Go on with it",
+    toAgent: { chatId: ids.chat },
+  },
   { ...comment, type: "thread.resolve", resolved: true },
   {
     v: 1,

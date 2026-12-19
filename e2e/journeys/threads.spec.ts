@@ -64,9 +64,6 @@ for (const width of [390, 1440]) {
         0,
       );
       await field.pressSequentially("say that again");
-      await expect(
-        card(page).getByRole("button", { name: "Send to agent" }),
-      ).toHaveCount(0);
       await post.click();
       await expect(live).toBeVisible({ timeout: 20_000 });
       await expect(live).toHaveCount(0, { timeout: 20_000 });
@@ -127,5 +124,69 @@ test("an answer that arrives after the thread is closed says where it is", async
   await step("a link in the answer opens its page", async () => {
     await card(page).getByRole("link", { name: "the welcome page" }).click();
     await expect(page).toHaveURL(/\/Welcome$/);
+  });
+});
+
+test("a comment to the current chat goes on in it, and so does the reply", async ({
+  page,
+  step,
+}) => {
+  await page.setViewportSize(screenFor(1440));
+  await openApp(page, "/Roadmap");
+  const panel = page.locator(".side-panel");
+  const live = card(page).locator('[data-live="true"]');
+  const asked = panel.locator(".you-text");
+
+  await step("a chat is open beside the page", async () => {
+    await page.getByRole("button", { name: "Chat", exact: true }).click();
+    const composer = panel.getByRole("textbox", { name: /^Message/ });
+    await composer.fill("Say hello");
+    await composer.press("Enter");
+    await expect(panel.getByText("Here is a streamed reply.")).toBeVisible();
+  });
+
+  await step("the comment names the chat it will go to", async () => {
+    await selectText(page, "Ship the editor.");
+    await page.getByRole("button", { name: "Comment", exact: true }).click();
+    const field = page.getByRole("textbox", { name: "Comment" });
+    await field.pressSequentially("@cur");
+    const option = page
+      .getByRole("listbox", { name: "Mention" })
+      .getByRole("option");
+    await expect(option).toHaveCount(1);
+    await expect(option).toContainText("Current chat");
+    await expect(option).toContainText("Fake agent · continues Say hello");
+    await field.press("Enter");
+    await field.pressSequentially(explainInThread);
+    await field.press("ControlOrMeta+Enter");
+  });
+
+  await step("that chat takes it and the thread shows the answer", async () => {
+    await expect(asked).toHaveCount(2);
+    await expect(card(page).locator(".comment").first()).toContainText(
+      `@Fake agent ${explainInThread}`,
+    );
+    await expect(card(page).locator(".comment").nth(1)).toContainText(
+      "has one part",
+      { timeout: 20_000 },
+    );
+    await expect(live).toHaveCount(0, { timeout: 20_000 });
+  });
+
+  await step("a reply goes on in the same chat", async () => {
+    const field = card(page).getByRole("textbox", { name: "Reply" });
+    await expect(field).toHaveValue("@Fake agent ");
+    await field.focus();
+    await field.press("End");
+    await field.pressSequentially("say that again");
+    await field.press("ControlOrMeta+Enter");
+    await expect(asked).toHaveCount(3);
+    await expect(card(page).locator(".comment")).toHaveCount(4, {
+      timeout: 20_000,
+    });
+    await panel.getByRole("button", { name: "All chats" }).click();
+    await expect(
+      panel.getByRole("list", { name: "Chats" }).getByRole("listitem"),
+    ).toHaveCount(1);
   });
 });

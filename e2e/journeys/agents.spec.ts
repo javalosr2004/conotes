@@ -85,9 +85,12 @@ test("a comment sent to an agent with no chat yet starts one", async ({
     await page.getByRole("button", { name: "Comment", exact: true }).click();
     await page
       .getByRole("textbox", { name: "Comment" })
-      .fill("Add the chat to this line");
-    await page.getByRole("button", { name: "Send to agent" }).click();
-    await expect(page.getByText("Sent to Fake agent")).toBeVisible();
+      .fill("@Fake agent Add the chat to this line");
+    await page
+      .locator(".comment-card")
+      .getByRole("button", { name: "Comment", exact: true })
+      .click();
+    await expect(page.locator(".comment .mention")).toHaveText("@Fake agent");
     await expect(page.locator(".comment-highlight")).toHaveText(
       "Ship the editor.",
     );
@@ -97,12 +100,10 @@ test("a comment sent to an agent with no chat yet starts one", async ({
     "the new chat shows the comment and the agent's reply",
     async () => {
       await page.getByRole("button", { name: "Open as chat" }).click();
-      await expect(
-        chatPanel(page).getByText("Comment", { exact: true }),
-      ).toBeVisible();
+      await expect(chatPanel(page).getByText(/^Comment · from/)).toBeVisible();
       await expect(
         chatPanel(page).getByRole("heading", {
-          name: "Add the chat to this line",
+          name: "@Fake agent Add the chat to this line",
         }),
       ).toBeVisible();
       await expect(

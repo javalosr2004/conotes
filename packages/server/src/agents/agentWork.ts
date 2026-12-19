@@ -1,4 +1,3 @@
-import { chatTitleFrom } from "@conotes/core";
 import type { ClientMessage } from "@conotes/protocol";
 import type { Step } from "prosemirror-transform";
 import { ChatBook, now, untitledChat } from "../chats/chatBook";
@@ -94,11 +93,9 @@ export class AgentWork {
   readonly jobs: Jobs;
   private readonly inboxes: Inbox;
   readonly mentions: Mentions;
-
   private readonly context: AgentContext;
   private readonly chats: ChatBook;
   private readonly threadChats: ThreadChats;
-
   private readonly feed: MirrorFeed;
   private readonly people: PersonMirrors;
 
@@ -130,12 +127,14 @@ export class AgentWork {
       {
         chatFor: (listener, target, thread, body) => {
           this.mayStartTurns(listener.userId);
+          if ("chatId" in target)
+            return this.threadChats.join(target.chatId, listener.userId);
           this.runtimes.mayUse(listener.userId, target.agent.runtimeId);
           return this.threadChats.open(
             thread,
             listener.userId,
             target.agent,
-            chatTitleFrom(body) ?? untitledChat,
+            body,
           );
         },
         send: (listener, chatId, comment) =>

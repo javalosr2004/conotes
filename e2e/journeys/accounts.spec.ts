@@ -191,8 +191,8 @@ teamTest(
         .click();
       await gil.getByRole("textbox", { name: "Comment" }).fill("Which plan?");
       await expect(
-        gil.getByRole("button", { name: "Send to agent" }),
-      ).toHaveCount(0);
+        gil.getByRole("textbox", { name: "Comment" }),
+      ).toHaveAttribute("placeholder", "Add a comment…");
       await gil.getByRole("button", { name: "Comment", exact: true }).click();
       await expect(gil.locator(".comment-highlight")).toHaveText(
         "Ship the plan",

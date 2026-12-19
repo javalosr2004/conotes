@@ -98,6 +98,14 @@ export const mentionLooks: Record<string, (page: Page) => Promise<void>> = {
       .pressSequentially("Can @");
     await page.getByRole("listbox", { name: "Mention" }).waitFor();
   },
+  "current-chat": async (page) => {
+    await askOnce(page, "Say hello", /Here is a streamed reply/);
+    await page.getByRole("button", { name: "Close chat" }).click();
+    await selectText(page, "Ship the editor.");
+    await page.getByRole("button", { name: "Comment", exact: true }).click();
+    await page.getByRole("textbox", { name: "Comment" }).pressSequentially("@");
+    await page.getByRole("listbox", { name: "Mention" }).waitFor();
+  },
   "composer-commands": async (page) => {
     await askOnce(page, "Say hello", /Here is a streamed reply/);
     await composer(page).pressSequentially("/");

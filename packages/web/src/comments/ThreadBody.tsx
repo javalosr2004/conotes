@@ -1,4 +1,4 @@
-import type { Thread } from "@conotes/protocol";
+import type { ChatSummary, Thread } from "@conotes/protocol";
 import type { ReactElement } from "react";
 import { agentName, agentOptions } from "../agents/agentChoice";
 import { threadChats } from "../agents/agentsState";
@@ -10,7 +10,6 @@ import { Icon } from "../ui/icons";
 import { entryById, folderOf } from "../workspace/pageTree";
 import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";
 import {
-  agentTarget,
   dismissComment,
   replyTo,
   resolveThread,
@@ -43,11 +42,13 @@ function SentTo({ chatId }: { chatId: string }): ReactElement {
   return <p className="sent-note">Sent to {agent}</p>;
 }
 
-function ThreadChats({ threadId }: { threadId: string }): ReactElement | null {
+function ThreadChats({
+  here,
+}: {
+  here: readonly ChatSummary[];
+}): ReactElement | null {
   const workspace = useWorkspace();
-  const chats = useAgents((state) => state.chats);
   const runtimes = useAgents((state) => state.runtimes);
-  const here = threadChats(chats, threadId);
   if (here.length === 0) return null;
   return (
     <div className="thread-chats">
@@ -158,13 +159,11 @@ export function ThreadBody({
   threadId,
   comments,
   canComment,
-  agentReady,
 }: {
   session: PageSession;
   threadId: string;
   comments: CommentsState;
   canComment: boolean;
-  agentReady: boolean | null;
 }): ReactElement {
   const workspace = useWorkspace();
   const thread = comments.threads?.find((item) => item.id === threadId);
@@ -172,13 +171,15 @@ export function ThreadBody({
     folderOf(entryById(state, session.pageId)?.path ?? ""),
   );
   const { chats, runtimes } = useAgents((state) => state);
-  const here = threadChats(chats, threadId);
   const said = thread?.comments ?? [];
+  const here = threadChats(chats, threadId, said);
   const last = said.at(-1);
   const answered = last?.author.kind === "agent" ? last.author.agent : null;
   const answerer = agentOptions(runtimes).find(
     ({ agent }) => agent.id === answered,
   )?.agent;
+  const asked = said.findLast(({ author }) => author.kind === "person")?.sentTo;
+  const askedChat = asked === undefined ? undefined : chats.get(asked.chatId);
   const starting = comments.pending.filter(
     (item) => item.threadId === threadId && item.anchor !== null,
   );
@@ -212,11 +213,11 @@ export function ThreadBody({
           />
         ))}
       </ol>
-      <ThreadChats threadId={threadId} />
+      <ThreadChats here={here} />
       {thread !== undefined && !resolved && canComment && (
         <CommentForm
           label="Reply"
-          placeholder="Reply…"
+          placeholder="Reply"
           answerTo={
             last === undefined || answerer === undefined
               ? null
@@ -224,19 +225,15 @@ export function ThreadBody({
                   commentId: last.id,
                   label: answerer.name,
                   target: { kind: "agent", id: answerer.id },
+                  ...(askedChat?.agent.agent === answerer.id
+                    ? { chat: { id: askedChat.id, agentName: answerer.name } }
+                    : {}),
                 }
           }
           focusKey={0}
-          agentReady={agentReady}
           onCancel={null}
-          onSubmit={(body, toAgent) => {
-            replyTo(
-              workspace,
-              session,
-              thread.id,
-              body,
-              toAgent ? agentTarget(workspace) : null,
-            );
+          onSubmit={(body, chatId) => {
+            replyTo(workspace, session, thread.id, body, chatId);
           }}
         />
       )}
