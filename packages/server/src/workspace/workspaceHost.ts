@@ -15,6 +15,7 @@ import { persistPageById, persistRenumbered } from "../pages/pageOperations";
 import type { OperationsContext } from "../pages/pageOperations";
 import { trashContent } from "../pages/trash";
 import { answerTreeRequest, isTreeRequest } from "../pages/treeRequests";
+import type { AnswerTree } from "../pages/treeRequests";
 import { searchPages } from "../search/searchPages";
 import { PageTexts } from "../search/pageTexts";
 import type { LivePage } from "../sync/livePage";
@@ -29,7 +30,7 @@ import { takeLock } from "./lockFile";
 import { OpenPages } from "./openPages";
 import { mapSelection, Presence } from "./presence";
 import { Tabs, type HostOptions, type Listener } from "./tabs";
-import { RequestError } from "./requestError";
+import { needsTeam, RequestError } from "./requestError";
 import { MissingPages } from "./missingPages";
 import { emptyTree, pageAtPath, pageFilePath, scanTree } from "./scanTree";
 import type { FileCache, Tree } from "./scanTree";
@@ -38,10 +39,6 @@ import { catchUpOnOpen } from "./catchUpOnOpen";
 import { prepareWorkspaceFolder, statePath } from "./workspaceFolder";
 
 export type { AccessRequest, HostOptions, Listener } from "./tabs";
-
-function needsTeam(): never {
-  throw new RequestError("forbidden", "This needs a team server");
-}
 
 export class WorkspaceHost {
   private tree: Tree;
@@ -155,6 +152,8 @@ export class WorkspaceHost {
         presence: this.presence,
         pageAt: (path) => pageAtPath(this.tree, path),
         pathOf: filePathOf,
+        tree: () => this.tree,
+        answerTree: (...request) => this.answerTree(...request),
         workspaceRole: (userId) => this.access.workspaceRole(userId),
         roleAt: (userId, path) => this.access.roleAt(userId, path),
         roleOn: (userId, pageId) => this.access.roleOn(userId, pageId),
@@ -292,14 +291,7 @@ export class WorkspaceHost {
     message: ClientMessage,
   ): Promise<void> {
     if (isAgentRequest(message)) return this.agents.handle(listener, message);
-    if (isTreeRequest(message)) {
-      return answerTreeRequest(
-        this.operations,
-        (work) => this.operate(work),
-        listener,
-        message,
-      );
-    }
+    if (isTreeRequest(message)) return this.answerTree(listener, message);
     switch (message.type) {
       case "workspace.join":
         throw new RequestError("bad-message", "Already joined");
@@ -367,6 +359,14 @@ export class WorkspaceHost {
       case "runtime.forget":
         return (this.options.runtimeRequests ?? needsTeam)(listener, message);
     }
+  }
+
+  private async answerTree(
+    ...[listener, message]: Parameters<AnswerTree>
+  ): Promise<void> {
+    this.access.check(listener.userId, message);
+    const operate = (work: () => Promise<void>) => this.operate(work);
+    await answerTreeRequest(this.operations, operate, listener, message);
   }
 
   async accessChanged(userId: string): Promise<void> {

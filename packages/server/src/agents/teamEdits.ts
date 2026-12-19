@@ -2,6 +2,7 @@ import { TeamThreads } from "./teamThreads";
 import { randomUUID } from "node:crypto";
 import { isArtifactPath, mirrorReport } from "@conotes/core";
 import type {
+  PageToolName,
   RuntimeToServerMessage,
   ServerToRuntimeMessage,
 } from "@conotes/protocol";
@@ -10,6 +11,7 @@ import { now } from "../chats/chatBook";
 import { startEdit } from "./agentWrites";
 import { mayHaveWritten } from "./agentContext";
 import type { AgentContext, RunningTurn } from "./agentContext";
+import type { ServerToolResult } from "./serverTools";
 import type { UndoRequest } from "./undoTurn";
 
 type Report<T extends RuntimeToServerMessage["type"]> = Extract<
@@ -171,6 +173,24 @@ export class TeamEdits extends TeamThreads {
           });
       }
     return session;
+  }
+
+  async tool(
+    turn: RunningTurn,
+    name: PageToolName,
+    input: Record<string, unknown>,
+  ): Promise<ServerToolResult> {
+    const label = await this.labelFor(turn);
+    const result =
+      label === null
+        ? null
+        : await this.exchange(label, { kind: "tool", name, input });
+    return (
+      result?.reply ?? {
+        text: "The team server did not answer. Check the pages before you try again. If it keeps happening, the server may need a CoNotes update.",
+        isError: true,
+      }
+    );
   }
 
   private part(session: Session, editId: string, path: string): Part {

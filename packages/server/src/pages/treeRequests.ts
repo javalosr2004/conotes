@@ -35,6 +35,11 @@ export function isTreeRequest(message: ClientMessage): message is TreeRequest {
   return treeRequestNames.has(message.type);
 }
 
+export type AnswerTree = (
+  listener: Listener,
+  message: TreeRequest,
+) => Promise<void>;
+
 export async function answerTreeRequest(
   operations: OperationsContext,
   operate: (work: () => Promise<void>) => Promise<void>,

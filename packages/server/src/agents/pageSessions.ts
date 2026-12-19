@@ -10,6 +10,8 @@ import { caretPeer, turnRoleAt, writeRefusal } from "./agentContext";
 import type { AgentContext, RunningTurn } from "./agentContext";
 import type { AgentWrites } from "./agentWrites";
 import type { LongEdits } from "./longEdits";
+import { callServerTool } from "./serverTools";
+import type { ServerToolHandlers } from "./serverTools";
 import type { RuntimeLink, RuntimeRecord } from "./runtimes";
 import { readTurnRecord, saveTurnRecord } from "./turnHistory";
 import { TurnUndo } from "./undoTurn";
@@ -17,7 +19,7 @@ import { TurnUndo } from "./undoTurn";
 type Request = Extract<RuntimeToServerMessage, { type: "pageEdit.send" }>;
 type Details = Pick<
   Extract<ServerToRuntimeMessage, { type: "pageEdit.result" }>,
-  "listing" | "location" | "marks"
+  "listing" | "location" | "marks" | "reply"
 >;
 type Outcome = NonNullable<RunningTurn["pageEdit"]>["outcome"];
 interface Session {
@@ -35,6 +37,7 @@ export class PageSessions {
     private readonly writes: AgentWrites,
     private readonly long: LongEdits,
     private readonly comments: Comments,
+    private readonly tools: ServerToolHandlers,
   ) {}
 
   async receive(record: RuntimeRecord, message: Request): Promise<void> {
@@ -228,6 +231,11 @@ export class PageSessions {
           details.location = { pageId, threadId, commentId };
         },
       );
+      return "applied";
+    }
+    if (edit.kind === "tool") {
+      const { name, input } = edit;
+      details.reply = await callServerTool(this.tools, turn, name, input);
       return "applied";
     }
     if (edit.kind === "close" || !allowed) {

@@ -10,6 +10,7 @@ import { WorkspaceSwitcher } from "../team/WorkspaceSwitcher";
 import { Favorites } from "./Favorites";
 import { NewPageButton } from "./NewPageButton";
 import { PageTree } from "./PageTree";
+import { Templates } from "./Templates";
 
 export function Sidebar({
   onClose,
@@ -68,8 +69,9 @@ export function Sidebar({
               </NewPageButton>
             )}
           </div>
-          <PageTree onNavigate={onNavigate} />
+          <PageTree label="Pages" onNavigate={onNavigate} />
         </div>
+        <Templates onNavigate={onNavigate} />
       </nav>
       <div className="sidebar-bottom">
         <button

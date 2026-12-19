@@ -15,8 +15,10 @@ import type { Author } from "../sync/livePage";
 import type { LivePages, Subscriber } from "../sync/livePages";
 import type { MirrorOwner } from "../mirror/mirrorFeed";
 import type { MirrorWrites } from "../mirror/mirrorWrites";
+import type { AnswerTree } from "../pages/treeRequests";
 import type { Plugins } from "../plugins/plugins";
 import type { Presence } from "../workspace/presence";
+import type { Tree } from "../workspace/scanTree";
 import type { Person, Runtimes } from "./runtimes";
 
 export type { Role };
@@ -44,6 +46,8 @@ export interface AgentContext {
   people: () => { userId: string; name: string }[];
   roleOn: (userId: string, pageId: string) => Role | null;
   tabs: () => Iterable<Subscriber>;
+  tree: () => Tree;
+  answerTree: AnswerTree;
   broadcast: (message: ServerMessage) => void;
   wrote: (path: string, content: string | null) => void;
   rescan: () => Promise<void>;

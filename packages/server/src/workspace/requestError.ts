@@ -10,3 +10,7 @@ export class RequestError extends Error {
     super(message);
   }
 }
+
+export function needsTeam(): never {
+  throw new RequestError("forbidden", "This needs a team server");
+}

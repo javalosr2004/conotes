@@ -258,13 +258,13 @@ test("an upload keeps the server's file unless it was based on it", async () => 
   const sha = (bytes: number[]): string =>
     createHash("sha256").update(Buffer.from(bytes)).digest("hex");
   assert.equal((await put("not a hash", [9])).status, 400);
-  assert.equal((await put(sha([0, 1]), [0, 1, 2])).status, 204);
+  assert.equal((await put(sha([0, 1]), [0, 1, 2])).status, 200);
   assert.deepEqual(
     await readFile(join(team.folder, "data.bin")),
     Buffer.from([0, 1, 2]),
   );
-  assert.equal((await put(sha([0, 1]), [7])).status, 204);
-  assert.equal((await put(null, [8])).status, 204);
+  assert.equal((await put(sha([0, 1]), [7])).status, 200);
+  assert.equal(await (await put(null, [8])).text(), "data (conflict 2).bin");
   assert.deepEqual(
     await readFile(join(team.folder, "data.bin")),
     Buffer.from([0, 1, 2]),
@@ -277,8 +277,8 @@ test("an upload keeps the server's file unless it was based on it", async () => 
     await readFile(join(team.folder, "data (conflict 2).bin")),
     Buffer.from([8]),
   );
-  assert.equal((await put(null, [5])).status, 204);
-  assert.equal((await put(sha([0, 1, 2]), [0, 1, 2, 3])).status, 204);
+  assert.equal((await put(null, [5])).status, 200);
+  assert.equal((await put(sha([0, 1, 2]), [0, 1, 2, 3])).status, 200);
   assert.deepEqual(
     await readFile(join(team.folder, "data.bin")),
     Buffer.from([0, 1, 2, 3]),

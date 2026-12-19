@@ -561,3 +561,33 @@ test("a viewer cannot use a local edit opened as an editor", async () => {
     /and the chat/,
   );
 });
+
+for (const mode of ["local", "remote"] as const) {
+  test(`a ${mode} agent moves a page, adds a file to it and trashes another on the team server`, async () => {
+    const { tab, runtime, team, folder } = await editingTeam(
+      mode,
+      mode === "local",
+    );
+    const chatId = await newChat(tab, { runtime }, "pages");
+    const turnId = sendMessage(tab, chatId, "private prompt");
+    const turn = await turnEnded(tab, chatId, turnId);
+    assert.equal(turn.status, "finished", JSON.stringify(turn.parts));
+    for (const root of [team.folder, folder]) {
+      await eventually(
+        async () =>
+          (await readFile(join(root, "Final/a.bin"), "utf8").catch(
+            () => "",
+          )) === "one,two",
+        `the file in ${root}`,
+      );
+      const names = await readdir(root);
+      assert.ok(names.includes("Final.md"), root);
+      assert.ok(!names.includes("Draft.md"), root);
+      assert.ok(!names.includes("Roadmap.md"), root);
+    }
+    assert.equal(
+      (await readdir(join(team.folder, ".conotes/trash"))).length,
+      1,
+    );
+  });
+}

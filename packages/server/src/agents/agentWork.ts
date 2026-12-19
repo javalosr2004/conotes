@@ -30,6 +30,8 @@ import { PlacesRelay } from "./placesRelay";
 import type { Clock } from "../jobs/clock";
 import { isJobRequest, Jobs } from "../jobs/jobs";
 import { jobTools } from "../jobs/jobTools";
+import { pageTools } from "../pages/pageTools";
+import { chatTools } from "../chats/chatTools";
 import { pluginTools } from "../plugins/pluginTools";
 
 type Of<T extends ClientMessage["type"]> = Extract<ClientMessage, { type: T }>;
@@ -184,6 +186,8 @@ export class AgentWork {
           comment: commentTool(this.comments),
           ...jobTools(this.jobs, jobOptions.clock.now),
           ...pluginTools(context),
+          ...pageTools(context),
+          ...chatTools(context),
         },
       },
       this.feed,

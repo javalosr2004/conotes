@@ -167,19 +167,27 @@ test("an agent without the raw stream drafts nothing and keeps edit_start", asyn
   const prompt = record.history.find((step) => step.type === "userText");
   assert.match(prompt?.type === "userText" ? prompt.text : "", /edit_start/);
   assert.deepEqual(await toolNames(record.mcpServers[0]), [
+    "add_file",
     "ask",
     "comment",
+    "create_from_template",
     "create_job",
     "delete_job",
     "edit_end",
     "edit_start",
+    "list_chats",
     "list_jobs",
     "list_plugins",
+    "list_trash",
+    "move_page",
     "plugin_guide",
     "propose_plugin",
+    "read_chat",
     "read_plugin",
+    "restore_page",
     "run_job",
     "show",
+    "trash_page",
     "update_job",
   ]);
 });
@@ -191,17 +199,25 @@ test("a Claude Code session is told to write with its own tools and gets no edit
   assert.doesNotMatch(text, /edit_start/);
   assert.match(text, /Write and Edit/);
   assert.deepEqual(await toolNames(record.mcpServers[0]), [
+    "add_file",
     "ask",
     "comment",
+    "create_from_template",
     "create_job",
     "delete_job",
+    "list_chats",
     "list_jobs",
     "list_plugins",
+    "list_trash",
+    "move_page",
     "plugin_guide",
     "propose_plugin",
+    "read_chat",
     "read_plugin",
+    "restore_page",
     "run_job",
     "show",
+    "trash_page",
     "update_job",
   ]);
 });

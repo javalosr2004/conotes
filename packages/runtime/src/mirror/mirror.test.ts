@@ -37,7 +37,7 @@ async function openMirror(
     stateFolder: join(root, "state"),
     send: (message) => sent.push(message),
     fetchFile: () => Promise.reject(new Error("no fetching here")),
-    uploadFile: () => Promise.resolve(),
+    uploadFile: (path) => Promise.resolve(path),
     settleMs: 20,
   });
   after(() => {
@@ -444,4 +444,25 @@ test("a server cannot reach a hidden folder through a link with a visible name",
   });
   await mirror.saved();
   assert.deepEqual(await readdir(join(folder, ".claude")), []);
+});
+
+test("a file added under a name the server has taken is kept under the server's name", async () => {
+  const root = await tempRoot();
+  const mirror = await Mirror.open({
+    folder: join(root, "mirror"),
+    stateFolder: join(root, "state"),
+    send: () => undefined,
+    fetchFile: () => Promise.reject(new Error("no fetching here")),
+    uploadFile: () => Promise.resolve("Trip/map 2.png"),
+    settleMs: 20,
+  });
+  after(() => {
+    mirror.close();
+  });
+  assert.equal(
+    await mirror.addFile("Trip/map.png", Buffer.from("mine")),
+    "Trip/map 2.png",
+  );
+  assert.deepEqual(await readdir(join(root, "mirror/Trip")), ["map 2.png"]);
+  await mirror.saved();
 });

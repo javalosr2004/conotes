@@ -1,4 +1,9 @@
-import { isMarkdownName, withoutMarkdownExtension } from "@conotes/core";
+import {
+  isMarkdownName,
+  readPage,
+  withoutMarkdownExtension,
+  writePage,
+} from "@conotes/core";
 import { posix } from "node:path";
 import type { Mark, Node } from "prosemirror-model";
 import { Transform } from "prosemirror-transform";
@@ -147,6 +152,27 @@ export function relinkSteps(
     }
   });
   return transform.steps;
+}
+
+export function relinkedCopy(
+  text: string,
+  oldFile: string,
+  newFile: string,
+  copied: PathMove,
+): string {
+  const page = readPage(text);
+  const { doc } = page.markdown;
+  const steps = relinkSteps(
+    doc,
+    oldFile,
+    newFile,
+    copied,
+    (_target, title) => title,
+  );
+  if (steps.length === 0) return text;
+  const transform = new Transform(doc);
+  for (const step of steps) transform.step(step);
+  return writePage(page, transform.doc);
 }
 
 export function folderPagesLinkedFrom(

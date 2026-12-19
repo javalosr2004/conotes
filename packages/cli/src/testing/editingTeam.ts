@@ -253,6 +253,35 @@ async function editingTeam(
             ],
           },
         },
+        pages: {
+          scenario: {
+            steps: [
+              { type: "writeFile", path: "Draft.md", content: "Draft text\n" },
+              {
+                type: "callTool",
+                toolCallId: "move",
+                server: "conotes",
+                tool: "move_page",
+                input: { path: "Draft.md", title: "Final" },
+              },
+              { type: "writeFile", path: "Table.csv", content: "one,two" },
+              {
+                type: "callTool",
+                toolCallId: "add",
+                server: "conotes",
+                tool: "add_file",
+                input: { from: "Table.csv", page: "Final.md", name: "a.bin" },
+              },
+              {
+                type: "callTool",
+                toolCallId: "trash",
+                server: "conotes",
+                tool: "trash_page",
+                input: { path: "Roadmap.md" },
+              },
+            ],
+          },
+        },
         reconnect: {
           scenario: {
             steps: [

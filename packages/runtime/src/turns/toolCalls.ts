@@ -12,7 +12,13 @@ export interface TextDiff {
   newText: string;
 }
 
-const localTools = ["edit_start", "edit_end", "ask", "show"] as const;
+const localTools = [
+  "edit_start",
+  "edit_end",
+  "ask",
+  "show",
+  "add_file",
+] as const;
 
 export type ConotesTool = (typeof localTools)[number] | ServerToolName;
 

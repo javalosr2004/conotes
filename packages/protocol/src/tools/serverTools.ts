@@ -27,7 +27,80 @@ const webhook = z
     "true gives the job a private web address that starts a run when called with POST, its body passed to the agent as data. false removes it.",
   );
 
+const pagePath = text.describe(
+  "The page's path in the workspace, such as Projects/Plan.md",
+);
+
+const parentPath = text
+  .nullable()
+  .optional()
+  .describe(
+    "The page it goes inside, Templates to make it a template, or null for the top of the workspace.",
+  );
+
+const pageTools = {
+  create_from_template: {
+    description:
+      "Create a page from a template, with the pages and files inside it, as the app does. Templates are the pages in the Templates folder; {{title}} and {{date}} in them are filled in, and nothing else in braces is. Edit the new page afterwards.",
+    input: z.object({
+      template: pagePath.describe(
+        "The template's path, such as Templates/Meeting notes.md",
+      ),
+      title: text
+        .max(200)
+        .optional()
+        .describe("The new page's title. Without it, the template's title."),
+      parent: parentPath,
+      timeZone: timeZoneSchema
+        .optional()
+        .describe("The IANA time zone {{date}} is in, such as Europe/Berlin."),
+    }),
+    paths: ["template", "parent"],
+  },
+  move_page: {
+    description:
+      "Move or rename a page with everything inside it. Links to it in other pages keep working, which they do not when you move the file yourself. Give parent, title or both.",
+    input: z.object({
+      path: pagePath,
+      parent: parentPath,
+      title: text.max(200).optional().describe("A new title"),
+    }),
+    paths: ["path", "parent"],
+  },
+  trash_page: {
+    description:
+      "Move a page with everything inside it, or a file, to the trash, where the person can restore it. Use this instead of deleting files.",
+    input: z.object({ path: pagePath }),
+    paths: ["path"],
+  },
+  list_trash: {
+    description: "List what is in the workspace's trash, newest first.",
+    input: z.object({}),
+    paths: [],
+  },
+  restore_page: {
+    description: "Put something from the trash back where it was.",
+    input: z.object({
+      id: z.uuid().describe("The id list_trash shows"),
+    }),
+    paths: [],
+  },
+} as const;
+
 export const serverTools = {
+  ...pageTools,
+  list_chats: {
+    description:
+      "List the person's chats with agents in this workspace, newest first, with each one's id, title and agent. Use it when they refer to an earlier conversation.",
+    input: z.object({}),
+    paths: [],
+  },
+  read_chat: {
+    description:
+      "Read one of the person's chats: what they asked, what the agent answered and which pages it changed. A long chat shows its latest part.",
+    input: z.object({ id: z.uuid().describe("The id list_chats shows") }),
+    paths: [],
+  },
   comment: {
     description:
       "List threads with action list and path. Reply to, open or resolve a comment thread. reply needs threadId and body, open needs path, find and body, resolve needs threadId.",
@@ -146,6 +219,12 @@ export const serverTools = {
 >;
 
 export type ServerToolName = keyof typeof serverTools;
+
+export type PageToolName = keyof typeof pageTools;
+
+export function isPageTool(name: string): name is PageToolName {
+  return Object.hasOwn(pageTools, name);
+}
 
 export type ServerToolHandler<Context> = (
   context: Context,

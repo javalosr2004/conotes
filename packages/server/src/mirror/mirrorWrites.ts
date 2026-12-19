@@ -167,13 +167,15 @@ export class MirrorWrites {
     parts: readonly string[],
     request: IncomingMessage,
     roleAt: (path: string) => Role | null,
-  ): Promise<void> {
+  ): Promise<string> {
     const path = uploadedPath(parts);
     const base = baseOf(request);
     const refusal = writeRefusal(roleAt(path), path);
     if (refusal !== null) throw new ApiRefusal("forbidden", refusal);
-    await this.takeIn(mirror, path, await bodyOf(request), base);
+    const body = await bodyOf(request);
+    const written = await this.takeIn(mirror, path, body, base);
     await this.disk.rescan();
+    return written;
   }
 
   async remove(path: string): Promise<void> {

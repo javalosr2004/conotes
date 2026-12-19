@@ -12,7 +12,12 @@ import { MenuButton } from "../menus/MenuButton";
 import type { MenuItem } from "../menus/Menu";
 import { useStore } from "../state/store";
 import { Icon } from "../ui/icons";
-import { createInstructions, openDialog } from "../workspace/actions";
+import { hasTemplates } from "../workspace/pageTree";
+import {
+  createInstructions,
+  createTemplate,
+  openDialog,
+} from "../workspace/actions";
 import {
   useUi,
   useWorkspace,
@@ -192,6 +197,9 @@ export function WorkspaceSwitcher({
     (state) =>
       canEditAs(state.access.role) && !state.entries.has(instructionsFile),
   );
+  const mayAddTemplate = useWorkspaceState(
+    (state) => canEditAs(state.access.role) && !hasTemplates(state),
+  );
   const workspaces = useStore(
     workspace.client.workspaces,
     (list) => list ?? [],
@@ -231,6 +239,19 @@ export function WorkspaceSwitcher({
       })),
     ...accountItems(workspace, update, rules, owner && shared, onNavigate),
     ...homeItems(workspace, servers),
+    ...(mayAddTemplate
+      ? [
+          {
+            id: "template",
+            label: "Add a template",
+            section: "This workspace",
+            onSelect: () => {
+              onNavigate();
+              createTemplate(workspace);
+            },
+          },
+        ]
+      : []),
     ...(mayInstruct
       ? [
           {

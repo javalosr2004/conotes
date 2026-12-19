@@ -1,6 +1,7 @@
 import type { Comments } from "../comments/comments";
 import { PageSessions } from "./pageSessions";
 import { isStatePath } from "@conotes/core";
+import { isPageTool } from "@conotes/protocol";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
 import { now } from "../chats/chatBook";
 import { noteWritingStep } from "./agentContext";
@@ -12,7 +13,7 @@ import type { PersonMirrors } from "./personMirrors";
 import type { PlacesRelay } from "./placesRelay";
 import type { Person, RuntimeLink, RuntimeRecord } from "./runtimes";
 import { callServerTool, waitsForPerson } from "./serverTools";
-import type { ServerToolHandlers } from "./serverTools";
+import type { ServerToolHandlers, ServerToolResult } from "./serverTools";
 import type { Turns } from "./turns";
 
 type TurnMessage = Extract<RuntimeToServerMessage, { turnId: string }>;
@@ -44,6 +45,7 @@ export class RuntimeInbox {
       parts.writes,
       parts.longEdits,
       parts.comments,
+      parts.tools,
     );
   }
 
@@ -177,6 +179,9 @@ export class RuntimeInbox {
         if (mirror === null) await this.context.rescan();
         else await this.parts.writes.mirrorRemoved(turns, mirror, message.path);
         return;
+      case "file.opaque":
+        if (mirror === null) await this.context.rescan();
+        return;
       case "state.changed":
         if (mirror !== null || !isStatePath(message.path)) return;
         await this.context.state.changed(
@@ -279,6 +284,17 @@ export class RuntimeInbox {
     }
   }
 
+  private toolResult(
+    turn: RunningTurn,
+    name: string,
+    input: Record<string, unknown>,
+  ): Promise<ServerToolResult> {
+    const { teamEdits } = this.context;
+    return teamEdits !== undefined && isPageTool(name)
+      ? teamEdits.tool(turn, name, input)
+      : callServerTool(this.parts.tools, turn, name, input);
+  }
+
   private async answerTool(
     turn: RunningTurn,
     message: Extract<TurnMessage, { type: "tool.call" }>,
@@ -289,12 +305,7 @@ export class RuntimeInbox {
       chatId: turn.chatId,
       turnId: turn.turnId,
       requestId: message.requestId,
-      ...(await callServerTool(
-        this.parts.tools,
-        turn,
-        message.name,
-        message.input,
-      )),
+      ...(await this.toolResult(turn, message.name, message.input)),
     });
   }
 }

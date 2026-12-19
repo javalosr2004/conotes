@@ -335,12 +335,13 @@ export async function startTeamServer(
       throw new ApiRefusal("not-found", "No such file");
     }
     if (mirror !== null && request.method === "PUT") {
-      await host.computers.upload(
+      const written = await host.computers.upload(
         mirror,
         request,
         pathname.split("/").slice(3),
       );
-      response.writeHead(204).end();
+      response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      response.end(written);
       return;
     }
     if (paired === null && request.method === "POST") {

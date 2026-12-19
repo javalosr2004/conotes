@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isServerTool, serverTools } from "@conotes/protocol";
-import { workspacePath } from "../turns/toolCalls";
+import { absoluteIn, workspacePath } from "../turns/toolCalls";
 import { rejectionNote } from "../turns/turnRun";
 import type { TurnRun } from "../turns/turnRun";
 
@@ -25,6 +25,15 @@ export const conotesToolList = {
   show: {
     description: "Open an artifact beside the chat, or bring a page into view.",
     input: z.object({ path: text }),
+  },
+  add_file: {
+    description:
+      "Copy a file from this computer into the workspace, beside a page, so people can open it there: a PDF, a picture, a spreadsheet or a file you made. At most 20 MB. The person is asked first when the file is outside the places you work in. It returns the link to put in the page.",
+    input: z.object({
+      from: text.describe("The file's absolute path on this computer"),
+      page: text.describe("The page it belongs to, such as Projects/Plan.md"),
+      name: optionalText.describe("Another name for the copy"),
+    }),
   },
   edit_start: {
     description:
@@ -97,6 +106,16 @@ async function run(
       const { question, choices } = conotesToolList.ask.input.parse(input);
       const answer = await turn.ask(question, choices);
       return answer === null ? failed("The turn was cancelled.") : ok(answer);
+    }
+    case "add_file": {
+      const { from, page, name } = conotesToolList.add_file.input.parse(input);
+      return ok(
+        await turn.addFile({
+          from: absoluteIn(folder, from),
+          page: inside(folder, page),
+          name,
+        }),
+      );
     }
     case "show": {
       const path = inside(folder, conotesToolList.show.input.parse(input).path);

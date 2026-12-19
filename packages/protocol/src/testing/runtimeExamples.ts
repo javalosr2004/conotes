@@ -78,6 +78,12 @@ export const runtimeToServerMessages = [
   },
   { v: 1, type: "file.removed", path: "notes.txt" },
   { v: 1, type: "state.changed", path: ".conotes/order.json" },
+  { v: 1, type: "file.opaque", path: "Plan/photo.png" },
+  {
+    ...pageEdit,
+    type: "pageEdit.send",
+    edit: { kind: "tool", name: "move_page", input: { path: "Roadmap.md" } },
+  },
   {
     v: 1,
     type: "file.moved",
@@ -146,6 +152,12 @@ export const runtimeToServerMessages = [
 
 export const serverToRuntimeMessages = [
   { ...pageEdit, type: "pageEdit.result", outcome: "applied" },
+  {
+    ...pageEdit,
+    type: "pageEdit.result",
+    outcome: "applied",
+    reply: { text: "Moved it.", isError: false },
+  },
   {
     ...turn,
     type: "turn.start",

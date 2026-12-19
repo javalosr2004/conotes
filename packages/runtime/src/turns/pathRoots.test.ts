@@ -45,6 +45,8 @@ function turn(
     conotes: join(home, ".conotes"),
     send: () => undefined,
     permissionDefault: () => "allow-workspace-changes",
+    addFile: (path) => Promise.resolve(path),
+    settled: () => Promise.resolve(),
     runtimeWrote: () => ({ version: null }),
     writing: (work) => work(),
     notes: [],

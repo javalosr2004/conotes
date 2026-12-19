@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { orderFileSchema } from "@conotes/protocol";
 import type { Role } from "@conotes/protocol";
 import { TestClient, pageIdAt } from "../testing/testClient";
 import { makeWorkspace, readText } from "../testing/workspaceFolder";
@@ -205,5 +206,46 @@ test("save as template copies the live page into a new Templates folder, placeho
   assert.equal(pageIdAt(host, "Templates/Plan.md"), first);
   assert.equal(host.entries()[0]?.entry.path, "Plan.md");
   assert.ok(host.entries().some((item) => item.entry.path === "Templates"));
+  await host.close();
+});
+
+test("a template is copied with the pages and files inside it, their order and links", async () => {
+  const folder = await makeWorkspace({
+    "Templates/Project.md":
+      "See [brief](Project/Brief.md), [home](../Home.md) and ![map](Project/map.svg)\n",
+    "Templates/Project/Brief.md": `---\nid: ${templateId}\n---\nBack to [project](../Project.md)\n`,
+    "Templates/Project/Assets/Logo.md": "Logo\n",
+    "Templates/Project/map.svg": "<svg/>",
+    "Home.md": "Home\n",
+    "Work.md": "Work\n",
+    ".conotes/order.json": JSON.stringify({
+      "Templates/Project": ["Brief.md", "Assets"],
+    }),
+  });
+  const host = await WorkspaceHost.open(folder, quick);
+  const ana = new TestClient(host, "ana");
+  await ana.request({
+    v: 1,
+    type: "page.fromTemplate",
+    pageId: first,
+    template: "Templates/Project.md",
+    title: "Apollo",
+    parent: "Work.md",
+    timeZone: null,
+  });
+  assert.equal(
+    await readText(folder, "Work/Apollo.md"),
+    `---\nid: ${first}\n---\nSee [brief](Apollo/Brief.md), [home](../Home.md) and ![map](Apollo/map.svg)\n`,
+  );
+  const brief = await readText(folder, "Work/Apollo/Brief.md");
+  assert.match(brief, /Back to \[project\]\(\.\.\/Apollo\.md\)/);
+  assert.doesNotMatch(brief, new RegExp(templateId));
+  assert.equal(await readText(folder, "Work/Apollo/map.svg"), "<svg/>");
+  assert.match(await readText(folder, "Work/Apollo/Assets/Logo.md"), /Logo/);
+  assert.equal(pageIdAt(host, "Templates/Project/Brief.md"), templateId);
+  const order = orderFileSchema.parse(
+    JSON.parse(await readText(folder, ".conotes/order.json")),
+  );
+  assert.deepEqual(order["Work/Apollo"], ["Brief.md", "Assets"]);
   await host.close();
 });

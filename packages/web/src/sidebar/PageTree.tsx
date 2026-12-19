@@ -11,19 +11,21 @@ import {
   setExpanded,
   setRenaming,
 } from "../workspace/actions";
-import { childFolderOf } from "../workspace/pageTree";
+import { childFolderOf, templatesOf } from "../workspace/pageTree";
 import {
   useTabs,
   useTree,
   useUi,
   useWorkspace,
 } from "../workspace/WorkspaceContext";
-import { useRowMenuItems } from "./rowMenu";
+import { newPageItems } from "./newPageItems";
+import { offersTemplates, useRowMenuItems } from "./rowMenu";
 import { placementAt, planMove, siblingMove, visibleRows } from "./treeRows";
 import type { DropPlacement, TreeRow } from "./treeRows";
 import { TreeRowView } from "./TreeRowView";
 
 interface RowMenu {
+  kind: "actions" | "new";
   entry: TreeEntry;
   anchor: Element | { getBoundingClientRect: () => DOMRect };
 }
@@ -36,8 +38,12 @@ function pointAnchor(
 }
 
 export function PageTree({
+  label,
+  top,
   onNavigate,
 }: {
+  label: string;
+  top?: readonly TreeEntry[];
   onNavigate: () => void;
 }): ReactElement {
   const workspace = useWorkspace();
@@ -45,7 +51,7 @@ export function PageTree({
   const expanded = useUi((ui) => ui.expanded);
   const renaming = useUi((ui) => ui.renaming);
   const activeId = useTabs((tabs) => tabs.active);
-  const rows = visibleRows(tree, expanded);
+  const rows = visibleRows(tree, expanded, top);
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [drop, setDrop] = useState<{
@@ -56,7 +62,9 @@ export function PageTree({
   const closeMenu = useCallback(() => {
     setMenu(null);
   }, []);
-  const menuItems = useRowMenuItems(menu?.entry ?? null);
+  const actions = useRowMenuItems(menu?.entry ?? null, () => {
+    if (menu !== null) setMenu({ ...menu, kind: "new" });
+  });
 
   const currentRow = rows.find(
     (row) => row.entry.id !== null && row.entry.id === activeId,
@@ -148,12 +156,12 @@ export function PageTree({
           break;
         case "ContextMenu":
           handled();
-          setMenu({ entry, anchor: event.currentTarget });
+          setMenu({ kind: "actions", entry, anchor: event.currentTarget });
           break;
         case "F10":
           if (event.shiftKey) {
             handled();
-            setMenu({ entry, anchor: event.currentTarget });
+            setMenu({ kind: "actions", entry, anchor: event.currentTarget });
           }
           break;
         default:
@@ -179,7 +187,7 @@ export function PageTree({
 
   return (
     <>
-      <ul role="tree" aria-label="Pages" className="tree">
+      <ul role="tree" aria-label={label} className="tree">
         {rows.map((row, index) => (
           <TreeRowView
             key={row.entry.path}
@@ -202,6 +210,7 @@ export function PageTree({
               onKeyDown: onKeyDown(row, index),
               onMenu: (anchor) => {
                 setMenu({
+                  kind: "actions",
                   entry: row.entry,
                   anchor:
                     anchor instanceof Element
@@ -209,7 +218,11 @@ export function PageTree({
                       : pointAnchor(anchor.x, anchor.y),
                 });
               },
-              onAddChild: () => {
+              onAddChild: (anchor) => {
+                if (offersTemplates(tree, row.entry)) {
+                  setMenu({ kind: "new", entry: row.entry, anchor });
+                  return;
+                }
                 createPage(workspace, row.entry);
                 onNavigate();
               },
@@ -259,9 +272,23 @@ export function PageTree({
       </ul>
       {menu !== null && (
         <Menu
-          label={`${menu.entry.title} actions`}
+          key={menu.kind}
+          label={
+            menu.kind === "new"
+              ? `New page in ${menu.entry.title}`
+              : `${menu.entry.title} actions`
+          }
           anchor={menu.anchor}
-          items={menuItems}
+          items={
+            menu.kind === "new"
+              ? newPageItems(
+                  workspace,
+                  templatesOf(tree),
+                  menu.entry,
+                  onNavigate,
+                )
+              : actions
+          }
           onClose={closeMenu}
         />
       )}

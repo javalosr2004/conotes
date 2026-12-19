@@ -1,4 +1,8 @@
-import { isInstructionsPath, isMarkdownName } from "@conotes/core";
+import {
+  isInstructionsPath,
+  isMarkdownName,
+  templatesFolder,
+} from "@conotes/core";
 import { mkdir, readdir, rename, writeFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 import type { OrderFile } from "@conotes/protocol";
@@ -34,8 +38,9 @@ export function itemAt(tree: Tree, path: string): TreeItem {
   return item;
 }
 
-function folderOf(tree: Tree, parent: string | null): string {
+export function folderOf(tree: Tree, parent: string | null): string {
   if (parent === null) return "";
+  if (parent === templatesFolder) return templatesFolder;
   const item = itemAt(tree, parent);
   if (item.entry.kind !== "page") {
     throw new RequestError("bad-message", "Only pages hold other pages");
@@ -93,10 +98,9 @@ export async function createPage(
   pageId: string,
   parent: string | null,
   title: string,
-  source = "",
 ): Promise<void> {
   const folder = folderOf(context.tree(), parent);
-  await writeNewPage(context, pageId, folder, title, source);
+  await writeNewPage(context, pageId, folder, title, () => "");
 }
 
 export async function writeNewPage(
@@ -104,26 +108,26 @@ export async function writeNewPage(
   pageId: string,
   folder: string,
   title: string,
-  source: string,
-): Promise<void> {
+  sourceFor: (file: string) => string,
+): Promise<string> {
   const tree = context.tree();
   if (tree.byId.has(pageId)) {
     throw new RequestError("bad-message", "That page id is taken");
   }
-  const head = frontmatterOf(source);
-  const body = source.slice(head.length);
   const taken = await takenNames(context.root, folder);
   await mkdir(join(context.root, folder), { recursive: true });
   for (let attempt = 0; ; attempt += 1) {
     const stem = freeStem(title, taken);
     const name = `${stem}.md`;
+    const path = joinPath(folder, name);
+    const source = sourceFor(path);
+    const head = frontmatterOf(source);
     const text =
       withFrontmatterField(
         withFrontmatterField(head, "id", pageId),
         "title",
         titleField(stem, title),
-      ) + body;
-    const path = joinPath(folder, name);
+      ) + source.slice(head.length);
     context.wrote(path, text);
     try {
       await writeFile(join(context.root, path), text, { flag: "wx" });
@@ -136,7 +140,7 @@ export async function writeNewPage(
     }
     await placeInOrder(context.state, tree, folder, name, null);
     await context.rescan();
-    return;
+    return path;
   }
 }
 
@@ -192,7 +196,7 @@ export async function persistRenumbered(
   }
 }
 
-function pathMove(from: string, to: string): PathMove {
+export function pathMove(from: string, to: string): PathMove {
   const fromFolder = childrenFolder(from);
   const toFolder = childrenFolder(to);
   return (path) => {

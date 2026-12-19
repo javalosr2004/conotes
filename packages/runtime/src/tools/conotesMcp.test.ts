@@ -62,19 +62,27 @@ test("each session gets its own loopback address that lists the CoNotes tools", 
   assert.ok(urlOf(first).pathname.length > 40);
   const { tools } = await (await connected(first)).listTools();
   assert.deepEqual(tools.map((tool) => tool.name).sort(), [
+    "add_file",
     "ask",
     "comment",
+    "create_from_template",
     "create_job",
     "delete_job",
     "edit_end",
     "edit_start",
+    "list_chats",
     "list_jobs",
     "list_plugins",
+    "list_trash",
+    "move_page",
     "plugin_guide",
     "propose_plugin",
+    "read_chat",
     "read_plugin",
+    "restore_page",
     "run_job",
     "show",
+    "trash_page",
     "update_job",
   ]);
   for (const tool of tools) {

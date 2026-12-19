@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { watch } from "node:fs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { basename, dirname, join, posix } from "node:path";
+import { freeName } from "../folders/freeName";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ignoreFileNames, isStatePath } from "@conotes/core";
+import { makeCheckedFolders, replaceCheckedFile } from "@conotes/disk";
 import type {
   RuntimeToServerMessage,
   ServerToRuntimeMessage,
@@ -28,6 +30,7 @@ export interface FolderWatcher {
     content: string,
   ) => { version: number | null } & BeforeField;
   writing: <T>(write: () => Promise<T>) => Promise<T>;
+  addFile: (path: string, bytes: Buffer) => Promise<string>;
   settled: () => Promise<void>;
   close: () => void;
 }
@@ -38,7 +41,14 @@ export interface SyncedWatcher extends FolderWatcher {
 
 export type FileReport = Extract<
   RuntimeToServerMessage,
-  { type: "file.changed" | "file.moved" | "file.removed" | "state.changed" }
+  {
+    type:
+      | "file.changed"
+      | "file.moved"
+      | "file.removed"
+      | "file.opaque"
+      | "state.changed";
+  }
 >;
 
 interface Leaving {
@@ -90,7 +100,8 @@ export async function watchFolder(
     if (before?.hash === file.hash) return;
     known.set(path, knownFile(file, before?.version ?? null));
     if (file.text === null) {
-      options.opaque?.(path);
+      if (options.opaque) options.opaque(path);
+      else send({ v: 1, type: "file.opaque", path });
       return;
     }
     send({
@@ -315,6 +326,22 @@ export async function watchFolder(
     },
     writing: (write) => {
       const result = work.then(write);
+      work = result.then(
+        () => undefined,
+        () => undefined,
+      );
+      return result;
+    },
+    addFile: (path, bytes) => {
+      const result = work.then(async () => {
+        const root = await realpath(folder);
+        const inside = dirname(join(root, path));
+        await makeCheckedFolders(root, inside);
+        const name = await freeName(inside, basename(path));
+        const scratch = { root, folder: join(root, markerFolder) };
+        await replaceCheckedFile(scratch, join(inside, name), bytes);
+        return posix.join(posix.dirname(path), name);
+      });
       work = result.then(
         () => undefined,
         () => undefined,

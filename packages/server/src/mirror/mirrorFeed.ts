@@ -141,6 +141,10 @@ export class MirrorFeed {
     }, refreshDelayMs);
   }
 
+  async refreshed(): Promise<void> {
+    if (this.attached) await this.inOrder(() => this.refresh());
+  }
+
   wrote(path: string, content: string | null, version: number | null): void {
     if (!this.attached) return;
     const file = this.source.index.wrote(path, content);

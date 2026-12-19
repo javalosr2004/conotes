@@ -221,9 +221,11 @@ export {
 export {
   handleTool,
   isServerTool,
+  isPageTool,
   serverTools,
   ToolInputError,
   type ServerToolHandler,
+  type PageToolName,
   type ServerToolName,
 } from "./tools/serverTools";
 export {

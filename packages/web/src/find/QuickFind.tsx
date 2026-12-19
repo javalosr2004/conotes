@@ -15,11 +15,17 @@ import { shownHotkey } from "../ui/shownHotkey";
 import { Modal } from "../ui/Modal";
 import {
   createPage,
+  createTemplate,
   openDialog,
   openEntry,
   revealEntry,
 } from "../workspace/actions";
-import { entryById, pageChildren, templatesOf } from "../workspace/pageTree";
+import {
+  entryById,
+  pageChildren,
+  templateGroup,
+  templatesOf,
+} from "../workspace/pageTree";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { Highlighted } from "./Highlighted";
 import { suggestions } from "./suggestions";
@@ -100,7 +106,7 @@ export function QuickFind(): ReactElement {
       id: template.path,
       icon: <EntryIcon entry={template} />,
       title: template.title,
-      detail: "",
+      detail: templateGroup(template),
       run: () => {
         close();
         createPage(workspace, null, template);
@@ -121,13 +127,28 @@ export function QuickFind(): ReactElement {
           ? [
               {
                 id: "template",
-                icon: <Icon name="page" />,
+                icon: <Icon name="template" />,
                 title: "New page from template…",
                 detail: "Start from a page in Templates",
                 run: () => {
                   setPicking(true);
                   setQuery("");
                   setActive(0);
+                },
+              },
+            ]
+          : []),
+        ...(canEditAs(tree.access.role) &&
+        offered(wanted, ["new template", "templates"])
+          ? [
+              {
+                id: "new-template",
+                icon: <Icon name="template" />,
+                title: "New template",
+                detail: "Make a page others can start from",
+                run: () => {
+                  close();
+                  createTemplate(workspace);
                 },
               },
             ]

@@ -202,7 +202,9 @@ export async function connect(
     },
     fetchFile: (path: string) => fileRequest(connection, person, path),
     uploadFile: async (path: string, bytes: Buffer, base: string | null) => {
-      await fileRequest(connection, person, path, { bytes, base });
+      const upload = { bytes, base };
+      const reply = await fileRequest(connection, person, path, upload);
+      return reply.toString() || path;
     },
     ...(options.settleMs === undefined ? {} : { settleMs: options.settleMs }),
   });

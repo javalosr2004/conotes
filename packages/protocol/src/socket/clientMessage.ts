@@ -77,6 +77,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("page.fromTemplate"),
     pageId: pageIdSchema,
     template: workspacePathSchema,
+    title: titleSchema.optional(),
     parent: parentSchema,
     timeZone: timeZoneSchema.nullable(),
   }),

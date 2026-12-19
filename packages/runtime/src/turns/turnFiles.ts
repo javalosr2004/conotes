@@ -6,6 +6,7 @@ import {
   replaceCheckedFileIfUnchanged,
   writeCheckedFile,
 } from "@conotes/disk";
+import { Explained } from "../sentErrors";
 import { hashText } from "../watch/folderState";
 import type { Found } from "./pathRoots";
 import type { TurnContext } from "./turnRun";
@@ -14,13 +15,20 @@ import type { FolderWatcher } from "../watch/watchFolder";
 export function watchedFiles(
   watcher: FolderWatcher | null,
   mirrored: boolean,
-): Pick<TurnContext, "mirrorHash" | "runtimeWrote" | "writing"> {
+): Pick<
+  TurnContext,
+  "mirrorHash" | "runtimeWrote" | "writing" | "addFile" | "settled"
+> {
   return {
     mirrorHash:
       mirrored && watcher ? (path) => watcher.knownHash(path) : undefined,
     runtimeWrote: (path, content) =>
       watcher?.runtimeWrote(path, content) ?? { version: null },
     writing: (write) => (watcher === null ? write() : watcher.writing(write)),
+    settled: () => watcher?.settled() ?? Promise.resolve(),
+    addFile: (path, bytes) =>
+      watcher?.addFile(path, bytes) ??
+      Promise.reject(new Explained("The workspace folder is not open")),
   };
 }
 

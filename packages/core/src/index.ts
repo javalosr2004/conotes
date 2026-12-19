@@ -23,7 +23,7 @@ export { isMarkdownName, withoutMarkdownExtension } from "./tree/markdownName";
 export { mirrorUpdate, mirrorReport } from "./tree/mirrorOnly";
 export { isStatePath, stateFolderName } from "./tree/statePath";
 export { conflictName } from "./tree/conflictName";
-export { isTemplatePath, templatesFolder } from "./tree/templates";
+export { isTemplate, isTemplatePath, templatesFolder } from "./tree/templates";
 export {
   instructionsFile,
   instructionsName,

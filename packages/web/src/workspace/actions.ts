@@ -77,6 +77,18 @@ export function createPage(
   openPageById(workspace, pageId);
 }
 
+export function createTemplate(workspace: Workspace): void {
+  const pageId = crypto.randomUUID();
+  workspace.client.send({
+    type: "page.create",
+    pageId,
+    parent: templatesFolder,
+    title: "Untitled",
+  });
+  workspace.ui.update((ui) => ({ ...ui, focusTitle: pageId }));
+  openPageById(workspace, pageId);
+}
+
 export function createInstructions(workspace: Workspace): void {
   const pageId = crypto.randomUUID();
   workspace.client.send({
@@ -95,9 +107,6 @@ export function saveAsTemplate(workspace: Workspace, entry: TreeEntry): void {
     pageId,
     path: entry.path,
   });
-  const entries = workspace.state.get().entries;
-  const folder = entries.get(`${templatesFolder}.md`)?.path ?? templatesFolder;
-  setExpanded(workspace, folder, true);
   openPageById(workspace, pageId);
 }
 

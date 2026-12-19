@@ -1,10 +1,9 @@
 import type { ReactElement, ReactNode } from "react";
-import type { TreeEntry } from "@conotes/protocol";
 import { MenuButton } from "../menus/MenuButton";
-import type { MenuItem } from "../menus/Menu";
 import { createPage } from "../workspace/actions";
 import { templatesOf } from "../workspace/pageTree";
 import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";
+import { newPageItems } from "./newPageItems";
 
 export function NewPageButton({
   className,
@@ -20,10 +19,6 @@ export function NewPageButton({
   const workspace = useWorkspace();
   const tree = useWorkspaceState((state) => state);
   const templates = templatesOf(tree);
-  const create = (template: TreeEntry | null): void => {
-    createPage(workspace, null, template);
-    onCreate?.();
-  };
   const label = "New page";
   if (templates.length === 0) {
     return (
@@ -33,39 +28,19 @@ export function NewPageButton({
         aria-label={showLabel ? undefined : label}
         title={showLabel ? undefined : label}
         onClick={() => {
-          create(null);
+          createPage(workspace, null);
+          onCreate?.();
         }}
       >
         {children}
       </button>
     );
   }
-  const items: MenuItem[] = [
-    {
-      id: "blank",
-      label: "Blank page",
-      icon: "page",
-      onSelect: () => {
-        create(null);
-      },
-    },
-    ...templates.map((template) => ({
-      id: template.path,
-      label: template.title,
-      section: "Templates",
-      ...(template.icon === undefined
-        ? { icon: "page" as const }
-        : { emoji: template.icon }),
-      onSelect: () => {
-        create(template);
-      },
-    })),
-  ];
   return (
     <MenuButton
       label={label}
       className={className}
-      items={items}
+      items={newPageItems(workspace, templates, null, onCreate)}
       showLabel={showLabel}
     >
       {children}

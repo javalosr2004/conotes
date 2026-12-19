@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isPageTool } from "../tools/serverTools";
 import {
   agentIdSchema,
   chatIdSchema,
@@ -178,6 +179,11 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
         baseSha256: sha256Schema.nullable().optional(),
         content: z.string(),
       }),
+      z.strictObject({
+        kind: z.literal("tool"),
+        name: z.string().refine(isPageTool),
+        input: z.record(z.string(), z.unknown()),
+      }),
       z.strictObject({ kind: z.literal("close") }),
       z.strictObject({ kind: z.literal("undo"), part: z.uuid().nullable() }),
     ]),
@@ -230,6 +236,11 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({
     ...versionField,
     type: z.literal("state.changed"),
+    path: workspacePathSchema,
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("file.opaque"),
     path: workspacePathSchema,
   }),
   z.strictObject({
@@ -325,6 +336,12 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
           agent: z.string(),
         }),
       )
+      .optional(),
+    reply: z
+      .strictObject({
+        text: z.string().min(1).max(100_000),
+        isError: z.boolean(),
+      })
       .optional(),
     outcome: z.enum(["opened", "refused", "applied", "rejected"]),
   }),

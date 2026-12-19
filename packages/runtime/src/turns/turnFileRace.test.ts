@@ -50,6 +50,8 @@ async function turnBesideSecrets(mirrored?: string) {
     },
     permissionDefault: () => "allow-workspace-changes",
     mirrorHash: mirrored === undefined ? undefined : () => hashText(mirrored),
+    addFile: (path) => Promise.resolve(path),
+    settled: () => Promise.resolve(),
     runtimeWrote: () => ({
       version: null,
       ...(mirrored === undefined ? {} : { before: mirrored }),

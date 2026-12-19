@@ -51,7 +51,7 @@ export interface MirrorOptions {
     path: string,
     bytes: Buffer,
     base: string | null,
-  ) => Promise<void>;
+  ) => Promise<string>;
   settleMs?: number;
   localState?: boolean;
 }
@@ -210,6 +210,7 @@ export class Mirror implements FolderWatcher {
   }
 
   async settled(): Promise<void> {
+    await this.work;
     await this.watcher?.settled();
   }
 
@@ -229,7 +230,7 @@ export class Mirror implements FolderWatcher {
     return this.enqueue(async () => {
       const listed = this.state.listed(path);
       if (listed === undefined) throw new Error(`${path} is not on the server`);
-      await this.fetch(path, listed.sha256);
+      await this.fetch(path);
     });
   }
 
@@ -362,11 +363,15 @@ export class Mirror implements FolderWatcher {
       this.state.list(path, size, sha256);
       return false;
     });
-    if (fetching) await this.fetch(path, sha256);
+    if (fetching) await this.fetch(path);
   }
 
-  private async fetch(path: string, sha256: string): Promise<void> {
+  private async fetch(path: string): Promise<void> {
     const bytes = await this.options.fetchFile(path);
+    await this.place(path, bytes);
+  }
+
+  private async place(path: string, bytes: Buffer): Promise<void> {
     const hash = hashText(bytes);
     await this.writing(async () => {
       this.watcher?.serverWrote({
@@ -375,11 +380,17 @@ export class Mirror implements FolderWatcher {
         seq: this.state.seq,
         path,
         size: bytes.length,
-        sha256: hash === sha256 ? sha256 : hash,
+        sha256: hash,
       });
       await this.write(path, bytes);
     });
     await this.state.keep(path, { hash, version: null }, null);
+  }
+
+  async addFile(path: string, bytes: Buffer): Promise<string> {
+    const written = await this.options.uploadFile(path, bytes, null);
+    await this.enqueue(() => this.place(written, bytes));
+    return written;
   }
 
   private async finish(message: Of<"mirror.caughtUp">): Promise<void> {

@@ -63,6 +63,19 @@ const states: Record<string, (page: Page) => Promise<void>> = {
       .click({ button: "right" });
     await page.getByRole("menu").waitFor();
   },
+  templates: async (page) => {
+    await showSidebar(page);
+    await page.getByRole("button", { name: /Switch workspace/ }).click();
+    await page.getByRole("menuitem", { name: "Add a template" }).click();
+    await page.getByText("New pages can start as a copy").waitFor();
+    await page.keyboard.type("Meeting notes");
+    await page.keyboard.press("Enter");
+    await showSidebar(page);
+    await page
+      .getByRole("tree", { name: "Templates" })
+      .getByRole("treeitem", { name: "Meeting notes" })
+      .waitFor();
+  },
   instructions: async (page) => {
     await showSidebar(page);
     await page.getByRole("button", { name: /Switch workspace/ }).click();

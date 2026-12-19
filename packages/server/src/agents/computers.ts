@@ -36,8 +36,8 @@ export class Computers {
     mirror: MirrorOwner,
     request: IncomingMessage,
     parts: readonly string[],
-  ): Promise<void> {
-    await this.mirrors.upload(mirror, parts, request, (path) =>
+  ): Promise<string> {
+    return this.mirrors.upload(mirror, parts, request, (path) =>
       this.agents.mirrorWriteRoleAt(mirror, path),
     );
   }

@@ -77,7 +77,7 @@ async function synced(files: Record<string, string>): Promise<Synced> {
     stateFolder: join(root, "state"),
     send: (message) => sent.push(message),
     fetchFile: () => Promise.reject(new Error("no fetching here")),
-    uploadFile: () => Promise.resolve(),
+    uploadFile: (path) => Promise.resolve(path),
     settleMs: 20,
   });
   after(async () => {
