@@ -7,7 +7,6 @@ import { useStore } from "../state/store";
 import { Icon } from "../ui/icons";
 import { Modal } from "../ui/Modal";
 import { openDialog } from "../workspace/actions";
-import { folderOf } from "../workspace/pageTree";
 import { useEntryById, useWorkspace } from "../workspace/WorkspaceContext";
 import { versionNote, versionTime } from "./versionLabel";
 
@@ -90,7 +89,7 @@ export function HistoryDialog({
             <DocPreview
               doc={preview.doc}
               title={entry?.title ?? "Untitled"}
-              folder={folderOf(entry?.path ?? "")}
+              path={entry?.path ?? ""}
             />
           )}
         </section>

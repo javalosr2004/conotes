@@ -1,3 +1,4 @@
+import { noteTarget, noteEmbed } from "../nodes/image/noteEmbed";
 import { parseMarkdown } from "@conotes/core";
 import type { Renderer } from "../renderers/drawing";
 import { createPreview } from "../renderers/preview";
@@ -45,10 +46,19 @@ const external = /^(?:https?:|mailto:)/i;
 function keepImagesLocal(
   root: ParentNode,
   workspaceFileUrl: (href: string) => string | null,
+  destroy: (() => void)[],
 ): void {
   for (const image of root.querySelectorAll("img")) {
     const src = image.getAttribute("src") ?? "";
     const local = /^data:image\//i.test(src) ? src : workspaceFileUrl(src);
+    const target = noteTarget(src);
+    if (target !== null) {
+      const embed = noteEmbed(image.ownerDocument, src, target, image.alt);
+      image.replaceWith(embed.element);
+      embed.show(local ?? "");
+      destroy.push(embed.destroy);
+      continue;
+    }
     if (local !== null) {
       image.setAttribute("src", local);
       continue;
@@ -95,9 +105,10 @@ function render(
   const built = clipboardSerializer.serializeFragment(parsed.content, {
     document: inert,
   });
-  keepImagesLocal(built, (href) => options.workspaceFileUrl(href));
+  const destroy: (() => void)[] = [];
+  keepImagesLocal(built, (href) => options.workspaceFileUrl(href), destroy);
   const fragment = doc.adoptNode(built);
-  const destroy = enhance(doc, fragment);
+  destroy.push(...enhance(doc, fragment));
   return { source, nodes: [...fragment.childNodes], destroy, live: null };
 }
 

@@ -30,6 +30,7 @@ import type {
   Heading,
 } from "./commands/editorCommands";
 import { setLink } from "./commands/marks";
+import { chooseWiki, openLinkOnClick } from "./input/wikiInput";
 import { markdownInputRules } from "./input/inputRules";
 import { editorKeymaps } from "./input/keymap";
 import { createMarkViews, createNodeViews } from "./nodes/nodeViews";
@@ -77,6 +78,7 @@ import {
   mentionTrigger,
   slashPlugin,
   slashTrigger,
+  wikiPlugins,
 } from "./plugins/textTriggers";
 import { clipboardSerializer } from "./schema/domSpecs";
 import { domParser } from "./schema/domParser";
@@ -132,6 +134,7 @@ export interface EditorHandle {
   run(command: EditorCommand): boolean;
   can(command: EditorCommand): boolean;
   chooseSlash(command: EditorCommand): boolean;
+  chooseWiki(target: string): boolean;
   chooseMention(label: string, href: string): boolean;
   setLink(href: string | null): boolean;
   insertImage(src: string, alt: string): boolean;
@@ -150,6 +153,7 @@ export function editorPlugins(
   onSendMention: (mentionId: string) => void = () => undefined,
 ): Plugin[] {
   return [
+    ...wikiPlugins,
     slashPlugin,
     mentionPlugin,
     pendingMentionsPlugin(onSendMention),
@@ -295,15 +299,7 @@ export function createEditor(
         }
         return false;
       },
-      handleClick(_current, _pos, event) {
-        const target = event.target;
-        if (!(target instanceof Element) || !(event.metaKey || event.ctrlKey))
-          return false;
-        const href = target.closest("a[href]")?.getAttribute("href");
-        if (href == null) return false;
-        links.openLink(href);
-        return true;
-      },
+      handleDOMEvents: { click: openLinkOnClick(links.openLink) },
       dispatchTransaction(tr) {
         view.updateState(view.state.apply(tr));
         outbox.flush(view.state);
@@ -438,6 +434,7 @@ export function createEditor(
       view.focus();
       return done;
     },
+    chooseWiki: (target) => chooseWiki(view, target),
     chooseMention(label, href) {
       const trigger = mentionTrigger(view.state);
       const link = view.state.schema.marks.link;

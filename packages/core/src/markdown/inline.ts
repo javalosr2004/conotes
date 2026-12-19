@@ -1,3 +1,4 @@
+import { wikiTarget } from "./wikiLinks";
 import type { Mark, Node } from "prosemirror-model";
 import { MarkdownSerializer } from "prosemirror-markdown";
 import type { MarkdownSerializerState } from "prosemirror-markdown";
@@ -87,13 +88,35 @@ const markdownNodes = {
       escapeCode(state, node, parent);
       return;
     }
+    const wiki = node.marks.find(
+      (mark) =>
+        mark.type.name === "link" &&
+        wikiTarget(stringAttr(mark, "href") ?? "") !== null,
+    );
+    if (wiki !== undefined) {
+      const text = node.text ?? "";
+      state.text(
+        wikiHasAlias(wiki, parent, index) ? escapeText(text) : text,
+        false,
+      );
+      return;
+    }
     const previous = index > 0 ? parent.child(index - 1) : null;
     const atLineStart =
       previous === null || previous.type.name === "hard_break";
     const escaped = escapeText(node.text ?? "");
     state.text(atLineStart ? escapeLineStart(escaped) : escaped, false);
   },
-  image(state: MarkdownSerializerState, node: Node): void {
+  image(state: MarkdownSerializerState, node: Node, parent: Node): void {
+    const target = wikiTarget(stringAttr(node, "src") ?? "");
+    if (target !== null) {
+      const label = stringAttr(node, "alt") ?? target;
+      const pipe = tableCells.has(parent.type.name) ? "\\|" : "|";
+      state.write(
+        `![[${target}${label === target ? "" : pipe + label.replace(/\|/g, pipe)}]]`,
+      );
+      return;
+    }
     const alt = escapeText(stringAttr(node, "alt") ?? "");
     const src = stringAttr(node, "src") ?? "";
     state.write(
@@ -117,10 +140,32 @@ const markdownNodes = {
   },
 };
 
+function wikiHasAlias(mark: Mark, parent: Node, index: number): boolean {
+  let start = index;
+  while (start > 0 && mark.isInSet(parent.child(start - 1).marks)) start -= 1;
+  let label = "";
+  let formatted = false;
+  for (let at = start; at < parent.childCount; at += 1) {
+    const child = parent.child(at);
+    if (!mark.isInSet(child.marks)) break;
+    label += child.textContent;
+    if (child.marks.some((other) => other.type.name !== "link"))
+      formatted = true;
+  }
+  return formatted || label !== wikiTarget(stringAttr(mark, "href") ?? "");
+}
+
 const link: MarkSerializerSpec = {
-  open: "[",
+  open: (_state, mark, parent, index) => {
+    const target = wikiTarget(stringAttr(mark, "href") ?? "");
+    if (target === null) return "[";
+    const pipe = tableCells.has(parent.type.name) ? "\\|" : "|";
+    return wikiHasAlias(mark, parent, index) ? `[[${target}${pipe}` : "[[";
+  },
   close: (_state, mark) =>
-    `](${linkDestination(stringAttr(mark, "href") ?? "", stringAttr(mark, "title"))})`,
+    wikiTarget(stringAttr(mark, "href") ?? "") === null
+      ? `](${linkDestination(stringAttr(mark, "href") ?? "", stringAttr(mark, "title"))})`
+      : "]]",
 };
 
 const code: MarkSerializerSpec = {

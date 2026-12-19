@@ -83,3 +83,56 @@
   outline: 2px solid var(--soft);
   outline-offset: 2px;
 }
+
+.conotes-prose a[href^="wikilink:"] {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.note-embed {
+  display: block;
+  border-left: 2px solid var(--edge);
+  padding: 4px 0 4px 18px;
+  margin: 0.8em 0;
+  color: var(--soft);
+}
+
+.note-embed > a {
+  display: inline-block;
+  font: 500 14px/1.5 var(--sans);
+  text-decoration: none;
+}
+
+.note-embed > a::after {
+  content: " ↗";
+  color: var(--muted);
+}
+
+.note-embed > a:hover {
+  text-decoration: underline;
+}
+
+.note-embed-body:not(:empty) {
+  display: block;
+  max-height: 45vh;
+  margin-top: 6px;
+  overflow: auto;
+  font-size: 0.93em;
+}
+
+.note-embed-body > :first-child {
+  margin-top: 0;
+}
+
+.note-embed-body > * + * {
+  margin-top: 0.5em;
+}
+
+.note-embed.ProseMirror-selectednode {
+  border-left-color: var(--accent);
+}
+
+.note-embed ~ br.ProseMirror-trailingBreak,
+.note-embed + img.ProseMirror-separator {
+  display: none;
+}

@@ -9,6 +9,7 @@ import { OutlineSelect } from "../outline/OutlineSelect";
 import { useStore } from "../state/store";
 import { BottomToolbar } from "../toolbar/BottomToolbar";
 import { SelectionBubble } from "../toolbar/SelectionBubble";
+import { WikiMenu } from "../toolbar/WikiMenu";
 import { SlashMenu } from "../toolbar/SlashMenu";
 import { MentionMenu } from "../mentions/MentionMenu";
 import {
@@ -48,6 +49,18 @@ export function PageView({
     editor.focusTitle();
     workspace.ui.update((ui) => ({ ...ui, focusTitle: null }));
   }, [focusTitle, active, editor, workspace]);
+
+  const jump = useUi((ui) => ui.jump);
+  useEffect(() => {
+    if (!active || editor === null || jump?.pageId !== session.pageId) return;
+    const heading = session.state
+      .get()
+      .snapshot?.headings.find(
+        (item) => item.text.trim().toLowerCase() === jump.heading.toLowerCase(),
+      );
+    if (heading) editor.scrollToBlock(heading.id);
+    workspace.ui.update((ui) => ({ ...ui, jump: null }));
+  }, [active, editor, jump, session, workspace]);
 
   const context = editor === null ? null : { session, editor, pane, dock };
 
@@ -93,6 +106,7 @@ export function PageView({
                   <BottomToolbar />
                 </div>
                 <SlashMenu />
+                <WikiMenu />
                 <MentionMenu />
               </>
             )}

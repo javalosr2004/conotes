@@ -94,3 +94,6 @@ export {
   weekdayNames,
 } from "./schedule/scheduleWords";
 export type { Repeat, ScheduleDraft } from "./schedule/scheduleWords";
+
+export { wikiHref, wikiTarget } from "./markdown/wikiLinks";
+export { resolveWikiLink } from "./tree/wikiResolution";

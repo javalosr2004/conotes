@@ -23,6 +23,7 @@ export interface WorkspaceUi {
   renaming: string | null;
   expanded: ReadonlySet<string>;
   focusTitle: string | null;
+  jump: { pageId: string; heading: string } | null;
 }
 
 export const initialUi: WorkspaceUi = {
@@ -31,6 +32,7 @@ export const initialUi: WorkspaceUi = {
   renaming: null,
   expanded: new Set(),
   focusTitle: null,
+  jump: null,
 };
 
 export function toggleExpanded(

@@ -193,3 +193,46 @@ test("a person sees backlinks only from pages they can open", async () => {
   assert.equal(JSON.stringify(guest.messages).includes("mention"), false);
   await host.close();
 });
+
+test("wikilink backlinks follow aliases, embeds, renamed pages and source moves", async () => {
+  const folder = await makeWorkspace({
+    "Plan.md": "The plan\n",
+    "Notes.md": "Read [[plan#Dates|our plan]] and ![[Plan]].\n",
+    "Archive.md": "Archive\n",
+    "Archive/Plan.md": "Other plan\n",
+  });
+  const host = await WorkspaceHost.open(folder, quick);
+  try {
+    const plan = pageIdAt(host, "Plan.md");
+    const notes = pageIdAt(host, "Notes.md");
+    assert.deepEqual(
+      host.links.linkedFrom("local", plan).map(({ pageId }) => pageId),
+      [notes],
+    );
+    const client = new TestClient(host, "wiki");
+    await client.request({
+      v: 1,
+      type: "page.rename",
+      path: "Plan.md",
+      title: "Roadmap",
+    });
+    assert.deepEqual(
+      host.links.linkedFrom("local", plan).map(({ pageId }) => pageId),
+      [notes],
+    );
+    await client.request({
+      v: 1,
+      type: "page.move",
+      path: "Notes.md",
+      parent: "Archive.md",
+      index: 0,
+    });
+    assert.deepEqual(
+      host.links.linkedFrom("local", plan).map(({ pageId }) => pageId),
+      [notes],
+    );
+  } finally {
+    await host.close();
+    await rm(folder, { recursive: true, force: true });
+  }
+});

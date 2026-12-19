@@ -1,9 +1,28 @@
-import { isMarkdownName, withoutMarkdownExtension } from "@conotes/core";
+import {
+  isMarkdownName,
+  withoutMarkdownExtension,
+  resolveWikiLink,
+  wikiTarget,
+  wikiHref,
+} from "@conotes/core";
 import { posix } from "node:path";
 import type { Mark, Node } from "prosemirror-model";
 import { Transform } from "prosemirror-transform";
 import type { Step } from "prosemirror-transform";
+import { pageFilePath } from "../workspace/scanTree";
 import type { Tree } from "../workspace/scanTree";
+
+const treePaths = new WeakMap<Tree, string[]>();
+
+export function linkPaths(tree: Tree): string[] {
+  const known = treePaths.get(tree);
+  if (known !== undefined) return known;
+  const paths = tree.items.map(({ entry }) =>
+    entry.kind === "page" ? pageFilePath(entry.path) : entry.path,
+  );
+  treePaths.set(tree, paths);
+  return paths;
+}
 
 export type PathMove = (path: string) => string | null;
 
@@ -16,7 +35,13 @@ function splitHref(href: string): { path: string; suffix: string } {
     : { path: href.slice(0, at), suffix: href.slice(at) };
 }
 
-function resolveHref(fromFile: string, href: string): string | null {
+function resolveHref(
+  fromFile: string,
+  href: string,
+  paths: readonly string[] = [],
+): string | null {
+  const wiki = wikiTarget(href);
+  if (wiki !== null) return resolveWikiLink(fromFile, wiki, paths) ?? null;
   if (href === "" || external.test(href)) return null;
   const { path } = splitHref(href);
   if (path === "") return null;
@@ -41,20 +66,40 @@ function movedHref(
   oldFile: string,
   newFile: string,
   moved: PathMove,
+  paths: readonly string[],
+  nextPaths: readonly string[],
 ): string | null {
-  const target = resolveHref(oldFile, href);
+  const target = resolveHref(oldFile, href, paths);
   if (target === null) return null;
   const newTarget = moved(target) ?? target;
+  const wiki = wikiTarget(href);
+  if (wiki !== null) {
+    if (resolveWikiLink(newFile, wiki, nextPaths) === newTarget) return null;
+    const fragment = wiki.indexOf("#");
+    const suffix = fragment < 0 ? "" : wiki.slice(fragment);
+    const name = isMarkdownName(wiki.split("#")[0] ?? "")
+      ? newTarget
+      : withoutMarkdownExtension(newTarget);
+    return wikiHref(
+      (resolveWikiLink(newFile, name, nextPaths) === newTarget
+        ? name
+        : "/" + name) + suffix,
+    );
+  }
   if (resolveHref(newFile, href) === newTarget) return null;
   const relative = posix.relative(posix.dirname(newFile), newTarget);
   return encodeHref(relative) + splitHref(href).suffix;
 }
 
-export function hrefTargets(doc: Node, file: string): string[] {
+export function hrefTargets(
+  doc: Node,
+  file: string,
+  paths: readonly string[] = [],
+): string[] {
   const targets: string[] = [];
   const add = (href: unknown): void => {
     if (typeof href !== "string") return;
-    const target = resolveHref(file, href);
+    const target = resolveHref(file, href, paths);
     if (target !== null) targets.push(target);
   };
   doc.descendants((node) => {
@@ -79,24 +124,25 @@ function snippetAround(text: string, at: number): string {
   return (start > 0 ? "…" : "") + line + (end < text.length ? "…" : "");
 }
 
-export function pageLinkSpots(doc: Node, file: string): LinkSpot[] {
+export function pageLinkReferences(doc: Node): LinkSpot[] {
   const spots: LinkSpot[] = [];
   const add = (href: unknown, snippet: () => string): void => {
     if (typeof href !== "string") return;
-    const target = resolveHref(file, href);
-    if (target !== null && isMarkdownName(target)) {
-      spots.push({ target, snippet: snippet() });
+    if (wikiTarget(href) !== null || !external.test(href)) {
+      spots.push({ target: href, snippet: snippet() });
     }
   };
   doc.descendants((node) => {
     if (!node.isTextblock) {
       add(node.attrs.href, () => "");
+      add(node.attrs.src, () => "");
       return true;
     }
     let at = 0;
     node.forEach((child) => {
       const snippet = (): string => snippetAround(node.textContent, at);
       add(child.attrs.href, snippet);
+      add(child.attrs.src, snippet);
       for (const mark of child.marks) add(mark.attrs.href, snippet);
       at += child.textContent.length;
     });
@@ -105,22 +151,45 @@ export function pageLinkSpots(doc: Node, file: string): LinkSpot[] {
   return spots;
 }
 
+export function resolveLinkSpots(
+  references: readonly LinkSpot[],
+  file: string,
+  paths: readonly string[],
+): LinkSpot[] {
+  return references.flatMap(({ target: href, snippet }) => {
+    const target = resolveHref(file, href, paths);
+    return target !== null && isMarkdownName(target)
+      ? [{ target, snippet }]
+      : [];
+  });
+}
+
+export function pageLinkSpots(
+  doc: Node,
+  file: string,
+  paths: readonly string[] = [],
+): LinkSpot[] {
+  return resolveLinkSpots(pageLinkReferences(doc), file, paths);
+}
+
 export function relinkSteps(
   doc: Node,
   oldFile: string,
   newFile: string,
   moved: PathMove,
   retitle: (oldTarget: string, title: string) => string,
+  paths: readonly string[] = [],
+  nextPaths: readonly string[] = paths.map((path) => moved(path) ?? path),
 ): Step[] {
   const transform = new Transform(doc);
   doc.descendants((node, position) => {
     for (const key of ["href", "src"]) {
       const value: unknown = node.attrs[key];
       if (typeof value !== "string") continue;
-      const href = movedHref(value, oldFile, newFile, moved);
+      const href = movedHref(value, oldFile, newFile, moved, paths, nextPaths);
       const attrs: Record<string, unknown> = { ...node.attrs };
       if (href !== null) attrs[key] = href;
-      const target = resolveHref(oldFile, value);
+      const target = resolveHref(oldFile, value, paths);
       if (
         node.type.name === "page_chip" &&
         target !== null &&
@@ -134,7 +203,7 @@ export function relinkSteps(
     const link = node.marks.find((mark: Mark) => mark.type.name === "link");
     const value: unknown = link?.attrs.href;
     if (link !== undefined && typeof value === "string") {
-      const href = movedHref(value, oldFile, newFile, moved);
+      const href = movedHref(value, oldFile, newFile, moved, paths, nextPaths);
       if (href !== null) {
         const end = position + node.nodeSize;
         transform.removeMark(position, end, link);
@@ -155,7 +224,7 @@ export function folderPagesLinkedFrom(
   tree: Tree,
 ): string[] {
   const ids: string[] = [];
-  for (const target of hrefTargets(doc, file)) {
+  for (const target of hrefTargets(doc, file, linkPaths(tree))) {
     const item = tree.byPath.get(withoutMarkdownExtension(target));
     if (
       isMarkdownName(target) &&

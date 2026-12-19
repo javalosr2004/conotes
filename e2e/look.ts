@@ -5,6 +5,7 @@ import type { Browser, Page } from "@playwright/test";
 import { agentStates } from "./support/agentStates";
 import { linkFromReadingList } from "./support/app";
 import { jobStates } from "./support/jobStates";
+import { wikiNotes, wikiPicker } from "./support/wikiLooks";
 import { mentionLooks } from "./support/mentionLooks";
 import {
   askLongQuestion,
@@ -95,6 +96,8 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   ...agentStates,
   ...jobStates,
   ...mentionLooks,
+  wiki: wikiNotes,
+  "wiki-picker": wikiPicker,
   "long-chat": showLongReply,
   "long-ask": askLongQuestion,
   "long-job": runLongJob,

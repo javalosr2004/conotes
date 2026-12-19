@@ -1,3 +1,4 @@
+import { wikiLinks } from "./wikiLinks";
 import MarkdownIt from "markdown-it";
 import type {
   MarkdownIt as MarkdownParserEngine,
@@ -208,6 +209,8 @@ export function createMarkdownTokenizer(): MarkdownParserEngine {
     "table",
     "strikethrough",
   ]);
+
+  md.use(wikiLinks);
 
   const rawToken = (state: StateCore, text: string): Token => {
     const token = new state.Token("raw", "", 0);

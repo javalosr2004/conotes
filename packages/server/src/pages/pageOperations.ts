@@ -11,7 +11,7 @@ import { childrenFolder, joinPath, pageFilePath } from "../workspace/scanTree";
 import type { FileCache, Tree, TreeItem } from "../workspace/scanTree";
 import { RequestError } from "../workspace/requestError";
 import { freeFileName, freeStem, nameKey } from "./fileNames";
-import { hrefTargets, relinkSteps } from "./links";
+import { hrefTargets, relinkSteps, linkPaths } from "./links";
 import type { PathMove } from "./links";
 
 export interface OperationsContext {
@@ -222,8 +222,11 @@ function linkCandidates(
     const relevant =
       moved(file) !== null ||
       (live !== null
-        ? hrefTargets(live, file).some((target) => moved(target) !== null)
-        : text !== undefined && mentions(text, oldName));
+        ? hrefTargets(live, file, linkPaths(tree)).some(
+            (target) => moved(target) !== null,
+          )
+        : text !== undefined &&
+          (mentions(text, oldName) || text.includes("[[")));
     if (relevant) candidates.push({ id: item.entry.id, oldFile: file });
   }
   return candidates;
@@ -234,6 +237,7 @@ async function relink(
   candidates: readonly { id: string; oldFile: string }[],
   moved: PathMove,
   titles: { from: string; to: string },
+  oldPaths: readonly string[],
 ): Promise<void> {
   const tree = context.tree();
   for (const { id, oldFile } of candidates) {
@@ -241,8 +245,14 @@ async function relink(
     if (item === undefined) continue;
     const newFile = pageFilePath(item.entry.path);
     await context.pages.applyServerSteps(id, (page) =>
-      relinkSteps(page.doc, oldFile, newFile, moved, (_target, title) =>
-        title === titles.from ? titles.to : title,
+      relinkSteps(
+        page.doc,
+        oldFile,
+        newFile,
+        moved,
+        (_target, title) => (title === titles.from ? titles.to : title),
+        oldPaths,
+        linkPaths(tree),
       ),
     );
   }
@@ -288,10 +298,16 @@ export async function relocate(
   await moveOrderKeys(context.state, childrenFolder(from), childrenFolder(to));
   await context.rescan();
   context.pages.syncPaths();
-  await relink(context, candidates, moved, {
-    from: item.entry.title,
-    to: title ?? posix.basename(childrenFolder(to)),
-  });
+  await relink(
+    context,
+    candidates,
+    moved,
+    {
+      from: item.entry.title,
+      to: title ?? posix.basename(childrenFolder(to)),
+    },
+    linkPaths(tree),
+  );
 }
 
 function pageFile(path: string, isPage: boolean): string {

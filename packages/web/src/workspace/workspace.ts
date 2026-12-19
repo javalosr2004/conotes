@@ -3,7 +3,7 @@ import { createAgents } from "../agents/agents";
 import type { Agents } from "../agents/agents";
 import { createJobs } from "../jobs/jobs";
 import type { Jobs } from "../jobs/jobs";
-import { canEditAs } from "@conotes/core";
+import { canEditAs, wikiTarget } from "@conotes/core";
 import type { Session } from "@conotes/protocol";
 import type { HomeOpen } from "../home/Home";
 import type { SocketClient } from "../connection/socketClient";
@@ -27,6 +27,7 @@ import { openEntry, renamePage } from "./actions";
 import { entryById, folderOf } from "./pageTree";
 import { emptyWorkspace, roleOn } from "./workspaceState";
 import type { WorkspaceState } from "./workspaceState";
+import { openWikiLink, wikiEntry } from "./wikiLinks";
 import { initialUi } from "./workspaceUi";
 import type { WorkspaceUi } from "./workspaceUi";
 
@@ -117,6 +118,13 @@ export function createWorkspace(
     });
   };
   const linkedUrl = (pageId: string, href: string): string => {
+    const target = wikiTarget(href);
+    if (target !== null) {
+      const entry = wikiEntry(workspace, entryOf(pageId)?.path ?? "", target);
+      return entry
+        ? workspaceFileUrl(where.place.filesRoot, entry.path, entry.version)
+        : "";
+    }
     const path = linkedPath(folderOfPage(pageId), href);
     if (path === null) return href;
     const version = state.get().entries.get(path)?.version;
@@ -143,14 +151,32 @@ export function createWorkspace(
           const entry = entryOf(pageId);
           if (entry !== undefined) renamePage(workspace, entry, title);
         },
-        watchFileUrl: (pageId, href, show) =>
-          watchLinked(() => linkedUrl(pageId, href), show),
+        watchFileUrl: (pageId, href, show) => {
+          const read = () => linkedUrl(pageId, href);
+          const stop = watchLinked(read, show);
+          if (wikiTarget(href) === null) return stop;
+          let active = workspace.tabs.get().active;
+          const unsubscribe = workspace.tabs.subscribe(() => {
+            const previous = active;
+            active = workspace.tabs.get().active;
+            if (previous !== active && active === pageId) {
+              const url = read();
+              if (/\.md(?:\?|$)/i.test(url)) show(url);
+            }
+          });
+          return () => {
+            stop();
+            unsubscribe();
+          };
+        },
         remoteImages: remoteImagesFor(id),
         readOnly: (pageId) => !canEditAs(roleOn(state.get(), pageId)),
         watchPageIcon: (pageId, href, show) =>
           watchLinked(() => linkedEntry(pageId, href)?.icon ?? null, show),
         openLink: (pageId, href) => {
           if (href.startsWith("mention:")) return;
+          if (openWikiLink(workspace, entryOf(pageId)?.path ?? "", href))
+            return;
           const entry = linkedEntry(pageId, href);
           if (entry !== undefined) openEntry(workspace, entry);
           else window.open(href, "_blank", "noopener,noreferrer");

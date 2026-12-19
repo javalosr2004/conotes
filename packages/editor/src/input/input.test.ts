@@ -254,3 +254,14 @@ test("Home and End move to the line's edges on every platform", () => {
     "extend backward lineboundary",
   ]);
 });
+
+test("typing wiki syntax makes inline links and embeds without linking the next word", () => {
+  const view = typed("See [[Garden|plan]] or ![[beds.svg]] today");
+  const line = view.state.doc.firstChild;
+  assert.ok(line);
+  assert.equal(line.child(1).marks[0]?.attrs.href, "wikilink:Garden");
+  assert.equal(line.child(1).text, "plan");
+  assert.equal(line.child(2).marks.length, 0);
+  assert.equal(line.child(3).attrs.src, "wikilink:beds.svg");
+  assert.equal(line.lastChild?.text, " today");
+});

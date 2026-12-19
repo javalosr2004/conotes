@@ -34,7 +34,8 @@ function triggerAt(
   if (head <= from || head > $from.end() || from < $from.start()) return null;
   const text = doc.textBetween(from, head, "\n", "\n");
   if (!text.startsWith(char) || text.includes("\n")) return null;
-  const query = text.slice(1);
+  const query = text.slice(char.length);
+  if (char.endsWith("[[") && /[[\]|#]/.test(query)) return null;
   if (query.startsWith(" ") || query.length > 40) return null;
   return { from, to: head, query };
 }
@@ -56,9 +57,23 @@ function textTrigger(char: string, name: string) {
     },
     props: {
       handleTextInput(view, from, to, text) {
-        if (text !== char || !opensAt(view.state, from)) return false;
+        if (text !== char.at(-1)) return false;
+        const start = from - char.length + 1;
+        if (char.endsWith("[[")) {
+          const pos = view.state.doc.resolve(from);
+          if (
+            !pos.parent.isTextblock ||
+            pos.parent.type.spec.code === true ||
+            start < pos.start() ||
+            view.state.doc.textBetween(start, from) !== char.slice(0, -1) ||
+            view.state.doc.resolve(start).nodeBefore?.text?.endsWith("\\") ===
+              true ||
+            pos.marks().some((mark) => mark.type.name === "code")
+          )
+            return false;
+        } else if (!opensAt(view.state, from)) return false;
         view.dispatch(
-          view.state.tr.insertText(text, from, to).setMeta(key, from),
+          view.state.tr.insertText(text, from, to).setMeta(key, start),
         );
         return true;
       },
@@ -77,6 +92,14 @@ function textTrigger(char: string, name: string) {
     close: (tr: Transaction): Transaction => tr.setMeta(key, "close"),
   };
 }
+
+const embed = textTrigger("![[", "wikiEmbed");
+const wiki = textTrigger("[[", "wikiLink");
+export const wikiPlugins = [embed.plugin, wiki.plugin];
+export const wikiTrigger = (state: EditorState): TextTrigger | null =>
+  embed.trigger(state) ?? wiki.trigger(state);
+export const closeWiki = (tr: Transaction): Transaction =>
+  wiki.close(embed.close(tr));
 
 const slash = textTrigger("/", "slash");
 const mention = textTrigger("@", "mention");

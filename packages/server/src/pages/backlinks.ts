@@ -2,13 +2,15 @@ import {
   isMarkdownName,
   readPage,
   withoutMarkdownExtension,
+  wikiTarget,
 } from "@conotes/core";
 import type { Node } from "prosemirror-model";
 import type { WorkspaceAccess } from "../access/workspaceAccess";
 import { pageFilePath } from "../workspace/scanTree";
 import type { Tree } from "../workspace/scanTree";
 import type { Listener, Tabs } from "../workspace/tabs";
-import { pageLinkSpots } from "./links";
+import { pageLinkReferences, resolveLinkSpots, linkPaths } from "./links";
+import type { LinkSpot } from "./links";
 import type { OperationsContext } from "./pageOperations";
 
 interface Link {
@@ -20,6 +22,9 @@ interface Link {
 interface Source {
   read: Node | string;
   links: Link[];
+  references: LinkSpot[];
+  file: string;
+  tree: Tree;
 }
 
 export interface LinkedPage {
@@ -44,7 +49,6 @@ export class Backlinks {
   private readonly sources = new Map<string, Source>();
   private readonly targets = new Map<string, Set<string>>();
   private resume: NodeJS.Timeout | null = null;
-  private resolvedIn: Tree | null = null;
 
   constructor(
     private readonly workspace: Pages,
@@ -76,15 +80,22 @@ export class Backlinks {
       const read =
         this.workspace.pages.liveDoc(id) ??
         this.workspace.cache.get(path)?.text;
-      if (read === undefined || this.sources.get(id)?.read === read) continue;
-      if (typeof read === "string" && performance.now() > until) {
+      const source = this.sources.get(id);
+      if (
+        read === undefined ||
+        (source?.read === read && source.tree === tree && source.file === path)
+      )
+        continue;
+      if (
+        source?.read !== read &&
+        typeof read === "string" &&
+        performance.now() > until
+      ) {
         unread = true;
         continue;
       }
       this.read(id, read, path, changed);
     }
-    if (this.resolvedIn !== tree) this.resolveStale(tree, changed);
-    this.resolvedIn = tree;
     this.announce(changed);
     if (unread) {
       this.resume ??= setTimeout(() => {
@@ -151,43 +162,43 @@ export class Backlinks {
     }
   }
 
-  private resolveStale(tree: Tree, changed: Set<string>): void {
-    const stale = (link: Link): boolean =>
-      link.targetId === null || !tree.byId.has(link.targetId);
-    for (const [sourceId, source] of [...this.sources]) {
-      if (!source.links.some(stale)) continue;
-      const links = source.links.map((link) => {
-        const targetId = stale(link) ? pageIdAt(tree, link.target) : null;
-        return targetId === null ? link : { ...link, targetId };
-      });
-      if (links.some((link, at) => link !== source.links[at])) {
-        this.replace(sourceId, { read: source.read, links }, changed);
-      }
-    }
-  }
-
   private read(
     sourceId: string,
     read: Node | string,
     file: string,
     changed: Set<string>,
   ): void {
-    if (this.sources.get(sourceId)?.read === read) return;
     const tree = this.workspace.tree();
-    const doc =
-      typeof read !== "string"
-        ? read
-        : /\.md/i.test(read)
-          ? readPage(read).markdown.doc
-          : null;
-    const links = (doc === null ? [] : pageLinkSpots(doc, file)).map(
-      ({ target, snippet }) => ({
-        target,
-        targetId: pageIdAt(tree, target),
-        snippet,
-      }),
-    );
-    this.replace(sourceId, { read, links }, changed);
+    const previous = this.sources.get(sourceId);
+    if (
+      previous?.read === read &&
+      previous.tree === tree &&
+      previous.file === file
+    )
+      return;
+    let references: LinkSpot[];
+    if (previous?.read === read) {
+      references = previous.references;
+    } else {
+      const doc =
+        typeof read !== "string"
+          ? read
+          : /\.md|\[\[/i.test(read)
+            ? readPage(read).markdown.doc
+            : null;
+      references = doc === null ? [] : pageLinkReferences(doc);
+    }
+    const wiki = references.some(({ target }) => wikiTarget(target) !== null);
+    const resolved =
+      previous?.read === read && previous.file === file && !wiki
+        ? previous.links
+        : resolveLinkSpots(references, file, wiki ? linkPaths(tree) : []);
+    const links = resolved.map(({ target, snippet }) => ({
+      target,
+      targetId: pageIdAt(tree, target),
+      snippet,
+    }));
+    this.replace(sourceId, { read, links, references, file, tree }, changed);
   }
 
   private replace(

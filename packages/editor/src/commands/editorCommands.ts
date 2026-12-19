@@ -3,7 +3,11 @@ import { TextSelection } from "prosemirror-state";
 import type { Command, EditorState } from "prosemirror-state";
 import { CellSelection } from "prosemirror-tables";
 import { blockIds } from "../plugins/blockIds";
-import { mentionTrigger, slashTrigger } from "../plugins/textTriggers";
+import {
+  mentionTrigger,
+  slashTrigger,
+  wikiTrigger,
+} from "../plugins/textTriggers";
 import { numberAttr } from "../schema/attrs";
 import { blockCommands, currentBlock } from "./blocks";
 import type { BlockKind } from "./blocks";
@@ -43,6 +47,7 @@ export interface EditorSnapshot {
   marks: MarkKind[];
   link: string | null;
   slash: { query: string } | null;
+  wiki: { query: string } | null;
   mention: { query: string } | null;
   canUndo: boolean;
   canRedo: boolean;
@@ -82,6 +87,7 @@ export function snapshotOf(
     marks: activeMarks(state),
     link: currentLink(state),
     slash: slash === null ? null : { query: slash.query },
+    wiki: wikiTrigger(state),
     mention: mention === null ? null : { query: mention.query },
     canUndo: undoDepth(state) > 0,
     canRedo: redoDepth(state) > 0,

@@ -1,3 +1,5 @@
+import { wikiTarget } from "@conotes/core";
+import { openWikiLink, wikiEntry } from "../workspace/wikiLinks";
 import { createMarkdownView } from "@conotes/editor";
 import type { MarkdownView } from "@conotes/editor";
 import { useLayoutEffect, useRef } from "react";
@@ -22,10 +24,15 @@ export function Reply({
     const created = createMarkdownView(host.current.ownerDocument, {
       className: "reply",
       openLink: (href) => {
-        openWorkspacePath(workspace, href);
+        if (!openWikiLink(workspace, "", href))
+          openWorkspacePath(workspace, href);
       },
       workspaceFileUrl: (href) => {
-        const path = linkedPath("", href);
+        const target = wikiTarget(href);
+        const path =
+          target === null
+            ? linkedPath("", href)
+            : (wikiEntry(workspace, "", target)?.path ?? null);
         return path === null
           ? null
           : workspaceFileUrl(workspace.place.filesRoot, path);

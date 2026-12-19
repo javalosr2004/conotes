@@ -1,3 +1,5 @@
+import { wikiTarget } from "@conotes/core";
+import { noteEmbed, noteTarget } from "./noteEmbed";
 import type { Node } from "prosemirror-model";
 import type { EditorView, NodeView } from "prosemirror-view";
 import { stringAttr } from "../../schema/attrs";
@@ -14,6 +16,26 @@ export function imageNodeView(
   frame.className = "image";
   const src = stringAttr(node.attrs, "src");
   const alt = stringAttr(node.attrs, "alt");
+  const target = noteTarget(src);
+  if (target !== null) {
+    const embed = noteEmbed(doc, src, target, alt);
+    const stop = links.watchFileUrl(src, embed.show);
+    embed.element.addEventListener("click", (event) => {
+      if (!(event.target instanceof Element) || !event.target.closest("a"))
+        return;
+      event.preventDefault();
+      links.openLink(src);
+    });
+    return {
+      dom: embed.element,
+      stopEvent: () => true,
+      ignoreMutation: () => true,
+      destroy: () => {
+        stop();
+        embed.destroy();
+      },
+    };
+  }
   const host = remoteHost(src);
   if (host !== null) {
     const destroy = remoteImageView(frame, src, host, alt, links, view.dom);
@@ -29,6 +51,13 @@ export function imageNodeView(
   frame.dataset.state = "loading";
   const image = doc.createElement("img");
   image.alt = alt;
+  const wiki = wikiTarget(src);
+  if (wiki !== null && /^\d+(x\d+)?$/.test(alt)) {
+    const [width, height] = alt.split("x");
+    image.alt = wiki;
+    image.width = Number(width);
+    if (height) image.height = Number(height);
+  }
   const title = stringAttr(node.attrs, "title");
   if (title !== "") image.title = title;
   const fitColumn = (): void => {
@@ -48,6 +77,11 @@ export function imageNodeView(
     frame.dataset.state = "failed";
   });
   const stopWatching = links.watchFileUrl(src, (url) => {
+    if (url === "") {
+      image.removeAttribute("src");
+      frame.dataset.state = "failed";
+      return;
+    }
     image.src = url;
   });
   frame.append(image);

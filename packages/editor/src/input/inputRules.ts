@@ -11,6 +11,8 @@ import type { EditorState, Plugin, Transaction } from "prosemirror-state";
 import { canJoin, findWrapping } from "prosemirror-transform";
 import { numberAttr } from "../schema/attrs";
 
+import { wikiRule } from "./wikiInput";
+
 const nodes = schema.nodes;
 const marks = schema.marks;
 
@@ -172,6 +174,7 @@ export function markdownInputRules(): Plugin {
         }),
       ),
       dividerRule,
+      wikiRule,
       markRule(
         /(?:^|[^*\w])\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/,
         marks.strong,
