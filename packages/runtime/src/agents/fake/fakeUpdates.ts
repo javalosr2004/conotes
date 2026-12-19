@@ -100,3 +100,11 @@ export function inThreadOf(prompt: string, step: ScenarioStep): ScenarioStep {
   );
   return { ...step, input: Object.fromEntries(input) };
 }
+
+export function directoriesOf(directories: string[] | null | undefined): {
+  additionalDirectories?: string[];
+} {
+  return directories == null || directories.length === 0
+    ? {}
+    : { additionalDirectories: directories };
+}

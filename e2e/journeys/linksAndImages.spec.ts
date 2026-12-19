@@ -256,12 +256,10 @@ test("a plugin takes files and links before CoNotes does", async ({
     });
     return true;
   });
-  app.ui.notice({ title: "Takes is ready" });
 };
 `,
   );
   await installFolder(page, folder);
-  await page.getByText("Takes is ready").waitFor();
   await editor(page).getByRole("link", { name: "home" }).click();
   await expect(page.getByText("Took Garden.md")).toBeVisible();
   await caretAtEnd(page);

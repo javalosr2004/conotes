@@ -19,7 +19,14 @@ export async function installFolder(page: Page, folder: string): Promise<void> {
   await dialog
     .getByText(/can read and change everything you can in CoNotes/)
     .waitFor();
+  const loaded = page.waitForResponse((response) =>
+    /\/api\/plugins\/[^/]+\/[^/]+\/.+\.js$/.test(response.url()),
+  );
   await dialog.getByRole("button", { name: /^(Install|Update)$/ }).click();
+  await loaded;
+  await page.waitForFunction(
+    () => sessionStorage.getItem("conotes.plugins.starting") === null,
+  );
   await dialog.getByRole("button", { name: "Done" }).click();
   await dialog.waitFor({ state: "hidden" });
 }

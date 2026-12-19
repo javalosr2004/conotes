@@ -7,6 +7,7 @@ import {
   methods,
   type RequestPermissionResponse,
 } from "@agentclientprotocol/sdk";
+import { releaseHold } from "./fakeWaits";
 import type { Scenario } from "./scenario";
 import { fakeScenarios } from "./scenarios";
 import {
@@ -355,4 +356,43 @@ test("runs a scenario the caller defines", async () => {
     updates(result.sessionId, [text("One"), text("Two")]),
   );
   assert.equal(await readFile(join(cwd, "Plan.md"), "utf8"), "Plan\n");
+});
+
+test("a hold lasts until it is released, or the turn is cancelled", async () => {
+  const { cwd } = await workspace();
+  const stateDir = join(cwd, "state");
+  const scenario: Scenario = {
+    steps: [
+      { type: "text", text: "One" },
+      { type: "hold", name: "half" },
+      { type: "text", text: "Two" },
+    ],
+  };
+  await withAgent(scenario, { stateDir }, async (agent, messages) => {
+    const { sessionId } = await agent.request(methods.agent.session.new, {
+      cwd,
+      mcpServers: [],
+    });
+    const prompt = () =>
+      agent.request(methods.agent.session.prompt, {
+        sessionId,
+        prompt: [{ type: "text", text: "Go" }],
+      });
+    const heard = async (count: number) => {
+      while (messages.length < count) await sleep(5);
+    };
+    const cancelled = prompt();
+    await heard(1);
+    await agent.notify(methods.agent.session.cancel, { sessionId });
+    assert.equal((await cancelled).stopReason, "cancelled");
+    assert.deepEqual(messages, updates(sessionId, [text("One")]));
+    const finished = prompt();
+    await heard(2);
+    await releaseHold(stateDir, "half");
+    assert.equal((await finished).stopReason, "end_turn");
+    assert.deepEqual(
+      messages,
+      updates(sessionId, [text("One"), text("One"), text("Two")]),
+    );
+  });
 });

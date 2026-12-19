@@ -87,6 +87,10 @@ const actionStepSchema = z.discriminatedUnion("type", [
     ms: z.number().int().min(0).max(60_000),
   }),
   z.strictObject({
+    type: z.literal("hold"),
+    name: z.string().regex(/^[\w-]+$/),
+  }),
+  z.strictObject({
     type: z.literal("callTool"),
     toolCallId: toolCallIdSchema,
     server: z.string().min(1),
