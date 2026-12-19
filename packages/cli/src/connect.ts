@@ -1,7 +1,7 @@
 import type { Plugins } from "@conotes/server";
 import { TeamEdits } from "@conotes/server";
-import { mirrorReport, mirrorUpdate } from "@conotes/core";
-import { readdir } from "node:fs/promises";
+import { mirrorReport, mirrorUpdate, stateFolderName } from "@conotes/core";
+import { mkdir, readdir } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { Connection, RuntimeToServerMessage } from "@conotes/protocol";
 import {
@@ -220,6 +220,13 @@ export async function connect(
       Mirror.open({ folder, stateFolder, ...mirrorOptions(person) }),
   });
   const lifetime = new AbortController();
+  const stateHome = join(
+    conotesHome(options.home),
+    "local",
+    connection.runtimeId,
+  );
+  if (localMode)
+    await mkdir(join(stateHome, stateFolderName), { recursive: true });
   let online = false;
   const teamEdits = new TeamEdits(send, () => online);
   const local = localMode
@@ -236,6 +243,7 @@ export async function connect(
             name: connection.workspaceName,
           },
           teamEdits,
+          stateHome,
           ...(options.plugins ? { plugins: options.plugins } : {}),
           saveDelayMs: 40,
           saveMaxWaitMs: 200,

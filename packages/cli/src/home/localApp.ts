@@ -262,6 +262,7 @@ export async function startLocalApp(
     joinServer: (server) => servers.join(server),
     leaveServer: (server) => servers.leave(server),
     configureServer: (request) => servers.configure(request),
+    setServerMode: (request) => servers.setMode(request),
     moveWorkspace: async (request) => {
       const workspace = await openListed(request.workspaceId);
       if (workspace === null) {

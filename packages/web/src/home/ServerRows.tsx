@@ -38,7 +38,9 @@ export function ServerRow({
   settingsFirst: boolean;
   onChanged: () => Promise<void>;
 }): ReactElement {
-  const [settingsOpen, setSettingsOpen] = useState(settingsFirst);
+  const [settingsOpen, setSettingsOpen] = useState(
+    settingsFirst && server.state === "joined" && !server.local,
+  );
   const host = hostOf(server.server);
   const leave = (): void => {
     void askHome("/api/home/servers/leave", { server: server.address }).then(
@@ -108,6 +110,7 @@ export function ServerRow({
             aria-hidden="true"
           />
           {server.online ? "Connected" : "Not reachable"} · {host}
+          {server.local && " · Agents stay here"}
         </span>
       </a>
       <MenuButton

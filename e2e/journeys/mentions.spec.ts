@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { editor, openApp, selectText } from "../support/app";
+import { commentMentioning, thread } from "../support/commentSteps";
 import { passAlong, threadReply } from "../support/fakeAgent";
 import { expect, expectAccessible, test } from "../support/test";
 
@@ -11,27 +12,6 @@ function chatPanel(page: Page): Locator {
 
 function composer(page: Page): Locator {
   return chatPanel(page).getByRole("textbox", { name: /^Message/ });
-}
-
-function thread(page: Page): Locator {
-  return page.locator(".comment-card");
-}
-
-async function commentMentioning(
-  page: Page,
-  agent: string,
-  text: string,
-): Promise<void> {
-  await selectText(page, "Ship the editor.");
-  await page.getByRole("button", { name: "Comment", exact: true }).click();
-  const field = page.getByRole("textbox", { name: "Comment" });
-  await field.pressSequentially(`@${agent.slice(0, 4)}`);
-  const picker = page.getByRole("listbox", { name: "Mention" });
-  await expect(picker.getByRole("option").first()).toContainText(agent);
-  await field.press("Enter");
-  await expect(field).toHaveValue(`@${agent} `);
-  await field.pressSequentially(text);
-  await field.press("ControlOrMeta+Enter");
 }
 
 test("an agent mentioned in a comment answers in the thread", async ({

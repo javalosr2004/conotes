@@ -57,6 +57,7 @@ export function askHome(
     | "/api/home/moves/clear"
     | "/api/home/servers"
     | "/api/home/servers/leave"
+    | "/api/home/servers/mode"
     | "/api/home/servers/settings",
   body: unknown,
 ): Promise<Answer<object>> {

@@ -2,8 +2,10 @@ import type { Plugins } from "@conotes/server";
 import type {
   Connection,
   JoinedServer,
+  ServerModeRequest,
   ServerSettingsRequest,
 } from "@conotes/protocol";
+import { serverOriginOf } from "@conotes/protocol";
 import { loadConnections, pairSeveral, serverOrigin } from "@conotes/runtime";
 import type {
   CatalogAgent,
@@ -38,6 +40,11 @@ type Joining =
     }
   | { state: "joined"; computer: ConnectedRuntime }
   | { state: "failed"; message: string };
+
+function hostTyped(typed: string): string | null {
+  const origin = serverOriginOf(typed);
+  return origin === null ? null : new URL(origin).host;
+}
 
 function messageOf(error: unknown): string {
   return error instanceof Error && error.message !== ""
@@ -207,6 +214,31 @@ export class JoinedServers {
       );
     }
     await this.options.computer.changeServer(request.server, request.settings);
+  }
+
+  async setMode(request: ServerModeRequest): Promise<void> {
+    const { server: address, mode } = request;
+    const joined = this.servers.get(address);
+    if (joined?.state !== "joined") {
+      throw new ApiRefusal(
+        "not-found",
+        "This computer has not joined that server",
+      );
+    }
+    const { host } = new URL(address);
+    if (request.mode === "remote" && hostTyped(request.typed) !== host) {
+      throw new ApiRefusal("bad-request", `Type ${host} to allow remote use`);
+    }
+    if (mode === (joined.computer.local ? "local" : "remote")) return;
+    const switching: Joining = {
+      state: "connecting",
+      stop: new AbortController(),
+    };
+    this.servers.set(address, switching);
+    await joined.computer.close();
+    if (this.servers.get(address) !== switching) return;
+    await this.options.computer.setMode(address, mode);
+    await this.connect(address);
   }
 
   async leave(address: string): Promise<void> {

@@ -76,6 +76,7 @@ async function setUp() {
       calls.push(`leave ${server}`);
       return Promise.resolve();
     },
+    setServerMode: () => Promise.resolve(),
     configureServer: (request) => {
       calls.push(`configure ${request.server}`);
       return Promise.resolve();

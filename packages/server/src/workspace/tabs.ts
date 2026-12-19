@@ -33,6 +33,7 @@ export type RuntimeRequest = Extract<ClientMessage, { type: "runtime.forget" }>;
 
 export interface HostOptions {
   teamEdits?: TeamEdits | undefined;
+  stateHome?: string;
   saveDelayMs?: number;
   snapshotDelayMs?: number;
   saveMaxWaitMs?: number;

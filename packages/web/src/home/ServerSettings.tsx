@@ -11,6 +11,7 @@ import {
 } from "../settings/permissionChoices";
 import { Icon } from "../ui/icons";
 import { Modal } from "../ui/Modal";
+import { AgentPlace } from "./AgentPlace";
 import { askHome } from "./homeApi";
 
 type Joined = Extract<JoinedServer, { state: "joined" }>;
@@ -105,46 +106,51 @@ export function ServerSettings({
           You decide here what {server.workspaceName} may do on this computer.
           The server only shows these settings; it cannot change them.
         </p>
-        <label className="runtime-share">
-          <span>
-            <span className="permission-label">
-              Share with {server.workspaceName}
-            </span>
-            <span className="permission-detail">
-              {settings.membersUnlimited ? unlimitedDetail : limitedDetail}
-            </span>
-          </span>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={settings.shared}
-            aria-label={`Share this computer with ${server.workspaceName}`}
-            onChange={(event) => {
-              save({ shared: event.target.checked });
-            }}
-          />
-        </label>
-        <label className="runtime-share runtime-unlimited">
-          <span>
-            <span className="permission-label">
-              Let members&apos; agents run without limits
-            </span>
-            <span className="permission-detail">
-              Their agents use your permission setting and ask the member who
-              started them.
-            </span>
-          </span>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={settings.membersUnlimited}
-            aria-label="Let members' agents run without limits"
-            onChange={(event) => {
-              if (event.target.checked) setAsking(true);
-              else save({ membersUnlimited: false });
-            }}
-          />
-        </label>
+        <AgentPlace server={server} onChanged={onChanged} />
+        {!server.local && (
+          <>
+            <label className="runtime-share">
+              <span>
+                <span className="permission-label">
+                  Share with {server.workspaceName}
+                </span>
+                <span className="permission-detail">
+                  {settings.membersUnlimited ? unlimitedDetail : limitedDetail}
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={settings.shared}
+                aria-label={`Share this computer with ${server.workspaceName}`}
+                onChange={(event) => {
+                  save({ shared: event.target.checked });
+                }}
+              />
+            </label>
+            <label className="runtime-share runtime-unlimited">
+              <span>
+                <span className="permission-label">
+                  Let members&apos; agents run without limits
+                </span>
+                <span className="permission-detail">
+                  Their agents use your permission setting and ask the member
+                  who started them.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={settings.membersUnlimited}
+                aria-label="Let members' agents run without limits"
+                onChange={(event) => {
+                  if (event.target.checked) setAsking(true);
+                  else save({ membersUnlimited: false });
+                }}
+              />
+            </label>
+          </>
+        )}
         <fieldset className="permission-default">
           <legend className="runtime-label">Permissions</legend>
           {permissionChoices.map((choice) => (

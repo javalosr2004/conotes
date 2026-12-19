@@ -15,6 +15,7 @@ import {
 } from "@conotes/protocol";
 import {
   ComputerSettings,
+  conotesHome,
   q2Edit,
   fakeCatalog,
   fakeScenarios,
@@ -305,10 +306,12 @@ test("team steps are live while the chat, agent and approval stay on this comput
     assert.match(text, /and the chat/);
   }
   const log = join(".conotes", "chats", chatId + ".jsonl");
-  assert.match(
-    await readFile(join(paired.folder, log), "utf8"),
-    /private prompt/,
+  const stateHome = join(
+    conotesHome(paired.home),
+    "local",
+    paired.connection.runtimeId,
   );
+  assert.match(await readFile(join(stateHome, log), "utf8"), /private prompt/);
   assert.ok(
     !(await readdir(team.folder, { recursive: true })).some((path) =>
       path.includes(chatId),

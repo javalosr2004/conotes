@@ -196,6 +196,21 @@ export class ComputerSettings {
     });
   }
 
+  setMode(server: string, mode: "local" | "remote"): Promise<void> {
+    return this.change((settings) => ({
+      ...settings,
+      servers: {
+        ...settings.servers,
+        [server]: {
+          ...(settings.servers[server] ?? joinedServerDefaults),
+          shared: false,
+          membersUnlimited: false,
+          mode,
+        },
+      },
+    }));
+  }
+
   onChange(listener: () => void): () => void {
     this.listeners.add(listener);
     if (this.listeners.size === 1) {

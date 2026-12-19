@@ -104,6 +104,23 @@ async function joined(look: Look): Promise<Page> {
   return page;
 }
 
+async function agentPlace(look: Look): Promise<Page> {
+  const page = await joined(look);
+  await page.getByRole("button", { name: "More for Studio" }).click();
+  await page
+    .getByRole("menuitem", { name: "What it may do on this computer" })
+    .click();
+  await page.getByText("Your agents also work from").waitFor();
+  return page;
+}
+
+async function agentsHere(look: Look): Promise<Page> {
+  const page = await agentPlace(look);
+  await page.getByRole("button", { name: "Keep them here" }).click();
+  await page.getByText("Agents stay here").waitFor();
+  return page;
+}
+
 async function moving(look: Look): Promise<{ page: Page; owner: Page }> {
   const team = await look.team();
   const owner = await openContextPage(look.browser, wide);
@@ -203,6 +220,14 @@ export const homeLooks: Record<string, HomeLook> = {
   },
   "home-approving": async (look) => (await joining(look)).page,
   "home-joined": joined,
+  "home-agents-remote": agentPlace,
+  "home-agents-here": agentsHere,
+  "home-agents-allow": async (look) => {
+    const page = await agentsHere(look);
+    await page.getByRole("button", { name: "Allow remote use" }).click();
+    await page.getByRole("dialog", { name: /^Use your agents/ }).waitFor();
+    return page;
+  },
   ...placesLooks,
   "home-switcher": async (look) => {
     const page = await withWorkspaces(look);

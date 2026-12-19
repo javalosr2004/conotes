@@ -6,6 +6,7 @@ import {
   openFolderRequestSchema,
   placesRequestSchema,
   serverRequestSchema,
+  serverModeRequestSchema,
   serverSettingsRequestSchema,
   workspaceRefSchema,
 } from "@conotes/protocol";
@@ -18,6 +19,7 @@ import type {
   OpenFolderRequest,
   PlacesAnswer,
   PlacesRequest,
+  ServerModeRequest,
   ServerSettingsRequest,
   WorkspaceRef,
 } from "@conotes/protocol";
@@ -38,6 +40,7 @@ export interface LocalHome {
   joinServer: (server: string) => Promise<void>;
   leaveServer: (server: string) => Promise<void>;
   configureServer: (request: ServerSettingsRequest) => Promise<void>;
+  setServerMode: (request: ServerModeRequest) => Promise<void>;
   moveWorkspace: (request: MoveRequest) => Promise<void>;
   clearMove: (workspaceId: string) => void;
   places: (request: PlacesRequest) => Promise<PlacesAnswer>;
@@ -116,6 +119,13 @@ export async function answerHomeRequest(
     case "/api/home/servers/settings": {
       const body = await readJson(request, serverSettingsRequestSchema);
       await home.configureServer(body);
+      sendJson(response, {});
+      return;
+    }
+    case "/api/home/servers/mode": {
+      const body = await readJson(request, serverModeRequestSchema);
+      await home.setServerMode(body);
+      relist();
       sendJson(response, {});
       return;
     }

@@ -132,6 +132,15 @@ export const serverSettingsRequestSchema = z.strictObject({
     ),
 });
 
+export const serverModeRequestSchema = z.discriminatedUnion("mode", [
+  z.strictObject({ server: joinedAddressSchema, mode: z.literal("local") }),
+  z.strictObject({
+    server: joinedAddressSchema,
+    mode: z.literal("remote"),
+    typed: z.string().max(2000),
+  }),
+]);
+
 const localKeySchema = z.string().regex(/^[\w-]{16,100}$/);
 
 export const localKeyAnswerSchema = z.strictObject({ key: localKeySchema });
@@ -151,4 +160,5 @@ export type NewWorkspaceRequest = z.infer<typeof newWorkspaceRequestSchema>;
 export type OpenFolderRequest = z.infer<typeof openFolderRequestSchema>;
 export type ServerRequest = z.infer<typeof serverRequestSchema>;
 export type ServerSettingsRequest = z.infer<typeof serverSettingsRequestSchema>;
+export type ServerModeRequest = z.infer<typeof serverModeRequestSchema>;
 export type JoinedServerSettingsChange = ServerSettingsRequest["settings"];

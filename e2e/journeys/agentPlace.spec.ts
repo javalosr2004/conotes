@@ -1,0 +1,101 @@
+import type { Page } from "@playwright/test";
+import { commentMentioning, thread } from "../support/commentSteps";
+import { threadReply } from "../support/fakeAgent";
+import { approveFromHome } from "../support/homeSteps";
+import { startHome } from "../support/startHome";
+import {
+  newPage,
+  newTeamspace,
+  setUpOwner,
+  showSidebar,
+} from "../support/teamSteps";
+import { expect, teamTest } from "../support/teamTest";
+import { expectAccessible } from "../support/test";
+
+async function openSettings(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "More for Studio" }).click();
+  await page
+    .getByRole("menuitem", { name: "What it may do on this computer" })
+    .click();
+}
+
+teamTest(
+  "@team a person keeps their agents on this computer and can allow remote use again",
+  async ({ team, people }) => {
+    const ana = await people.open(1440, 900);
+    const home = await startHome();
+    try {
+      const local = await people.open(1440, 900);
+      await teamTest.step("a computer joins the team server", async () => {
+        await setUpOwner(ana, team.setupLink);
+        await newTeamspace(ana, "Studio");
+        await newPage(ana, "Roadmap", "Ship the editor.");
+        await local.goto(home.link);
+        await local.getByRole("button", { name: "Join a team server" }).click();
+        await local.getByLabel("Team server link").fill(team.url);
+        await local.getByRole("button", { name: "Join", exact: true }).click();
+        await expect.poll(() => home.opened.length).toBe(1);
+        await approveFromHome(ana, home.opened[0] ?? "", "Studio");
+        await expect(local.getByText("Connected")).toBeVisible();
+      });
+
+      await teamTest.step("one click keeps the agents here", async () => {
+        await openSettings(local);
+        await expectAccessible(local);
+        await local.getByRole("button", { name: "Keep them here" }).click();
+        await expect(
+          local.getByText("Your agents stay on this computer"),
+        ).toBeVisible();
+        await expect(local.getByRole("switch")).toHaveCount(0);
+        await expectAccessible(local);
+        await local.getByRole("button", { name: "Close" }).click();
+        await expect(local.getByText("Agents stay here")).toBeVisible();
+      });
+
+      await teamTest.step(
+        "an agent mentioned here answers in the team's thread",
+        async () => {
+          await ana.getByRole("button", { name: "Open Studio" }).click();
+          await showSidebar(ana);
+          await ana.getByRole("treeitem", { name: "Roadmap" }).click();
+          const opened = local.waitForEvent("popup");
+          await local.getByRole("link", { name: /Studio/ }).click();
+          const inside = await opened;
+          expect(inside.url().startsWith(home.url)).toBe(true);
+          await showSidebar(inside);
+          await inside.getByRole("treeitem", { name: "Roadmap" }).click();
+          await commentMentioning(inside, "Fake agent", "answer in the thread");
+          await expect(thread(inside).getByText(threadReply)).toBeVisible();
+          await ana
+            .locator(".comment-mark, .comment-highlight")
+            .first()
+            .click();
+          await expect(thread(ana).getByText(threadReply)).toBeVisible();
+          await inside.close();
+        },
+      );
+
+      await teamTest.step(
+        "remote use needs the server's address typed",
+        async () => {
+          await openSettings(local);
+          await local.getByRole("button", { name: "Allow remote use" }).click();
+          const ask = local.getByRole("dialog", {
+            name: /^Use your agents from/,
+          });
+          const typed = ask.getByRole("textbox");
+          const allow = ask.getByRole("button", { name: "Allow remote use" });
+          await expectAccessible(local);
+          const { host } = new URL(team.url);
+          await typed.fill(host);
+          await allow.click();
+          await expect(
+            local.getByText(`Your agents also work from ${host}`),
+          ).toBeVisible();
+        },
+      );
+    } finally {
+      await home.close();
+    }
+  },
+);

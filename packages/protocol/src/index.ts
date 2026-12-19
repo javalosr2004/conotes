@@ -280,6 +280,8 @@ export {
   openFolderRequestSchema,
   serverRequestSchema,
   serverSettingsRequestSchema,
+  serverModeRequestSchema,
+  type ServerModeRequest,
   type HomeView,
   type MoveRequest,
   type WorkspaceMove,

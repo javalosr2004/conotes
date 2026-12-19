@@ -28,8 +28,7 @@ import { loadIgnoreRule } from "./ignoreRules";
 import { takeLock } from "./lockFile";
 import { OpenPages } from "./openPages";
 import { mapSelection, Presence } from "./presence";
-import { Tabs } from "./tabs";
-import type { HostOptions, Listener } from "./tabs";
+import { Tabs, type HostOptions, type Listener } from "./tabs";
 import { RequestError } from "./requestError";
 import { MissingPages } from "./missingPages";
 import { emptyTree, pageAtPath, pageFilePath, scanTree } from "./scanTree";
@@ -207,10 +206,11 @@ export class WorkspaceHost {
     folder: string,
     options: HostOptions = {},
   ): Promise<WorkspaceHost> {
-    const workspace = await prepareWorkspaceFolder(folder, options.identity);
-    const releaseLock = await takeLock(statePath(folder, "lock"));
+    const { stateHome = folder, identity } = options;
+    const workspace = await prepareWorkspaceFolder(folder, identity);
+    const releaseLock = await takeLock(statePath(stateHome, "lock"));
     try {
-      const state = await StateFiles.load(folder);
+      const state = await StateFiles.load(stateHome);
       const host = new WorkspaceHost(
         folder,
         workspace.id,
@@ -221,10 +221,10 @@ export class WorkspaceHost {
         releaseLock,
         options,
       );
-      host.favorites = await readFavorites(folder);
+      host.favorites = await readFavorites(stateHome);
       await host.rescanNow();
       await catchUpOnOpen({
-        folder,
+        folder: stateHome,
         tree: () => host.tree,
         pages: host.pages,
         pause: state.pause,
