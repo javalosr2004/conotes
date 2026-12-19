@@ -32,11 +32,20 @@ test("the current chat is named by its agent and says which chat to go on with",
   assert.equal(plainMentions(sent.body), "@Codex shorten this");
   assert.equal(sent.chatId, "c1");
   assert.equal(withMentions("@Codex shorten this", known).chatId, null);
+  const answering = {
+    label: "Codex",
+    target,
+    chat: { id: "c2", agentName: "Codex" },
+  };
+  const again = withMentions("@Codex go on", [answering, ...known]);
+  assert.equal(again.chatId, "c2");
 });
 
-test("a longer word that starts with a name is not that name", () => {
+test("a name inside a longer word or an address is not a mention", () => {
   const known = [{ label: "Pi", target: { kind: "agent" as const, id: "pi" } }];
-  assert.equal(withMentions("@Pizza", known).body, "@Pizza");
+  for (const text of ["@Pizza", "write to dev@Pi.io"]) {
+    assert.equal(withMentions(text, known).body, text);
+  }
   assert.equal(mentionsInText(withMentions("@Pi.", known).body).length, 1);
 });
 

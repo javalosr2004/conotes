@@ -11,10 +11,14 @@ export function withMentions(
   body: string,
   known: readonly Mentionable[],
 ): { body: string; chatId: string | null } {
-  const byTyped = new Map(known.map((item) => [`@${item.label}`, item]));
+  const byTyped = new Map<string, Mentionable>();
+  for (const item of known) {
+    const typed = `@${item.label}`;
+    if (byTyped.get(typed)?.chat === undefined) byTyped.set(typed, item);
+  }
   if (byTyped.size === 0) return { body, chatId: null };
   const pattern = new RegExp(
-    `(?:${[...byTyped.keys()]
+    `(?<![\\p{L}\\p{N}_])(?:${[...byTyped.keys()]
       .toSorted((a, b) => b.length - a.length)
       .map(literal)
       .join("|")})(?![\\p{L}\\p{N}_])`,
