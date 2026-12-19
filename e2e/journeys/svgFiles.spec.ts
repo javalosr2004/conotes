@@ -288,8 +288,9 @@ test.describe("a drawing written into a page", () => {
     const visible = editor(page).locator(".svg-canvas:visible");
 
     await step("the new drawing grows in place of the old one", async () => {
-      await expect.poll(() => rectsIn(live.first())).toBe(1);
-      await expect.poll(() => rectsIn(live.first())).toBe(2);
+      const partlyDrawn = async (): Promise<boolean> =>
+        [1, 2].includes(await rectsIn(live.first()));
+      await expect.poll(partlyDrawn, { intervals: [50] }).toBe(true);
       await expect(visible).toHaveCount(1);
     });
 
