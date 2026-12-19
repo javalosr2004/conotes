@@ -1,3 +1,4 @@
+import { PageSessions } from "./pageSessions";
 import { isStatePath } from "@conotes/core";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
 import { now } from "../chats/chatBook";
@@ -28,13 +29,16 @@ interface TurnParts {
 }
 
 export class RuntimeInbox {
+  readonly sessions: PageSessions;
   constructor(
     private readonly context: AgentContext,
     private readonly parts: TurnParts,
     private readonly feed: MirrorFeed,
     private readonly people: PersonMirrors,
     private readonly places: PlacesRelay,
-  ) {}
+  ) {
+    this.sessions = new PageSessions(context, parts.writes, parts.longEdits);
+  }
 
   attach(
     owner: Person,
@@ -77,6 +81,7 @@ export class RuntimeInbox {
         }),
       detach: () =>
         inOrder(async () => {
+          await this.sessions.disconnect(link);
           if (record === null) return;
           if (!this.context.runtimes.disconnect(record, link)) return;
           if (mirrored) this.feed.detach(record.id);
@@ -114,6 +119,8 @@ export class RuntimeInbox {
         (turn) => mirror === null || turn.startedBy.userId === mirror.ownerId,
       );
     switch (message.type) {
+      case "pageEdit.send":
+        return this.sessions.receive(record, message);
       case "runtime.hello":
         return;
       case "places.shown":
@@ -136,6 +143,10 @@ export class RuntimeInbox {
         const writer =
           by === undefined ? null : this.parts.turns.of(by.chatId, by.turnId);
         const own = writer !== null && turns.includes(writer) ? writer : null;
+        if (this.context.teamEdits) {
+          await this.context.teamEdits.file(this.context, turns, own, message);
+          return;
+        }
         await this.parts.writes.fileChanged(turns, own, message, mirror);
         if (own !== null && by?.editId != null) {
           this.parts.longEdits.dropDraft(own, by.editId);
@@ -143,6 +154,7 @@ export class RuntimeInbox {
         return;
       }
       case "file.moved":
+        this.context.teamEdits?.send(message);
         if (mirror === null) await this.context.rescan();
         else {
           await this.parts.writes.mirrorMoved(
@@ -154,6 +166,7 @@ export class RuntimeInbox {
         }
         return;
       case "file.removed":
+        this.context.teamEdits?.send(message);
         if (mirror === null) await this.context.rescan();
         else await this.parts.writes.mirrorRemoved(turns, mirror, message.path);
         return;
@@ -185,6 +198,16 @@ export class RuntimeInbox {
     turn: RunningTurn,
     message: TurnMessage,
   ): Promise<void> {
+    if (
+      this.context.teamEdits &&
+      (message.type === "edit.target" ||
+        message.type === "edit.start" ||
+        message.type === "edit.chunk" ||
+        message.type === "edit.end" ||
+        message.type === "edit.draft" ||
+        message.type === "edit.dropped")
+    )
+      return this.context.teamEdits.edit(this.context, turn, message);
     switch (message.type) {
       case "session.ready":
         await this.context.chats.append(turn.chatId, {
@@ -199,7 +222,7 @@ export class RuntimeInbox {
         return;
       case "turn.event":
         for (const path of noteWritingStep(turn, message.event)) {
-          await this.parts.writes.hold(turn, path);
+          if (!this.context.teamEdits) await this.parts.writes.hold(turn, path);
         }
         if (message.event.type === "text.delta") {
           await this.context.chats.live(turn.chatId, {

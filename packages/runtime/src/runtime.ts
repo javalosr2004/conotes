@@ -24,6 +24,7 @@ import type { ToolBridge } from "./tools/toolBridge";
 import { callConotesTool } from "./tools/conotesTools";
 import type { ToolResult } from "./tools/conotesTools";
 import { promptText, systemPrompt, turnNotes } from "./turns/turnPrompt";
+import { watchedFiles } from "./turns/turnFiles";
 import { TurnRun } from "./turns/turnRun";
 import { deliverToTurn } from "./turns/turnMessages";
 import { placesShownFor } from "./places/placesAnswers";
@@ -35,8 +36,7 @@ import {
 } from "./places/turnPlaces";
 import type { RuntimePlaces, SessionWhere } from "./places/turnPlaces";
 import type { Mirror } from "./mirror/mirror";
-import { withMirror } from "./mirror/personMirrors";
-import type { PersonMirrors } from "./mirror/personMirrors";
+import { withMirror, type PersonMirrors } from "./mirror/personMirrors";
 import { holdToAsking, modeChoiceOf } from "./agents/askingMode";
 import type { ModeChoice } from "./agents/askingMode";
 import { configureSession, openSession } from "./turns/openSession";
@@ -189,10 +189,10 @@ export class Runtime {
   }
 
   status(): RuntimeStatus {
-    const { localApp } = this.options;
+    const { localApp, mirror, localTeam } = this.options;
     return {
       name: this.settings.name,
-      local: this.options.mirror === undefined,
+      local: mirror === undefined || localTeam !== undefined,
       folder: homeRelative(this.options.folder, this.options.home),
       ...this.allowed(),
       ...(localApp === undefined ? {} : { localApp }),
@@ -232,9 +232,12 @@ export class Runtime {
       case "runtime.configure":
         void this.configure(message.change);
         return;
+      case "pageEdit.result":
+        return;
       case "file.update":
       case "file.listed":
       case "mirror.caughtUp":
+        if (this.options.localTeam !== undefined) return;
         if (message.mirror === undefined) this.watcher?.serverWrote(message);
         else this.options.people?.serverWrote(message.mirror, message);
         return;
@@ -376,9 +379,7 @@ export class Runtime {
         this.options.send(withMirror(sent, place.mirror));
       },
       permissionDefault: () => this.allowed().permissionDefault,
-      runtimeWrote: (path, content) =>
-        watcher?.runtimeWrote(path, content) ?? { version: null },
-      writing: (write) => (watcher === null ? write() : watcher.writing(write)),
+      ...watchedFiles(watcher, this.options.mirror !== undefined),
       notes: chat.notes,
     });
     this.turns.set(message.turnId, turn);

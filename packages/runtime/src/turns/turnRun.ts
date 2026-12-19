@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { dirname } from "node:path";
+import { writeCheckedFile } from "@conotes/disk";
+import { TurnFiles } from "./turnFiles";
 import {
   RequestError,
   type RequestPermissionRequest,
@@ -14,11 +15,6 @@ import type {
   RuntimeTurnEvent,
   ServerToRuntimeMessage,
 } from "@conotes/protocol";
-import {
-  makeCheckedFolders,
-  readCheckedText,
-  writeCheckedFile,
-} from "@conotes/disk";
 import type { SessionHandler } from "../agents/agentHost";
 import {
   absoluteIn,
@@ -51,6 +47,7 @@ export interface TurnContext {
   conotes: string;
   send: (message: RuntimeToServerMessage) => void;
   permissionDefault: () => PermissionDefault;
+  mirrorHash?: FolderWatcher["knownHash"] | undefined;
   runtimeWrote: FolderWatcher["runtimeWrote"];
   writing: FolderWatcher["writing"];
   notes: string[];
@@ -83,6 +80,7 @@ export class TurnRun {
   >();
   private readonly results = new Map<string, (result: FileResult) => void>();
   private readonly serverTools = new Map<string, ToolReply>();
+  private readonly files = new TurnFiles();
   private latestEdit: string | null = null;
   readonly longEdit = new LongEdit({
     address: () => this.address(),
@@ -121,7 +119,7 @@ export class TurnRun {
       },
       permission: (request) => this.permission(request),
       readFile: async (path) =>
-        readCheckedText((await this.located(path, false)).real),
+        this.files.read(await this.located(path, false), this.context),
       writeFile: (path, content) => this.writeFile(path, content),
       toolInput: (message) => {
         this.drafts.raw(message);
@@ -428,13 +426,12 @@ export class TurnRun {
     if (await writesState(this.context.folder, inside)) {
       throw RequestError.invalidParams({ path: inside }, stateRefusal);
     }
+    const { version, ...before } = await this.files.write(
+      found,
+      content,
+      this.context,
+    );
     const result = this.resultOf(inside, editId);
-    await makeCheckedFolders(found.realRoot, dirname(found.real));
-    const { version, ...before } = await this.context.writing(async () => {
-      const known = this.context.runtimeWrote(inside, content);
-      await writeCheckedFile(found.real, content);
-      return known;
-    });
     this.context.send({
       v: 1,
       type: "file.changed",

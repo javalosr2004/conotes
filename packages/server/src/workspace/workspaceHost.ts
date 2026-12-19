@@ -171,6 +171,7 @@ export class WorkspaceHost {
         },
         wrote: wroteFile,
         rescan: () => this.rescanSoon(),
+        teamEdits: options.teamEdits,
         mirrors: mirrors.writes,
         plugins: options.plugins ?? null,
       },

@@ -238,7 +238,7 @@ export const gate = (toolCallId: string): ScenarioStep => ({
 
 export async function newChat(
   tab: Tab,
-  server: Served,
+  server: Served | { runtime: { id: string } },
   agent: string,
 ): Promise<string> {
   const chatId = randomUUID();

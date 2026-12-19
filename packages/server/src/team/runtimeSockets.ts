@@ -98,6 +98,7 @@ export function runtimeLinks(
       host.computers.attach(
         { userId: paired.ownerId, name: owner?.name ?? "Someone" },
         {
+          mirrorOnly,
           send: (message) => {
             const outgoing = mirrorOnly ? mirrorUpdate(message) : message;
             if (outgoing === null) return;

@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -16,7 +18,7 @@ import {
 } from "@conotes/runtime";
 import type { FakeAgent, PlacesStore } from "@conotes/runtime";
 import type { RunningTeamServer } from "@conotes/server";
-import type { WebSocket } from "ws";
+import { WebSocket, WebSocketServer } from "ws";
 import { connect } from "../connect";
 import type { ConnectedRuntime } from "../connect";
 import { serveTeam } from "../serve";
@@ -263,4 +265,57 @@ export async function allowOnComputer(
       [server]: { ...settings.allowedFor(server), ...allowed },
     },
   }));
+}
+
+interface Recording {
+  frames: { path: string; out: boolean; text: string }[];
+  links: Map<string, WebSocket>;
+  url: string;
+}
+
+export async function recordTeam(team: RemoteTeam): Promise<Recording> {
+  const proxy = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+  const frames: Recording["frames"] = [];
+  const links = new Map<string, WebSocket>();
+  proxy.on("connection", (client, req) => {
+    const path = req.url ?? "";
+    links.set(path, client);
+    const upstream = new WebSocket(team.url + path, {
+      headers: {
+        authorization: req.headers.authorization ?? "",
+        "x-conotes-mirror-only": req.headers["x-conotes-mirror-only"] ?? "",
+      },
+    });
+    team.sockets.add(upstream);
+    const pending: string[] = [];
+    upstream.on("open", () => {
+      for (const text of pending) upstream.send(text);
+    });
+    client.on("message", (data: Buffer) => {
+      const text = data.toString();
+      frames.push({ path, out: true, text });
+      if (upstream.readyState === WebSocket.OPEN) upstream.send(text);
+      else pending.push(text);
+    });
+    upstream.on("message", (data: Buffer) => {
+      const text = data.toString();
+      frames.push({ path, out: false, text });
+      client.send(text);
+    });
+    client.on("close", () => {
+      upstream.close();
+    });
+    upstream.on("close", () => {
+      client.close();
+    });
+  });
+  await once(proxy, "listening");
+  team.cleanups.push(() => {
+    for (const client of proxy.clients) client.terminate();
+    proxy.close();
+    return Promise.resolve();
+  });
+  const address = proxy.address();
+  assert.ok(typeof address === "object" && address);
+  return { frames, links, url: `http://127.0.0.1:${String(address.port)}` };
 }

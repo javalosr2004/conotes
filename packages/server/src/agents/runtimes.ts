@@ -9,6 +9,7 @@ import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
 
 export interface RuntimeLink {
+  mirrorOnly?: boolean;
   send: (message: ServerToRuntimeMessage) => void;
   drained: () => Promise<void>;
 }

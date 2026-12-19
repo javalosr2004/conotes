@@ -1,3 +1,4 @@
+import type { TeamEdits } from "./teamEdits";
 import { canEditAs, isStatePath, lowerRole } from "@conotes/core";
 import { stateRefusal } from "../disk/realTarget";
 import type {
@@ -26,6 +27,7 @@ export interface PageRef {
 }
 
 export interface AgentContext {
+  teamEdits?: TeamEdits | undefined;
   folder: string;
   state: StateFiles;
   chats: ChatBook;
@@ -55,6 +57,7 @@ export interface WritingStep {
 }
 
 export interface RunningTurn {
+  pageEdit?: { outcome: "opened" | "refused" | "applied" | "rejected" };
   chatId: string;
   turnId: string;
   chain: string;

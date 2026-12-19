@@ -88,11 +88,11 @@ test("page requests allow ordinary threads and people, keeping jobs and approval
   }
 });
 
-test("each source has its own reply list and neither can send previews", () => {
+test("each source has its own reply list and only pages can send previews", () => {
   assert.ok(pageReply({ v: 1, type: "favorites.changed", pageIds: [] }));
   assert.ok(!localReplies.has("favorites.changed"));
   assert.ok(
-    !pageReply({
+    pageReply({
       v: 1,
       type: "preview.text",
       pageId: randomUUID(),

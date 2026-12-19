@@ -186,6 +186,7 @@ export class Turns {
       this.settle(turn);
       this.changes.finish(turn.turnId);
       this.longEdits.abortFor(turn);
+      await this.context.teamEdits?.close(this.context, turn);
       this.context.runtimes.send(turn.runtimeId, {
         v: 1,
         type: "turn.cancel",
@@ -209,6 +210,7 @@ export class Turns {
     if (this.running.get(turn.turnId) !== turn) return;
     this.running.delete(turn.turnId);
     this.settle(turn);
+    await this.context.teamEdits?.close(this.context, turn);
     await this.longEdits.closeFor(turn);
     const record = this.changes.finish(turn.turnId);
     if (record !== null) {

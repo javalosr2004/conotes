@@ -245,6 +245,7 @@ export {
   type ThreadView,
 } from "./socket/commentMessages";
 export {
+  pageEditReceiptSchema,
   mirrorFileLimit,
   runtimeToServerMessageSchema,
   serverToRuntimeMessageSchema,

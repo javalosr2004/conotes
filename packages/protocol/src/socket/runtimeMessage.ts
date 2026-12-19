@@ -99,7 +99,54 @@ const editAddress = { ...turnAddress, editId: itemIdSchema };
 const fileBy = { by: writerSchema.optional() };
 const mirrorField = { mirror: userIdSchema.optional() };
 
+export const pageEditReceiptSchema = z.strictObject({
+  label: z.uuid(),
+  parts: z.array(z.tuple([z.string(), z.uuid(), z.string()])),
+});
+const label = { label: z.uuid(), token: z.uuid() };
+const part = { part: z.uuid() };
+const location = {
+  ...part,
+  path: workspacePathSchema,
+  find: findSchema.optional(),
+};
 export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    ...versionField,
+    type: z.literal("pageEdit.send"),
+    ...label,
+    edit: z.discriminatedUnion("kind", [
+      z.strictObject({
+        kind: z.literal("open"),
+        name: z.string().min(1).max(200),
+      }),
+      z.strictObject({ kind: z.literal("target"), ...location }),
+      z.strictObject({ kind: z.literal("draft"), ...location }),
+      z.strictObject({
+        kind: z.literal("start"),
+        ...location,
+        mode: z.enum(["replace", "after"]),
+      }),
+      z.strictObject({
+        kind: z.literal("chunk"),
+        ...part,
+        delta: z.string().min(1),
+      }),
+      z.strictObject({ kind: z.literal("end"), ...part }),
+      z.strictObject({ kind: z.literal("drop"), ...part }),
+      z.strictObject({
+        kind: z.literal("write"),
+        ...part,
+        path: workspacePathSchema,
+        baseVersion: z.int().nonnegative().nullable(),
+        before: z.string().nullable().optional(),
+        baseSha256: sha256Schema.nullable().optional(),
+        content: z.string(),
+      }),
+      z.strictObject({ kind: z.literal("close") }),
+      z.strictObject({ kind: z.literal("undo"), part: z.uuid().nullable() }),
+    ]),
+  }),
   z.strictObject({
     ...versionField,
     type: z.literal("runtime.hello"),
@@ -214,6 +261,12 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
 ]);
 
 export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    ...versionField,
+    type: z.literal("pageEdit.result"),
+    ...label,
+    outcome: z.enum(["opened", "refused", "applied", "rejected"]),
+  }),
   z.strictObject({
     ...turnAddress,
     type: z.literal("turn.plugins"),

@@ -11,11 +11,13 @@ import { test } from "node:test";
 import { whileSwapping } from "@conotes/disk";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
 import { temporaryFolder } from "../testing/runtimeHarness";
+import { hashText } from "../watch/folderState";
 import { TurnRun } from "./turnRun";
 
 const links = { skip: process.platform === "win32" };
 
-async function turnBesideSecrets() {
+async function turnBesideSecrets(mirrored?: string) {
+  const reports: RuntimeToServerMessage[] = [];
   const home = await realpath(await temporaryFolder("conotes-turn-race-"));
   const workspace = join(home, "CoNotes", "Notes");
   const place = join(home, "code", "app");
@@ -33,6 +35,7 @@ async function turnBesideSecrets() {
     conotes: join(home, ".conotes"),
     send: (message: RuntimeToServerMessage) => {
       if (message.type !== "file.changed") return;
+      reports.push(message);
       const { path, by } = message;
       if (by === undefined) return;
       queueMicrotask(() => {
@@ -46,7 +49,11 @@ async function turnBesideSecrets() {
       });
     },
     permissionDefault: () => "allow-workspace-changes",
-    runtimeWrote: () => ({ version: null }),
+    mirrorHash: mirrored === undefined ? undefined : () => hashText(mirrored),
+    runtimeWrote: () => ({
+      version: null,
+      ...(mirrored === undefined ? {} : { before: mirrored }),
+    }),
     writing: (work) => work(),
     notes: [],
   });
@@ -57,7 +64,7 @@ async function turnBesideSecrets() {
       "PRIVATE KEY\n",
     );
   };
-  return { workspace, place, secrets, run, untouched };
+  return { workspace, place, secrets, run, untouched, reports };
 }
 
 test(
@@ -91,3 +98,25 @@ test(
     await untouched();
   },
 );
+
+test("ACP uses what the agent read as the merge base and leaves unreported disk edits alone", async () => {
+  const newer = "Typed by Sam\n\nPlan\n";
+  const { workspace, run, reports } = await turnBesideSecrets(newer);
+  const path = join(workspace, "Plan.md");
+  const agent = run.handler();
+  await writeFile(path, "Plan\n");
+  const read = await agent.readFile(path);
+  await writeFile(path, newer);
+  await agent.writeFile(path, read + "New line\n");
+  const report = reports[0];
+  assert.equal(report?.type, "file.changed");
+  assert.equal(report.before, read);
+  assert.equal(report.baseSha256, hashText(read));
+  await writeFile(path, "An external edit\n");
+  await assert.rejects(
+    agent.writeFile(path, "Replacement\n"),
+    /changed on disk/,
+  );
+  assert.equal(await readFile(path, "utf8"), "An external edit\n");
+  assert.equal(reports.length, 1);
+});

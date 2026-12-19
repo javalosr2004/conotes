@@ -75,6 +75,11 @@ const actionStepSchema = z.discriminatedUnion("type", [
     path: pathSchema,
     content: z.string(),
   }),
+  z.strictObject({
+    type: z.literal("renameFile"),
+    from: pathSchema,
+    to: pathSchema,
+  }),
   z.strictObject({ type: z.literal("readFile"), path: pathSchema }),
   z.strictObject({
     type: z.literal("editFile"),

@@ -99,7 +99,6 @@ export class AgentWork {
   private readonly context: AgentContext;
   private readonly chats: ChatBook;
   private readonly threadChats: ThreadChats;
-
   private readonly feed: MirrorFeed;
   private readonly people: PersonMirrors;
 
@@ -275,7 +274,9 @@ export class AgentWork {
     this.comments.mapThrough(page, steps);
     this.mentions.pageChanged(page, steps, before, author);
     if (author.turnId === undefined) return;
-    const running = this.turns.running.get(author.turnId);
+    const running =
+      this.turns.running.get(author.turnId) ??
+      this.inbox.sessions.active.get(author.turnId);
     if (running !== undefined && !running.touched.has(page.id)) {
       running.touched.add(page.id);
       snapshotBeforeTurn(this.context, running, page, before, steps.length);
@@ -318,9 +319,10 @@ export class AgentWork {
     return mirrorWriteRole(this.context, mirror, running, path);
   }
 
-  accessChanged(userId: string): Promise<void> {
+  async accessChanged(userId: string): Promise<void> {
     this.inboxes.changed(userId);
-    return this.people.accessChanged(userId);
+    await this.inbox.sessions.accessChanged(userId);
+    await this.people.accessChanged(userId);
   }
 
   async forgetRuntime(runtimeId: string): Promise<void> {

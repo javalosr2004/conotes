@@ -1,3 +1,4 @@
+import type { TeamEdits } from "../agents/teamEdits";
 import type { ClientMessage, ServerMessage } from "@conotes/protocol";
 import type { Access } from "@conotes/core";
 import type { WorkspaceAccess } from "../access/workspaceAccess";
@@ -31,6 +32,7 @@ export type AccessRequest = Extract<
 export type RuntimeRequest = Extract<ClientMessage, { type: "runtime.forget" }>;
 
 export interface HostOptions {
+  teamEdits?: TeamEdits | undefined;
   saveDelayMs?: number;
   snapshotDelayMs?: number;
   saveMaxWaitMs?: number;

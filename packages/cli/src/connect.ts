@@ -1,3 +1,4 @@
+import { TeamEdits } from "@conotes/server";
 import { mirrorReport, mirrorUpdate } from "@conotes/core";
 import { readdir } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
@@ -217,8 +218,11 @@ export async function connect(
       Mirror.open({ folder, stateFolder, ...mirrorOptions(person) }),
   });
   const lifetime = new AbortController();
+  let online = false;
+  const teamEdits = new TeamEdits(send, () => online);
   const local = localMode
     ? await openLocalWorkspace(mirror.folder, {
+        mirror,
         localTeam: address,
         home: options.home,
         toolBridge: options.toolBridge,
@@ -229,6 +233,7 @@ export async function connect(
             id: connection.workspaceId,
             name: connection.workspaceName,
           },
+          teamEdits,
           saveDelayMs: 40,
           saveMaxWaitMs: 200,
         },
@@ -277,7 +282,6 @@ export async function connect(
         send({ v: 1, type: "runtime.status", status: status() });
       })
     : undefined;
-  let online = false;
   const ended = new Promise<"revoked" | "closed">((resolve) => {
     link = linkToServer({
       server: connection.server,
@@ -286,6 +290,7 @@ export async function connect(
         ? { ...computerProof, "X-Conotes-Mirror-Only": "1" }
         : computerProof,
       dropped: () => {
+        teamEdits.disconnect();
         online = false;
       },
       opened: () => {
@@ -306,7 +311,8 @@ export async function connect(
         if (!localMode) runtime.receive(message);
         else {
           const update = mirrorUpdate(message);
-          if (update) mirror.serverWrote(update);
+          if (update?.type === "pageEdit.result") teamEdits.receive(update);
+          else if (update) mirror.serverWrote(update);
         }
       },
       ended: resolve,
@@ -325,6 +331,8 @@ export async function connect(
     online: () => online,
     ended,
     close: async () => {
+      online = false;
+      teamEdits.disconnect();
       lifetime.abort();
       link?.close();
       stop?.();

@@ -13,6 +13,7 @@ import {
   readCheckedFile,
   removeCheckedFile,
   replaceCheckedFile,
+  replaceCheckedFileIfUnchanged,
   respellChecked,
 } from "@conotes/disk";
 import { mirrorFileLimit } from "@conotes/protocol";
@@ -279,7 +280,11 @@ export class Mirror implements FolderWatcher {
     const { path, content, version } = message;
     const shared = isStatePath(path);
     if (content !== null) await this.target(path);
-    const ours = !shared && (await this.changedHere(path));
+    const disk = await readForSync(this.options.folder, path);
+    const ours =
+      !shared &&
+      disk !== null &&
+      (disk === "folder" || disk.hash !== this.knownHash(path));
     if (content === null) {
       if (!ours) {
         this.watcher?.serverWrote(message);
@@ -289,7 +294,6 @@ export class Mirror implements FolderWatcher {
       return;
     }
     const hash = hashText(content);
-    const disk = await readForSync(this.options.folder, path);
     const same = disk !== null && disk !== "folder" && disk.hash === hash;
     if (!same && ours) {
       if (!isMarkdownName(path) || this.state.record(path) !== undefined) {
@@ -297,8 +301,21 @@ export class Mirror implements FolderWatcher {
       }
       await this.keepCopy(path);
     }
+    if (!same) {
+      if (disk === "folder") return;
+      const target = await this.target(path);
+      const root = await realpath(this.folder);
+      const replaced = await replaceCheckedFileIfUnchanged(
+        { root, folder: join(root, stateFolderName, "tmp") },
+        target,
+        content,
+        (bytes) =>
+          bytes === null ? disk === null : hashText(bytes) === disk?.hash,
+        () => undefined,
+      );
+      if (!replaced) return;
+    }
     this.watcher?.serverWrote(message);
-    if (!same) await this.write(path, content);
     await this.state.keep(path, { hash, version }, content);
   }
 
@@ -347,6 +364,10 @@ export class Mirror implements FolderWatcher {
       const watcher = await watchFolder(
         this.options.folder,
         (file) => {
+          if (this.options.localState && file.type === "state.changed") {
+            if (this.report !== this.options.send) this.report(file);
+            return;
+          }
           if (this.options.localState && !mirrorReport(file)) return;
           if (file.type === "file.moved" || !canRunCommands(file.path)) {
             this.report(file);

@@ -18,7 +18,7 @@ import { now } from "../chats/chatBook";
 import type { Subscriber } from "../sync/livePages";
 import { turnAuthor, turnRoleAt, writeRefusal } from "./agentContext";
 import type { AgentContext, PageRef, RunningTurn } from "./agentContext";
-import type { AgentWrites } from "./agentWrites";
+import { startEdit, type AgentWrites } from "./agentWrites";
 
 type Of<T extends RuntimeToServerMessage["type"]> = Extract<
   RuntimeToServerMessage,
@@ -121,6 +121,10 @@ export class LongEdits {
 
   async start(turn: RunningTurn, message: Of<"edit.start">): Promise<void> {
     const error = await this.opened(turn, message).catch(errorText);
+    if (turn.pageEdit) {
+      turn.pageEdit.outcome = error === null ? "opened" : "refused";
+      return;
+    }
     const address = {
       v: 1,
       chatId: turn.chatId,
@@ -213,7 +217,8 @@ export class LongEdits {
     const lost = live !== null && message.find !== undefined && found === null;
     if (kind === "draft" && lost) return;
     await this.writes.hold(turn, message.path);
-    await this.writes.startEdit(
+    await startEdit(
+      this.context,
       turn,
       message.editId,
       message.path,
@@ -253,14 +258,15 @@ export class LongEdits {
     const edit = this.open.get(message.editId);
     if (edit?.turn !== turn) return;
     edit.content += message.delta;
-    await this.context.chats.live(turn.chatId, {
-      type: isArtifactPath(edit.path) ? "artifact.writing" : "edit.writing",
-      turnId: turn.turnId,
-      at: now(),
-      editId: edit.editId,
-      path: edit.path,
-      delta: message.delta,
-    });
+    if (!turn.pageEdit)
+      await this.context.chats.live(turn.chatId, {
+        type: isArtifactPath(edit.path) ? "artifact.writing" : "edit.writing",
+        turnId: turn.turnId,
+        at: now(),
+        editId: edit.editId,
+        path: edit.path,
+        delta: message.delta,
+      });
     if (edit.page === null) return;
     for (const tab of this.context.pages.subscribers(edit.page.pageId)) {
       tab.send({
@@ -279,6 +285,10 @@ export class LongEdits {
     this.open.delete(editId);
     if (edit.content.trim() === "") {
       this.previewEnded(edit);
+      if (turn.pageEdit) {
+        turn.pageEdit.outcome = "applied";
+        return;
+      }
       await this.context.chats.append(turn.chatId, {
         type: "edit.empty",
         turnId: turn.turnId,
@@ -294,6 +304,10 @@ export class LongEdits {
       (error: unknown) => ({ error: errorText(error) }),
     );
     this.previewEnded(edit);
+    if (turn.pageEdit) {
+      turn.pageEdit.outcome = "error" in committed ? "rejected" : "applied";
+      return;
+    }
     if ("error" in committed) {
       await this.context.chats.append(turn.chatId, {
         type: "edit.rejected",
@@ -401,6 +415,15 @@ export class LongEdits {
 
   private async commit(edit: OpenEdit): Promise<number | null> {
     const author = turnAuthor(edit.turn, edit.editId);
+    if (edit.turn.pageEdit) {
+      const path =
+        edit.page === null ? edit.path : this.context.pathOf(edit.page.pageId);
+      if (
+        path === null ||
+        writeRefusal(turnRoleAt(this.context, edit.turn, path), path) !== null
+      )
+        throw new Error("Page access changed");
+    }
     if (edit.page !== null) {
       edit.turn.touched.add(edit.page.pageId);
       return this.context.pages.applyAs(edit.page.pageId, author, (page) => {
