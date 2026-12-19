@@ -42,6 +42,7 @@ export const joinedServerSchema = z.discriminatedUnion("state", [
   }),
   z.strictObject({
     state: z.literal("joined"),
+    local: z.literal(true).optional(),
     address: joinedAddressSchema,
     server: serverOriginSchema,
     runtimeId: runtimeIdSchema,

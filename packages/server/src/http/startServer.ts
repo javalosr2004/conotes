@@ -140,6 +140,7 @@ export async function startServer(options: {
       return message.success && door.isKey(message.data.key);
     },
     signedIn: () => true,
+    ...(home.upstream ? { upstream: home.upstream } : {}),
     workspacesOf: workspaces,
     open: (_person, workspaceId) => home.open(workspaceId),
   });

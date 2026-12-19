@@ -26,7 +26,10 @@ const settingsSchema = z.strictObject({
   servers: z
     .record(
       z.string(),
-      joinedServerSettingsSchema.extend({ agentHandoffs: agentHandoffsField }),
+      joinedServerSettingsSchema.extend({
+        mode: z.enum(["local", "remote"]).optional(),
+        agentHandoffs: agentHandoffsField,
+      }),
     )
     .default({}),
   maxTurns: z.int().positive().max(64),

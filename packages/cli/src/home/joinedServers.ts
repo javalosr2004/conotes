@@ -13,6 +13,7 @@ import type {
 import { ApiRefusal } from "@conotes/server";
 import { connect } from "../connect";
 import type { ConnectedRuntime } from "../connect";
+import type { LocalWorkspace } from "./localWorkspace";
 import { leaveServer, saveJoined } from "./leaveAndReturn";
 
 export interface JoinOptions {
@@ -55,8 +56,21 @@ export class JoinedServers {
     for (const server of Object.keys(
       await loadConnections(this.options.home),
     )) {
-      void this.connect(server);
+      if (this.options.computer.current.servers[server]?.mode === "local")
+        await this.connect(server);
+      else void this.connect(server);
     }
+  }
+
+  local(): (LocalWorkspace & {
+    connection: Connection;
+    signal: AbortSignal;
+  })[] {
+    return [...this.servers.values()].flatMap((item) =>
+      item.state === "joined" && item.computer.local
+        ? [{ ...item.computer.local, connection: item.computer.connection }]
+        : [],
+    );
   }
 
   view(): JoinedServer[] {
@@ -83,6 +97,7 @@ export class JoinedServers {
               workspaceName: connection.workspaceName,
               owner: connection.owner,
               online: joining.computer.online(),
+              ...(joining.computer.local ? { local: true as const } : {}),
               settings: this.options.computer.allowedFor(address),
             },
           ];

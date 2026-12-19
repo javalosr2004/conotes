@@ -124,7 +124,9 @@ export class ComputerSettings {
 
   allowedFor(server: string | undefined): JoinedServerSettings {
     if (server !== undefined) {
-      return this.settings.servers[server] ?? joinedServerDefaults;
+      const { permissionDefault, agentHandoffs, membersUnlimited, shared } =
+        this.settings.servers[server] ?? joinedServerDefaults;
+      return { permissionDefault, agentHandoffs, membersUnlimited, shared };
     }
     const { permissionDefault, agentHandoffs } = this.settings;
     return {
@@ -133,6 +135,25 @@ export class ComputerSettings {
       membersUnlimited: false,
       shared: false,
     };
+  }
+
+  allowedHere(team: string): JoinedServerSettings {
+    return { ...this.allowedFor(team), shared: false, membersUnlimited: false };
+  }
+
+  changeHere(
+    team: string | undefined,
+    change: Parameters<typeof changedSettings>[1],
+  ): Promise<void> {
+    if (team !== undefined && change.kind === "permissions") {
+      const { permissionDefault } = change;
+      return this.changeServer(team, { permissionDefault });
+    }
+    if (team !== undefined && change.kind === "handoffs") {
+      const { agentHandoffs } = change;
+      return this.changeServer(team, { agentHandoffs });
+    }
+    return this.change((settings) => changedSettings(settings, change));
   }
 
   change(
@@ -163,6 +184,7 @@ export class ComputerSettings {
         servers: {
           ...settings.servers,
           [server]: {
+            ...known,
             permissionDefault:
               change.permissionDefault ?? known.permissionDefault,
             agentHandoffs: change.agentHandoffs ?? known.agentHandoffs,

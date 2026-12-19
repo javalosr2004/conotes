@@ -185,9 +185,24 @@ export async function startLocalApp(
       ? { workspaceId }
       : { workspaceId, renamedFrom };
   };
+  const localTeams = () =>
+    servers.local().filter(({ host }) => list.byId(host.id) === null);
+  const localTeam = (id: string) =>
+    localTeams().find(({ host }) => host.id === id);
   const home: LocalHome = {
-    workspaces: () =>
-      list
+    upstream: (host) => {
+      const team = localTeams().find((item) => item.host === host);
+      if (!team) return undefined;
+      const { server, token } = team.connection;
+      return { server, token, signal: team.signal };
+    },
+    workspaces: () => [
+      ...localTeams().map(({ host }) => ({
+        id: host.id,
+        name: host.name,
+        private: false,
+      })),
+      ...list
         .all()
         .filter(
           (item) =>
@@ -195,7 +210,11 @@ export async function startLocalApp(
             existsSync(join(item.folder, ".conotes", "workspace.json")),
         )
         .map((item) => ({ id: item.id, name: item.name, private: true })),
-    open: async (workspaceId) => (await openListed(workspaceId))?.host ?? null,
+    ],
+    open: async (workspaceId) =>
+      localTeam(workspaceId)?.host ??
+      (await openListed(workspaceId))?.host ??
+      null,
     view: async (): Promise<HomeView> => ({
       homeFolder: options.home,
       here: options.here,
@@ -303,7 +322,9 @@ export async function startLocalApp(
       ...server,
       link: `${server.url}${start}`,
       runtimeOf: async (workspaceId) =>
-        (await openListed(workspaceId))?.runtime ?? null,
+        localTeam(workspaceId)?.runtime ??
+        (await openListed(workspaceId))?.runtime ??
+        null,
       close: async () => {
         moves.close();
         await address.forget();

@@ -128,11 +128,7 @@ function homeItems(
       icon: "external",
       section: new URL(server.server).host,
       onSelect: () => {
-        window.open(
-          teamLink(server.server, server.workspaceId, server.runtimeId),
-          "_blank",
-          "noreferrer",
-        );
+        window.open(teamLink(server), "_blank", "noreferrer");
       },
     })),
   ];
@@ -146,7 +142,8 @@ function useJoinedServers(local: boolean): readonly Joined[] {
       if (!answer.ok) return;
       setServers(
         answer.value.servers.filter(
-          (server): server is Joined => server.state === "joined",
+          (server): server is Joined =>
+            server.state === "joined" && !server.local,
         ),
       );
     });

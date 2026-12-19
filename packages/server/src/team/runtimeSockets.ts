@@ -1,3 +1,4 @@
+import { mirrorUpdate, mirrorReport } from "@conotes/core";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -73,6 +74,7 @@ export function pairedRuntimeOf(
 export function runtimeLinks(
   store: Store,
   open: (workspaceId: string) => Promise<WorkspaceHost>,
+  dropPages: (id: string) => void,
 ): RuntimeLinks {
   const sockets = new WebSocketServer({
     noServer: true,
@@ -85,6 +87,7 @@ export function runtimeLinks(
     paired: PairedRuntime,
     request: IncomingMessage,
   ): void => {
+    const mirrorOnly = request.headers["x-conotes-mirror-only"] === "1";
     const links = byRuntime.get(paired.id) ?? new Set();
     links.add(socket);
     byRuntime.set(paired.id, links);
@@ -96,7 +99,9 @@ export function runtimeLinks(
         { userId: paired.ownerId, name: owner?.name ?? "Someone" },
         {
           send: (message) => {
-            const checked = serverToRuntimeMessageSchema.safeParse(message);
+            const outgoing = mirrorOnly ? mirrorUpdate(message) : message;
+            if (outgoing === null) return;
+            const checked = serverToRuntimeMessageSchema.safeParse(outgoing);
             if (!checked.success) {
               console.error("Refused to send a malformed message");
               return;
@@ -129,6 +134,7 @@ export function runtimeLinks(
         );
         if (!parsed.success) return;
         const message = parsed.data;
+        if (mirrorOnly && !mirrorReport(message)) return;
         if (
           message.type === "runtime.hello" &&
           (message.runtimeId !== paired.id ||
@@ -157,6 +163,7 @@ export function runtimeLinks(
   };
 
   const drop = (runtimeId: string): void => {
+    dropPages(runtimeId);
     for (const socket of byRuntime.get(runtimeId) ?? []) {
       socket.close(accessEnded, "This computer was removed");
       setTimeout(() => {

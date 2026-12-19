@@ -21,7 +21,7 @@ import {
   requestedPath,
   respondWithWorkspaceFile,
 } from "../http/workspaceFiles";
-import { acceptSockets } from "../socket/acceptSockets";
+import { acceptSockets, accessEnded } from "../socket/acceptSockets";
 import type { Connection } from "../socket/acceptSockets";
 import { openStore } from "../store/store";
 import type { Store } from "../store/store";
@@ -183,7 +183,11 @@ export async function startTeamServer(
     clientAddresses,
     pairings: new Pairings(options.now ?? Date.now),
     moves: await Moves.open(dataFolder, options.now ?? Date.now),
-    runtimeLinks: runtimeLinks(store, open),
+    runtimeLinks: runtimeLinks(store, open, (id) => {
+      for (const connection of connections)
+        if (connection.person.paired?.id === id)
+          connection.close(accessEnded, "This computer was removed");
+    }),
     open,
     makeWorkspace: async (name, ownerId) => {
       const workspace = (() => {
@@ -388,8 +392,26 @@ export async function startTeamServer(
   const sockets = acceptSockets(
     server,
     {
-      identify: (request) => visitorOf(team, request)?.person ?? null,
-      signedIn: (person) => store.accounts.sessionLive(person.session),
+      identify: (request) => {
+        if (!request.headers.authorization?.startsWith("Bearer "))
+          return visitorOf(team, request)?.person ?? null;
+        const paired = pairedRuntimeOf(store, request);
+        if (!paired) return null;
+        const owner = store.accounts.user(paired.ownerId);
+        if (!owner) return null;
+        return {
+          userId: paired.ownerId,
+          name: owner.name,
+          session: "",
+          paired: {
+            id: paired.id,
+            workspaceId: paired.workspaceId,
+            live: () => pairedRuntimeOf(store, request)?.id === paired.id,
+          },
+        };
+      },
+      signedIn: (person) =>
+        person.paired?.live() ?? store.accounts.sessionLive(person.session),
       workspacesOf: (person) => workspacesOf(store, person),
       open: async (person, workspaceId) =>
         workspacesOf(store, person).some((item) => item.id === workspaceId)

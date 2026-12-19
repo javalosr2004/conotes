@@ -14,6 +14,7 @@ export interface LocalWorkspaceOptions {
   catalog?: readonly CatalogAgent[] | undefined;
   hostOptions?: HostOptions | undefined;
   places: PlacesStore;
+  localTeam?: string | undefined;
 }
 
 export interface LocalWorkspace {
@@ -54,6 +55,9 @@ export async function openLocalWorkspace(
           });
       },
       ...(options.catalog === undefined ? {} : { catalog: options.catalog }),
+      ...(options.localTeam === undefined
+        ? {}
+        : { localTeam: options.localTeam }),
     });
     for (const message of early.splice(0)) runtime.receive(message);
     const started = runtime;

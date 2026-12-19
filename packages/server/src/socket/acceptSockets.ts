@@ -1,3 +1,5 @@
+import { openPages, localReplies, pageRequest, pageReply } from "./teamPages";
+import type { PageServer } from "./teamPages";
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import {
@@ -16,6 +18,7 @@ export interface SocketPerson {
   userId: string;
   name: string;
   session: string;
+  paired?: { id: string; workspaceId: string; live: () => boolean };
 }
 
 export interface WorkspaceSummary {
@@ -26,6 +29,7 @@ export interface WorkspaceSummary {
 }
 
 export interface SocketDoor {
+  upstream?: (host: WorkspaceHost) => PageServer | undefined;
   identify: (request: IncomingMessage) => SocketPerson | null;
   admit?: (first: unknown) => boolean;
   signedIn: (person: SocketPerson) => boolean;
@@ -116,6 +120,8 @@ function connect(
   connections: Set<Connection>,
 ): void {
   const send = (message: ServerMessage): void => {
+    if (person.paired && message.type !== "error" && !pageReply(message))
+      return;
     if (socket.readyState !== socket.OPEN) return;
     const checked = serverMessageSchema.safeParse(message);
     if (!checked.success) {
@@ -124,13 +130,29 @@ function connect(
     }
     socket.send(JSON.stringify(checked.data));
   };
+  let pages: ReturnType<typeof openPages> | undefined;
   let joined: { host: WorkspaceHost; listener: Listener } | null = null;
   let queue: Promise<void> = Promise.resolve();
 
   const handle = async (message: ClientMessage): Promise<void> => {
+    if (person.paired) {
+      pageRequest(message, false);
+      if (
+        message.type === "workspace.join" &&
+        message.workspaceId !== person.paired.workspaceId
+      )
+        throw new RequestError(
+          "forbidden",
+          "This computer belongs to another workspace",
+        );
+    }
     if (message.type !== "workspace.join") {
       if (joined === null)
         throw new RequestError("bad-message", "Join a workspace first");
+      if (pages && pageRequest(message, true)) {
+        pages.write(message);
+        return;
+      }
       await joined.host.handle(joined.listener, message);
       return;
     }
@@ -138,13 +160,27 @@ function connect(
     if (host === null) {
       throw new RequestError("not-found", "No such workspace");
     }
+    pages?.leave();
+    pages = undefined;
     if (joined !== null) await joined.host.leave(joined.listener);
     joined = null;
+    const target = door.upstream?.(host);
+    if (target) {
+      pages = openPages(target, message, send, () => {
+        socket.close(4002, "Team connection closed");
+      });
+      if (socket.readyState !== socket.OPEN) pages.leave();
+      await pages.ready;
+    }
     const listener: Listener = {
       userId: person.userId,
       name: person.name,
       clientId: message.clientId,
-      send,
+      send: target
+        ? (reply) => {
+            if (localReplies.has(reply.type)) send(reply);
+          }
+        : send,
       close: () => {
         socket.close(4001, "This tab id joined again elsewhere");
       },
@@ -196,6 +232,7 @@ function connect(
   };
   connections.add(connection);
   socket.on("close", () => {
+    pages?.leave();
     connections.delete(connection);
     queue = queue
       .then(async () => {

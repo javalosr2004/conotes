@@ -20,6 +20,7 @@ export { mergeDoc } from "./blocks/mergeDoc";
 export type { BlockConflict, DocMerge } from "./blocks/mergeDoc";
 export { ignoreFileNames, ignoreRule } from "./tree/ignoreRule";
 export { isMarkdownName, withoutMarkdownExtension } from "./tree/markdownName";
+export { mirrorUpdate, mirrorReport } from "./tree/mirrorOnly";
 export { isStatePath, stateFolderName } from "./tree/statePath";
 export { conflictName } from "./tree/conflictName";
 export { isTemplatePath, templatesFolder } from "./tree/templates";

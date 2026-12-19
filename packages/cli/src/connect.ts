@@ -1,3 +1,4 @@
+import { mirrorReport, mirrorUpdate } from "@conotes/core";
 import { readdir } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { Connection, RuntimeToServerMessage } from "@conotes/protocol";
@@ -25,6 +26,8 @@ import type {
   ServerLink,
   ToolBridge,
 } from "@conotes/runtime";
+import { openLocalWorkspace } from "./home/localWorkspace";
+import type { LocalWorkspace } from "./home/localWorkspace";
 import { leaveServer, saveJoined } from "./home/leaveAndReturn";
 
 export interface ConnectOptions {
@@ -46,6 +49,7 @@ export interface ConnectOptions {
 export interface ConnectedRuntime {
   connection: Connection;
   runtime: Runtime;
+  local?: LocalWorkspace & { signal: AbortSignal };
   mirror: Mirror;
   online: () => boolean;
   ended: Promise<"revoked" | "closed">;
@@ -174,8 +178,11 @@ export async function connect(
   const connection =
     (await loadConnection(options.home, options.server)) ??
     (await pairAndSave(options, computer.current.name));
+  const address = await joinedAs(options.home, options.server);
+  const localMode = computer.current.servers[address]?.mode === "local";
   let link: ServerLink | null = null;
   const send = (message: RuntimeToServerMessage): void => {
+    if (localMode && !mirrorReport(message)) return;
     link?.send(message);
   };
   const mirrorOptions = (person: string | undefined) => ({
@@ -196,11 +203,11 @@ export async function connect(
   ) {
     await resumeFolder(stateRoot, mirrorFolder);
   }
-  const address = await joinedAs(options.home, options.server);
   await recordMirrorFolder(options.home, address, mirrorFolder);
   const mirror = await Mirror.open({
     folder: mirrorFolder,
     stateFolder: stateRoot,
+    localState: localMode,
     ...mirrorOptions(undefined),
   });
   const people = new PersonMirrors({
@@ -209,48 +216,98 @@ export async function connect(
     open: (person, folder, stateFolder) =>
       Mirror.open({ folder, stateFolder, ...mirrorOptions(person) }),
   });
-  const runtime = await Runtime.start({
-    folder: mirror.folder,
-    home: options.home,
-    send,
-    toolBridge: options.toolBridge,
-    id: connection.runtimeId,
-    server: address,
-    ...(options.localApp === undefined ? {} : { localApp: options.localApp }),
-    mirror,
-    people,
-    places: {
-      store: options.places ?? new PlacesStore(options.home),
-      server: serverOrigin(connection.server),
-      workspaceId: connection.workspaceId,
-    },
-    keys: {
-      publicKey: connection.publicKey,
-      privateKey: connection.privateKey,
-    },
-    ...(options.catalog === undefined ? {} : { catalog: options.catalog }),
-  });
+  const lifetime = new AbortController();
+  const local = localMode
+    ? await openLocalWorkspace(mirror.folder, {
+        localTeam: address,
+        home: options.home,
+        toolBridge: options.toolBridge,
+        catalog: options.catalog,
+        places: options.places ?? new PlacesStore(options.home),
+        hostOptions: {
+          identity: {
+            id: connection.workspaceId,
+            name: connection.workspaceName,
+          },
+          saveDelayMs: 40,
+          saveMaxWaitMs: 200,
+        },
+      })
+    : undefined;
+  const runtime =
+    local?.runtime ??
+    (await Runtime.start({
+      folder: mirror.folder,
+      home: options.home,
+      send,
+      toolBridge: options.toolBridge,
+      id: connection.runtimeId,
+      server: address,
+      ...(options.localApp === undefined ? {} : { localApp: options.localApp }),
+      mirror,
+      people,
+      places: {
+        store: options.places ?? new PlacesStore(options.home),
+        server: serverOrigin(connection.server),
+        workspaceId: connection.workspaceId,
+      },
+      keys: {
+        publicKey: connection.publicKey,
+        privateKey: connection.privateKey,
+      },
+      ...(options.catalog === undefined ? {} : { catalog: options.catalog }),
+    }));
   const computerProof = await computerHeader(
     options.home,
     serverOrigin(connection.server),
   );
+  const status = () => ({
+    name: computer.current.name,
+    local: false,
+    folder: connection.workspaceName,
+    permissionDefault: "ask" as const,
+    agentHandoffs: 0,
+    membersUnlimited: false,
+    shared: false,
+    maxTurns: 1,
+    agents: [],
+  });
+  const stop = localMode
+    ? computer.onChange(() => {
+        send({ v: 1, type: "runtime.status", status: status() });
+      })
+    : undefined;
   let online = false;
   const ended = new Promise<"revoked" | "closed">((resolve) => {
     link = linkToServer({
       server: connection.server,
       token: connection.token,
-      computer: computerProof,
+      computer: localMode
+        ? { ...computerProof, "X-Conotes-Mirror-Only": "1" }
+        : computerProof,
       dropped: () => {
         online = false;
       },
       opened: () => {
         online = true;
-        runtime.hello();
+        if (localMode)
+          send({
+            v: 1,
+            type: "runtime.hello",
+            runtimeId: connection.runtimeId,
+            publicKey: connection.publicKey,
+            status: status(),
+          });
+        else runtime.hello();
         mirror.connected();
-        people.connected();
+        if (!localMode) people.connected();
       },
       receive: (message) => {
-        runtime.receive(message);
+        if (!localMode) runtime.receive(message);
+        else {
+          const update = mirrorUpdate(message);
+          if (update) mirror.serverWrote(update);
+        }
       },
       ended: resolve,
     });
@@ -263,12 +320,18 @@ export async function connect(
   return {
     connection,
     runtime,
+    ...(local ? { local: { ...local, signal: lifetime.signal } } : {}),
     mirror,
     online: () => online,
     ended,
     close: async () => {
+      lifetime.abort();
       link?.close();
-      await runtime.close();
+      stop?.();
+      if (local) {
+        mirror.close();
+        await local.close();
+      } else await runtime.close();
       await mirror.saved();
     },
   };

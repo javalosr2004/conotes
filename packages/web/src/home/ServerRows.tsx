@@ -13,11 +13,13 @@ function hostOf(server: string): string {
   return new URL(server).host;
 }
 
-export function teamLink(
-  server: string,
-  workspaceId: string,
-  runtimeId: string,
-): string {
+export function teamLink({
+  server,
+  workspaceId,
+  runtimeId,
+  local,
+}: Extract<JoinedServer, { state: "joined" }>): string {
+  if (local) return `/w/${workspaceId}`;
   const hint = new URLSearchParams({
     computer: runtimeId,
     picker: window.location.origin,
@@ -92,7 +94,7 @@ export function ServerRow({
     <li className="home-row">
       <a
         className="home-row-main home-row-open"
-        href={teamLink(server.server, server.workspaceId, server.runtimeId)}
+        href={teamLink(server)}
         target="_blank"
         rel="noreferrer"
       >

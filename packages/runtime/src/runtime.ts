@@ -16,11 +16,7 @@ import { AgentProblems } from "./agents/agentProblems";
 import type { ResolvedAgent } from "./agents/agentStates";
 import { catalog as defaultCatalog } from "./agents/catalog";
 import type { CatalogAgent } from "./agents/catalog";
-import {
-  ComputerSettings,
-  changedSettings,
-  conotesHome,
-} from "./settings/runtimeSettings";
+import { ComputerSettings, conotesHome } from "./settings/runtimeSettings";
 import { localKeyPair } from "./settings/runtimeKey";
 import { errorText } from "./sentErrors";
 import { ConotesMcp } from "./tools/conotesMcp";
@@ -60,6 +56,7 @@ export interface RuntimeOptions {
   catalog?: readonly CatalogAgent[];
   id?: string;
   server?: string;
+  localTeam?: string;
   localApp?: string;
   mirror?: Mirror;
   people?: PersonMirrors;
@@ -164,7 +161,10 @@ export class Runtime {
   }
 
   private allowed(): JoinedServerSettings {
-    return this.computer.allowedFor(this.options.server);
+    const { localTeam, server } = this.options;
+    return localTeam === undefined
+      ? this.computer.allowedFor(server)
+      : this.computer.allowedHere(localTeam);
   }
 
   private async settingsChanged(): Promise<void> {
@@ -328,7 +328,7 @@ export class Runtime {
     }
     if (change.kind === "members") return;
     if (change.kind === "agent.remove") await this.hosts.stop(change.agent);
-    await this.computer.change((settings) => changedSettings(settings, change));
+    await this.computer.changeHere(this.options.localTeam, change);
   }
 
   private async checkSignIns(signedOutToo: boolean): Promise<void> {

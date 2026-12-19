@@ -1,7 +1,12 @@
 import { mkdir, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { isMarkdownName, isStatePath, stateFolderName } from "@conotes/core";
+import {
+  isMarkdownName,
+  isStatePath,
+  stateFolderName,
+  mirrorReport,
+} from "@conotes/core";
 import {
   makeCheckedFolders,
   otherSpelling,
@@ -46,6 +51,7 @@ export interface MirrorOptions {
     base: string | null,
   ) => Promise<void>;
   settleMs?: number;
+  localState?: boolean;
 }
 
 interface CatchUp {
@@ -138,6 +144,12 @@ export class Mirror implements FolderWatcher {
   serverWrote(message: ServerToRuntimeMessage): void {
     if (this.closed) return;
     if (
+      this.options.localState &&
+      (message.type === "file.update" || message.type === "file.listed") &&
+      isStatePath(message.path)
+    )
+      return;
+    if (
       (message.type === "file.update" || message.type === "file.listed") &&
       !serverMayWrite(message.path)
     ) {
@@ -207,7 +219,9 @@ export class Mirror implements FolderWatcher {
     const root = await realpath(this.options.folder);
     if (parent === null) return null;
     const real = within(root, join(parent, basename(path)));
-    return real !== null && serverMayWrite(real.split(sep).join("/"))
+    return real !== null &&
+      !(this.options.localState && isStatePath(real)) &&
+      serverMayWrite(real.split(sep).join("/"))
       ? { root, parent }
       : null;
   }
@@ -333,6 +347,7 @@ export class Mirror implements FolderWatcher {
       const watcher = await watchFolder(
         this.options.folder,
         (file) => {
+          if (this.options.localState && !mirrorReport(file)) return;
           if (file.type === "file.moved" || !canRunCommands(file.path)) {
             this.report(file);
           }
@@ -341,7 +356,11 @@ export class Mirror implements FolderWatcher {
         {
           seed: await this.seed(),
           opaque: (path) => {
-            if (!canRunCommands(path)) void this.upload(path);
+            if (
+              !canRunCommands(path) &&
+              !(this.options.localState && isStatePath(path))
+            )
+              void this.upload(path);
           },
         },
       );
@@ -367,6 +386,10 @@ export class Mirror implements FolderWatcher {
 
   private async settle(present: ReadonlySet<string>): Promise<void> {
     for (const path of this.state.paths()) {
+      if (this.options.localState && isStatePath(path)) {
+        this.state.forget(path);
+        continue;
+      }
       if (present.has(path)) continue;
       const changed = await this.changedHere(path);
       this.state.forget(path);
