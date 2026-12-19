@@ -6,7 +6,7 @@ import {
   type RequestPermissionResponse,
 } from "@agentclientprotocol/sdk";
 import type { RuntimeTurnEvent } from "@conotes/protocol";
-import { hidden, rootOf } from "./pathRoots";
+import { rootOf, steersAgents } from "./pathRoots";
 import type { Found, Roots } from "./pathRoots";
 import { expandsInShell } from "./toolCalls";
 import type { ToolState } from "./toolCalls";
@@ -29,7 +29,7 @@ export async function checkSharedFile(
   if (found === null) {
     throw RequestError.invalidParams({ path }, sharedOutside);
   }
-  if (writing && hidden(found, path)) {
+  if (writing && steersAgents(found, path)) {
     throw RequestError.invalidParams({ path }, sharedHidden);
   }
   return found;
@@ -44,7 +44,7 @@ async function pathsRefusal(
   for (const path of tool.named) {
     const found = await rootOf(roots, path);
     if (found === null) return outsideFiles;
-    if (writing && hidden(found, path)) return hiddenWrites;
+    if (writing && steersAgents(found, path)) return hiddenWrites;
   }
   return null;
 }

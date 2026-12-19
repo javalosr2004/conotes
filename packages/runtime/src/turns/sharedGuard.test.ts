@@ -148,6 +148,10 @@ test("on a shared computer, everything else is refused with a reason", async () 
       "changing hidden files or agent settings",
     ],
     [
+      { kind: "edit", rawInput: { file_path: join(folder, "opencode.json") } },
+      "changing hidden files or agent settings",
+    ],
+    [
       { kind: "move", locations: [{ path: join(folder, "Projects/.env") }] },
       "changing hidden files or agent settings",
     ],

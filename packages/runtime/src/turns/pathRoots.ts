@@ -1,6 +1,7 @@
 import { lstat, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { stateFolderName } from "@conotes/core";
+import { canRunCommands } from "../folders/commandFiles";
 import { expandsInShell, workspacePath } from "./toolCalls";
 import type { ToolState } from "./toolCalls";
 
@@ -93,10 +94,9 @@ export async function rootOf(
   return null;
 }
 
-export function hidden(found: Found, path: string): boolean {
-  return (
-    hasDotSegment(found.rel) ||
-    hasDotSegment(workspacePath(found.root, path) ?? "")
+export function steersAgents(found: Found, path: string): boolean {
+  return [found.rel, workspacePath(found.root, path) ?? ""].some(
+    (inside) => hasDotSegment(inside) || canRunCommands(inside),
   );
 }
 
@@ -107,7 +107,7 @@ export async function allInside(
   if (tool.overflow || tool.named.length === 0) return false;
   for (const path of tool.named) {
     const found = await rootOf(roots, path);
-    if (found === null || hidden(found, path)) return false;
+    if (found === null || steersAgents(found, path)) return false;
   }
   return true;
 }

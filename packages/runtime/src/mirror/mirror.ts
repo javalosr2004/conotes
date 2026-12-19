@@ -1,5 +1,5 @@
 import { mkdir, realpath, stat } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isMarkdownName, isStatePath, stateFolderName } from "@conotes/core";
 import {
@@ -23,8 +23,10 @@ import type {
   FolderWatcher,
   SyncedWatcher,
 } from "../watch/watchFolder";
+import { canRunCommands } from "../folders/commandFiles";
 import { Explained } from "../sentErrors";
 import { copyName } from "./copyName";
+import { serverMayWrite } from "./mirrorPaths";
 import { MirrorState } from "./mirrorState";
 import { realOf, within } from "../turns/pathRoots";
 
@@ -135,6 +137,13 @@ export class Mirror implements FolderWatcher {
 
   serverWrote(message: ServerToRuntimeMessage): void {
     if (this.closed) return;
+    if (
+      (message.type === "file.update" || message.type === "file.listed") &&
+      !serverMayWrite(message.path)
+    ) {
+      console.error(`Refused ${message.path} from the server`);
+      return;
+    }
     if (message.type === "file.update") {
       void this.enqueue(() => this.writing(() => this.update(message)));
     } else if (message.type === "file.listed") {
@@ -196,9 +205,11 @@ export class Mirror implements FolderWatcher {
   ): Promise<{ root: string; parent: string } | null> {
     const parent = await realOf(dirname(join(this.options.folder, path)));
     const root = await realpath(this.options.folder);
-    return parent === null || within(root, parent) === null
-      ? null
-      : { root, parent };
+    if (parent === null) return null;
+    const real = within(root, join(parent, basename(path)));
+    return real !== null && serverMayWrite(real.split(sep).join("/"))
+      ? { root, parent }
+      : null;
   }
 
   private async inMirror(path: string): Promise<string | null> {
@@ -213,7 +224,8 @@ export class Mirror implements FolderWatcher {
       this.state.respell(from, to);
     });
     const place = await this.placeOf(path);
-    if (place === null) throw new Error(`${path} leaves the mirror`);
+    if (place === null)
+      throw new Error(`${path} is not a file the server may write`);
     await makeCheckedFolders(place.root, place.parent);
     return join(place.parent, basename(path));
   }
@@ -321,13 +333,15 @@ export class Mirror implements FolderWatcher {
       const watcher = await watchFolder(
         this.options.folder,
         (file) => {
-          this.report(file);
+          if (file.type === "file.moved" || !canRunCommands(file.path)) {
+            this.report(file);
+          }
         },
         this.options.settleMs,
         {
           seed: await this.seed(),
           opaque: (path) => {
-            void this.upload(path);
+            if (!canRunCommands(path)) void this.upload(path);
           },
         },
       );
