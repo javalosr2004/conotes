@@ -26,6 +26,7 @@ import type {
   CatalogAgent,
   PairingPrompt,
   LinkEnd,
+  RemoteRule,
   ServerLink,
   ToolBridge,
 } from "@conotes/runtime";
@@ -41,6 +42,7 @@ export interface ConnectOptions {
   name?: string;
   localApp?: string;
   localOnly?: boolean;
+  inLocalApp?: boolean;
   toolBridge: ToolBridge;
   catalog?: readonly CatalogAgent[];
   pollMs?: number;
@@ -54,10 +56,11 @@ export interface ConnectOptions {
 export interface ConnectedRuntime {
   connection: Connection;
   runtime: Runtime;
+  mode: "local" | "remote";
   local?: LocalWorkspace & { signal: AbortSignal };
   mirror: Mirror;
   online: () => boolean;
-  remoteAllowed: () => boolean;
+  remoteRule: () => RemoteRule;
   ended: Promise<LinkEnd>;
   close: () => Promise<void>;
 }
@@ -230,12 +233,13 @@ export async function connect(
     "local",
     connection.runtimeId,
   );
-  if (localMode)
+  const withLocal = localMode || options.inLocalApp === true;
+  if (withLocal)
     await mkdir(join(stateHome, stateFolderName), { recursive: true });
   let online = false;
-  let remoteAllowed = true;
+  let remoteRule: RemoteRule = "unknown";
   const teamEdits = new TeamEdits(send, () => online);
-  const local = localMode
+  const local = withLocal
     ? await openLocalWorkspace(mirror.folder, {
         mirror,
         localTeam: address,
@@ -257,7 +261,7 @@ export async function connect(
       })
     : undefined;
   const runtime =
-    local?.runtime ??
+    (localMode ? local?.runtime : undefined) ??
     (await Runtime.start({
       folder: mirror.folder,
       home: options.home,
@@ -306,8 +310,8 @@ export async function connect(
       computer: localMode
         ? { ...computerProof, "X-Conotes-Mirror-Only": "1" }
         : computerProof,
-      remote: (allowed) => {
-        remoteAllowed = allowed;
+      remote: (rule) => {
+        remoteRule = rule;
       },
       dropped: () => {
         teamEdits.disconnect();
@@ -329,11 +333,11 @@ export async function connect(
         if (!localMode) people.connected();
       },
       receive: (message) => {
-        if (!localMode) runtime.receive(message);
+        if (message.type === "pageEdit.result") teamEdits.receive(message);
+        else if (!localMode) runtime.receive(message);
         else {
           const update = mirrorUpdate(message);
-          if (update?.type === "pageEdit.result") teamEdits.receive(update);
-          else if (update) mirror.serverWrote(update);
+          if (update) mirror.serverWrote(update);
         }
       },
       ended: resolve,
@@ -348,10 +352,11 @@ export async function connect(
   return {
     connection,
     runtime,
+    mode: localMode ? "local" : "remote",
     ...(local ? { local: { ...local, signal: lifetime.signal } } : {}),
     mirror,
     online: () => online,
-    remoteAllowed: () => remoteAllowed,
+    remoteRule: () => remoteRule,
     ended,
     close: async () => {
       online = false;
@@ -359,10 +364,9 @@ export async function connect(
       lifetime.abort();
       link?.close();
       stop?.();
-      if (local) {
-        mirror.close();
-        await local.close();
-      } else await runtime.close();
+      if (local) mirror.close();
+      if (!localMode) await runtime.close();
+      await local?.close();
       await mirror.saved();
     },
   };

@@ -8,6 +8,7 @@ import type {
 } from "@conotes/protocol";
 import { WebSocket } from "ws";
 
+export type RemoteRule = "on" | "off" | "unknown";
 export type LinkEnd = "revoked" | "closed" | "remote-off";
 
 export interface ServerLinkOptions {
@@ -17,7 +18,7 @@ export interface ServerLinkOptions {
   opened: () => void;
   dropped?: () => void;
   receive: (message: ServerToRuntimeMessage) => void;
-  remote?: (allowed: boolean) => void;
+  remote?: (remote: RemoteRule) => void;
   ended: (reason: LinkEnd) => void;
   retryMs?: number;
 }
@@ -58,7 +59,8 @@ export function linkToServer(options: ServerLinkOptions): ServerLink {
     });
     socket = current;
     current.on("upgrade", (response) => {
-      options.remote?.(response.headers[remoteHeader] !== "off");
+      const rule = response.headers[remoteHeader];
+      options.remote?.(rule === "on" || rule === "off" ? rule : "unknown");
     });
     current.on("open", () => {
       retryMs = firstRetryMs;

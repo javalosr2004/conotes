@@ -35,6 +35,7 @@ import { copyName } from "./copyName";
 import { serverMayWrite } from "./mirrorPaths";
 import { MirrorState } from "./mirrorState";
 import { realOf, within } from "../turns/pathRoots";
+import type { Claim } from "../turns/turnWrites";
 
 type Of<T extends ServerToRuntimeMessage["type"]> = Extract<
   ServerToRuntimeMessage,
@@ -53,6 +54,11 @@ export interface MirrorOptions {
   ) => Promise<void>;
   settleMs?: number;
   localState?: boolean;
+}
+
+interface Reporter {
+  report: (file: FileReport) => void;
+  claim: (file: FileReport) => Claim;
 }
 
 interface CatchUp {
@@ -92,18 +98,40 @@ export class Mirror implements FolderWatcher {
   private work: Promise<void> = Promise.resolve();
   private catchUp = nextCatchUp();
   private closed = false;
-  private report: (file: FileReport) => void;
+  private readonly reporters: Reporter[] = [];
 
   private constructor(
     private readonly options: MirrorOptions,
     private readonly state: MirrorState,
-  ) {
-    this.report = options.send;
+  ) {}
+
+  reportingTo(
+    report: Reporter["report"],
+    claim: Reporter["claim"] = () => "no",
+  ): this {
+    this.reporters.push({ report, claim });
+    return this;
   }
 
-  reportingTo(report: (file: FileReport) => void): this {
-    this.report = report;
-    return this;
+  private report(file: FileReport): void {
+    const last = this.reporters.at(-1);
+    if (last === undefined) {
+      this.options.send(file);
+      return;
+    }
+    if (file.type === "state.changed") {
+      last.report(file);
+      return;
+    }
+    const claims = this.reporters.map((reporter) => ({
+      reporter,
+      claim: reporter.claim(file),
+    }));
+    const sure = claims.find(({ claim }) => claim === "sure");
+    const maybe = claims.filter(({ claim }) => claim === "maybe");
+    const only = maybe.length === 1 ? maybe[0] : undefined;
+    (sure ?? only)?.reporter.report(file);
+    if (!sure && !only) last.report(file);
   }
 
   static async open(options: MirrorOptions): Promise<Mirror> {
@@ -369,7 +397,7 @@ export class Mirror implements FolderWatcher {
         this.options.folder,
         (file) => {
           if (this.options.localState && file.type === "state.changed") {
-            if (this.report !== this.options.send) this.report(file);
+            if (this.reporters.length > 0) this.report(file);
             return;
           }
           if (this.options.localState && !mirrorReport(file)) return;

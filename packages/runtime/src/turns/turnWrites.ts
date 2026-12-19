@@ -25,6 +25,22 @@ export function attributeToTurns(
   return writes;
 }
 
+export type Claim = "sure" | "maybe" | "no";
+
+export function claimOf(
+  turns: () => Iterable<TurnRun>,
+): (file: FileReport) => Claim {
+  return (file) => {
+    const ours = [...turns()].filter((turn) => turn.mirror === undefined);
+    if (
+      file.type === "file.changed" &&
+      ours.some((turn) => turn.unclaimedEdits(file).length > 0)
+    )
+      return "sure";
+    return ours.length > 0 ? "maybe" : "no";
+  };
+}
+
 export function reportToTurns(
   turns: () => Iterable<TurnRun>,
   send: (message: RuntimeToServerMessage) => void,

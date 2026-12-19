@@ -7,6 +7,7 @@ import { LearnedOptions } from "./learnedOptions";
 test("no agent starts once a computer has disconnected", async () => {
   const asked: string[] = [];
   const hosts = new AgentHosts({
+    methods: new Map(),
     commandOf: (agent) => {
       asked.push(agent);
       return null;

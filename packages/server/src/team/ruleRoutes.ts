@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { serverRulesSchema } from "@conotes/protocol";
 import { ApiRefusal, readJson, sendJson } from "../http/apiMessages";
+import { accessEnded } from "../socket/acceptSockets";
 import { signedInUser } from "./accountRoutes";
 import type { Team } from "./team";
 
@@ -25,5 +26,7 @@ export async function answerRules(
   }
   rules.set(await readJson(request, serverRulesSchema));
   team.runtimeLinks.reconnectAll();
+  for (const { person, close } of team.connections())
+    if (person.paired?.chats) close(accessEnded, "Remote agents changed");
   sendJson(response, rules.current());
 }

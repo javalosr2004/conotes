@@ -51,6 +51,7 @@ test("joining a team server from the home pairs this computer, and a turn runs o
     workspaceName: "Team notes",
     owner: "Ana",
     online: true,
+    here: true,
     settings: {
       permissionDefault: "ask",
       agentHandoffs: 10,

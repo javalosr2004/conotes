@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AgentStatus, RuntimeSummary } from "@conotes/protocol";
-import { agentOptions, signInOptions, signInWait } from "./agentChoice";
+import {
+  agentLabel,
+  agentOptions,
+  besideChat,
+  signInOptions,
+  signInWait,
+} from "./agentChoice";
 
 const agent: AgentStatus = {
   id: "codex",
@@ -90,4 +96,22 @@ test("the picker offers sign-in for your own online agents that need it", () => 
     offered(new Map([["mac", { ...offline, online: false }]]), null),
     [],
   );
+});
+
+test("an agent that works only here comes last, says so, and keeps its own chats", () => {
+  const ready = runtimeWith("ready", false).get("mac");
+  assert.ok(ready !== undefined);
+  const runtimes = new Map<string, RuntimeSummary>([
+    ["here", { ...ready, id: "here", local: true, onlyHere: true }],
+    ["web", { ...ready, id: "web" }],
+  ]);
+  assert.deepEqual(
+    agentOptions(runtimes).map((option) => agentLabel(option, runtimes)),
+    ["Codex", "Codex, only on this computer"],
+  );
+  const beside = (runtimeId: string) => [
+    ...besideChat(runtimes, { ...choice, runtimeId }).keys(),
+  ];
+  assert.deepEqual(beside("here"), ["here"]);
+  assert.deepEqual(beside("web"), ["web"]);
 });

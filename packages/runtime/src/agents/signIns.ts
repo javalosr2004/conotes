@@ -235,6 +235,11 @@ export class SignIns {
     this.wake(agent);
   }
 
+  changedElsewhere(agent: string, signedOut: boolean): void {
+    if (signedOut) this.forgetEnded(agent);
+    else this.wake(agent);
+  }
+
   private generation(agent: string): number {
     return this.wakes.get(agent) ?? 0;
   }

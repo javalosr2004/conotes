@@ -14,13 +14,13 @@ function hostOf(server: string): string {
   return new URL(server).host;
 }
 
-export function teamLink({
-  server,
-  workspaceId,
-  runtimeId,
-  local,
-}: Extract<JoinedServer, { state: "joined" }>): string {
-  if (local) return `/w/${workspaceId}`;
+type Joined = Extract<JoinedServer, { state: "joined" }>;
+
+export function openLink(server: Joined): string {
+  return server.here ? `/w/${server.workspaceId}` : teamLink(server);
+}
+
+function teamLink({ server, workspaceId, runtimeId }: Joined): string {
   const hint = new URLSearchParams({
     computer: runtimeId,
     picker: window.location.origin,
@@ -97,7 +97,7 @@ export function ServerRow({
     <li className="home-row">
       <a
         className="home-row-main home-row-open"
-        href={teamLink(server)}
+        href={openLink(server)}
         target="_blank"
         rel="noreferrer"
       >
@@ -112,6 +112,8 @@ export function ServerRow({
           />
           {server.online ? "Connected" : "Not reachable"} · {host}
           {server.local && " · Agents stay here"}
+          {server.outdated &&
+            " · Update this server to use its workspaces in this app"}
         </span>
       </a>
       <MenuButton
@@ -119,6 +121,14 @@ export function ServerRow({
         menuLabel={host}
         className="button icon home-row-more"
         items={[
+          {
+            id: "website",
+            label: "Open on the website",
+            icon: "external",
+            onSelect: () => {
+              window.open(teamLink(server), "_blank", "noreferrer");
+            },
+          },
           {
             id: "settings",
             label: "What it may do on this computer",

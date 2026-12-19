@@ -6,7 +6,7 @@ import type {
   ServerUpdate,
 } from "@conotes/protocol";
 import { readHome } from "../home/homeApi";
-import { teamLink } from "../home/ServerRows";
+import { openLink } from "../home/ServerRows";
 import { MenuButton } from "../menus/MenuButton";
 import type { MenuItem } from "../menus/Menu";
 import { useStore } from "../state/store";
@@ -155,7 +155,7 @@ function homeItems(
       icon: "external",
       section: new URL(server.server).host,
       onSelect: () => {
-        window.open(teamLink(server), "_blank", "noreferrer");
+        window.open(openLink(server), "_blank", "noreferrer");
       },
     })),
   ];
@@ -170,7 +170,7 @@ function useJoinedServers(local: boolean): readonly Joined[] {
       setServers(
         answer.value.servers.filter(
           (server): server is Joined =>
-            server.state === "joined" && !server.local,
+            server.state === "joined" && !server.here,
         ),
       );
     });

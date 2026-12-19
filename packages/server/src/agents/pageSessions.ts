@@ -39,7 +39,7 @@ export class PageSessions {
 
   async receive(record: RuntimeRecord, message: Request): Promise<void> {
     const link = record.link;
-    if (!link?.mirrorOnly) return;
+    if (link === null || !record.mirrored) return;
     const { label, token, edit } = message;
     const key =
       "local-" +

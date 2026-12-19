@@ -168,7 +168,11 @@ export function Composer({
           <div className="composer-bar">
             <div className="composer-tools">
               {add}
-              <AgentPicker choice={choice} onChoose={onChoose} />
+              <AgentPicker
+                choice={choice}
+                started={chatId !== null}
+                onChoose={onChoose}
+              />
             </div>
             {onStop !== null && text.trim() === "" ? (
               <button

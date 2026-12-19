@@ -5,6 +5,7 @@ import type { AgentCommand } from "./catalog";
 import type { LearnedOptions } from "./learnedOptions";
 
 export interface AgentHostsOptions {
+  methods: Map<string, SignInMethod[]>;
   commandOf: (agent: string) => AgentCommand | null | undefined;
   stopped: (agent: string) => void;
   signInChanged: (agent: string, state: string) => void;
@@ -14,7 +15,6 @@ export interface AgentHostsOptions {
 
 export class AgentHosts {
   private readonly hosts = new Map<string, Promise<AgentHost>>();
-  private readonly methods = new Map<string, SignInMethod[]>();
   private closed = false;
 
   constructor(private readonly options: AgentHostsOptions) {}
@@ -43,7 +43,7 @@ export class AgentHosts {
     this.hosts.set(agent, starting);
     starting.then(
       (host) => {
-        this.methods.set(agent, host.signInMethods);
+        this.options.methods.set(agent, host.signInMethods);
         void host.stopped.then(() => {
           if (this.hosts.get(agent) !== starting) return;
           this.hosts.delete(agent);
@@ -86,7 +86,7 @@ export class AgentHosts {
   }
 
   signInMethods(agent: string): SignInMethod[] {
-    return this.methods.get(agent) ?? [];
+    return this.options.methods.get(agent) ?? [];
   }
 
   async stop(agent: string): Promise<void> {

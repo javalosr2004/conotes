@@ -4,6 +4,8 @@ import type { ClientMessage, ServerMessage } from "@conotes/protocol";
 import { WebSocket } from "ws";
 import { RequestError } from "../workspace/requestError";
 
+export const chatsHeader = "x-conotes-chats";
+
 const pages = new Set<string>([
   "workspace.join",
   "page.subscribe",
@@ -99,6 +101,14 @@ export const localReplies = new Set<string>([
   "error",
 ]);
 
+const chatReplies = new Set<string>(
+  [...localReplies].filter((type) => type !== "error"),
+);
+
+export function chatReply(message: ServerMessage): boolean {
+  return message.type === "error" || chatReplies.has(message.type);
+}
+
 export function pageReply(message: ServerMessage): boolean {
   return message.type === "error"
     ? message.request === undefined || pages.has(message.request)
@@ -136,6 +146,7 @@ export interface PageServer {
   server: string;
   token: string;
   signal: AbortSignal;
+  chats: boolean;
 }
 
 export function openPages(
@@ -149,7 +160,10 @@ export function openPages(
   leave: () => void;
 } {
   const socket = new WebSocket(new URL("/socket", target.server), {
-    headers: { Authorization: `Bearer ${target.token}` },
+    headers: {
+      Authorization: `Bearer ${target.token}`,
+      ...(target.chats ? { [chatsHeader]: "1" } : {}),
+    },
     handshakeTimeout: 10000,
     maxPayload: 8 * 1024 * 1024,
   });
@@ -172,16 +186,22 @@ export function openPages(
         const parsed = serverMessageSchema.safeParse(
           JSON.parse(data.toString()),
         );
-        if (!parsed.success || !pageReply(parsed.data)) return;
+        if (!parsed.success) return;
+        if (
+          !pageReply(parsed.data) &&
+          !(target.chats && chatReply(parsed.data))
+        )
+          return;
         const message = parsed.data;
         if (message.type === "workspace.joined") {
           if (message.workspaceId !== join.workspaceId) {
             socket.terminate();
             return;
           }
-          resolve();
+          if (!target.chats) resolve();
         }
         send(message);
+        if (message.type === "chats.listed") resolve();
         if (message.type === "error" && message.request === "workspace.join")
           socket.close();
       } catch {

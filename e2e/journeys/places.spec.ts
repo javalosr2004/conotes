@@ -7,6 +7,7 @@ import {
   createFirstWorkspace,
   expect,
   homeTest,
+  openWebsite,
 } from "../support/homeSteps";
 import {
   addFolderMenu,
@@ -224,13 +225,7 @@ teamTest(
       const studio = await teamTest.step(
         "opening the server from the home lets its chats pick folders here",
         async () => {
-          const opened = laptop.context().waitForEvent("page");
-          await laptop
-            .getByRole("listitem")
-            .filter({ hasText: "Studio" })
-            .getByRole("link")
-            .click();
-          const page = await opened;
+          const page = await openWebsite(laptop, "Studio");
           await expect(page).toHaveURL(/\/w\/[0-9a-f-]+(\/[^#]*)?$/);
           await showSidebar(page);
           await page.getByRole("treeitem", { name: "Roadmap" }).click();

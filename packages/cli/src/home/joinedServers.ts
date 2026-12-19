@@ -67,22 +67,24 @@ export class JoinedServers {
 
   async start(localApp: string): Promise<void> {
     this.localApp = localApp;
-    for (const server of Object.keys(
-      await loadConnections(this.options.home),
-    )) {
-      if (this.options.computer.current.servers[server]?.mode === "local")
-        await this.connect(server);
-      else void this.connect(server);
-    }
+    const servers = Object.keys(await loadConnections(this.options.home));
+    await Promise.all(servers.map((server) => this.connect(server)));
   }
 
   local(): (LocalWorkspace & {
     connection: Connection;
     signal: AbortSignal;
+    chats: boolean;
   })[] {
     return [...this.servers.values()].flatMap((item) =>
       item.state === "joined" && item.computer.local
-        ? [{ ...item.computer.local, connection: item.computer.connection }]
+        ? [
+            {
+              ...item.computer.local,
+              connection: item.computer.connection,
+              chats: item.computer.mode === "remote",
+            },
+          ]
         : [],
     );
   }
@@ -111,12 +113,18 @@ export class JoinedServers {
               workspaceName: connection.workspaceName,
               owner: connection.owner,
               online: joining.computer.online(),
-              ...(joining.computer.local ? { local: true as const } : {}),
+              ...(joining.computer.mode === "local"
+                ? { local: true as const }
+                : {}),
+              ...(joining.computer.online() &&
+              joining.computer.remoteRule() === "unknown"
+                ? { outdated: true as const }
+                : { here: true as const }),
               ...(this.options.localOnly
                 ? { remoteOff: "computer" as const }
-                : joining.computer.remoteAllowed()
-                  ? {}
-                  : { remoteOff: "server" as const }),
+                : joining.computer.remoteRule() === "off"
+                  ? { remoteOff: "server" as const }
+                  : {}),
               ...(this.modeOf(address) === undefined
                 ? { undecided: true as const }
                 : {}),
@@ -257,13 +265,13 @@ export class JoinedServers {
         "This computer has not joined that server",
       );
     }
-    if (mode === (joined.computer.local ? "local" : "remote")) {
+    if (mode === joined.computer.mode) {
       await this.options.computer.setMode(address, mode);
       return;
     }
     this.refuseRemote(mode);
     const { host } = new URL(address);
-    if (request.mode === "remote" && !joined.computer.remoteAllowed()) {
+    if (request.mode === "remote" && joined.computer.remoteRule() === "off") {
       throw new ApiRefusal("forbidden", `${host} does not allow remote use`);
     }
     if (request.mode === "remote" && hostTyped(request.typed) !== host) {
@@ -331,6 +339,7 @@ export class JoinedServers {
         ...(catalog === undefined ? {} : { catalog }),
         ...(pollMs === undefined ? {} : { pollMs }),
         localOnly: this.options.localOnly,
+        inLocalApp: true,
         showPairing: () => undefined,
       });
       if (stop.signal.aborted) {

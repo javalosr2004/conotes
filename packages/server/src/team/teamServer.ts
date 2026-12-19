@@ -23,6 +23,7 @@ import {
 } from "../http/workspaceFiles";
 import { acceptSockets, accessEnded } from "../socket/acceptSockets";
 import type { Connection } from "../socket/acceptSockets";
+import { chatsHeader } from "../socket/teamPages";
 import { openStore } from "../store/store";
 import type { Store } from "../store/store";
 import { takeLock } from "../workspace/lockFile";
@@ -403,7 +404,10 @@ export async function startTeamServer(
         const paired = pairedRuntimeOf(store, request);
         if (!paired) return null;
         const owner = store.accounts.user(paired.ownerId);
-        if (!owner) return null;
+        const chats = request.headers[chatsHeader] === "1";
+        const allowed = (): boolean =>
+          !chats || store.rules.current().remoteAgents;
+        if (!owner || !allowed()) return null;
         return {
           userId: paired.ownerId,
           name: owner.name,
@@ -411,7 +415,9 @@ export async function startTeamServer(
           paired: {
             id: paired.id,
             workspaceId: paired.workspaceId,
-            live: () => pairedRuntimeOf(store, request)?.id === paired.id,
+            chats,
+            live: () =>
+              allowed() && pairedRuntimeOf(store, request)?.id === paired.id,
           },
         };
       },

@@ -84,15 +84,23 @@ export class AgentWork {
     this.comments = new Comments(
       context,
       {
-        chatFor: (listener, target, thread, body) => {
-          this.mayStartTurns(listener.userId);
-          this.runtimes.mayUse(listener.userId, target.agent.runtimeId);
-          return this.threadChats.open(
+        chatFor: async (listener, target, thread, body) => {
+          const { userId, pagesOnly } = listener;
+          const { runtimeId } = target.agent;
+          this.mayStartTurns(userId);
+          this.runtimes.mayUse(userId, runtimeId);
+          const chatId = await this.threadChats.open(
             thread,
-            listener.userId,
+            userId,
             target.agent,
             chatTitleFrom(body) ?? untitledChat,
           );
+          if (pagesOnly && !this.chats.onRuntime(runtimeId, userId).has(chatId))
+            throw new RequestError(
+              "forbidden",
+              "This thread's agent works on another computer",
+            );
+          return chatId;
         },
         send: (listener, chatId, comment) =>
           this.turns.queue(chatId, comment.turnId, listener.userId, {

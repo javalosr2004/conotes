@@ -63,6 +63,7 @@ export { filesUnder, loadIgnored } from "./watch/folderState";
 export {
   linkToServer,
   type LinkEnd,
+  type RemoteRule,
   type ServerLink,
 } from "./connect/serverLink";
 export { listFolder } from "./folders/listFolder";

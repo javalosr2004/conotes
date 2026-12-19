@@ -96,6 +96,7 @@ export const runtimeSummarySchema = runtimeStatusSchema.extend({
   online: z.boolean(),
   working: z.int().nonnegative(),
   publicKey: publicKeySchema,
+  onlyHere: z.literal(true).optional(),
 });
 
 export const agentChoiceSchema = z.strictObject({

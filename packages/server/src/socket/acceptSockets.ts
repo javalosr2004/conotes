@@ -1,4 +1,6 @@
-import { pageContent, TeamInbox } from "./teamInbox";
+import { ChatSides } from "./chatSides";
+import { ComputerChats } from "./computerChats";
+import { pageContent } from "./pageContent";
 import { openPages, localReplies, pageRequest, pageReply } from "./teamPages";
 import type { PageServer } from "./teamPages";
 import type { IncomingMessage, Server } from "node:http";
@@ -19,7 +21,12 @@ export interface SocketPerson {
   userId: string;
   name: string;
   session: string;
-  paired?: { id: string; workspaceId: string; live: () => boolean };
+  paired?: {
+    id: string;
+    workspaceId: string;
+    chats: boolean;
+    live: () => boolean;
+  };
 }
 
 export interface WorkspaceSummary {
@@ -120,26 +127,35 @@ function connect(
   door: SocketDoor,
   connections: Set<Connection>,
 ): void {
+  const own = person.paired?.chats
+    ? new ComputerChats(person.paired.id)
+    : undefined;
+  const shown = (message: ServerMessage): ServerMessage | null => {
+    if (own) return own.shown(message);
+    if (!person.paired) return message;
+    return message.type === "error" || pageReply(message)
+      ? pageContent(message)
+      : null;
+  };
   const send = (message: ServerMessage): void => {
-    if (person.paired && message.type !== "error" && !pageReply(message))
-      return;
-    if (socket.readyState !== socket.OPEN) return;
-    const checked = serverMessageSchema.safeParse(
-      person.paired ? pageContent(message) : message,
-    );
+    const visible = shown(message);
+    if (visible === null || socket.readyState !== socket.OPEN) return;
+    const checked = serverMessageSchema.safeParse(visible);
     if (!checked.success) {
       console.error("Refused to send a malformed message", checked.error);
       return;
     }
     socket.send(JSON.stringify(checked.data));
   };
-  let pages: ReturnType<typeof openPages> | undefined;
+  let team:
+    { pages: ReturnType<typeof openPages>; sides: ChatSides } | undefined;
   let joined: { host: WorkspaceHost; listener: Listener } | null = null;
   let queue: Promise<void> = Promise.resolve();
 
   const handle = async (message: ClientMessage): Promise<void> => {
     if (person.paired) {
-      pageRequest(message, false);
+      if (own) own.check(message);
+      else pageRequest(message, false);
       if (
         message.type === "workspace.join" &&
         message.workspaceId !== person.paired.workspaceId
@@ -152,10 +168,10 @@ function connect(
     if (message.type !== "workspace.join") {
       if (joined === null)
         throw new RequestError("bad-message", "Join a workspace first");
-      if (pages && pageRequest(message, true)) {
+      if (team?.sides.sideOf(message) === "team") {
         if (message.type === "page.steps")
           joined.host.agents.mentions.typed(joined.listener, message);
-        pages.write(message);
+        team.pages.write(message);
         return;
       }
       await joined.host.handle(joined.listener, message);
@@ -165,25 +181,26 @@ function connect(
     if (host === null) {
       throw new RequestError("not-found", "No such workspace");
     }
-    pages?.leave();
-    pages = undefined;
+    team?.pages.leave();
+    team = undefined;
     if (joined !== null) await joined.host.leave(joined.listener);
     joined = null;
     const target = door.upstream?.(host);
-    const inbox = new TeamInbox(send);
+    const sides = new ChatSides(target?.chats ?? false, send);
     if (target) {
-      pages = openPages(
+      const pages = openPages(
         target,
         message,
         (reply) => {
-          const content = pageContent(reply);
+          const content = target.chats ? reply : pageContent(reply);
           host.agents.teamEdits?.decorate(content);
-          inbox.receive(content, true);
+          sides.receive(content, "team");
         },
         () => {
           socket.close(4002, "Team connection closed");
         },
       );
+      team = { pages, sides };
       if (socket.readyState !== socket.OPEN) pages.leave();
       await pages.ready;
     }
@@ -194,7 +211,7 @@ function connect(
       clientId: message.clientId,
       send: target
         ? (reply) => {
-            if (localReplies.has(reply.type)) inbox.receive(reply, false);
+            if (localReplies.has(reply.type)) sides.receive(reply, "local");
           }
         : send,
       close: () => {
@@ -248,7 +265,7 @@ function connect(
   };
   connections.add(connection);
   socket.on("close", () => {
-    pages?.leave();
+    team?.pages.leave();
     connections.delete(connection);
     queue = queue
       .then(async () => {

@@ -38,11 +38,11 @@ import { withMirror, type PersonMirrors } from "./mirror/personMirrors";
 import { holdToAsking, modeChoiceOf } from "./agents/askingMode";
 import type { ModeChoice } from "./agents/askingMode";
 import { configureSession, openSession } from "./turns/openSession";
-import { reportToTurns } from "./turns/turnWrites";
+import { claimOf, reportToTurns } from "./turns/turnWrites";
 import { ChatSessions } from "./turns/chatSessions";
 import { watchFolder } from "./watch/watchFolder";
 import { homeRelative } from "./settings/homeRelative";
-import type { FileReport, FolderWatcher } from "./watch/watchFolder";
+import type { FolderWatcher } from "./watch/watchFolder";
 
 type TurnStart = Extract<ServerToRuntimeMessage, { type: "turn.start" }>;
 
@@ -69,17 +69,7 @@ export class Runtime {
   private readonly signIns: SignIns;
   private readonly chats = new ChatSessions();
   private readonly turns = new Map<string, TurnRun>();
-  private readonly problems = new AgentProblems(
-    () => {
-      void this.announce();
-    },
-    (agent) => ({
-      name:
-        this.agents.find((item) => item.status.id === agent)?.status.name ??
-        agent,
-      fromTheWeb: this.hosts.signInMethods(agent).length > 0,
-    }),
-  );
+  private readonly problems: AgentProblems;
   private readonly learned = new LearnedOptions(() => this.announce());
   private readonly sessionModes = new Map<string, ModeChoice | null>();
   private readonly extraFolders = new Map<string, boolean>();
@@ -95,7 +85,16 @@ export class Runtime {
     private readonly catalog: readonly CatalogAgent[],
     private readonly keys: RuntimeKeyFile,
   ) {
+    this.problems = new AgentProblems({
+      home: options.home,
+      changed: () => void this.announce(),
+      signIns: () => this.signIns,
+      nameOf: (agent) =>
+        this.agents.find((item) => item.status.id === agent)?.status.name ??
+        agent,
+    });
     this.hosts = new AgentHosts({
+      methods: this.problems.methods,
       commandOf: (agent) =>
         this.agents.find((item) => item.status.id === agent)?.command,
       stopped: (agent) => {
@@ -132,12 +131,11 @@ export class Runtime {
       options.catalog ?? defaultCatalog,
       options.keys ?? (await localKeyPair(options.home)),
     );
-    const report = reportToTurns(() => runtime.turns.values(), options.send);
-    const owners = (file: FileReport): void => {
-      report(undefined, file);
-    };
+    const turns = () => runtime.turns.values();
+    const report = reportToTurns(turns, options.send);
+    const owners = report.bind(null, undefined);
     runtime.watcher =
-      options.mirror?.reportingTo(owners) ??
+      options.mirror?.reportingTo(owners, claimOf(turns)) ??
       (await watchFolder(options.folder, owners, undefined, {
         reportsFolders: true,
       }));
@@ -280,6 +278,7 @@ export class Runtime {
     this.stopWatching();
     for (const turn of this.turns.values()) turn.cancel();
     this.signIns.close();
+    this.problems.close();
     this.watcher?.close();
     await this.options.people?.close();
     await this.tools?.close();

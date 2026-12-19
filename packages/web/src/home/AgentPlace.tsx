@@ -46,8 +46,8 @@ function AllowRemote({
             agents read files and run commands on this computer.
           </li>
           <li>
-            New chats are kept on the server. Chats already here are not sent,
-            and come back when you switch back.
+            New chats are kept on the server, unless you pick an agent that
+            works only here. Chats already here are not sent.
           </li>
           <li>Agents working now stop.</li>
         </ul>
@@ -207,7 +207,7 @@ export function AgentPlace({
         <span className="permission-detail">
           {server.local
             ? "Use them in this app. The server gets pages and comments, never your chats, and can't start an agent."
-            : "You can start them from the website and your phone, and the server keeps those chats. Switching stops agents working now and turns sharing off."}
+            : "You can start them from the website and your phone, and the server keeps those chats. Keeping them here stops agents working now, turns sharing off, and leaves those chats on the website."}
           {server.remoteOff === "server" &&
             ` ${host} does not allow remote use.`}
           {server.remoteOff === "computer" &&

@@ -101,6 +101,8 @@ export function ChatList(): ReactElement {
                     {(chat.status === "running" ||
                       chat.status === "asking") && <WorkingDots />}
                     {agentName(runtimes, chat.agent)} ·{" "}
+                    {runtimes.get(chat.agent.runtimeId)?.onlyHere &&
+                      "Only here · "}
                     {job !== undefined && chat.status === "idle"
                       ? jobWords(job)
                       : statusText(

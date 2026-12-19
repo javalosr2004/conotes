@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { commentMentioning, thread } from "../support/commentSteps";
 import { threadReply } from "../support/fakeAgent";
 import { approveFromHome, chooseRemoteAgents } from "../support/homeSteps";
+import { chatPanel } from "../support/placesLooks";
 import { startHome } from "../support/startHome";
 import {
   newPage,
@@ -99,6 +100,52 @@ teamTest(
             local.getByText(`Your agents also work from ${host}`),
           ).toBeVisible();
           await local.getByRole("button", { name: "Close" }).click();
+        },
+      );
+
+      await teamTest.step(
+        "web chats and chats only here sit side by side",
+        async () => {
+          const opened = local.waitForEvent("popup");
+          await local.getByRole("link", { name: /Studio/ }).click();
+          const inside = await opened;
+          await inside
+            .getByRole("button", { name: "Chat", exact: true })
+            .click();
+          const chats = chatPanel(inside);
+          const ask = async (agent: string, text: string) => {
+            await chats.getByRole("button", { name: "New chat" }).click();
+            await chats.locator(".agent-pick").first().click();
+            await inside
+              .getByRole("menuitemcheckbox", { name: agent, exact: true })
+              .click();
+            const composer = chats.getByRole("textbox", { name: /^Message/ });
+            await composer.fill(text);
+            await composer.press("Enter");
+            await expect(
+              chats.getByText("Here is a streamed reply."),
+            ).toBeVisible();
+          };
+          await ask("Fake agent", "From the web");
+          await ask("Fake agent, only on this computer", "Kept here");
+          await chats.getByRole("button", { name: "All chats" }).click();
+          const list = chats.getByRole("list", { name: "Chats" });
+          await expect(
+            list.getByRole("button", { name: /Kept here/ }),
+          ).toContainText("Only here");
+          await expect(
+            list.getByRole("button", { name: /From the web/ }),
+          ).not.toContainText("Only here");
+          await expectAccessible(inside);
+          await ana.getByRole("button", { name: "Chat", exact: true }).click();
+          const theirs = chatPanel(ana);
+          const all = theirs.getByRole("button", { name: "All chats" });
+          if (await all.isVisible()) await all.click();
+          await expect(
+            theirs.getByRole("button", { name: /From the web/ }),
+          ).toBeVisible();
+          await expect(theirs.getByText("Kept here")).toHaveCount(0);
+          await inside.close();
         },
       );
 

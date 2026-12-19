@@ -201,7 +201,7 @@ export async function startLocalApp(
       const team = localTeams().find((item) => item.host === host);
       if (!team) return undefined;
       const { server, token } = team.connection;
-      return { server, token, signal: team.signal };
+      return { server, token, signal: team.signal, chats: team.chats };
     },
     workspaces: () => [
       ...localTeams().map(({ host }) => ({

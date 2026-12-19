@@ -21,6 +21,7 @@ import {
 } from "@conotes/runtime";
 import type { ScenarioStep } from "@conotes/runtime";
 import { serveHome } from "../serve";
+import type { LocalApp } from "../home/localApp";
 import { Tab } from "./agentTabs";
 import { localKeyFrom } from "./localKey";
 import {
@@ -173,6 +174,7 @@ async function editingTeam(
   runtime: { id: string };
   sam: Awaited<ReturnType<typeof member>>;
   proxy: Recording | null;
+  app: LocalApp;
 }> {
   const team = await startRemoteTeam(fakeWorkspaceFiles);
   const sam = await member(team, "editor", "Sam");
@@ -334,6 +336,14 @@ async function editingTeam(
         },
         acp: { scenario: fakeScenarios.edit },
         gated: { scenario: fakeScenarios.permission },
+        locked: {
+          scenario: fakeScenarios.reply,
+          signIn: {
+            key: "sk-fake-both-sides",
+            code: "WDJB-MJHT",
+            terminalFile: join(home, "signed-in"),
+          },
+        },
         create: {
           scenario: {
             steps: [
@@ -371,7 +381,7 @@ async function editingTeam(
       ? await app.runtimeOf(team.workspaceId)
       : { id: connection.runtimeId };
   assert.ok(runtime);
-  return { team, folder, mate, pageId, tab, runtime, sam, proxy };
+  return { team, folder, mate, pageId, tab, runtime, sam, proxy, app };
 }
 
 export { pairing, editingTeam };

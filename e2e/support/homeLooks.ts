@@ -13,7 +13,7 @@ import { startHome } from "./startHome";
 import type { HomeApp } from "./startHome";
 import { startTeam } from "./startTeam";
 import type { Team } from "./startTeam";
-import { placesLooks } from "./placesLooks";
+import { chatPanel, placesLooks } from "./placesLooks";
 import { openContextPage } from "./teamLooks";
 import {
   newTeamspace,
@@ -114,6 +114,26 @@ async function agentPlace(look: Look): Promise<Page> {
     .getByRole("menuitem", { name: "What it may do on this computer" })
     .click();
   await page.getByText("Your agents also work from").waitFor();
+  return page;
+}
+
+async function bothChats(look: Look): Promise<Page> {
+  const page = await joined(look);
+  const link = page.getByRole("link", { name: /Studio/ });
+  const path = (await link.getAttribute("href")) ?? "";
+  await page.goto(new URL(path, look.home.url).href);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const chats = chatPanel(page);
+  const pick = chats.locator(".agent-pick").first();
+  for (const name of ["Fake agent", "Fake agent, only on this computer"]) {
+    await chats.getByRole("button", { name: "New chat" }).click();
+    await pick.click();
+    await page.getByRole("menuitemcheckbox", { name, exact: true }).click();
+    const composer = chats.getByRole("textbox", { name: /^Message/ });
+    await composer.fill("Say hello");
+    await composer.press("Enter");
+    await chats.getByText("Here is a streamed reply.").waitFor();
+  }
   return page;
 }
 
@@ -242,6 +262,19 @@ export const homeLooks: Record<string, HomeLook> = {
   "home-agents-remote": agentPlace,
   "home-agents-notice": agentNotice,
   "home-agents-here": agentsHere,
+  "home-chats-both": async (look) => {
+    const page = await bothChats(look);
+    await chatPanel(page).getByRole("button", { name: "All chats" }).click();
+    await page.getByText("Only here").waitFor();
+    return page;
+  },
+  "home-chats-pick": async (look) => {
+    const page = await bothChats(look);
+    await chatPanel(page).getByRole("button", { name: "New chat" }).click();
+    await chatPanel(page).locator(".agent-pick").first().click();
+    await page.getByRole("menu").waitFor();
+    return page;
+  },
   "home-agents-allow": async (look) => {
     const page = await agentsHere(look);
     await page.getByRole("button", { name: "Allow remote use" }).click();
