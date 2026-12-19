@@ -4,6 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 import { editor, pageTitle } from "../support/app";
 import {
   approveFromHome,
+  chooseRemoteAgents,
   createFirstWorkspace,
   expect,
   folderBrowser,
@@ -241,6 +242,7 @@ teamTest(
           await expect(invited).toHaveURL(invitation);
           await invited.close();
           await expect(address).toHaveValue(team.url);
+          await chooseRemoteAgents(local);
           await join.click();
           await expect(
             local.getByText(/^Waiting for approval on/),

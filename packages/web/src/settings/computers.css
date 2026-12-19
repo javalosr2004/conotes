@@ -422,10 +422,32 @@
   border-top: 1px solid var(--line);
 }
 
+.agent-place .form-error:empty {
+  display: none;
+}
+
+.runtime-share.server-rule {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.agent-notice {
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
 .agent-place > div {
   display: grid;
   flex: 1 1 240px;
   gap: 2px;
+}
+
+.agent-place > .agent-notice-buttons {
+  display: flex;
+  flex: none;
+  gap: 8px;
 }
 
 .runtime-share > span:first-child {

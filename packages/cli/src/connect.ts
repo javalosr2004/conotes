@@ -25,6 +25,7 @@ import {
 import type {
   CatalogAgent,
   PairingPrompt,
+  LinkEnd,
   ServerLink,
   ToolBridge,
 } from "@conotes/runtime";
@@ -39,6 +40,7 @@ export interface ConnectOptions {
   folder?: string;
   name?: string;
   localApp?: string;
+  localOnly?: boolean;
   toolBridge: ToolBridge;
   catalog?: readonly CatalogAgent[];
   pollMs?: number;
@@ -55,7 +57,8 @@ export interface ConnectedRuntime {
   local?: LocalWorkspace & { signal: AbortSignal };
   mirror: Mirror;
   online: () => boolean;
-  ended: Promise<"revoked" | "closed">;
+  remoteAllowed: () => boolean;
+  ended: Promise<LinkEnd>;
   close: () => Promise<void>;
 }
 
@@ -182,7 +185,9 @@ export async function connect(
     (await loadConnection(options.home, options.server)) ??
     (await pairAndSave(options, computer.current.name));
   const address = await joinedAs(options.home, options.server);
-  const localMode = computer.current.servers[address]?.mode === "local";
+  const localMode =
+    options.localOnly === true ||
+    computer.current.servers[address]?.mode === "local";
   let link: ServerLink | null = null;
   const send = (message: RuntimeToServerMessage): void => {
     if (localMode && !mirrorReport(message)) return;
@@ -228,6 +233,7 @@ export async function connect(
   if (localMode)
     await mkdir(join(stateHome, stateFolderName), { recursive: true });
   let online = false;
+  let remoteAllowed = true;
   const teamEdits = new TeamEdits(send, () => online);
   const local = localMode
     ? await openLocalWorkspace(mirror.folder, {
@@ -293,13 +299,16 @@ export async function connect(
         send({ v: 1, type: "runtime.status", status: status() });
       })
     : undefined;
-  const ended = new Promise<"revoked" | "closed">((resolve) => {
+  const ended = new Promise<LinkEnd>((resolve) => {
     link = linkToServer({
       server: connection.server,
       token: connection.token,
       computer: localMode
         ? { ...computerProof, "X-Conotes-Mirror-Only": "1" }
         : computerProof,
+      remote: (allowed) => {
+        remoteAllowed = allowed;
+      },
       dropped: () => {
         teamEdits.disconnect();
         online = false;
@@ -342,6 +351,7 @@ export async function connect(
     ...(local ? { local: { ...local, signal: lifetime.signal } } : {}),
     mirror,
     online: () => online,
+    remoteAllowed: () => remoteAllowed,
     ended,
     close: async () => {
       online = false;

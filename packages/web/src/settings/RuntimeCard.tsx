@@ -164,6 +164,8 @@ export function RuntimeCard({
   const configure = (change: RuntimeChange): void => {
     agents.configure(runtime.id, change);
   };
+  const staysThere =
+    !runtime.local && runtime.online && runtime.agents.length === 0;
   const featured = runtime.agents.filter(isFeatured);
   const others = runtime.agents.filter((agent) => !isFeatured(agent));
   const otherNames = others.map((agent) => agent.name).join(", ");
@@ -219,68 +221,75 @@ export function RuntimeCard({
           />
         )}
       </header>
-      <div id={bodyId} className="runtime-body" hidden={!open}>
-        <div className="agents-head">
-          <h4 className="runtime-label">Agents</h4>
-          <button
-            type="button"
-            className="button agents-check"
-            disabled={!runtime.online}
-            onClick={() => {
-              setCheckedAt(runtime);
-              configure({ kind: "agents.check" });
-            }}
-          >
-            {checkedAt === runtime ? "Checking…" : "Check again"}
-          </button>
-        </div>
-        <ul className="agent-list">
-          {featured.map((agent) => (
-            <AgentRow
-              key={agent.id}
-              runtime={runtime}
-              agent={agent}
-              configure={configure}
-              signingIn={signingIn === agent.id}
+      {staysThere && (
+        <p id={bodyId} className="runtime-body" hidden={!open}>
+          Its agents work only in CoNotes on that computer.
+        </p>
+      )}
+      {!staysThere && (
+        <div id={bodyId} className="runtime-body" hidden={!open}>
+          <div className="agents-head">
+            <h4 className="runtime-label">Agents</h4>
+            <button
+              type="button"
+              className="button agents-check"
+              disabled={!runtime.online}
+              onClick={() => {
+                setCheckedAt(runtime);
+                configure({ kind: "agents.check" });
+              }}
+            >
+              {checkedAt === runtime ? "Checking…" : "Check again"}
+            </button>
+          </div>
+          <ul className="agent-list">
+            {featured.map((agent) => (
+              <AgentRow
+                key={agent.id}
+                runtime={runtime}
+                agent={agent}
+                configure={configure}
+                signingIn={signingIn === agent.id}
+              />
+            ))}
+          </ul>
+          {others.length > 0 && (
+            <details className="more-agents">
+              <summary>
+                Other agents{" "}
+                <span className="more-agents-names">{otherNames}</span>
+              </summary>
+              <ul className="agent-list">
+                {others.map((agent) => (
+                  <AgentRow
+                    key={agent.id}
+                    runtime={runtime}
+                    agent={agent}
+                    configure={configure}
+                    signingIn={signingIn === agent.id}
+                  />
+                ))}
+              </ul>
+            </details>
+          )}
+          {!runtime.local && <ComputerRules runtime={runtime} />}
+          {runtime.local && (
+            <AddAgent online={runtime.online} configure={configure} />
+          )}
+          {runtime.local && (
+            <PermissionDefault runtime={runtime} configure={configure} />
+          )}
+          {runtime.local && (
+            <AgentHandoffs
+              value={runtime.agentHandoffs}
+              disabled={!runtime.online}
+              onSave={(agentHandoffs) => {
+                configure({ kind: "handoffs", agentHandoffs });
+              }}
             />
-          ))}
-        </ul>
-        {others.length > 0 && (
-          <details className="more-agents">
-            <summary>
-              Other agents{" "}
-              <span className="more-agents-names">{otherNames}</span>
-            </summary>
-            <ul className="agent-list">
-              {others.map((agent) => (
-                <AgentRow
-                  key={agent.id}
-                  runtime={runtime}
-                  agent={agent}
-                  configure={configure}
-                  signingIn={signingIn === agent.id}
-                />
-              ))}
-            </ul>
-          </details>
-        )}
-        {!runtime.local && <ComputerRules runtime={runtime} />}
-        {runtime.local && (
-          <AddAgent online={runtime.online} configure={configure} />
-        )}
-        {runtime.local && (
-          <PermissionDefault runtime={runtime} configure={configure} />
-        )}
-        {runtime.local && (
-          <AgentHandoffs
-            value={runtime.agentHandoffs}
-            disabled={!runtime.online}
-            onSave={(agentHandoffs) => {
-              configure({ kind: "handoffs", agentHandoffs });
-            }}
-          />
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

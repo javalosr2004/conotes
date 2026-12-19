@@ -77,6 +77,104 @@ function AllowRemote({
   );
 }
 
+export function AgentChoice({
+  localOnly,
+}: {
+  localOnly: boolean;
+}): ReactElement {
+  return (
+    <fieldset className="permission-default">
+      <legend className="field-label">Where your agents work</legend>
+      <label className="permission-choice">
+        <input type="radio" name="mode" value="local" defaultChecked />
+        <span>
+          <span className="permission-label">Only on this computer</span>
+          <span className="permission-detail">
+            Use them in this app. The server can&apos;t start them and never
+            gets your chats.
+          </span>
+        </span>
+      </label>
+      <label className="permission-choice">
+        <input type="radio" name="mode" value="remote" disabled={localOnly} />
+        <span>
+          <span className="permission-label">Also from the server</span>
+          <span className="permission-detail">
+            Use them on its website and your phone too. Whoever controls the
+            server could then start them here.
+            {localOnly && " Your company does not allow this."}
+          </span>
+        </span>
+      </label>
+    </fieldset>
+  );
+}
+
+export function RemoteNotice({
+  servers,
+  onChanged,
+}: {
+  servers: readonly JoinedServer[];
+  onChanged: () => Promise<void>;
+}): ReactElement | null {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const undecided = servers.filter(
+    (server): server is Joined =>
+      server.state === "joined" && server.undecided === true && !server.local,
+  );
+  const [first] = undecided;
+  if (first === undefined) return null;
+  const { host } = new URL(first.server);
+  const choose = async (mode: "local" | "remote"): Promise<void> => {
+    setBusy(true);
+    for (const { address } of undecided) {
+      const answer = await askHome("/api/home/servers/mode", {
+        server: address,
+        mode,
+        ...(mode === "remote" ? { typed: "" } : {}),
+      });
+      setError(answer.ok ? null : answer.error.message);
+      if (!answer.ok) break;
+    }
+    await onChanged();
+    setBusy(false);
+  };
+  return (
+    <div className="agent-place agent-notice" role="group" aria-label="New">
+      <div>
+        <span className="permission-label">
+          New: your agents can work only on this computer
+        </span>
+        <span className="permission-detail">
+          Now they also work from {host}, so whoever controls it could start
+          them here. Keeping them here stops agents working now and turns
+          sharing off.
+        </span>
+      </div>
+      <div className="agent-notice-buttons">
+        <button
+          type="button"
+          className="button"
+          disabled={busy}
+          onClick={() => void choose("remote")}
+        >
+          Leave as is
+        </button>
+        <button
+          type="button"
+          className="button outlined"
+          disabled={busy}
+          onClick={() => void choose("local")}
+        >
+          Keep them here
+        </button>
+      </div>
+      <FormError message={error} />
+    </div>
+  );
+}
+
 export function AgentPlace({
   server,
   onChanged,
@@ -110,23 +208,29 @@ export function AgentPlace({
           {server.local
             ? "Use them in this app. The server gets pages and comments, never your chats, and can't start an agent."
             : "You can start them from the website and your phone, and the server keeps those chats. Switching stops agents working now and turns sharing off."}
+          {server.remoteOff === "server" &&
+            ` ${host} does not allow remote use.`}
+          {server.remoteOff === "computer" &&
+            " Your company does not allow remote use."}
         </span>
       </div>
-      <button
-        type="button"
-        className="button"
-        disabled={busy}
-        onClick={() => {
-          if (server.local) setAsking(true);
-          else void keepHere();
-        }}
-      >
-        {server.local
-          ? "Allow remote use"
-          : busy
-            ? "Switching…"
-            : "Keep them here"}
-      </button>
+      {server.remoteOff === undefined && (
+        <button
+          type="button"
+          className="button"
+          disabled={busy}
+          onClick={() => {
+            if (server.local) setAsking(true);
+            else void keepHere();
+          }}
+        >
+          {server.local
+            ? "Allow remote use"
+            : busy
+              ? "Switching…"
+              : "Keep them here"}
+        </button>
+      )}
       <FormError message={error} />
       {asking && (
         <AllowRemote

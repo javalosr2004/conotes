@@ -8,6 +8,8 @@ import type {
 } from "@conotes/protocol";
 import { WebSocket } from "ws";
 
+export type LinkEnd = "revoked" | "closed" | "remote-off";
+
 export interface ServerLinkOptions {
   server: string;
   token: string;
@@ -15,7 +17,8 @@ export interface ServerLinkOptions {
   opened: () => void;
   dropped?: () => void;
   receive: (message: ServerToRuntimeMessage) => void;
-  ended: (reason: "revoked" | "closed") => void;
+  remote?: (allowed: boolean) => void;
+  ended: (reason: LinkEnd) => void;
   retryMs?: number;
 }
 
@@ -24,6 +27,7 @@ export interface ServerLink {
   close: () => void;
 }
 
+const remoteHeader = "x-conotes-remote";
 const revokedCode = 4003;
 const maxRetryMs = 10_000;
 const maxMessageBytes = 128 * 1024 * 1024;
@@ -36,7 +40,7 @@ export function linkToServer(options: ServerLinkOptions): ServerLink {
   let closed = false;
   let timer: NodeJS.Timeout | null = null;
 
-  const end = (reason: "revoked" | "closed"): void => {
+  const end = (reason: LinkEnd): void => {
     if (closed) return;
     closed = true;
     if (timer !== null) clearTimeout(timer);
@@ -53,6 +57,9 @@ export function linkToServer(options: ServerLinkOptions): ServerLink {
       maxPayload: maxMessageBytes,
     });
     socket = current;
+    current.on("upgrade", (response) => {
+      options.remote?.(response.headers[remoteHeader] !== "off");
+    });
     current.on("open", () => {
       retryMs = firstRetryMs;
       options.opened();
@@ -66,6 +73,7 @@ export function linkToServer(options: ServerLinkOptions): ServerLink {
     });
     current.on("unexpected-response", (_request, response) => {
       if (response.statusCode === 401) end("revoked");
+      else if (response.headers[remoteHeader] === "off") end("remote-off");
       else current.terminate();
     });
     current.on("error", () => undefined);

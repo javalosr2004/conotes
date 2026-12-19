@@ -6,6 +6,7 @@ import {
   openFolderRequestSchema,
   placesRequestSchema,
   serverRequestSchema,
+  joinRequestSchema,
   serverModeRequestSchema,
   serverSettingsRequestSchema,
   workspaceRefSchema,
@@ -19,6 +20,7 @@ import type {
   OpenFolderRequest,
   PlacesAnswer,
   PlacesRequest,
+  JoinRequest,
   ServerModeRequest,
   ServerSettingsRequest,
   WorkspaceRef,
@@ -37,7 +39,7 @@ export interface LocalHome {
   openFolder: (request: OpenFolderRequest) => Promise<WorkspaceRef>;
   forgetWorkspace: (workspaceId: string) => Promise<void>;
   listFolder: (request: FolderListRequest) => Promise<FolderAnswer>;
-  joinServer: (server: string) => Promise<void>;
+  joinServer: (request: JoinRequest) => Promise<void>;
   leaveServer: (server: string) => Promise<void>;
   configureServer: (request: ServerSettingsRequest) => Promise<void>;
   setServerMode: (request: ServerModeRequest) => Promise<void>;
@@ -105,8 +107,7 @@ export async function answerHomeRequest(
       return;
     }
     case "/api/home/servers": {
-      const body = await readJson(request, serverRequestSchema);
-      await home.joinServer(body.server);
+      await home.joinServer(await readJson(request, joinRequestSchema));
       sendJson(response, {});
       return;
     }

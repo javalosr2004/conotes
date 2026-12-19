@@ -280,6 +280,8 @@ export {
   openFolderRequestSchema,
   serverRequestSchema,
   serverSettingsRequestSchema,
+  joinRequestSchema,
+  type JoinRequest,
   serverModeRequestSchema,
   type ServerModeRequest,
   type HomeView,
@@ -346,3 +348,9 @@ export {
   storedValueSchema,
 } from "./socket/storage";
 export * from "./plugins";
+export {
+  ownerRulesSchema,
+  serverRulesSchema,
+  type ServerRules,
+} from "./updates/serverRules";
+export { companyRulesFileSchema } from "./files/companyRulesFile";

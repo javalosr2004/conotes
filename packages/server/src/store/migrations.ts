@@ -148,4 +148,11 @@ export const migrations: readonly (string | ((db: DatabaseSync) => void))[] = [
   CREATE UNIQUE INDEX runtimes_by_computer
     ON runtimes (workspace_id, owner_id, computer_hash);
   `,
+  `
+  CREATE TABLE server_rules (
+    only INTEGER PRIMARY KEY CHECK (only = 1),
+    remote_agents INTEGER NOT NULL CHECK (remote_agents IN (0, 1))
+  ) STRICT;
+  INSERT INTO server_rules VALUES (1, 1);
+  `,
 ];

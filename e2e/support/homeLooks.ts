@@ -1,9 +1,11 @@
 import { mkdir, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { Browser, Page } from "@playwright/test";
+import { homeViewSchema } from "@conotes/protocol";
 import { conotesInside } from "./cliInside";
 import {
   approveFromHome,
+  chooseRemoteAgents,
   createFirstWorkspace,
   startMoveFromHome,
 } from "./homeSteps";
@@ -68,6 +70,7 @@ async function joining(look: Look): Promise<{ page: Page; link: string }> {
   const team = await look.team();
   await page.getByRole("button", { name: "Join a team server" }).click();
   await page.getByLabel("Team server link").fill(team.url);
+  await chooseRemoteAgents(page);
   await page.getByRole("button", { name: "Join", exact: true }).click();
   await page.getByText(/^Waiting for approval on/).waitFor();
   const link = look.home.opened[0];
@@ -118,6 +121,22 @@ async function agentsHere(look: Look): Promise<Page> {
   const page = await agentPlace(look);
   await page.getByRole("button", { name: "Keep them here" }).click();
   await page.getByText("Agents stay here").waitFor();
+  return page;
+}
+
+async function agentNotice(look: Look): Promise<Page> {
+  const page = await joined(look);
+  await page.route("**/api/home", async (route) => {
+    const response = await route.fetch();
+    const view = homeViewSchema.parse(await response.json());
+    const servers = view.servers.map((server) => ({
+      ...server,
+      undecided: true,
+    }));
+    await route.fulfill({ response, json: { ...view, servers } });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Leave as is" }).waitFor();
   return page;
 }
 
@@ -221,6 +240,7 @@ export const homeLooks: Record<string, HomeLook> = {
   "home-approving": async (look) => (await joining(look)).page,
   "home-joined": joined,
   "home-agents-remote": agentPlace,
+  "home-agents-notice": agentNotice,
   "home-agents-here": agentsHere,
   "home-agents-allow": async (look) => {
     const page = await agentsHere(look);

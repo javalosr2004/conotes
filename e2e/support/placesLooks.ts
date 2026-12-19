@@ -3,7 +3,11 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { homeViewSchema } from "@conotes/protocol";
 import type { HomeLook, Look } from "./homeLooks";
-import { approveFromHome, createFirstWorkspace } from "./homeSteps";
+import {
+  approveFromHome,
+  chooseRemoteAgents,
+  createFirstWorkspace,
+} from "./homeSteps";
 import { openContextPage } from "./teamLooks";
 import { newPage, newTeamspace, setUpOwner, showSidebar } from "./teamSteps";
 import { localHeaders } from "./startHome";
@@ -128,6 +132,7 @@ async function teamChat(
   await page.goto(home.url);
   await page.getByRole("button", { name: "Join a team server" }).click();
   await page.getByLabel("Team server link").fill(team.url);
+  await chooseRemoteAgents(page);
   await page.getByRole("button", { name: "Join", exact: true }).click();
   await page.getByText(/^Waiting for approval on/).waitFor();
   await approveFromHome(owner, home.opened[0] ?? "", "Studio");

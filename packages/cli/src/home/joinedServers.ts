@@ -2,6 +2,7 @@ import type { Plugins } from "@conotes/server";
 import type {
   Connection,
   JoinedServer,
+  JoinRequest,
   ServerModeRequest,
   ServerSettingsRequest,
 } from "@conotes/protocol";
@@ -29,6 +30,8 @@ export interface JoinOptions {
   openBrowser: (url: string) => void;
   places: PlacesStore;
   plugins: Plugins;
+  localOnly: boolean;
+  changed: () => void;
 }
 
 type Joining =
@@ -40,6 +43,8 @@ type Joining =
     }
   | { state: "joined"; computer: ConnectedRuntime }
   | { state: "failed"; message: string };
+
+type Mode = JoinRequest["mode"];
 
 function hostTyped(typed: string): string | null {
   const origin = serverOriginOf(typed);
@@ -107,6 +112,14 @@ export class JoinedServers {
               owner: connection.owner,
               online: joining.computer.online(),
               ...(joining.computer.local ? { local: true as const } : {}),
+              ...(this.options.localOnly
+                ? { remoteOff: "computer" as const }
+                : joining.computer.remoteAllowed()
+                  ? {}
+                  : { remoteOff: "server" as const }),
+              ...(this.modeOf(address) === undefined
+                ? { undecided: true as const }
+                : {}),
               settings: this.options.computer.allowedFor(address),
             },
           ];
@@ -115,7 +128,21 @@ export class JoinedServers {
     });
   }
 
-  async join(address: string): Promise<void> {
+  private modeOf(address: string): Mode | undefined {
+    return this.options.computer.current.servers[address]?.mode;
+  }
+
+  private refuseRemote(mode: Mode): void {
+    if (mode === "remote" && this.options.localOnly) {
+      throw new ApiRefusal(
+        "forbidden",
+        "Your company keeps agents on this computer",
+      );
+    }
+  }
+
+  async join({ server: address, mode }: JoinRequest): Promise<void> {
+    this.refuseRemote(mode);
     const server = serverOrigin(address);
     const asking = `${server}/pair`;
     const known = this.servers.get(asking);
@@ -125,7 +152,7 @@ export class JoinedServers {
     const stop = new AbortController();
     this.servers.set(asking, { state: "connecting", stop });
     await new Promise<void>((asked) => {
-      this.ask(server, asking, stop, asked)
+      this.ask(server, mode, asking, stop, asked)
         .catch((error: unknown) => {
           if (stop.signal.aborted) return;
           const message = messageOf(error);
@@ -135,14 +162,15 @@ export class JoinedServers {
     });
   }
 
-  joinPaired(connections: readonly Connection[]): Promise<void> {
-    const joined = this.joining.then(() => this.joinNext(connections));
+  joinPaired(connections: readonly Connection[], mode: Mode): Promise<void> {
+    const joined = this.joining.then(() => this.joinNext(connections, mode));
     this.joining = joined.catch(() => undefined);
     return joined;
   }
 
   private async ask(
     server: string,
+    mode: Mode,
     asking: string,
     stop: AbortController,
     asked: () => void,
@@ -173,7 +201,7 @@ export class JoinedServers {
     );
     if (stop.signal.aborted) return;
     this.servers.set(asking, { state: "connecting", stop });
-    await this.joinPaired(connections);
+    await this.joinPaired(connections, mode);
     this.servers.delete(asking);
     for (const joined of await this.failedIn(server, false)) {
       this.servers.delete(joined);
@@ -192,7 +220,10 @@ export class JoinedServers {
       .map(([address]) => address);
   }
 
-  private async joinNext(connections: readonly Connection[]): Promise<void> {
+  private async joinNext(
+    connections: readonly Connection[],
+    mode: Mode,
+  ): Promise<void> {
     const addresses: string[] = [];
     for (const connection of connections) {
       const server = serverOrigin(connection.server);
@@ -201,6 +232,7 @@ export class JoinedServers {
           ? `${server}/w/${connection.workspaceId}`
           : server;
       await saveJoined(this.options.home, connection, address);
+      await this.options.computer.setMode(address, mode);
       addresses.push(address);
     }
     for (const address of addresses) await this.connect(address);
@@ -225,11 +257,26 @@ export class JoinedServers {
         "This computer has not joined that server",
       );
     }
+    if (mode === (joined.computer.local ? "local" : "remote")) {
+      await this.options.computer.setMode(address, mode);
+      return;
+    }
+    this.refuseRemote(mode);
     const { host } = new URL(address);
+    if (request.mode === "remote" && !joined.computer.remoteAllowed()) {
+      throw new ApiRefusal("forbidden", `${host} does not allow remote use`);
+    }
     if (request.mode === "remote" && hostTyped(request.typed) !== host) {
       throw new ApiRefusal("bad-request", `Type ${host} to allow remote use`);
     }
-    if (mode === (joined.computer.local ? "local" : "remote")) return;
+    await this.switchTo(address, joined, mode);
+  }
+
+  private async switchTo(
+    address: string,
+    joined: Extract<Joining, { state: "joined" }>,
+    mode: Mode,
+  ): Promise<void> {
     const switching: Joining = {
       state: "connecting",
       stop: new AbortController(),
@@ -283,6 +330,7 @@ export class JoinedServers {
         ...(this.localApp === undefined ? {} : { localApp: this.localApp }),
         ...(catalog === undefined ? {} : { catalog }),
         ...(pollMs === undefined ? {} : { pollMs }),
+        localOnly: this.options.localOnly,
         showPairing: () => undefined,
       });
       if (stop.signal.aborted) {
@@ -291,7 +339,14 @@ export class JoinedServers {
       }
       this.servers.set(address, { state: "joined", computer });
       void computer.ended.then(async (reason) => {
-        if (reason !== "revoked") return;
+        if (reason === "closed") return;
+        if (reason === "remote-off") {
+          const now = this.servers.get(address);
+          if (now?.state !== "joined" || now.computer !== computer) return;
+          await this.switchTo(address, now, "local");
+          this.options.changed();
+          return;
+        }
         await computer.close();
         const now = this.servers.get(address);
         if (now?.state !== "joined" || now.computer !== computer) return;

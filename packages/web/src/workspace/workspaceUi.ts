@@ -1,4 +1,4 @@
-import type { ServerUpdate } from "@conotes/protocol";
+import type { ServerRules, ServerUpdate } from "@conotes/protocol";
 export type Dialog =
   | { kind: "plugins" }
   | { kind: "theme" }
@@ -11,6 +11,7 @@ export type Dialog =
   | { kind: "share"; pageId: string }
   | { kind: "invite" }
   | { kind: "newTeamspace" }
+  | { kind: "serverRules"; rules: ServerRules }
   | { kind: "serverUpdate"; update: ServerUpdate };
 
 export interface Notice {

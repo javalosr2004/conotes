@@ -41,6 +41,7 @@ import {
   pairedRuntimeOf,
   runtimeLinks,
 } from "./runtimeSockets";
+import { answerRules, rulesPath } from "./ruleRoutes";
 import { answerRuntimeRequest } from "./runtimeRequests";
 import { accessOf, visitorOf, workspacesOf } from "./team";
 import {
@@ -270,6 +271,10 @@ export async function startTeamServer(
     }
     if (pathname === updatePath) {
       await answerUpdate(team, request, response);
+      return;
+    }
+    if (pathname === rulesPath) {
+      await answerRules(team, request, response);
       return;
     }
     if (pathname.startsWith("/api/move/")) {

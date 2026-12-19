@@ -6,6 +6,7 @@ import { FormError, textOf } from "../accounts/AccountCard";
 import { useFormSubmit } from "../accounts/useFormSubmit";
 import { MenuButton } from "../menus/MenuButton";
 import { Icon } from "../ui/icons";
+import { AgentChoice } from "./AgentPlace";
 import { askHome } from "./homeApi";
 import { ServerSettings } from "./ServerSettings";
 
@@ -131,9 +132,10 @@ export function ServerRow({
             label: "Connect more workspaces",
             icon: "plus",
             onSelect: () => {
-              void askHome("/api/home/servers", { server: server.server }).then(
-                onChanged,
-              );
+              void askHome("/api/home/servers", {
+                server: server.server,
+                mode: server.local ? "local" : "remote",
+              }).then(onChanged);
             },
           },
           {
@@ -162,9 +164,11 @@ export function ServerRow({
 }
 
 export function JoinServer({
+  localOnly,
   onJoined,
   onCancel,
 }: {
+  localOnly: boolean;
   onJoined: () => void;
   onCancel: () => void;
 }): ReactElement {
@@ -181,7 +185,10 @@ export function JoinServer({
       setAccepting(true);
       return null;
     }
-    const answer = await askHome("/api/home/servers", { server });
+    const answer = await askHome("/api/home/servers", {
+      server,
+      mode: textOf(form, "mode"),
+    });
     if (!answer.ok) return answer.error.message;
     onJoined();
     return null;
@@ -205,6 +212,7 @@ export function JoinServer({
           placeholder="https://notes.example.com"
         />
       </label>
+      <AgentChoice localOnly={localOnly} />
       <ul className="home-join-terms" aria-label="What joining means">
         <li>
           The workspaces you pick are copied to folders in ~/CoNotes and kept in

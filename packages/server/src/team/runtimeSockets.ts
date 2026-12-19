@@ -20,6 +20,7 @@ import type { WorkspaceHost } from "../workspace/workspaceHost";
 export interface RuntimeLinks {
   upgrade: (request: IncomingMessage, stream: Duplex, head: Buffer) => void;
   drop: (runtimeId: string) => void;
+  reconnectAll: () => void;
   close: () => void;
 }
 
@@ -63,6 +64,17 @@ export function mirrorHeaderOf(request: IncomingMessage): string | undefined {
     : undefined;
 }
 
+function isMirrorOnly(request: IncomingMessage): boolean {
+  return request.headers["x-conotes-mirror-only"] === "1";
+}
+
+function closeSoon(socket: WebSocket, code: number, reason: string): void {
+  socket.close(code, reason);
+  setTimeout(() => {
+    socket.terminate();
+  }, closeGraceMs).unref();
+}
+
 export function pairedRuntimeOf(
   store: Store,
   request: IncomingMessage,
@@ -81,13 +93,18 @@ export function runtimeLinks(
     maxPayload: maxMessageBytes,
   });
   const byRuntime = new Map<string, Set<WebSocket>>();
+  const remoteHeader = (): string =>
+    `X-Conotes-Remote: ${store.rules.current().remoteAgents ? "on" : "off"}`;
+  sockets.on("headers", (headers) => {
+    headers.push(remoteHeader());
+  });
 
   const connect = (
     socket: WebSocket,
     paired: PairedRuntime,
     request: IncomingMessage,
   ): void => {
-    const mirrorOnly = request.headers["x-conotes-mirror-only"] === "1";
+    const mirrorOnly = isMirrorOnly(request);
     const links = byRuntime.get(paired.id) ?? new Set();
     links.add(socket);
     byRuntime.set(paired.id, links);
@@ -163,13 +180,13 @@ export function runtimeLinks(
     });
   };
 
+  const mayConnect = (request: IncomingMessage): boolean =>
+    isMirrorOnly(request) || store.rules.current().remoteAgents;
+
   const drop = (runtimeId: string): void => {
     dropPages(runtimeId);
     for (const socket of byRuntime.get(runtimeId) ?? []) {
-      socket.close(accessEnded, "This computer was removed");
-      setTimeout(() => {
-        socket.terminate();
-      }, closeGraceMs).unref();
+      closeSoon(socket, accessEnded, "This computer was removed");
     }
   };
 
@@ -178,6 +195,12 @@ export function runtimeLinks(
       const paired = pairedRuntimeOf(store, request);
       if (paired === null) {
         stream.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+        return;
+      }
+      if (!mayConnect(request)) {
+        stream.end(
+          `HTTP/1.1 403 Forbidden\r\n${remoteHeader()}\r\nConnection: close\r\n\r\n`,
+        );
         return;
       }
       const computerHash = computerHashOf(request);
@@ -189,6 +212,10 @@ export function runtimeLinks(
       });
     },
     drop,
+    reconnectAll: () => {
+      for (const socket of sockets.clients)
+        closeSoon(socket, 1012, "Reconnect");
+    },
     close: () => {
       for (const socket of sockets.clients) socket.terminate();
       sockets.close();

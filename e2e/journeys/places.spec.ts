@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import {
   approveFromHome,
+  chooseRemoteAgents,
   createFirstWorkspace,
   expect,
   homeTest,
@@ -213,6 +214,7 @@ teamTest(
           .getByRole("button", { name: "Join a team server" })
           .click();
         await laptop.getByLabel("Team server link").fill(team.url);
+        await chooseRemoteAgents(laptop);
         await laptop.getByRole("button", { name: "Join", exact: true }).click();
         await expect.poll(() => home.opened.length).toBe(1);
         await approveFromHome(ana, home.opened[0] ?? "", "Studio");

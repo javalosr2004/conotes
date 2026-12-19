@@ -68,8 +68,8 @@ async function setUp() {
         kind: "failed",
         message: `Nothing at ${request.path ?? "home"}`,
       }),
-    joinServer: (server) => {
-      calls.push(`join ${server}`);
+    joinServer: ({ server, mode }) => {
+      calls.push(`join ${server} ${mode}`);
       return Promise.resolve();
     },
     leaveServer: (server) => {
@@ -243,7 +243,10 @@ test("home requests reach the home, and open tabs hear the new list first", asyn
   });
   await post("/api/home/open", { folder: "/Users/ana/notes" });
   await post("/api/home/forget", { workspaceId: kitchen.id });
-  await post("/api/home/servers", { server: "https://team.example" });
+  await post("/api/home/servers", {
+    server: "https://team.example",
+    mode: "local",
+  });
   await post("/api/home/servers/leave", { server: "https://team.example" });
   const folders = await post("/api/home/folders", {
     path: "/nowhere",
@@ -270,7 +273,7 @@ test("home requests reach the home, and open tabs hear the new list first", asyn
     "create Taken in /Users/ana",
     "open /Users/ana/notes",
     `forget ${kitchen.id}`,
-    "join https://team.example",
+    "join https://team.example local",
     "leave https://team.example",
     `places of ${kitchen.id}`,
   ]);

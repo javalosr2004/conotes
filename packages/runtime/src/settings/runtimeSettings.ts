@@ -197,18 +197,22 @@ export class ComputerSettings {
   }
 
   setMode(server: string, mode: "local" | "remote"): Promise<void> {
-    return this.change((settings) => ({
-      ...settings,
-      servers: {
-        ...settings.servers,
-        [server]: {
-          ...(settings.servers[server] ?? joinedServerDefaults),
-          shared: false,
-          membersUnlimited: false,
-          mode,
+    return this.change((settings) => {
+      const known: RuntimeSettingsFile["servers"][string] =
+        settings.servers[server] ?? joinedServerDefaults;
+      const switched = (known.mode ?? "remote") !== mode;
+      return {
+        ...settings,
+        servers: {
+          ...settings.servers,
+          [server]: {
+            ...known,
+            ...(switched ? { shared: false, membersUnlimited: false } : {}),
+            mode,
+          },
         },
-      },
-    }));
+      };
+    });
   }
 
   onChange(listener: () => void): () => void {

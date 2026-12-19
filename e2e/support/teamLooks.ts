@@ -101,6 +101,13 @@ export const teamLooks: Record<string, TeamLook> = {
     await owner.getByRole("menu", { name: "Workspaces" }).waitFor();
     return owner;
   },
+  "team-server-settings": async (owner, team) => {
+    await ownerWithPage(owner, team);
+    await openSwitcher(owner);
+    await owner.getByRole("menuitem", { name: "Server settings…" }).click();
+    await owner.getByRole("switch", { name: "Allow remote agents" }).waitFor();
+    return owner;
+  },
   "team-update-menu": async (owner, team) => {
     (await serveUpdates(owner)).publish();
     await ownerWithPage(owner, team);

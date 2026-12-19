@@ -158,7 +158,7 @@ export function PairScreen({
     return (
       <AccountCard
         title="Computer connected"
-        lead={`It is copying ${copied}. Its agents now show in the agent picker.`}
+        lead={`It is copying ${copied}. If you chose to use its agents here too, they show in the agent picker.`}
       >
         {first !== undefined && (
           <button

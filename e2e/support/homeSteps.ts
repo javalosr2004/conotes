@@ -50,6 +50,10 @@ export async function showAllWorkspaces(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: "Workspaces" })).toBeVisible();
 }
 
+export async function chooseRemoteAgents(page: Page): Promise<void> {
+  await page.getByRole("radio", { name: /^Also from the server/ }).check();
+}
+
 export async function approveFromHome(
   owner: Page,
   link: string,

@@ -45,6 +45,7 @@ export interface LocalAppOptions {
   toolBridge: ToolBridge;
   catalog?: readonly CatalogAgent[];
   pollMs?: number;
+  localOnly?: boolean;
   openBrowser?: (url: string) => void;
 }
 
@@ -72,6 +73,7 @@ export async function startLocalApp(
   const opened = new Map<string, Promise<LocalWorkspace>>();
   const renamed = new Map<string, string>();
   const computer = await ComputerSettings.of(options.home);
+  const localOnly = options.localOnly === true;
   const openBrowser = options.openBrowser ?? (() => undefined);
   let relist = (): void => undefined;
   const servers = new JoinedServers({
@@ -84,6 +86,10 @@ export async function startLocalApp(
     openBrowser,
     places,
     plugins,
+    localOnly,
+    changed: () => {
+      relist();
+    },
   });
   const moves = new WorkspaceMoves({
     home: options.home,
@@ -109,7 +115,7 @@ export async function startLocalApp(
       await adoptFolder(state, folder, uploaded).catch((error: unknown) => {
         console.error(`Could not record what ${folder} holds`, error);
       });
-      await servers.joinPaired([connection]);
+      await servers.joinPaired([connection], "remote");
     },
   });
   const openFolder = async (folder: string): Promise<LocalWorkspace> => {
@@ -234,6 +240,7 @@ export async function startLocalApp(
       ),
       servers: servers.view(),
       moves: moves.view(),
+      ...(localOnly ? { localOnly } : {}),
     }),
     createWorkspace: async (request) => {
       const taken = list
@@ -259,7 +266,7 @@ export async function startLocalApp(
     openFolder: (request) => openExisting(request.folder),
     forgetWorkspace: (workspaceId) => list.forget(workspaceId),
     listFolder: (request) => listFolder(request, options.home),
-    joinServer: (server) => servers.join(server),
+    joinServer: (request) => servers.join(request),
     leaveServer: (server) => servers.leave(server),
     configureServer: (request) => servers.configure(request),
     setServerMode: (request) => servers.setMode(request),

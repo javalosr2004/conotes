@@ -52,7 +52,7 @@ async function joinTeam(
   home: Home,
   cookie = team.ownerCookie,
 ): Promise<Connection & { folder: string }> {
-  await home.post("/api/home/servers", { server: team.url });
+  await home.post("/api/home/servers", { server: team.url, mode: "remote" });
   const approving = await serverIn(home, "approving");
   if (approving.state !== "approving") throw new Error("not approving");
   assert.equal((await approve(team, cookie, approving)).status, 200);

@@ -1,11 +1,12 @@
 import type { Page } from "@playwright/test";
 import { commentMentioning, thread } from "../support/commentSteps";
 import { threadReply } from "../support/fakeAgent";
-import { approveFromHome } from "../support/homeSteps";
+import { approveFromHome, chooseRemoteAgents } from "../support/homeSteps";
 import { startHome } from "../support/startHome";
 import {
   newPage,
   newTeamspace,
+  openSwitcher,
   setUpOwner,
   showSidebar,
 } from "../support/teamSteps";
@@ -33,6 +34,11 @@ teamTest(
         await local.goto(home.link);
         await local.getByRole("button", { name: "Join a team server" }).click();
         await local.getByLabel("Team server link").fill(team.url);
+        await expect(
+          local.getByRole("radio", { name: /^Only on this computer/ }),
+        ).toBeChecked();
+        await expectAccessible(local);
+        await chooseRemoteAgents(local);
         await local.getByRole("button", { name: "Join", exact: true }).click();
         await expect.poll(() => home.opened.length).toBe(1);
         await approveFromHome(ana, home.opened[0] ?? "", "Studio");
@@ -92,6 +98,30 @@ teamTest(
           await expect(
             local.getByText(`Your agents also work from ${host}`),
           ).toBeVisible();
+          await local.getByRole("button", { name: "Close" }).click();
+        },
+      );
+
+      await teamTest.step(
+        "the server's owner turns remote agents off for everyone",
+        async () => {
+          await openSwitcher(ana);
+          await ana.getByRole("menuitem", { name: "Server settings…" }).click();
+          const allowed = ana.getByRole("switch", {
+            name: "Allow remote agents",
+          });
+          await expect(allowed).toBeChecked();
+          await expectAccessible(ana);
+          await allowed.click();
+          await expect(allowed).not.toBeChecked();
+          await expect(local.getByText("Agents stay here")).toBeVisible();
+          await openSettings(local);
+          await expect(
+            local.getByText("does not allow remote use"),
+          ).toBeVisible();
+          await expect(
+            local.getByRole("button", { name: "Allow remote use" }),
+          ).toHaveCount(0);
         },
       );
     } finally {

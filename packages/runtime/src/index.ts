@@ -60,7 +60,11 @@ export {
   type PairingPrompt,
 } from "./connect/pairing";
 export { filesUnder, loadIgnored } from "./watch/folderState";
-export { linkToServer, type ServerLink } from "./connect/serverLink";
+export {
+  linkToServer,
+  type LinkEnd,
+  type ServerLink,
+} from "./connect/serverLink";
 export { listFolder } from "./folders/listFolder";
 export { unsafeFolderReason } from "./folders/unsafeFolder";
 export { changeOwnerOnly, readOwnerOnly } from "./settings/jsonFile";

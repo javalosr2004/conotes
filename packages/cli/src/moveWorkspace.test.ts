@@ -175,7 +175,7 @@ test("a local workspace moves to a server with its comments, and this computer j
 test("a second workspace on the same server syncs beside the first, with its own settings", async () => {
   const team = await startRemoteTeam({ "Plan.md": "# Plan\n" });
   const home = await startHome(team);
-  await home.post("/api/home/servers", { server: team.url });
+  await home.post("/api/home/servers", { server: team.url, mode: "remote" });
   const pairing = await serverIn(home, "approving");
   if (pairing.state !== "approving") throw new Error("not approving");
   await approve(team, team.ownerCookie, pairing);

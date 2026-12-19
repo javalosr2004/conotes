@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import type { JoinedServer, ServerUpdate } from "@conotes/protocol";
+import type {
+  JoinedServer,
+  ServerRules,
+  ServerUpdate,
+} from "@conotes/protocol";
 import { readHome } from "../home/homeApi";
 import { teamLink } from "../home/ServerRows";
 import { MenuButton } from "../menus/MenuButton";
@@ -14,7 +18,7 @@ import {
   useWorkspaceState,
 } from "../workspace/WorkspaceContext";
 import type { Workspace } from "../workspace/workspace";
-import { useServerUpdate } from "./serverUpdateApi";
+import { useServerRules, useServerUpdate } from "./serverUpdateApi";
 
 function updateItems(
   workspace: Workspace,
@@ -39,9 +43,31 @@ function updateItems(
   ];
 }
 
+function ruleItems(
+  workspace: Workspace,
+  rules: ServerRules | null,
+  section: string,
+  onNavigate: () => void,
+): MenuItem[] {
+  if (rules === null) return [];
+  return [
+    {
+      id: "server-rules",
+      label: "Server settings…",
+      icon: "server",
+      section,
+      onSelect: () => {
+        onNavigate();
+        openDialog(workspace, { kind: "serverRules", rules });
+      },
+    },
+  ];
+}
+
 function accountItems(
   workspace: Workspace,
   update: ServerUpdate | null,
+  rules: ServerRules | null,
   mayInvite: boolean,
   onNavigate: () => void,
 ): MenuItem[] {
@@ -74,6 +100,7 @@ function accountItems(
           },
         ]
       : []),
+    ...ruleItems(workspace, rules, signedInAs, onNavigate),
     ...updateItems(workspace, update, signedInAs, onNavigate),
     {
       id: "sign-out",
@@ -171,8 +198,13 @@ export function WorkspaceSwitcher({
     workspace.account?.switchTo ?? workspace.home?.switchTo ?? null;
   const local = workspace.home !== null;
   const servers = useJoinedServers(local);
+  const signedIn = workspace.account?.session.kind === "user";
+  const rules = useServerRules(
+    signedIn,
+    useUi((ui) => ui.dialog?.kind === "serverRules"),
+  );
   const update = useServerUpdate(
-    workspace.account?.session.kind === "user",
+    signedIn,
     useUi((ui) => ui.dialog?.kind === "serverUpdate"),
   );
   const items: MenuItem[] = [
@@ -192,7 +224,7 @@ export function WorkspaceSwitcher({
           if (item.id !== workspace.id) switchTo?.(item.id);
         },
       })),
-    ...accountItems(workspace, update, owner && shared, onNavigate),
+    ...accountItems(workspace, update, rules, owner && shared, onNavigate),
     ...homeItems(workspace, servers),
     {
       id: "plugins",

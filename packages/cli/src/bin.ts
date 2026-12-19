@@ -11,6 +11,7 @@ import { workspaceAt } from "./home/workspaceFolders";
 import { pluginCommand, pluginUsage } from "./pluginCommand";
 import { launchCommand } from "./start/launchCommand";
 import { showRunning, startLocal } from "./start/startLocal";
+import { localAgentsOnly } from "./start/companyRules";
 import { startTeam } from "./start/startTeam";
 import { runUntilStopped, shownPath } from "./start/terminal";
 import { hideSqliteWarning } from "./sqliteWarning";
@@ -66,6 +67,13 @@ Environment:
                          that proxy: anyone who reaches it directly can
                          write the header and dodge sign-in limits.
 
+Keeping agents on company computers:
+  {"localAgentsOnly": true} in this file lets nobody use the computer's agents
+  from a team server, after CoNotes starts again:
+    macOS    /Library/Application Support/CoNotes/policy.json
+    Linux    /etc/conotes/policy.json
+    Windows  %ProgramData%\\CoNotes\\policy.json
+
 Hosting a team server:
   Docker   docker run -d -p 4747:4747 -v conotes-data:/data
              -e CONOTES_SETUP_CODE=<code> ghcr.io/javalosr2004/conotes
@@ -106,6 +114,11 @@ async function connectTo(
   folder: string | undefined,
   name: string | undefined,
 ): Promise<void> {
+  if (localAgentsOnly()) {
+    throw new Error(
+      "Your company keeps agents on this computer. Run conotes, then join the server there",
+    );
+  }
   const home = process.env.CONOTES_HOME ?? homedir();
   const connected = await connect({
     server,
@@ -125,8 +138,13 @@ async function connectTo(
   console.log(`Mirroring it in ${shownPath(connected.mirror.folder, home)}`);
   console.log("Remove this computer any time from Computers in the sidebar");
   runUntilStopped(connected.close);
-  if ((await connected.ended) === "revoked") {
-    console.error("This computer was removed from the workspace");
+  const ended = await connected.ended;
+  if (ended !== "closed") {
+    console.error(
+      ended === "revoked"
+        ? "This computer was removed from the workspace"
+        : "This server does not allow remote agents. Run npx conotes to use them on this computer",
+    );
     await connected.close();
     process.exit(1);
   }
