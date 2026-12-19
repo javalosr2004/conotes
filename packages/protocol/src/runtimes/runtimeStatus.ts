@@ -132,7 +132,17 @@ export const runtimeChangeSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({ kind: z.literal("members"), unlimited: z.boolean() }),
   z.strictObject({ kind: z.literal("agents.check") }),
+  z.strictObject({ kind: z.literal("agent.options"), agent: agentIdSchema }),
 ]);
+
+export const changesFromServer: readonly z.infer<
+  typeof runtimeChangeSchema
+>["kind"][] = [
+  "agent.install",
+  "agent.enable",
+  "agent.options",
+  "agents.check",
+];
 
 export type AgentState = z.infer<typeof agentStateSchema>;
 export type PermissionDefault = z.infer<typeof permissionDefaultSchema>;

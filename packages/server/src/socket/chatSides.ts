@@ -108,16 +108,17 @@ export class ChatSides {
       throw new RequestError("forbidden", "Start a new chat to use that agent");
     if ("chatId" in message) return this.chatSide(message.chatId);
     if ("jobId" in message) return this.jobs.of(message.jobId);
-    if (message.type === "places.show")
+    if (message.type === "places.show" || message.type === "runtime.configure")
       return this.runtimes.of(message.runtimeId);
     if (message.type === "seen.mark" && message.target.kind === "chat")
       return this.chatSide(message.target.chatId);
     if (
       (message.type === "comment.create" || message.type === "comment.reply") &&
-      message.toAgent !== null &&
-      this.runtimes.of(message.toAgent.agent.runtimeId) === "team"
+      message.toAgent !== null
     )
-      return "team";
+      return "chatId" in message.toAgent
+        ? this.chatSide(message.toAgent.chatId)
+        : this.runtimes.of(message.toAgent.agent.runtimeId);
     return pageRequest(message, true) ? "team" : "local";
   }
 

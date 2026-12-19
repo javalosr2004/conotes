@@ -2,7 +2,11 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { editor, openApp } from "../support/app";
-import { finalDrawing, firstDrawing } from "../support/drawingEdits";
+import {
+  finalDrawing,
+  firstDrawing,
+  oneBedDrawn,
+} from "../support/drawingEdits";
 import { bedsPath, redrawnBeds } from "../support/fakeAgent";
 import { openChatPanel, sidePanel } from "../support/jobSteps";
 import { screenFor } from "../support/screens";
@@ -289,8 +293,8 @@ test.describe("a drawing written into a page", () => {
 
     await step("the new drawing grows in place of the old one", async () => {
       await expect.poll(() => rectsIn(live.first())).toBe(1);
-      await expect.poll(() => rectsIn(live.first())).toBe(2);
       await expect(visible).toHaveCount(1);
+      await app.release(oneBedDrawn);
     });
 
     await step("quick edits leave one drawing with all of them", async () => {

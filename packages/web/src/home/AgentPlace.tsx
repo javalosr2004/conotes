@@ -148,8 +148,8 @@ export function RemoteNotice({
         </span>
         <span className="permission-detail">
           Now they also work from {host}, so whoever controls it could start
-          them here. Keeping them here stops agents working now and turns
-          sharing off.
+          them here. Keeping them here stops agents working now, turns sharing
+          off, and leaves jobs on the website waiting.
         </span>
       </div>
       <div className="agent-notice-buttons">
@@ -207,7 +207,7 @@ export function AgentPlace({
         <span className="permission-detail">
           {server.local
             ? "Use them in this app. The server gets pages and comments, never your chats, and can't start an agent."
-            : "You can start them from the website and your phone, and the server keeps those chats. Keeping them here stops agents working now, turns sharing off, and leaves those chats on the website."}
+            : "You can start them from the website and your phone, and the server keeps those chats. Keeping them here stops agents working now and turns sharing off. Chats and jobs on the website stay there, and those jobs wait until you allow this again."}
           {server.remoteOff === "server" &&
             ` ${host} does not allow remote use.`}
           {server.remoteOff === "computer" &&

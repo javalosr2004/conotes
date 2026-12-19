@@ -34,6 +34,7 @@ export {
   reduceChat,
 } from "./chat/reduceChat.hot";
 export { askedIn, chatStatus, isAsking } from "./chat/chatStatus";
+export { closingText, threadAnswered } from "./chat/threadChat";
 export { chatTitleFrom } from "./chat/chatTitle";
 export { chatLiveTail } from "./chat/chatLiveTail";
 export { quotedText } from "./chat/quotedText";

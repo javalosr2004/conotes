@@ -1,8 +1,9 @@
 import { plainMentions } from "@conotes/core";
-import type { ChatStatus } from "@conotes/protocol";
+import type { ChatStatus, ChatSummary, ThreadPlace } from "@conotes/protocol";
 import { agentName } from "../agents/agentChoice";
 import { showChat } from "../side/panelState";
 import { entryById } from "../workspace/pageTree";
+import { withNotice } from "../workspace/workspaceUi";
 import type { Workspace } from "../workspace/workspace";
 import { openInboxItem, openPageThread } from "./inboxActions";
 import type { InboxEntry } from "./inboxState";
@@ -54,6 +55,37 @@ function describe(workspace: Workspace, entry: InboxEntry): string[] | null {
   return [`${item.by} mentioned you on ${page}`, plainMentions(item.text)];
 }
 
+function cardShown(workspace: Workspace, thread: ThreadPlace): boolean {
+  const card = workspace.pages.sessions.get().get(thread.pageId)?.state.get()
+    .comments.card;
+  return (
+    workspace.tabs.get().active === thread.pageId &&
+    card?.kind === "thread" &&
+    card.threadId === thread.threadId
+  );
+}
+
+function showThreadNotice(
+  workspace: Workspace,
+  chat: ChatSummary,
+  thread: ThreadPlace,
+  open: () => void,
+): void {
+  const side = workspace.side.get();
+  if (cardShown(workspace, thread)) return;
+  if (side.open && side.tab === "chats" && side.chatId === chat.id) return;
+  const { runtimes } = workspace.agents.state.get();
+  const page =
+    entryById(workspace.state.get(), thread.pageId)?.title ?? "a page";
+  workspace.ui.update((ui) =>
+    withNotice(ui, {
+      title: `${agentName(runtimes, chat.agent)} finished on ${page}`,
+      detail: chat.title,
+      action: { label: "Open thread", run: open },
+    }),
+  );
+}
+
 const busy = new Set<ChatStatus>(["running", "asking"]);
 
 export function showBrowserNotices(workspace: Workspace): () => void {
@@ -83,18 +115,20 @@ export function showBrowserNotices(workspace: Workspace): () => void {
       const was = before.get(chat.id);
       if (was === undefined || !busy.has(was) || chat.status !== "idle")
         continue;
+      const { thread } = chat;
+      const open = (): void => {
+        if (thread === undefined) {
+          workspace.side.update((panel) => showChat(panel, chat.id));
+        } else {
+          openPageThread(workspace, thread.pageId, thread.threadId);
+        }
+      };
+      if (thread !== undefined) showThreadNotice(workspace, chat, thread, open);
       show(
         `done:${chat.id}:${chat.updatedAt}`,
         `${agentName(runtimes, chat.agent)} finished`,
         chat.title,
-        () => {
-          const { thread } = chat;
-          if (thread === undefined) {
-            workspace.side.update((panel) => showChat(panel, chat.id));
-          } else {
-            openPageThread(workspace, thread.pageId, thread.threadId);
-          }
-        },
+        open,
       );
     }
   };

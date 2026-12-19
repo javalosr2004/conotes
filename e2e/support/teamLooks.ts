@@ -188,6 +188,16 @@ export const teamLooks: Record<string, TeamLook> = {
     await owner.getByRole("dialog", { name: "Computers" }).waitFor();
     return owner;
   },
+  "team-remove-computer": async (owner, team) => {
+    await ownerWithPage(owner, team);
+    await pairComputer(owner, team, "Studio");
+    await showSidebar(owner);
+    await owner.getByRole("button", { name: "Computers" }).click();
+    const computers = owner.getByRole("dialog", { name: "Computers" });
+    await computers.getByRole("button", { name: "Remove" }).click();
+    await computers.getByRole("button", { name: "Keep it" }).waitFor();
+    return owner;
+  },
   "team-computer-rules": async (owner, team, browser) => {
     await ownerWithPage(owner, team);
     const computer = await pairComputer(owner, team, "Studio");

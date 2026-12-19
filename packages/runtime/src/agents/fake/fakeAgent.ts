@@ -15,9 +15,11 @@ import {
 } from "@agentclientprotocol/sdk";
 import { choiceOptions, choicesText, type FakeChoices } from "./fakeChoices";
 import { fakeAuth, type FakeSignIn } from "./fakeSignIn";
+import { waitOut } from "./fakeWaits";
 import { callMcpTool, type ToolResult } from "./mcpCall";
 import {
   asksForStream,
+  directoriesOf,
   fakeCommands,
   inThreadOf,
   permissionCall,
@@ -55,13 +57,6 @@ interface FakeAgentOptions {
 
 const allowOptionId = "allow";
 const rawMessageMethod = "_claude/sdkMessage";
-function directoriesOf(directories: string[] | null | undefined): {
-  additionalDirectories?: string[];
-} {
-  return directories == null || directories.length === 0
-    ? {}
-    : { additionalDirectories: directories };
-}
 
 const sessionIdPattern = /^[0-9a-f-]{36}$/;
 
@@ -308,8 +303,8 @@ export function fakeAgent({
         return undefined;
       }
       case "pause":
-        await sleep(step.ms, undefined, { signal }).catch(() => undefined);
-        return undefined;
+      case "hold":
+        return waitOut(step, stateDir, signal);
       case "callTool": {
         const called: UpdateStep = {
           type: "toolCall",

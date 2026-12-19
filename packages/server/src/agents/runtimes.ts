@@ -1,3 +1,4 @@
+import { changesFromServer } from "@conotes/protocol";
 import type {
   ClientMessage,
   RuntimeChange,
@@ -39,6 +40,10 @@ export type SignInRequest = Extract<
   ClientMessage,
   { type: "agent.signIn" | "agent.signInSecret" | "agent.signInCancel" }
 >;
+
+function runsAgents({ link }: RuntimeRecord): boolean {
+  return link !== null && link.mirrorOnly !== true;
+}
 
 export class Runtimes {
   private readonly records = new Map<string, RuntimeRecord>();
@@ -179,7 +184,7 @@ export class Runtimes {
 
   online(runtimeId: string): RuntimeRecord | null {
     const record = this.records.get(runtimeId);
-    return record?.link == null ? null : record;
+    return record !== undefined && runsAgents(record) ? record : null;
   }
 
   send(runtimeId: string, message: ServerToRuntimeMessage): boolean {
@@ -226,16 +231,13 @@ export class Runtimes {
         "Only the computer's owner can change it",
       );
     }
-    if (
-      record.mirrored &&
-      !["agent.install", "agent.enable", "agents.check"].includes(change.kind)
-    ) {
+    if (record.mirrored && !changesFromServer.includes(change.kind)) {
       throw new RequestError(
         "forbidden",
         "Change this in CoNotes on that computer",
       );
     }
-    if (record.link === null) {
+    if (record.link === null || !runsAgents(record)) {
       throw new RequestError("not-found", "That computer is offline");
     }
     record.link.send({ v: 1, type: "runtime.configure", change });
@@ -252,7 +254,7 @@ export class Runtimes {
         "Only the computer's owner can sign its agents in",
       );
     }
-    if (record.link === null) {
+    if (record.link === null || !runsAgents(record)) {
       throw new RequestError("not-found", "That computer is offline");
     }
     const agent = record.status.agents.find(
@@ -316,7 +318,7 @@ export class Runtimes {
       ...record.status,
       id: record.id,
       owner: record.owner.userId,
-      online: record.link !== null,
+      online: runsAgents(record),
       working: this.working(record.id),
       publicKey: record.publicKey,
     };

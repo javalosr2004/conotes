@@ -39,6 +39,10 @@ function fakeWorkspace(): Workspace {
     isOpen: () => true,
     onMessage: () => () => undefined,
     onOpen: () => () => undefined,
+    leave: (go) => {
+      go();
+    },
+    guardLeaving: () => () => undefined,
     close: () => undefined,
   };
   const { track } = lifetime();

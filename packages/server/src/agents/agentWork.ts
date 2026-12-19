@@ -1,6 +1,5 @@
 import type { AgentRequest } from "./agentRequest";
 export { isAgentRequest } from "./agentRequest";
-import { chatTitleFrom } from "@conotes/core";
 import type { ClientMessage } from "@conotes/protocol";
 import type { Step } from "prosemirror-transform";
 import { ChatBook, now, untitledChat } from "../chats/chatBook";
@@ -10,8 +9,7 @@ import type { MirrorFeed, MirrorOwner } from "../mirror/mirrorFeed";
 import type { Author, LivePage } from "../sync/livePage";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
-import { mirrorWriteRole } from "./agentContext";
-import type { AgentContext, Role } from "./agentContext";
+import { mirrorWriteRole, type AgentContext, type Role } from "./agentContext";
 import { AgentWrites } from "./agentWrites";
 import { LongEdits } from "./longEdits";
 import { PersonMirrors } from "./personMirrors";
@@ -50,7 +48,6 @@ export class AgentWork {
   readonly jobs: Jobs;
   private readonly inboxes: Inbox;
   readonly mentions: Mentions;
-
   private readonly context: AgentContext;
   private readonly chats: ChatBook;
   private readonly threadChats: ThreadChats;
@@ -86,14 +83,16 @@ export class AgentWork {
       {
         chatFor: async (listener, target, thread, body) => {
           const { userId, pagesOnly } = listener;
-          const { runtimeId } = target.agent;
           this.mayStartTurns(userId);
+          if ("chatId" in target)
+            return this.threadChats.join(target.chatId, userId);
+          const { runtimeId } = target.agent;
           this.runtimes.mayUse(userId, runtimeId);
           const chatId = await this.threadChats.open(
             thread,
             userId,
             target.agent,
-            chatTitleFrom(body) ?? untitledChat,
+            body,
           );
           if (pagesOnly && !this.chats.onRuntime(runtimeId, userId).has(chatId))
             throw new RequestError(
@@ -114,8 +113,13 @@ export class AgentWork {
       (pageId, thread, comment, turn, pagesOnly) =>
         this.mentions.commented(pageId, thread, comment, turn, pagesOnly),
     );
-    this.turns = new Turns(context, this.longEdits, this.changes, (trigger) =>
-      Promise.resolve(turnInputOf(trigger, this.comments, context.pathOf)),
+    this.turns = new Turns(
+      context,
+      this.longEdits,
+      this.changes,
+      (trigger) =>
+        Promise.resolve(turnInputOf(trigger, this.comments, context.pathOf)),
+      (...reply) => this.comments.replyAs(...reply),
     );
     this.inboxes = new Inbox({
       state: base.state,
@@ -144,9 +148,7 @@ export class AgentWork {
         this.comments.mentionThread(pageId, mentionId, author, body),
       queue: (chatId, turnId, startedBy, trigger) =>
         this.turns.queue(chatId, turnId, startedBy, trigger),
-      replyInThread: async (turn, threadId, body) => {
-        await this.comments.act(turn, { kind: "reply", threadId, body });
-      },
+      replyInThread: (...reply) => this.comments.replyAs(...reply),
     });
     if (base.teamEdits) base.teamEdits.mentions = this.mentions;
     this.jobs = new Jobs({

@@ -119,3 +119,11 @@ export function asksForStream(meta: unknown): boolean {
     wanted.emitRawSDKMessages.some((filter) => filter.type === "stream_event")
   );
 }
+
+export function directoriesOf(directories: string[] | null | undefined): {
+  additionalDirectories?: string[];
+} {
+  return directories == null || directories.length === 0
+    ? {}
+    : { additionalDirectories: directories };
+}

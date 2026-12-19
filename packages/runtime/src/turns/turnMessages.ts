@@ -13,7 +13,8 @@ export type TurnMessage = Extract<
       | "edit.refused"
       | "tool.result"
       | "file.result"
-      | "turn.plugins";
+      | "turn.plugins"
+      | "turn.postsReply";
   }
 >;
 
@@ -54,6 +55,9 @@ export function deliverToTurn(
     }
     case "turn.plugins":
       chats.of(message.chatId).plugins = message.plugins;
+      return;
+    case "turn.postsReply":
+      chats.of(message.chatId).replyIsPosted = true;
       return;
   }
 }

@@ -159,6 +159,22 @@ test("a computer's own connection reaches only the chats that run on it", async 
       body: "Go",
       toAgent: { agent: elsewhere },
     },
+    {
+      v: 1,
+      type: "comment.create",
+      pageId,
+      threadId: randomUUID(),
+      commentId: randomUUID(),
+      anchor: { quote: "Ship the editor.", before: "", after: "" },
+      body: "Go",
+      toAgent: { chatId: theirs.chatId },
+    },
+    {
+      v: 1,
+      type: "runtime.configure",
+      runtimeId: elsewhere.runtimeId,
+      change: { kind: "agent.options", agent: "slow" },
+    },
     { v: 1, type: "runtime.forget", runtimeId: remote.id },
     { v: 1, type: "access.list" },
   ];
@@ -245,4 +261,38 @@ test("signing in on this computer frees a web chat that found the agent signed o
   assert.equal(turn.status, "finished");
   for (const { id } of [local, remote])
     assert.equal(lockedOn(id)?.state, "ready");
+});
+
+test("a comment goes on with the current chat on whichever side it is, and each side learns its agents' models", async () => {
+  const { here, tab, mate, local, remote, ask, pageId } = await bothSides();
+  for (const { id } of [local, remote]) {
+    const { chatId, turnId } = ask(here, id, "answer");
+    await turnEnded(here, chatId, turnId);
+    const threadId = randomUUID();
+    here.send({
+      type: "comment.create",
+      pageId,
+      threadId,
+      commentId: randomUUID(),
+      anchor: { quote: "Ship", before: "", after: "" },
+      body: "Is it done?",
+      toAgent: { chatId },
+    });
+    await mate.wait(
+      "thread.changed",
+      (m) => m.thread.id === threadId && m.thread.comments.length === 2,
+    );
+    assert.equal(
+      JSON.stringify(tab.messages).includes(chatId),
+      id === remote.id,
+    );
+    here.send({
+      type: "runtime.configure",
+      runtimeId: id,
+      change: { kind: "agent.options", agent: "answer" },
+    });
+  }
+  const last = ask(here, remote.id, "answer");
+  await turnEnded(here, last.chatId, last.turnId);
+  assert.deepEqual(here.of("error"), []);
 });

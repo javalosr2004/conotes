@@ -45,6 +45,8 @@ export function commentTool(
               find: given(find, "find", kind),
               body: given(body, "body", kind),
             };
-    return `Done. The thread is ${await comments.act(turn, action)}.`;
+    const thread = await comments.act(turn, action);
+    if (kind === "reply" && turn.answering === thread) turn.answering = null;
+    return `Done. The thread is ${thread}.`;
   });
 }

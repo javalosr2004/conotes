@@ -95,7 +95,11 @@ export function Start(): ReactElement {
   useEffect(() => {
     if (localSession === null) return;
     const moved = (): void => {
-      show(localSession, null);
+      const go = (): void => {
+        show(localSession, null);
+      };
+      if (current.current === null) go();
+      else current.current.leave(go);
     };
     window.addEventListener("popstate", moved);
     return () => {
@@ -222,18 +226,22 @@ export function Start(): ReactElement {
           );
         }}
         onHome={(open) => {
-          window.history.pushState(null, "", homePath(open));
-          show(session, null);
+          client.leave(() => {
+            window.history.pushState(null, "", homePath(open));
+            show(session, null);
+          });
         }}
         onSignOut={() => {
-          client.close();
-          void fetch("/api/sign-out", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: "{}",
-          }).finally(() => {
-            window.history.replaceState(null, "", "/");
-            load("You signed out.");
+          client.leave(() => {
+            client.close();
+            void fetch("/api/sign-out", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: "{}",
+            }).finally(() => {
+              window.history.replaceState(null, "", "/");
+              load("You signed out.");
+            });
           });
         }}
       />

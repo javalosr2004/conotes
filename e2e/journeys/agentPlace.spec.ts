@@ -1,9 +1,11 @@
 import type { Page } from "@playwright/test";
 import { commentMentioning, thread } from "../support/commentSteps";
-import { threadReply } from "../support/fakeAgent";
+import { editor } from "../support/app";
+import { explainInThread, threadReply } from "../support/fakeAgent";
 import { approveFromHome, chooseRemoteAgents } from "../support/homeSteps";
 import { chatPanel } from "../support/placesLooks";
 import { startHome } from "../support/startHome";
+import type { HomeApp } from "../support/startHome";
 import {
   newPage,
   newTeamspace,
@@ -11,6 +13,7 @@ import {
   setUpOwner,
   showSidebar,
 } from "../support/teamSteps";
+import type { Team } from "../support/startTeam";
 import { expect, teamTest } from "../support/teamTest";
 import { expectAccessible } from "../support/test";
 
@@ -21,6 +24,29 @@ async function openSettings(page: Page): Promise<void> {
     .click();
 }
 
+async function joinStudio(
+  ana: Page,
+  local: Page,
+  home: HomeApp,
+  team: Team,
+): Promise<void> {
+  await setUpOwner(ana, team.setupLink);
+  await newTeamspace(ana, "Studio");
+  await newPage(ana, "Roadmap", "Ship the editor.");
+  await local.goto(home.link);
+  await local.getByRole("button", { name: "Join a team server" }).click();
+  await local.getByLabel("Team server link").fill(team.url);
+  await expect(
+    local.getByRole("radio", { name: /^Only on this computer/ }),
+  ).toBeChecked();
+  await expectAccessible(local);
+  await chooseRemoteAgents(local);
+  await local.getByRole("button", { name: "Join", exact: true }).click();
+  await expect.poll(() => home.opened.length).toBe(1);
+  await approveFromHome(ana, home.opened[0] ?? "", "Studio");
+  await expect(local.getByText("Connected")).toBeVisible();
+}
+
 teamTest(
   "@team a person keeps their agents on this computer and can allow remote use again",
   async ({ team, people }) => {
@@ -28,23 +54,9 @@ teamTest(
     const home = await startHome();
     try {
       const local = await people.open(1440, 900);
-      await teamTest.step("a computer joins the team server", async () => {
-        await setUpOwner(ana, team.setupLink);
-        await newTeamspace(ana, "Studio");
-        await newPage(ana, "Roadmap", "Ship the editor.");
-        await local.goto(home.link);
-        await local.getByRole("button", { name: "Join a team server" }).click();
-        await local.getByLabel("Team server link").fill(team.url);
-        await expect(
-          local.getByRole("radio", { name: /^Only on this computer/ }),
-        ).toBeChecked();
-        await expectAccessible(local);
-        await chooseRemoteAgents(local);
-        await local.getByRole("button", { name: "Join", exact: true }).click();
-        await expect.poll(() => home.opened.length).toBe(1);
-        await approveFromHome(ana, home.opened[0] ?? "", "Studio");
-        await expect(local.getByText("Connected")).toBeVisible();
-      });
+      await teamTest.step("a computer joins the team server", () =>
+        joinStudio(ana, local, home, team),
+      );
 
       await teamTest.step("one click keeps the agents here", async () => {
         await openSettings(local);
@@ -71,13 +83,23 @@ teamTest(
           expect(inside.url().startsWith(home.url)).toBe(true);
           await showSidebar(inside);
           await inside.getByRole("treeitem", { name: "Roadmap" }).click();
-          await commentMentioning(inside, "Fake agent", "answer in the thread");
-          await expect(thread(inside).getByText(threadReply)).toBeVisible();
+          await commentMentioning(inside, "Fake agent", explainInThread);
+          const live = thread(inside).locator('[data-live="true"]');
+          await expect(live.locator("strong")).toHaveText("Q1 plan");
+          await expect(live).toHaveCount(0, { timeout: 20_000 });
           await ana
             .locator(".comment-mark, .comment-highlight")
             .first()
             .click();
+          await expect(thread(ana).locator("svg rect")).toHaveCount(2);
+          const reply = thread(inside).getByRole("textbox", { name: "Reply" });
+          await expect(reply).toHaveValue("@Fake agent ");
+          await reply.press("End");
+          await reply.pressSequentially("answer in the thread");
+          await reply.press("ControlOrMeta+Enter");
           await expect(thread(ana).getByText(threadReply)).toBeVisible();
+          await expect(thread(inside).locator(".comment")).toHaveCount(4);
+          await expect(thread(ana).locator(".comment")).toHaveCount(4);
           await inside.close();
         },
       );
@@ -104,6 +126,47 @@ teamTest(
       );
 
       await teamTest.step(
+        "the server's owner turns remote agents off for everyone",
+        async () => {
+          await openSwitcher(ana);
+          await ana.getByRole("menuitem", { name: "Server settings…" }).click();
+          const allowed = ana.getByRole("switch", {
+            name: "Allow remote agents",
+          });
+          await expect(allowed).toBeChecked();
+          await expectAccessible(ana);
+          await allowed.click();
+          await expect(allowed).not.toBeChecked();
+          await expect(local.getByText("Agents stay here")).toBeVisible({
+            timeout: 15_000,
+          });
+          await openSettings(local);
+          await expect(
+            local.getByText("does not allow remote use"),
+          ).toBeVisible();
+          await expect(
+            local.getByRole("button", { name: "Allow remote use" }),
+          ).toHaveCount(0);
+        },
+      );
+    } finally {
+      await home.close();
+    }
+  },
+);
+
+teamTest(
+  "@team with remote use on, web chats and chats only here sit side by side",
+  async ({ team, people }) => {
+    const ana = await people.open(1440, 900);
+    const home = await startHome();
+    try {
+      const local = await people.open(1440, 900);
+      await teamTest.step("a computer joins the team server", () =>
+        joinStudio(ana, local, home, team),
+      );
+
+      await teamTest.step(
         "web chats and chats only here sit side by side",
         async () => {
           const opened = local.waitForEvent("popup");
@@ -123,7 +186,7 @@ teamTest(
             await composer.fill(text);
             await composer.press("Enter");
             await expect(
-              chats.getByText("Here is a streamed reply."),
+              chats.getByRole("article").getByText("Here is a streamed reply."),
             ).toBeVisible();
           };
           await ask("Fake agent", "From the web");
@@ -137,6 +200,9 @@ teamTest(
             list.getByRole("button", { name: /From the web/ }),
           ).not.toContainText("Only here");
           await expectAccessible(inside);
+          await ana.getByRole("button", { name: "Open Studio" }).click();
+          await showSidebar(ana);
+          await ana.getByRole("treeitem", { name: "Roadmap" }).click();
           await ana.getByRole("button", { name: "Chat", exact: true }).click();
           const theirs = chatPanel(ana);
           const all = theirs.getByRole("button", { name: "All chats" });
@@ -145,30 +211,20 @@ teamTest(
             theirs.getByRole("button", { name: /From the web/ }),
           ).toBeVisible();
           await expect(theirs.getByText("Kept here")).toHaveCount(0);
-          await inside.close();
-        },
-      );
-
-      await teamTest.step(
-        "the server's owner turns remote agents off for everyone",
-        async () => {
-          await openSwitcher(ana);
-          await ana.getByRole("menuitem", { name: "Server settings…" }).click();
-          const allowed = ana.getByRole("switch", {
-            name: "Allow remote agents",
-          });
-          await expect(allowed).toBeChecked();
-          await expectAccessible(ana);
-          await allowed.click();
-          await expect(allowed).not.toBeChecked();
-          await expect(local.getByText("Agents stay here")).toBeVisible();
-          await openSettings(local);
+          await list.getByRole("button", { name: /Kept here/ }).click();
+          await showSidebar(inside);
+          await inside.getByRole("treeitem", { name: "Roadmap" }).click();
+          await editor(ana).press("End");
           await expect(
-            local.getByText("does not allow remote use"),
+            editor(inside).getByText("Ship the editor."),
           ).toBeVisible();
+          await commentMentioning(inside, "Current chat", "say hello");
+          await expect(chats.locator(".you-text")).toHaveCount(2);
           await expect(
-            local.getByRole("button", { name: "Allow remote use" }),
-          ).toHaveCount(0);
+            thread(inside).getByText("Here is a streamed reply."),
+          ).toBeVisible();
+          await expect(theirs.getByText("Kept here")).toHaveCount(0);
+          await inside.close();
         },
       );
     } finally {

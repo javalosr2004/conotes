@@ -1,5 +1,7 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { caretAtEnd, editor } from "../support/app";
+import { holdableReplies } from "../support/heldReplies";
 import {
   newPage,
   newTeamspace,
@@ -48,6 +50,33 @@ teamTest(
         await ana.goto(team.url);
         await expect(switcher(ana)).toContainText("Garden");
         await expectOpen(ana, "Beds");
+      },
+    );
+
+    await teamTest.step(
+      "switching right after typing keeps the last words",
+      async () => {
+        const tab = await ana.context().newPage();
+        const replies = await holdableReplies(tab);
+        await tab.goto(team.url);
+        await expectOpen(tab, "Beds");
+        await caretAtEnd(tab);
+        replies.hold();
+        await tab.keyboard.type(" Beans");
+        await tab.keyboard.type(" next.");
+        await openSwitcher(tab);
+        const studio = tab.getByRole("menuitemcheckbox", { name: "Studio" });
+        await studio.click();
+        await expect(
+          tab.getByText("Your last typing is not saved yet"),
+        ).toBeVisible();
+        await expect(switcher(tab)).toContainText("Garden");
+        await openSwitcher(tab);
+        await studio.click();
+        replies.release();
+        await expect(switcher(tab)).toContainText("Studio");
+        await tab.close();
+        await expect(editor(ana)).toContainText("Tomatoes. Beans next.");
       },
     );
 

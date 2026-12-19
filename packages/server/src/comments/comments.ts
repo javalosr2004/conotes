@@ -277,6 +277,14 @@ export class Comments {
     return action.threadId;
   }
 
+  async replyAs(
+    turn: RunningTurn,
+    threadId: string,
+    body: string,
+  ): Promise<void> {
+    await this.act(turn, { kind: "reply", threadId, body });
+  }
+
   async mentionThread(
     pageId: string,
     mentionId: string,

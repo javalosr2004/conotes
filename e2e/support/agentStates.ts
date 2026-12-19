@@ -70,9 +70,12 @@ export const agentStates: Record<string, (page: Page) => Promise<void>> = {
     await page.getByRole("button", { name: "Comment", exact: true }).click();
     await page
       .getByRole("textbox", { name: "Comment" })
-      .fill("Add the chat to this line");
-    await page.getByRole("button", { name: "Send to agent" }).click();
-    await page.getByText("Sent to Fake agent").waitFor();
+      .fill("@Fake agent Add the chat to this line");
+    await page
+      .locator(".comment-card")
+      .getByRole("button", { name: "Comment", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Open as chat" }).waitFor();
   },
   undo: async (page) => {
     await ask(page, "Mention the chat on the roadmap");

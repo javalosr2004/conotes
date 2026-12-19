@@ -96,7 +96,10 @@ export class ComputerChats {
       this.checkChat(this.jobs.get(message.jobId) ?? "");
       return;
     }
-    if (message.type === "places.show") {
+    if (
+      message.type === "places.show" ||
+      message.type === "runtime.configure"
+    ) {
       if (message.runtimeId !== this.runtimeId) refuse();
       return;
     }
@@ -108,7 +111,8 @@ export class ComputerChats {
       (message.type === "comment.create" || message.type === "comment.reply") &&
       message.toAgent !== null
     ) {
-      if (!this.runs(message.toAgent.agent)) refuse();
+      if ("chatId" in message.toAgent) this.checkChat(message.toAgent.chatId);
+      else if (!this.runs(message.toAgent.agent)) refuse();
       return;
     }
     pageRequest(message, false);

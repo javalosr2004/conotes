@@ -2,7 +2,7 @@ import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "conotes";
-import { fakeCatalog, sourceToolBridge } from "@conotes/runtime";
+import { fakeCatalog, releaseHold, sourceToolBridge } from "@conotes/runtime";
 import {
   agentsToSetUp,
   claudeLikeAgent,
@@ -16,6 +16,7 @@ export interface App {
   url: string;
   folder: string;
   home: string;
+  release: (hold: string) => Promise<void>;
   close: () => Promise<void>;
 }
 
@@ -31,6 +32,7 @@ export async function startApp(
   const folder = join(temporary, fixture);
   await cp(fixtureFolder(fixture), folder, { recursive: true });
   const home = join(temporary, "home");
+  const agentState = join(temporary, "agent");
   const server = await serve({
     folder,
     port: 0,
@@ -41,13 +43,14 @@ export async function startApp(
       agents === "fake"
         ? { agent: fakeAgent, claude: claudeLikeAgent, locked: lockedAgent }
         : agentsToSetUp(temporary),
-      join(temporary, "agent"),
+      agentState,
     ),
   });
   return {
     url: server.link,
     folder,
     home,
+    release: (hold) => releaseHold(agentState, hold),
     close: async () => {
       await server.close();
       await rm(temporary, { recursive: true, force: true });

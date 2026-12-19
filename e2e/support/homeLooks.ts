@@ -132,7 +132,10 @@ async function bothChats(look: Look): Promise<Page> {
     const composer = chats.getByRole("textbox", { name: /^Message/ });
     await composer.fill("Say hello");
     await composer.press("Enter");
-    await chats.getByText("Here is a streamed reply.").waitFor();
+    await chats
+      .getByRole("article")
+      .getByText("Here is a streamed reply.")
+      .waitFor();
   }
   return page;
 }

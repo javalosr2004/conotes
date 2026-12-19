@@ -1,37 +1,58 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
-import { useMentionChoices } from "../mentions/mentionChoices";
+import { useCommentMentions } from "../mentions/mentionChoices";
 import type { MentionChoice } from "../mentions/mentionChoices";
 import { withMentions } from "../mentions/typedMentions";
+import type { Mentionable } from "../mentions/typedMentions";
 import { useTextPicker } from "../menus/useTextPicker";
+
+export interface AnswerTo extends Mentionable {
+  commentId: string;
+}
+
+function openingFor(answerTo: AnswerTo | null): string {
+  return answerTo === null ? "" : `@${answerTo.label} `;
+}
 
 export function CommentForm({
   label,
   placeholder,
   focusKey,
-  agentReady,
+  answerTo = null,
   onSubmit,
   onCancel,
 }: {
   label: string;
   placeholder: string;
   focusKey: number;
-  agentReady: boolean | null;
-  onSubmit: (body: string, toAgent: boolean) => void;
+  answerTo?: AnswerTo | null;
+  onSubmit: (body: string, chatId: string | null) => void;
   onCancel: (() => void) | null;
 }): ReactElement {
-  const [body, setBody] = useState("");
-  const [picked, setPicked] = useState<MentionChoice[]>([]);
+  const [body, setBody] = useState(openingFor(answerTo));
+  const [opened, setOpened] = useState(answerTo);
+  const [picked, setPicked] = useState<Mentionable[]>(
+    answerTo === null ? [] : [answerTo],
+  );
   const field = useRef<HTMLTextAreaElement>(null);
-  const empty = body.trim() === "";
-  const mentionable = useMentionChoices();
+  const opening = openingFor(opened);
+  const untouched = body === "" || body === opening;
+  const empty = body.trim() === "" || body.trim() === opening.trim();
+  if (answerTo?.commentId !== opened?.commentId) {
+    setOpened(answerTo);
+    if (untouched) {
+      setBody(openingFor(answerTo));
+      setPicked(answerTo === null ? [] : [answerTo]);
+    }
+  }
+  const { agents, choices } = useCommentMentions();
   const picker = useTextPicker<MentionChoice>(body, setBody, [
     {
       char: "@",
       onlyAtStart: false,
       label: "Mention",
       empty: "No one by that name",
-      itemsFor: mentionable,
+      itemsFor: choices,
       replace: (item) => `@${item.label} `,
       onPick: (item) => {
         setPicked((all) => [...all, item]);
@@ -43,9 +64,10 @@ export function CommentForm({
     if (focusKey > 0) field.current?.focus();
   }, [focusKey]);
 
-  const submit = (toAgent: boolean): void => {
+  const submit = (): void => {
     if (empty) return;
-    onSubmit(withMentions(body.trim(), picked), toAgent);
+    const written = withMentions(body.trim(), [...agents, ...picked]);
+    onSubmit(written.body, written.chatId);
     setBody("");
     setPicked([]);
   };
@@ -55,7 +77,7 @@ export function CommentForm({
       className="comment-form"
       onSubmit={(event) => {
         event.preventDefault();
-        submit(false);
+        submit();
       }}
     >
       <textarea
@@ -64,7 +86,11 @@ export function CommentForm({
         value={body}
         rows={onCancel === null ? 1 : 2}
         aria-label={label}
-        placeholder={placeholder}
+        placeholder={
+          agents.length > 0
+            ? `${placeholder}, or @ an agent…`
+            : `${placeholder}…`
+        }
         onChange={(event) => {
           setBody(event.target.value);
         }}
@@ -75,7 +101,7 @@ export function CommentForm({
           if (picker.keyDown(event)) return;
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
             event.preventDefault();
-            submit(event.shiftKey && agentReady === true);
+            submit();
           } else if (event.key === "Escape" && onCancel !== null) {
             event.preventDefault();
             onCancel();
@@ -87,19 +113,6 @@ export function CommentForm({
         {onCancel !== null && (
           <button type="button" className="button" onClick={onCancel}>
             Cancel
-          </button>
-        )}
-        {agentReady !== null && (
-          <button
-            type="button"
-            className="button"
-            disabled={empty || !agentReady}
-            title={agentReady ? "Ctrl or ⌘ Shift Enter" : "No agent is set up"}
-            onClick={() => {
-              submit(true);
-            }}
-          >
-            Send to agent
           </button>
         )}
         <button type="submit" className="button primary" disabled={empty}>

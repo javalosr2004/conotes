@@ -335,6 +335,7 @@ async function editingTeam(
           directWrites: true,
         },
         acp: { scenario: fakeScenarios.edit },
+        answer: { scenario: fakeScenarios.reply },
         gated: { scenario: fakeScenarios.permission },
         locked: {
           scenario: fakeScenarios.reply,

@@ -24,6 +24,7 @@ import {
   leaveEditor,
   selectBlock,
 } from "../plugins/blockSelection";
+import { lineBelowCode } from "../plugins/lineBelow";
 import { checkedAttr } from "../schema/attrs";
 import { selectWider } from "../commands/selectAll";
 
@@ -97,6 +98,7 @@ export function editorKeymaps(): Plugin[] {
       "Shift-Tab": chainCommands(outdentCode, outdent),
       "Mod-a": selectWider,
       Escape: chainCommands(selectBlock, leaveEditor),
+      ArrowDown: lineBelowCode,
       "Shift-ArrowUp": extendBlocks(-1),
       "Shift-ArrowDown": extendBlocks(1),
       [languageShortcut]: focusCodeLanguage,

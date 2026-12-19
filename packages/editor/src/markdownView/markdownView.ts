@@ -1,5 +1,5 @@
 import type { Renderers } from "../renderers/renderers";
-import { parseMarkdown } from "@conotes/core";
+import { mentionTarget, parseMarkdown } from "@conotes/core";
 import type { Renderer } from "../renderers/drawing";
 import { createPreview } from "../renderers/preview";
 import type { Preview } from "../renderers/preview";
@@ -87,9 +87,15 @@ function enhance(
     wide.setAttribute("tabindex", "0");
   }
   for (const link of root.querySelectorAll("a[href]")) {
-    if (external.test(link.getAttribute("href") ?? "")) {
-      link.setAttribute("target", "_blank");
-    }
+    const href = link.getAttribute("href") ?? "";
+    if (external.test(href)) link.setAttribute("target", "_blank");
+    const target = mentionTarget(href);
+    if (target === null) continue;
+    const mention = doc.createElement("span");
+    mention.className = "mention";
+    mention.dataset.kind = target.kind;
+    mention.append(...link.childNodes);
+    link.replaceWith(mention);
   }
   return destroy;
 }

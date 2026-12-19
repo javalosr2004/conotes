@@ -100,6 +100,7 @@ export {
   defaultAgentHandoffs,
   joinedServerSettingsSchema,
   permissionDefaultSchema,
+  changesFromServer,
   runtimeChangeSchema,
   runtimeStatusSchema,
   runtimeSummarySchema,

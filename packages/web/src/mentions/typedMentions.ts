@@ -1,5 +1,7 @@
 import { mentionMarkdown } from "@conotes/core";
-import type { MentionTarget } from "@conotes/core";
+import type { MentionChoice } from "./mentionChoices";
+
+export type Mentionable = Pick<MentionChoice, "label" | "target" | "chat">;
 
 function literal(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -7,21 +9,27 @@ function literal(text: string): string {
 
 export function withMentions(
   body: string,
-  picked: readonly { label: string; target: MentionTarget }[],
-): string {
-  const byTyped = new Map(
-    picked.map((pick) => [`@${pick.label}`, pick.target]),
-  );
-  if (byTyped.size === 0) return body;
+  known: readonly Mentionable[],
+): { body: string; chatId: string | null } {
+  const byTyped = new Map<string, Mentionable>();
+  for (const item of known) {
+    const typed = `@${item.label}`;
+    if (byTyped.get(typed)?.chat === undefined) byTyped.set(typed, item);
+  }
+  if (byTyped.size === 0) return { body, chatId: null };
   const pattern = new RegExp(
-    [...byTyped.keys()]
+    `(?<![\\p{L}\\p{N}_])(?:${[...byTyped.keys()]
       .toSorted((a, b) => b.length - a.length)
       .map(literal)
-      .join("|"),
-    "g",
+      .join("|")})(?![\\p{L}\\p{N}_])`,
+    "gu",
   );
-  return body.replace(pattern, (typed) => {
-    const target = byTyped.get(typed);
-    return target === undefined ? typed : mentionMarkdown(typed, target);
+  let chatId: string | null = null;
+  const written = body.replace(pattern, (typed) => {
+    const item = byTyped.get(typed);
+    if (item === undefined) return typed;
+    chatId ??= item.chat?.id ?? null;
+    return mentionMarkdown(item.chat?.agentName ?? typed, item.target);
   });
+  return { body: written, chatId };
 }

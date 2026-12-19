@@ -335,6 +335,10 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     ...turnAddress,
+    type: z.literal("turn.postsReply"),
+  }),
+  z.strictObject({
+    ...turnAddress,
     type: z.literal("turn.start"),
     agent: agentChoiceSchema,
     startedBy: z.strictObject({

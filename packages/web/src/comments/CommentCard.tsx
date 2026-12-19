@@ -7,13 +7,12 @@ import { usePageEditor, usePageState } from "../page/PageEditorContext";
 import { useEditorFloating } from "../toolbar/useEditorFloating";
 import { Icon } from "../ui/icons";
 import { useWorkspace } from "../workspace/WorkspaceContext";
-import { addComment, agentTarget, showCard } from "./commentActions";
+import { addComment, showCard } from "./commentActions";
 import { CommentForm } from "./CommentForm";
 import { isResolved, steppedThread, threadOrder } from "./commentsState";
 import type { CommentCard as Card } from "./commentsState";
 import { quoteText } from "./quoteText";
 import { ResolveButton, ThreadBody } from "./ThreadBody";
-import { useAgentReady } from "./useAgentReady";
 
 const cardWidth = 340;
 const gap = 20;
@@ -90,7 +89,6 @@ export function CommentCard({
   const workspace = useWorkspace();
   const { session, editor } = usePageEditor();
   const comments = usePageState((state) => state.comments);
-  const agentReady = useAgentReady();
   const element = useRef<HTMLElement | null>(null);
   const { slot, floating } = useCardPlace(card);
   const inFlow = slot !== null;
@@ -173,18 +171,11 @@ export function CommentCard({
       {card.kind === "draft" ? (
         <CommentForm
           label="Comment"
-          placeholder="Add a comment…"
+          placeholder="Add a comment"
           focusKey={1}
-          agentReady={agentReady}
           onCancel={close}
-          onSubmit={(body, toAgent) => {
-            addComment(
-              workspace,
-              session,
-              card.anchor,
-              body,
-              toAgent ? agentTarget(workspace) : null,
-            );
+          onSubmit={(body, chatId) => {
+            addComment(workspace, session, card.anchor, body, chatId);
             element.current?.focus();
           }}
         />
@@ -245,7 +236,6 @@ export function CommentCard({
               threadId={threadId}
               comments={comments}
               canComment={canComment}
-              agentReady={agentReady}
             />
           )}
         </>

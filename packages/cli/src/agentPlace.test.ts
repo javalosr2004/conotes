@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { access, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { conotesHome, loadConnection } from "@conotes/runtime";
 import { Tab, newChat, sendMessage, turnEnded } from "./testing/agentTabs";
+import { editingTeam } from "./testing/editingTeam";
 import { localKeyFrom } from "./testing/localKey";
 import {
   approve,
@@ -226,4 +228,82 @@ test("a computer switches between local and remote without losing or sending cha
     listed.chats.map((chat) => chat.id),
     [chatId],
   );
+});
+
+test("a web job waits while its computer is local, and a local job keeps running in both", async () => {
+  const { app, team, tab, folder, runtime } = await editingTeam("remote");
+  const openHere = async () => {
+    const key = await localKeyFrom(app.url);
+    const opened = Tab.local(app.url, key, team.sockets);
+    await opened.wait("workspaces.listed");
+    await opened.join(team.workspaceId);
+    return opened;
+  };
+  const switchTo = async (mode: "local" | "remote") => {
+    const key = await localKeyFrom(app.url);
+    const answer = await fetch(`${app.url}/api/home/servers/mode`, {
+      method: "POST",
+      headers: { "X-CoNotes-Key": key, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        server: team.url,
+        mode,
+        ...(mode === "remote" ? { typed: new URL(team.url).host } : {}),
+      }),
+    });
+    assert.equal(answer.status, 200);
+  };
+  const addJob = (from: Tab, runtimeId: string) => {
+    const job = { jobId: randomUUID(), chatId: randomUUID() };
+    from.send({
+      type: "job.create",
+      ...job,
+      agent: { runtimeId, agent: "answer" },
+      name: `Digest ${job.jobId.slice(0, 8)}`,
+      prompt: "Summarize",
+      schedule: null,
+    });
+    return job;
+  };
+  const runs = async (from: Tab, { jobId, chatId }: typeof web) => {
+    const turnId = randomUUID();
+    from.send({ type: "job.runNow", jobId, turnId });
+    from.send({ type: "chat.open", chatId });
+    return (await turnEnded(from, chatId, turnId)).status;
+  };
+  const here = await openHere();
+  const local = here
+    .of("runtimes.listed")
+    .flatMap((m) => m.runtimes)
+    .find((item) => item.onlyHere);
+  assert.ok(local);
+  const web = addJob(here, runtime.id);
+  const own = addJob(here, local.id);
+  for (const { jobId } of [web, own])
+    await here.wait("job.changed", (m) => m.job.id === jobId);
+  assert.deepEqual(await Promise.all([runs(here, web), runs(here, own)]), [
+    "finished",
+    "finished",
+  ]);
+  assert.ok(!JSON.stringify(tab.messages).includes(own.jobId));
+
+  await switchTo("local");
+  await tab.wait("runtime.changed", (m) => m.runtime.agents.length === 0);
+  const waiting = randomUUID();
+  tab.send({ type: "chat.open", chatId: web.chatId });
+  tab.send({ type: "job.runNow", jobId: web.jobId, turnId: waiting });
+  await tab.wait(
+    "chat.changed",
+    (m) => m.chat.id === web.chatId && m.chat.status === "queued",
+  );
+  const kept = await openHere();
+  assert.equal(await runs(kept, own), "finished");
+  assert.notEqual(
+    tab.of("chat.changed").findLast((m) => m.chat.id === web.chatId)?.chat
+      .status,
+    "running",
+  );
+  await access(join(folder, "Roadmap.md"));
+
+  await switchTo("remote");
+  assert.equal((await turnEnded(tab, web.chatId, waiting)).status, "finished");
 });

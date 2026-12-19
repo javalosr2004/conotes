@@ -37,6 +37,7 @@ export function BlockBox({
 
   useEffect(() => {
     let current: Drag | null = null;
+    let dragged = false;
     const move = (event: PointerEvent): void => {
       if (current === null) return;
       current = { ...current, toX: event.clientX, toY: event.clientY };
@@ -47,6 +48,7 @@ export function BlockBox({
       ) {
         return;
       }
+      dragged = true;
       setDrag(current);
       editor.selectBlocksIn(box);
     };
@@ -58,6 +60,7 @@ export function BlockBox({
       window.removeEventListener("pointercancel", end);
     };
     const start = (event: PointerEvent): void => {
+      dragged = false;
       if (event.button !== 0 || event.pointerType !== "mouse") return;
       if (!(event.target instanceof Element)) return;
       if (!event.target.matches(emptySpace)) return;
@@ -72,9 +75,20 @@ export function BlockBox({
       window.addEventListener("pointerup", end);
       window.addEventListener("pointercancel", end);
     };
+    const click = (event: MouseEvent): void => {
+      if (dragged || !(event.target instanceof Element)) return;
+      if (!event.target.matches(emptySpace)) return;
+      if (editor.writeBelow(event.clientY)) return;
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && pane.contains(focused)) {
+        focused.blur();
+      }
+    };
     pane.addEventListener("pointerdown", start);
+    pane.addEventListener("click", click);
     return () => {
       pane.removeEventListener("pointerdown", start);
+      pane.removeEventListener("click", click);
       end();
     };
   }, [pane, editor]);

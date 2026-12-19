@@ -9,9 +9,11 @@ import { useWorkspace } from "../workspace/WorkspaceContext";
 export function Reply({
   text,
   streaming,
+  folder = "",
 }: {
   text: string;
   streaming: boolean;
+  folder?: string;
 }): ReactElement {
   const workspace = useWorkspace();
   const host = useRef<HTMLDivElement>(null);
@@ -23,10 +25,11 @@ export function Reply({
       className: "reply",
       renderers: workspace.runtime.renderers,
       openLink: (href) => {
-        openWorkspacePath(workspace, href);
+        const path = linkedPath(folder, href);
+        openWorkspacePath(workspace, path === null ? href : encodeURI(path));
       },
       workspaceFileUrl: (href) => {
-        const path = linkedPath("", href);
+        const path = linkedPath(folder, href);
         return path === null
           ? null
           : workspaceFileUrl(workspace.place.filesRoot, path);
@@ -38,7 +41,7 @@ export function Reply({
       view.current = null;
       created.destroy();
     };
-  }, [workspace]);
+  }, [workspace, folder]);
 
   useLayoutEffect(() => {
     view.current?.show(text, streaming);

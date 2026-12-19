@@ -1,4 +1,5 @@
 import type { AgentChoice, AgentStatus } from "@conotes/protocol";
+import { useEffect } from "react";
 import type { ReactElement } from "react";
 import {
   agentLabel,
@@ -93,6 +94,19 @@ export function AgentPicker({
     }),
   );
   const found = choice === null ? null : findAgent(runtimes, choice);
+  const unasked =
+    found !== null &&
+    found.runtime.online &&
+    (me === null || found.runtime.owner === me) &&
+    found.agent.state === "ready" &&
+    found.agent.models.length === 0;
+  const askFor = unasked ? found.agent.id : null;
+  const askOn = unasked ? found.runtime.id : null;
+  useEffect(() => {
+    if (askOn !== null && askFor !== null) {
+      workspace.agents.askOptions(askOn, askFor);
+    }
+  }, [workspace, askOn, askFor]);
   return (
     <div className="agent-picker">
       <MenuButton

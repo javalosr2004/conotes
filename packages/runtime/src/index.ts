@@ -3,6 +3,7 @@ export {
   fakeCatalog,
   type FakeAgent,
 } from "./agents/fake/fakeAgentCommand";
+export { releaseHold } from "./agents/fake/fakeWaits";
 export type { AgentCommand, CatalogAgent } from "./agents/catalog";
 export {
   askedConotesCall,

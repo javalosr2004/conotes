@@ -175,6 +175,7 @@ export class PageSessions {
         startedBy: owner,
         attended: false,
         over: false,
+        answering: null,
         stopTimer: null,
         edits: new Set(),
         writingSteps: new Map(),

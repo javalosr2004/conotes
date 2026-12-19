@@ -12,7 +12,7 @@ It needs Node 24.22 or later, and opens CoNotes in your browser. From there you 
 
 ## What it does
 
-- **Live writing with agents.** Your agent edits the page with you, with its own caret, and every turn can be undone. CoNotes finds the agents already on your computer: Claude Code, Codex, Gemini, Copilot, Cursor, OpenCode, Goose and Qwen Code.
+- **Live writing with agents.** Your agent edits the page with you, with its own caret, and every turn can be undone. CoNotes finds the agents already on your computer: Claude Code, Codex, Gemini, Copilot, Cursor, OpenCode, Goose, Qwen Code, omp, Pi, Hermes, Kiro and about 20 more. Any other agent that speaks ACP can be added by its command.
 - **Plain files.** Each page is a Markdown file. Tables, toggles, callouts, charts and inline artifacts are stored in Markdown that GitHub and other viewers read.
 - **Teams.** Comments you can send to an agent, version history, members, share links, and scheduled jobs and webhooks that start turns. Each person's agents run on their own computer.
 

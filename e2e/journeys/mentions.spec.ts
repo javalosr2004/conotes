@@ -260,8 +260,9 @@ test("a page mention of an agent goes with the request once it is written", asyn
     ).toBeVisible();
   });
 
-  await step("the chat list leaves thread chats out", async () => {
+  await step("the chat list names the page the thread is on", async () => {
     await chatPanel(page).getByRole("button", { name: "All chats" }).click();
-    await expect(chatPanel(page).getByText("No chats yet.")).toBeVisible();
+    const chats = chatPanel(page).getByRole("list", { name: "Chats" });
+    await expect(chats).toContainText("Mention on Roadmap");
   });
 });

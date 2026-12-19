@@ -3,7 +3,8 @@
 }
 
 .conotes-prose .drawn-block .drawing {
-  cursor: text;
+  cursor: default;
+  touch-action: manipulation;
 }
 
 .drawing-note {
@@ -22,7 +23,7 @@
   margin-top: 10px;
 }
 
-.conotes-prose .drawn-block.is-editing .drawn-source,
+.conotes-prose.ProseMirror-focused .drawn-block.is-editing .drawn-source,
 .conotes-prose .drawing.is-undrawn + .drawn-source {
   display: block;
 }

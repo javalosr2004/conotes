@@ -207,7 +207,7 @@ test("read-only pages and chat replies draw without a way to replace", () => {
   reply.destroy();
 });
 
-test("controls keep their own presses and keys, and the rest opens the source", () => {
+test("controls keep their own presses and keys, and a double click on the rest opens the source", () => {
   const { editor, press, editing, opened } = drawn(`Before\n\n${list}`);
   assert.equal(press(".tick b", "mousedown"), false);
   assert.equal(press(".note", "mousedown"), false);
@@ -216,8 +216,13 @@ test("controls keep their own presses and keys, and the rest opens the source", 
   assert.equal(editing(), false);
   assert.equal(press(".out", "click"), true);
   assert.deepEqual(opened, ["Roadmap.md"]);
+  assert.equal(press(".tick b", "dblclick"), false);
   assert.equal(press(".plain", "mousedown"), true);
+  assert.equal(editing(), false);
+  assert.equal(press(".plain", "dblclick"), true);
   assert.equal(editing(), true);
+  press(".plain", "mousedown");
+  assert.equal(editing(), false);
   editor.destroy();
 });
 

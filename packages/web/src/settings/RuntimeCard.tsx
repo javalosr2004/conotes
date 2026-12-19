@@ -17,6 +17,7 @@ function isFeatured(agent: AgentStatus): boolean {
   return (
     agent.install !== undefined ||
     agent.custom ||
+    agent.installable ||
     agent.state !== "not-installed"
   );
 }
