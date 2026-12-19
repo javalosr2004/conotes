@@ -80,6 +80,16 @@ export async function newPage(
   await page.keyboard.type(title);
   await page.keyboard.press("Enter");
   await page.keyboard.type(body);
+  await savedText(page, body);
+}
+
+async function savedText(page: Page, text: string): Promise<void> {
+  const reader = await page.context().newPage();
+  await reader.goto(page.url());
+  await expect(
+    reader.locator(".page-view:not([hidden]) .conotes-prose"),
+  ).toContainText(text);
+  await reader.close();
 }
 
 export function shareDialog(page: Page): Locator {
