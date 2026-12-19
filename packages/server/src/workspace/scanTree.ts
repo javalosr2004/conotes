@@ -28,6 +28,7 @@ export interface Tree {
 }
 
 interface CachedFile {
+  ino: number;
   mtimeMs: number;
   size: number;
   birthtimeMs: number;
@@ -73,9 +74,16 @@ export async function cachedText(
 ): Promise<CachedFile> {
   const info = await stat(join(root, path));
   const known = cache.get(path);
-  if (known?.mtimeMs === info.mtimeMs && known.size === info.size) return known;
+  if (
+    known?.ino === info.ino &&
+    known.mtimeMs === info.mtimeMs &&
+    known.size === info.size
+  ) {
+    return known;
+  }
   const text = await readFile(join(root, path), "utf8");
   const file = {
+    ino: info.ino,
     mtimeMs: info.mtimeMs,
     size: info.size,
     birthtimeMs: info.birthtimeMs,
