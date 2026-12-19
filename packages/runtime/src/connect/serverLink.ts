@@ -25,7 +25,27 @@ export interface ServerLink {
 
 const revokedCode = 4003;
 const maxRetryMs = 10_000;
+const heartbeatMs = 10_000;
 const maxMessageBytes = 128 * 1024 * 1024;
+
+function watchConnection(socket: WebSocket): void {
+  let waiting = false;
+  socket.on("pong", () => {
+    waiting = false;
+  });
+  const heartbeat = setInterval(() => {
+    if (socket.readyState !== WebSocket.OPEN) return;
+    if (waiting) {
+      socket.terminate();
+      return;
+    }
+    waiting = true;
+    socket.ping();
+  }, heartbeatMs);
+  socket.once("close", () => {
+    clearInterval(heartbeat);
+  });
+}
 
 export function linkToServer(options: ServerLinkOptions): ServerLink {
   const url = `${options.server.replace(/^http/, "ws")}/runtime`;
@@ -46,11 +66,13 @@ export function linkToServer(options: ServerLinkOptions): ServerLink {
   const open = (): void => {
     const current = new WebSocket(url, {
       headers: { Authorization: `Bearer ${options.token}` },
+      handshakeTimeout: 15_000,
       maxPayload: maxMessageBytes,
     });
     socket = current;
     current.on("open", () => {
       retryMs = firstRetryMs;
+      watchConnection(current);
       options.opened();
     });
     current.on("message", (data) => {
