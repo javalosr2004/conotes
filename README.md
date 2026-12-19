@@ -105,6 +105,13 @@ Open `https://<the domain it printed>/setup#<code>`.
 
 Run `npx conotes`, choose **Join a team server** and paste the server's address. The page that opens lists every workspace you can open there, all ticked; each one you keep is copied to its own folder and stays in sync. Choose **Connect more workspaces** in a connected workspace's menu to add others later.
 
+When you join, you choose where your agents work:
+
+- **Only on this computer** is the default. You use your agents in the CoNotes app on your computer. The server gets pages and comments, never your chats, and can't start an agent.
+- **Also from the server** lets you use them on the server's website and your phone too. Web jobs, webhooks and sharing your computer with teammates need this. Whoever controls the server could then start your agents.
+
+Change it any time under **What it may do on this computer** in the workspace's menu. The server's owner can turn remote agents off for everyone in **Server settings…**. A company can keep agents local on its computers with the file `/Library/Application Support/CoNotes/policy.json` on macOS, `/etc/conotes/policy.json` on Linux or `%ProgramData%\CoNotes\policy.json` on Windows, holding `{"localAgentsOnly": true}`.
+
 ### Move a workspace to your server
 
 Start on your own computer and move later. Run `npx conotes`, choose **Move to a server…** in a workspace's menu, paste the server's address and approve it on the page that opens. Pages, files, comments, history, chats and jobs are copied into a teamspace only you can open, until you invite people. Hidden and ignored files stay behind, webhook links change, and the folder stays in sync with the server from then on. What the folder kept for itself, such as old chats and jobs, is set aside in `.conotes-before-move`.
