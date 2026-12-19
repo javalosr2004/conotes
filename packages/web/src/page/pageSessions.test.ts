@@ -99,6 +99,7 @@ function harness(open = true) {
       blockElement: () => null,
       scrollToBlock: () => undefined,
       focus: () => undefined,
+      writeBelow: () => false,
       selectBlocksIn: () => undefined,
       setThreads: (ranges) => {
         fake.highlights.push(ranges);
@@ -251,6 +252,31 @@ test("typing counts as unsaved until the server confirms it, on any open page", 
   assert.equal(pages.hasUnsaved(), true);
   behind.pending = false;
   assert.equal(pages.hasUnsaved(), false);
+});
+
+test("what waits for saved typing runs once, when the server confirms it", () => {
+  const { pages, editors, snapshot, steps } = harness();
+  pages.retain([pageA]);
+  snapshot(pageA, 0);
+  const ran: string[] = [];
+  pages.whenSaved(() => ran.push("now"));
+  assert.deepEqual(ran, ["now"]);
+  const editor = editors[0];
+  assert.ok(editor);
+  editor.pending = true;
+  pages.whenSaved(() => ran.push("replaced"));
+  pages.whenSaved(() => ran.push("later"));
+  steps(pageA, 0, "tab-2");
+  assert.deepEqual(ran, ["now"]);
+  editor.pending = false;
+  steps(pageA, 1, "tab-1");
+  steps(pageA, 2, "tab-1");
+  assert.deepEqual(ran, ["now", "later"]);
+  editor.pending = true;
+  pages.whenSaved(() => ran.push("cancelled"))();
+  editor.pending = false;
+  steps(pageA, 3, "tab-1");
+  assert.deepEqual(ran, ["now", "later"]);
 });
 
 test("steps go out with the socket's client id, and not while offline", () => {

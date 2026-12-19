@@ -45,6 +45,7 @@ export interface EditorHandle {
   blockElement(id: string): HTMLElement | null;
   scrollToBlock(id: string): void;
   focus(): void;
+  writeBelow(y: number): boolean;
   selectBlocksIn(box: Box): void;
   destroy(): void;
 }

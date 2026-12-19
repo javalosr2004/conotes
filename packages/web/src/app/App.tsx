@@ -60,8 +60,10 @@ export function App({
     window.history.replaceState(null, "", root);
   }
   const switchTo = (workspaceId: string): void => {
-    window.history.pushState(null, "", workspaceRoot(workspaceId));
-    setWanted(workspaceId);
+    client.leave(() => {
+      window.history.pushState(null, "", workspaceRoot(workspaceId));
+      setWanted(workspaceId);
+    });
   };
   const where: Where = {
     place: {

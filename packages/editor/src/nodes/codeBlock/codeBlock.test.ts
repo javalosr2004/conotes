@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { schema } from "@conotes/core";
 import { TextSelection } from "prosemirror-state";
 import { BlockSelection } from "../../plugins/blockSelection";
+import { writeBelow } from "../../plugins/lineBelow";
 import { docOf, mountView, n, paragraph, pressKey } from "../../testing/dom";
 
 function codeView(text: string, from: number, to = from) {
@@ -66,4 +67,28 @@ test("the language field is out of the Tab order and has a shortcut", () => {
     pressKey(view, "l", false, { altKey: true, ctrlKey: true });
   assert.equal(pressed, true);
   assert.ok(document.activeElement === input);
+});
+
+test("ArrowDown on the last line of a page that ends in code starts a line below", () => {
+  const view = codeView("one\ntwo", 1);
+  pressKey(view, "ArrowDown");
+  assert.equal(view.state.doc.childCount, 2);
+  view.dispatch(
+    view.state.tr.setSelection(
+      TextSelection.create(view.state.doc, view.state.doc.content.size - 1),
+    ),
+  );
+  assert.equal(pressKey(view, "ArrowDown"), true);
+  assert.equal(view.state.doc.childCount, 3);
+  assert.equal(view.state.selection.$head.parent.type, n.paragraph);
+  assert.equal(codeText(view), "one\ntwo");
+});
+
+test("a click below the page's last block starts a line only after a block typing cannot leave", () => {
+  const view = codeView("one", 1);
+  assert.equal(writeBelow(view, -1), false);
+  assert.equal(writeBelow(view, 10_000), true);
+  assert.equal(view.state.doc.childCount, 3);
+  assert.equal(writeBelow(view, 10_000), false);
+  assert.equal(view.state.doc.childCount, 3);
 });

@@ -7,6 +7,7 @@ import { isForControl, openLinksIn } from "../../renderers/controls";
 import { createPreview } from "../../renderers/preview";
 import { rendererFor } from "../../renderers/renderers";
 import { replaceText } from "../../renderers/replaceText";
+import { BlockSelection } from "../../plugins/blockSelection";
 import type { FileLinks } from "../nodeViews";
 import { stringAttr } from "../../schema/attrs";
 
@@ -52,6 +53,19 @@ export function drawnBlockView(
   show(node.textContent, false);
   openLinksIn(preview.element, links);
   preview.element.addEventListener("mousedown", (event) => {
+    if (isForControl(event, preview.element)) return;
+    const pos = getPos();
+    if (pos === undefined) return;
+    event.preventDefault();
+    const { doc: page, tr } = view.state;
+    const block = new BlockSelection(
+      page.resolve(pos),
+      page.resolve(pos + current.nodeSize),
+    );
+    view.dispatch(tr.setSelection(block));
+    view.focus();
+  });
+  preview.element.addEventListener("dblclick", (event) => {
     if (isForControl(event, preview.element)) return;
     const pos = getPos();
     if (pos === undefined) return;

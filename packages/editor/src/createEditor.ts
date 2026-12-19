@@ -55,6 +55,7 @@ import {
   keepPlaces,
 } from "./plugins/heldPlaces";
 import { incomingFilesPlugin } from "./plugins/incomingFiles";
+import { lineBelowPlugin, writeBelow } from "./plugins/lineBelow";
 import { linkClicksPlugin } from "./plugins/linkClicks";
 import { blockIdsPlugin } from "./plugins/blockIds";
 import {
@@ -138,6 +139,7 @@ export function editorPlugins(
     togglePlugin,
     drawnBlockEditing(renderers?.find),
     tableCaretPlugin,
+    lineBelowPlugin,
     blockSelectionPlugin,
     commentHighlightsPlugin(onThreadClick),
     previewPlugin,
@@ -471,6 +473,7 @@ export function createEditor(
         behavior: reduced ? "auto" : "smooth",
       });
     },
+    writeBelow: (y) => writeBelow(view, y),
     selectBlocksIn(box) {
       const selection = blocksInBox(view, box);
       if (selection === null) return;

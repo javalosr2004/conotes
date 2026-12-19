@@ -10,6 +10,7 @@ export interface PageSessions {
   sessions: Store<ReadonlyMap<string, PageSession>>;
   retain: (pageIds: readonly string[]) => void;
   hasUnsaved: () => boolean;
+  whenSaved: (run: () => void) => () => void;
   receive: (message: ServerMessage) => void;
   resubscribe: () => void;
   showTitles: () => void;
@@ -23,6 +24,12 @@ export function createPageSessions(
   warmLimit: number,
 ): PageSessions {
   const sessions = createStore<ReadonlyMap<string, PageSession>>(new Map());
+
+  const hasUnsaved = (): boolean =>
+    [...sessions.get().values()].some(
+      (session) => session.state.get().editor?.hasPending() === true,
+    );
+  let waiting: (() => void) | null = null;
 
   return {
     sessions,
@@ -48,13 +55,22 @@ export function createPageSessions(
         [...next.keys()].some((pageId) => !current.has(pageId));
       if (changed) sessions.update(() => next);
     },
-    hasUnsaved: () =>
-      [...sessions.get().values()].some(
-        (session) => session.state.get().editor?.hasPending() === true,
-      ),
+    hasUnsaved,
+    whenSaved: (run) => {
+      waiting = null;
+      if (hasUnsaved()) waiting = run;
+      else run();
+      return () => {
+        if (waiting === run) waiting = null;
+      };
+    },
     receive: (message) => {
       const pageId = pageIdOf(message);
       if (pageId !== null) sessions.get().get(pageId)?.receive(message);
+      if (waiting === null || hasUnsaved()) return;
+      const run = waiting;
+      waiting = null;
+      run();
     },
     resubscribe: () => {
       for (const session of sessions.get().values()) session.subscribe();

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import type { SocketClient } from "../connection/socketClient";
+import { leaveOnceSaved } from "./leaving";
 import { rememberPage } from "./lastOpened";
 import { activeUrl, receiveMessage } from "./receive";
 import { createWorkspace } from "./workspace";
@@ -89,10 +90,12 @@ export function WorkspaceProvider({
       if (workspace.pages.hasUnsaved()) event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
+    const stopGuard = client.guardLeaving(leaveOnceSaved(workspace));
     return () => {
       window.removeEventListener("beforeunload", warn);
+      stopGuard();
     };
-  }, [workspace]);
+  }, [client, workspace]);
 
   useEffect(() => markShownSeen(workspace), [workspace]);
   useEffect(() => showBrowserNotices(workspace), [workspace]);
