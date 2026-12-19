@@ -149,6 +149,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("mention.send"),
     pageId: pageIdSchema,
     mentionId: mentionIdSchema,
+    text: z.string().min(1).max(20000).optional(),
   }),
   ...chatClientMessageSchemas,
   ...commentClientMessageSchemas,

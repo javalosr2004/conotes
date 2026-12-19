@@ -83,6 +83,7 @@ export async function startLocalApp(
     pollMs: options.pollMs,
     openBrowser,
     places,
+    plugins,
   });
   const moves = new WorkspaceMoves({
     home: options.home,
@@ -275,7 +276,8 @@ export async function startLocalApp(
     places: (request) => {
       const known =
         request.server === "local"
-          ? list.byId(request.workspaceId) !== null
+          ? list.byId(request.workspaceId) !== null ||
+            localTeam(request.workspaceId) !== undefined
           : servers
               .view()
               .some(

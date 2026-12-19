@@ -1,4 +1,9 @@
-import { mentionIdOf, mentionRange, mentionTarget } from "@conotes/core";
+import {
+  mentionIdOf,
+  mentionRange,
+  mentionsInDoc,
+  mentionTarget,
+} from "@conotes/core";
 import { Plugin, PluginKey } from "prosemirror-state";
 import type { EditorState, Transaction } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
@@ -93,7 +98,7 @@ function dispatch(view: EditorView, action: Action): boolean {
 }
 
 export function pendingMentionsPlugin(
-  onSend: (mentionId: string) => void,
+  onSend: (mentionId: string, text: string) => void,
 ): Plugin<PendingState> {
   return new Plugin<PendingState>({
     key,
@@ -105,7 +110,8 @@ export function pendingMentionsPlugin(
       update(view, before) {
         const now = key.getState(view.state);
         if (now === undefined || now === key.getState(before)) return;
-        for (const id of now.sent) onSend(id);
+        for (const { id, context } of mentionsInDoc(view.state.doc))
+          if (id !== null && now.sent.includes(id)) onSend(id, context);
       },
     }),
     props: {

@@ -88,6 +88,25 @@ function listed(set: ChangeSet | undefined): Changes {
   };
 }
 
+export function combineChanges(earlier: Changes, later: Changes): Changes {
+  const set = emptySet();
+  for (const changes of [earlier, later]) {
+    for (const page of changes.pages) {
+      addPage(
+        set,
+        { pageId: page.pageId, path: page.path },
+        page.before,
+        page.after,
+      );
+      const current = set.pages.get(page.pageId);
+      if (current && page.tangled) current.tangled = true;
+    }
+    for (const file of changes.files) addFile(set, file);
+    for (const path of changes.tooLarge) set.tooLarge.add(path);
+  }
+  return listed(set);
+}
+
 export class TurnChanges {
   private readonly turns = new Map<string, RunningRecord>();
 

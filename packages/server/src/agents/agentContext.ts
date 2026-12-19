@@ -57,7 +57,10 @@ export interface WritingStep {
 }
 
 export interface RunningTurn {
-  pageEdit?: { outcome: "opened" | "refused" | "applied" | "rejected" };
+  pageEdit?: {
+    marks?: { id: string; pageId: string; agent: string }[];
+    outcome: "opened" | "refused" | "applied" | "rejected";
+  };
   chatId: string;
   turnId: string;
   chain: string;

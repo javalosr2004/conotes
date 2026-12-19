@@ -14,15 +14,13 @@ import { installCatalogAgent, resolveAgents } from "./agents/agentStates";
 import { LearnedOptions } from "./agents/learnedOptions";
 import { AgentProblems } from "./agents/agentProblems";
 import type { ResolvedAgent } from "./agents/agentStates";
-import { catalog as defaultCatalog } from "./agents/catalog";
-import type { CatalogAgent } from "./agents/catalog";
+import { catalog as defaultCatalog, type CatalogAgent } from "./agents/catalog";
 import { ComputerSettings, conotesHome } from "./settings/runtimeSettings";
 import { localKeyPair } from "./settings/runtimeKey";
 import { errorText } from "./sentErrors";
 import { ConotesMcp } from "./tools/conotesMcp";
 import type { ToolBridge } from "./tools/toolBridge";
-import { callConotesTool } from "./tools/conotesTools";
-import type { ToolResult } from "./tools/conotesTools";
+import { callConotesTool, type ToolResult } from "./tools/conotesTools";
 import { promptText, systemPrompt, turnNotes } from "./turns/turnPrompt";
 import { watchedFiles } from "./turns/turnFiles";
 import { TurnRun } from "./turns/turnRun";
@@ -462,7 +460,9 @@ export class Runtime {
       sessionId: session.sessionId,
       resumed: session.resumed,
     });
-    const notes = await turnNotes(chat, session, turn.folder, message.input);
+    const byTeam = this.options.localTeam !== undefined;
+    const { input } = message;
+    const notes = await turnNotes(chat, session, turn.folder, input, byTeam);
     if (turn.cancelled) return "cancelled";
     const prompt =
       (session.resumed ? "" : systemPrompt(!host.streamsToolInput)) +

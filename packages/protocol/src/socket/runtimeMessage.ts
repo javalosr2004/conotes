@@ -13,7 +13,12 @@ import {
   workspacePathSchema,
 } from "../ids";
 import { runtimeTurnEventSchema, stopReasonSchema } from "../chat/chatEvent";
-import { commentAnchorSchema } from "../files/threadsFile";
+import { commentClientMessageSchemas } from "./commentMessages";
+import {
+  commentAnchorSchema,
+  threadSchema,
+  commentSchema,
+} from "../files/threadsFile";
 import {
   agentChoiceSchema,
   runtimeChangeSchema,
@@ -69,6 +74,7 @@ export const turnInputSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({
     kind: z.literal("comment"),
+    localRequest: z.string().optional(),
     page: pageRefSchema,
     threadId: threadIdSchema,
     commentId: commentIdSchema,
@@ -119,6 +125,35 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
       z.strictObject({
         kind: z.literal("open"),
         name: z.string().min(1).max(200),
+        agent: agentIdSchema.optional(),
+      }),
+      z.strictObject({
+        kind: z.literal("post"),
+        message: z.union([
+          commentClientMessageSchemas[0].extend({ toAgent: z.null() }),
+          commentClientMessageSchemas[1].extend({ toAgent: z.null() }),
+        ]),
+      }),
+      z.strictObject({ kind: z.literal("list"), path: workspacePathSchema }),
+      z.strictObject({ kind: z.literal("threads"), pageId: pageIdSchema }),
+      z.strictObject({
+        kind: z.literal("place"),
+        pageId: pageIdSchema,
+        mentionId: z.string().min(1).max(40),
+        body: z.string().min(1).max(20000),
+        person: z.boolean(),
+      }),
+      z.strictObject({ kind: z.literal("resolve"), threadId: threadIdSchema }),
+      z.strictObject({
+        kind: z.literal("reply"),
+        threadId: threadIdSchema,
+        body: commentSchema.shape.body,
+      }),
+      z.strictObject({
+        kind: z.literal("anchor"),
+        path: workspacePathSchema,
+        find: findSchema,
+        body: commentSchema.shape.body,
       }),
       z.strictObject({ kind: z.literal("target"), ...location }),
       z.strictObject({ kind: z.literal("draft"), ...location }),
@@ -265,6 +300,32 @@ export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
     ...versionField,
     type: z.literal("pageEdit.result"),
     ...label,
+    location: z
+      .strictObject({
+        pageId: pageIdSchema,
+        threadId: threadIdSchema,
+        commentId: commentIdSchema,
+      })
+      .optional(),
+    listing: z
+      .strictObject({
+        path: workspacePathSchema,
+        threads: z.array(
+          threadSchema.extend({
+            comments: z.array(commentSchema.omit({ sentTo: true })),
+          }),
+        ),
+      })
+      .optional(),
+    marks: z
+      .array(
+        z.strictObject({
+          pageId: pageIdSchema,
+          id: z.string().max(40),
+          agent: z.string(),
+        }),
+      )
+      .optional(),
     outcome: z.enum(["opened", "refused", "applied", "rejected"]),
   }),
   z.strictObject({

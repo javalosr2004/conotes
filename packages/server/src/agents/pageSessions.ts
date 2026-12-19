@@ -1,5 +1,9 @@
+import type { ServerToRuntimeMessage } from "@conotes/protocol";
 import { randomUUID } from "node:crypto";
-import { canEditAs } from "@conotes/core";
+import { readThreads } from "../comments/threadFiles";
+import type { Comments } from "../comments/comments";
+import { requestOf } from "../mentions/mentions";
+import { canEditAs, canCommentAs, mentionsInDoc } from "@conotes/core";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
 import { sha256Of } from "../mirror/mirrorIndex";
 import { caretPeer, turnRoleAt, writeRefusal } from "./agentContext";
@@ -11,6 +15,10 @@ import { readTurnRecord, saveTurnRecord } from "./turnHistory";
 import { TurnUndo } from "./undoTurn";
 
 type Request = Extract<RuntimeToServerMessage, { type: "pageEdit.send" }>;
+type Details = Pick<
+  Extract<ServerToRuntimeMessage, { type: "pageEdit.result" }>,
+  "listing" | "location" | "marks"
+>;
 type Outcome = NonNullable<RunningTurn["pageEdit"]>["outcome"];
 interface Session {
   link: RuntimeLink;
@@ -20,11 +28,13 @@ interface Session {
 
 export class PageSessions {
   private readonly sessions = new Map<string, Session>();
+  private readonly completed = new Map<string, Details>();
   readonly active = new Map<string, RunningTurn>();
   constructor(
     private readonly context: AgentContext,
     private readonly writes: AgentWrites,
     private readonly long: LongEdits,
+    private readonly comments: Comments,
   ) {}
 
   async receive(record: RuntimeRecord, message: Request): Promise<void> {
@@ -35,11 +45,45 @@ export class PageSessions {
       "local-" +
       sha256Of(JSON.stringify([record.id, record.owner.userId, label]));
     const opening = edit.kind === "open" || edit.kind === "start";
-    const outcome = await this.handle(record, link, key, edit).catch(() =>
-      opening ? ("refused" as const) : ("rejected" as const),
+    const details: Details = {};
+    const receipt = key + token;
+    const previous = this.completed.get(receipt);
+    if (
+      previous &&
+      (edit.kind === "end" || edit.kind === "write") &&
+      this.context.isMember(record.owner.userId) &&
+      canEditAs(this.context.workspaceRole(record.owner.userId))
+    ) {
+      link.send({
+        v: 1,
+        type: "pageEdit.result",
+        label,
+        token,
+        outcome: "applied",
+        ...previous,
+      });
+      return;
+    }
+    const outcome = await this.handle(record, link, key, edit, details).catch(
+      () => (opening ? ("refused" as const) : ("rejected" as const)),
     );
+    if (
+      outcome === "applied" &&
+      (edit.kind === "end" || edit.kind === "write")
+    ) {
+      this.completed.set(receipt, details);
+      if (this.completed.size > 2048)
+        this.completed.delete(this.completed.keys().next().value ?? "");
+    }
     if (outcome !== null)
-      link.send({ v: 1, type: "pageEdit.result", label, token, outcome });
+      link.send({
+        v: 1,
+        type: "pageEdit.result",
+        label,
+        token,
+        outcome,
+        ...(outcome === "applied" ? details : {}),
+      });
   }
 
   private async handle(
@@ -47,20 +91,84 @@ export class PageSessions {
     link: RuntimeLink,
     key: string,
     edit: Request["edit"],
+    details: Details,
   ): Promise<Outcome | null> {
     const { owner, id: runtimeId } = record;
     const { userId } = owner;
     const session = this.sessions.get(key);
     const role = this.context.workspaceRole(userId);
     const allowed = this.context.isMember(userId) && canEditAs(role);
+    if (!this.context.isMember(userId))
+      return edit.kind === "open" || edit.kind === "start"
+        ? "refused"
+        : "rejected";
+    if (edit.kind === "post") {
+      const { message } = edit;
+      if (!canCommentAs(this.context.roleOn(userId, message.pageId)))
+        return "rejected";
+      const tab = {
+        userId,
+        clientId: key,
+        pagesOnly: true,
+        send: () => undefined,
+      };
+      if (message.type === "comment.create")
+        await this.comments.create(tab, message);
+      else await this.comments.reply(tab, message);
+      return "applied";
+    }
+    if (edit.kind === "threads" || edit.kind === "list") {
+      const pageId =
+        edit.kind === "threads"
+          ? edit.pageId
+          : this.context.pageAt(edit.path)?.pageId;
+      if (!pageId) return "rejected";
+      const path = this.context.pathOf(pageId);
+      if (!path || !this.context.roleOn(userId, pageId)) return "rejected";
+      const threads = await readThreads(this.context.state, pageId);
+      for (const thread of threads)
+        for (const comment of thread.comments) delete comment.sentTo;
+      details.listing = { path, threads };
+      return "applied";
+    }
+    if (edit.kind === "place") {
+      const { pageId, body, mentionId } = edit;
+      if (!canEditAs(this.context.roleOn(userId, pageId))) return "rejected";
+      const author = edit.person
+        ? { kind: "person" as const, userId, name: this.context.nameOf(userId) }
+        : session?.link === link
+          ? {
+              kind: "agent" as const,
+              agent: session.turn.agent.agent,
+              onBehalfOf: userId,
+              name: session.turn.agentName,
+            }
+          : null;
+      if (!author) return "rejected";
+      const doc = this.context.pages.liveDoc(pageId);
+      const mention = doc
+        ? mentionsInDoc(doc).find((m) => m.id === mentionId)
+        : undefined;
+      if (edit.person && mention?.target.kind !== "agent") return "rejected";
+      const placed = await this.comments.mentionThread(
+        pageId,
+        mentionId,
+        author,
+        edit.person && mention ? requestOf(mention) : body,
+      );
+      if (!placed) return "rejected";
+      details.location = { pageId, ...placed };
+      return "applied";
+    }
     if (edit.kind === "open") {
-      if (session || !allowed) return "refused";
+      if (session?.link === link || !canCommentAs(role)) return "refused";
+      if (session) await this.finish(key, session);
       const turnId = randomUUID();
       const turn: RunningTurn = {
         turnId,
         chatId: randomUUID(),
         chain: turnId,
-        agent: { agent: "local", runtimeId },
+        agent: { agent: edit.agent ?? "local", runtimeId },
         agentName: edit.name,
         runtimeId,
         role,
@@ -107,6 +215,20 @@ export class PageSessions {
     if (session?.link !== link)
       return edit.kind === "start" ? "refused" : "rejected";
     const { turn, paths } = session;
+    if (
+      edit.kind === "anchor" ||
+      edit.kind === "reply" ||
+      edit.kind === "resolve"
+    ) {
+      await this.comments.act(
+        turn,
+        edit.kind === "anchor" ? { ...edit, kind: "open" } : edit,
+        (pageId, threadId, commentId) => {
+          details.location = { pageId, threadId, commentId };
+        },
+      );
+      return "applied";
+    }
     if (edit.kind === "close" || !allowed) {
       await this.finish(key, session);
       return allowed
@@ -135,6 +257,7 @@ export class PageSessions {
       editId: part,
     };
     turn.pageEdit.outcome = "rejected";
+    turn.pageEdit.marks = [];
     switch (edit.kind) {
       case "target":
         await this.writes.target(turn, {
@@ -176,6 +299,7 @@ export class PageSessions {
       case "end":
         paths.delete(part);
         await this.long.end(turn, part);
+        if (turn.pageEdit.marks.length) details.marks = turn.pageEdit.marks;
         return turn.pageEdit.outcome;
       case "write": {
         const { content, baseVersion, before, baseSha256 } = edit;
@@ -194,6 +318,7 @@ export class PageSessions {
           },
           { runtimeId, ownerId: userId },
         );
+        if (turn.pageEdit.marks.length) details.marks = turn.pageEdit.marks;
         this.long.dropDraft(turn, part);
         paths.delete(part);
         return turn.pageEdit.outcome;
@@ -234,7 +359,7 @@ export class PageSessions {
       this.context.broadcast(message);
     try {
       const changes = this.writes.changes.finish(turn.turnId);
-      if (changes) await saveTurnRecord(this.context, key, changes);
+      if (changes) await saveTurnRecord(this.context, key, changes, true);
       for (const id of turn.touched)
         await this.context.pages.snapshotNow(id, turn.startedBy.userId, {
           chatId: turn.chatId,

@@ -1,3 +1,4 @@
+import type { Plugins } from "@conotes/server";
 import { TeamEdits } from "@conotes/server";
 import { mirrorReport, mirrorUpdate } from "@conotes/core";
 import { readdir } from "node:fs/promises";
@@ -45,6 +46,7 @@ export interface ConnectOptions {
   signal?: AbortSignal;
   showPairing: (prompt: PairingPrompt) => void;
   places?: PlacesStore;
+  plugins?: Plugins;
 }
 
 export interface ConnectedRuntime {
@@ -234,6 +236,7 @@ export async function connect(
             name: connection.workspaceName,
           },
           teamEdits,
+          ...(options.plugins ? { plugins: options.plugins } : {}),
           saveDelayMs: 40,
           saveMaxWaitMs: 200,
         },
@@ -304,6 +307,7 @@ export async function connect(
             status: status(),
           });
         else runtime.hello();
+        teamEdits.connected();
         mirror.connected();
         if (!localMode) people.connected();
       },
@@ -319,6 +323,7 @@ export async function connect(
     });
   });
   void ended.then(async (reason) => {
+    teamEdits.stop();
     if (reason === "revoked") {
       await leaveServer(options.home, address, connection.token);
     }
@@ -332,7 +337,7 @@ export async function connect(
     ended,
     close: async () => {
       online = false;
-      teamEdits.disconnect();
+      teamEdits.stop();
       lifetime.abort();
       link?.close();
       stop?.();

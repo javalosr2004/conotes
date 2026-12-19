@@ -489,7 +489,7 @@ test("a mention sent from the page waits until the page's own steps are confirme
   const editor = editors[0];
   assert.ok(editor);
   editor.pending = true;
-  editor.options.onSendMention?.("m1");
+  editor.options.onSendMention?.("m1", "@Claude help");
   assert.deepEqual(kinds(sent), ["page.subscribe"]);
   editor.pending = false;
   steps(pageA, 4, "tab-1");
@@ -498,6 +498,7 @@ test("a mention sent from the page waits until the page's own steps are confirme
     type: "mention.send",
     pageId: pageA,
     mentionId: "m1",
+    text: "@Claude help",
   });
   assert.deepEqual(kinds(sent), ["page.subscribe", "mention.send"]);
 });

@@ -24,11 +24,14 @@ const pages = new Set<string>([
   "history.list",
   "history.read",
   "history.restore",
+  "storage.request",
+  "seen.mark",
   "comment.create",
   "comment.reply",
   "thread.resolve",
 ]);
 const local = new Set<string>([
+  "mention.send",
   "chat.create",
   "chat.open",
   "chat.close",
@@ -55,6 +58,8 @@ const local = new Set<string>([
   "job.delete",
 ]);
 const replies = new Set<string>([
+  "storage.result",
+  "inbox.changed",
   "workspace.joined",
   "tree.changed",
   "presence.changed",
@@ -104,15 +109,19 @@ export function pageRequest(
   message: ClientMessage,
   allowLocal: boolean,
 ): boolean {
+  if (message.type === "seen.mark" && message.target.kind === "chat") {
+    if (allowLocal) return false;
+    throw new RequestError("forbidden", "Chats are private");
+  }
   if (
-    message.type === "mention.send" ||
-    ((message.type === "comment.create" || message.type === "comment.reply") &&
-      (message.toAgent !== null ||
-        mentionsInText(message.body).some((m) => m.target.kind === "agent")))
+    (message.type === "comment.create" || message.type === "comment.reply") &&
+    (message.toAgent !== null ||
+      mentionsInText(message.body).some((m) => m.target.kind === "agent"))
   ) {
+    if (allowLocal) return false;
     throw new RequestError(
       "forbidden",
-      "Agent mentions and agent comments are unavailable in local mode",
+      "Send directed comments through the local app",
     );
   }
   if (pages.has(message.type)) return true;

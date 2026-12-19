@@ -13,6 +13,8 @@ test("a local mirror accepts only its own shared files and never applies server 
     version: null,
   };
   assert.deepEqual(mirrorUpdate(file), file);
+  for (const path of ["AGENTS.md", "folder/Agents.md", "Claude.md"])
+    assert.deepEqual(mirrorUpdate({ ...file, path }), { ...file, path });
   assert.equal(mirrorUpdate({ ...file, mirror: "someone" }), null);
   const path = ".CoNotes/chats/private.jsonl";
   assert.equal(mirrorUpdate({ ...file, path, content: null }), null);

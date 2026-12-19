@@ -1,3 +1,4 @@
+import type { Comments } from "../comments/comments";
 import { PageSessions } from "./pageSessions";
 import { isStatePath } from "@conotes/core";
 import type { RuntimeToServerMessage } from "@conotes/protocol";
@@ -22,6 +23,7 @@ export interface RuntimeConnection {
 }
 
 interface TurnParts {
+  comments: Comments;
   turns: Turns;
   writes: AgentWrites;
   longEdits: LongEdits;
@@ -37,7 +39,12 @@ export class RuntimeInbox {
     private readonly people: PersonMirrors,
     private readonly places: PlacesRelay,
   ) {
-    this.sessions = new PageSessions(context, parts.writes, parts.longEdits);
+    this.sessions = new PageSessions(
+      context,
+      parts.writes,
+      parts.longEdits,
+      parts.comments,
+    );
   }
 
   attach(
@@ -154,7 +161,7 @@ export class RuntimeInbox {
         return;
       }
       case "file.moved":
-        this.context.teamEdits?.send(message);
+        await this.context.teamEdits?.forward(message);
         if (mirror === null) await this.context.rescan();
         else {
           await this.parts.writes.mirrorMoved(
@@ -166,7 +173,7 @@ export class RuntimeInbox {
         }
         return;
       case "file.removed":
-        this.context.teamEdits?.send(message);
+        await this.context.teamEdits?.forward(message);
         if (mirror === null) await this.context.rescan();
         else await this.parts.writes.mirrorRemoved(turns, mirror, message.path);
         return;

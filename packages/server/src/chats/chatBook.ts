@@ -129,12 +129,13 @@ export class ChatBook {
     private readonly changed: (owner: string) => void = () => undefined,
   ) {}
 
-  async load(): Promise<void> {
+  async load(loaded?: (state: ChatState) => void): Promise<void> {
     for (const chatId of await listChatIds(this.files)) {
       await dropTornLine(this.files, chatId);
       const events = await readChatFile(this.files, chatId);
       const state = foldChat(chatId, events);
       if (state.owner === null) continue;
+      loaded?.(state);
       this.chats.set(chatId, {
         brief: briefOf(state),
         ended: endedOf(state),

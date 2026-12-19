@@ -44,6 +44,7 @@ export function turnInputOf(
         trigger.pageId,
         trigger.threadId,
         trigger.commentId,
+        trigger.text,
       );
     case "mention":
       if (trigger.threadId !== null && trigger.commentId !== null) {
@@ -51,6 +52,7 @@ export function turnInputOf(
           trigger.pageId,
           trigger.threadId,
           trigger.commentId,
+          trigger.text,
         );
       }
       return pageInput(

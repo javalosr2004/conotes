@@ -1,3 +1,4 @@
+import type { Plugins } from "@conotes/server";
 import type {
   Connection,
   JoinedServer,
@@ -25,6 +26,7 @@ export interface JoinOptions {
   pollMs?: number | undefined;
   openBrowser: (url: string) => void;
   places: PlacesStore;
+  plugins: Plugins;
 }
 
 type Joining =
@@ -244,6 +246,7 @@ export class JoinedServers {
         mirrorRoot,
         toolBridge,
         places,
+        plugins: this.options.plugins,
         signal: stop.signal,
         ...(this.localApp === undefined ? {} : { localApp: this.localApp }),
         ...(catalog === undefined ? {} : { catalog }),

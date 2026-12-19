@@ -1,3 +1,4 @@
+import { pairing, editingTeam, checkedFrames } from "./testing/editingTeam";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -14,16 +15,13 @@ import {
 } from "@conotes/protocol";
 import {
   ComputerSettings,
-  nativeCall,
   q2Edit,
   fakeCatalog,
   fakeScenarios,
   fakeWorkspaceFiles,
-  pair,
   saveConnection,
   sourceToolBridge,
 } from "@conotes/runtime";
-import type { ScenarioStep } from "@conotes/runtime";
 import { WebSocket } from "ws";
 import { serveHome } from "./serve";
 import {
@@ -37,125 +35,11 @@ import { localKeyFrom } from "./testing/localKey";
 import {
   eventually,
   member,
-  approve,
   recordTeam,
   startRemoteTeam,
   teamTab,
 } from "./testing/remoteTeam";
-import type { RemoteTeam } from "./testing/remoteTeam";
 
-async function pairing(team: RemoteTeam, cookie = team.ownerCookie) {
-  const home = join(team.root, "home");
-  let approval: ReturnType<typeof approve> | undefined;
-  const connection = await pair(
-    home,
-    team.url,
-    "Laptop",
-    (prompt) => {
-      approval = approve(team, cookie, prompt);
-    },
-    20,
-  );
-  assert.equal((await approval)?.status, 200);
-  return {
-    connection,
-    home,
-    folder: join(home, "CoNotes", connection.workspaceName),
-  };
-}
-
-function checkedFrames(
-  proxy: Awaited<ReturnType<typeof recordTeam>>,
-  tab: Tab,
-  mate: Tab,
-  extra: string[],
-): string[] {
-  const privateData = new RegExp(
-    [
-      ...extra,
-      ...tab
-        .of("chat.event")
-        .flatMap((m) =>
-          "turnId" in m.event ? [m.chatId, m.event.turnId] : [m.chatId],
-        ),
-      "private prompt",
-      ...tab
-        .of("chat.event")
-        .flatMap((m) =>
-          m.event.type === "session.started" ? [m.event.sessionId] : [],
-        ),
-    ].join("|"),
-  );
-  assert.doesNotMatch(JSON.stringify(mate.messages), privateData);
-  const types: string[] = [];
-  for (const { path, out, text } of proxy.frames) {
-    assert.doesNotMatch(text, privateData);
-    const raw: unknown = JSON.parse(text);
-    if (path === "/runtime") {
-      const message = out
-        ? runtimeToServerMessageSchema.parse(raw)
-        : serverToRuntimeMessageSchema.parse(raw);
-      assert.ok(
-        (out
-          ? [
-              "runtime.hello",
-              "runtime.status",
-              "mirror.since",
-              "pageEdit.send",
-              "file.changed",
-              "file.removed",
-              "file.moved",
-            ]
-          : ["file.update", "file.listed", "mirror.caughtUp", "pageEdit.result"]
-        ).includes(message.type),
-      );
-      if ("status" in message) {
-        assert.deepEqual(message.status.agents, []);
-        assert.equal(message.status.shared, false);
-      }
-      assert.doesNotMatch(text, /\.conotes\//);
-      types.push(message.type);
-    } else {
-      assert.equal(path, "/socket");
-      const message = out
-        ? clientMessageSchema.parse(raw)
-        : serverMessageSchema.parse(raw);
-      assert.ok(
-        (out
-          ? [
-              "workspace.join",
-              "page.subscribe",
-              "page.steps",
-              "comment.create",
-              "comment.reply",
-              "thread.resolve",
-            ]
-          : [
-              "preview.started",
-              "preview.text",
-              "preview.ended",
-              "thread.changed",
-              "workspace.joined",
-              "page.snapshot",
-              "page.steps",
-              "page.links",
-              "myAccess.changed",
-              "favorites.changed",
-              "people.listed",
-              "threads.listed",
-              "history.added",
-              "tree.changed",
-              "presence.changed",
-              "page.conflicts",
-            ]
-        ).includes(message.type),
-        message.type,
-      );
-      types.push(message.type);
-    }
-  }
-  return types;
-}
 function directed(pageId: string) {
   const common = {
     v: 1,
@@ -229,20 +113,6 @@ test("team steps are live while the chat, agent and approval stay on this comput
   assert.equal(await tab.subscribe("Roadmap.md"), pageId);
   const runtime = await app.runtimeOf(team.workspaceId);
   assert.ok(runtime);
-  for (const request of directed(pageId)) {
-    const count = tab.of("error").length;
-    tab.send(request);
-    await eventually(() => tab.of("error").length > count, "local refusal");
-    assert.match(tab.of("error")[count]?.message ?? "", /Agent mentions/);
-  }
-  assert.ok(
-    !proxy.frames.some(
-      (frame) =>
-        frame.path === "/socket" &&
-        frame.out &&
-        /comment\.|mention\./.test(frame.text),
-    ),
-  );
   const jobId = randomUUID();
   tab.send({
     type: "job.create",
@@ -545,90 +415,6 @@ test("page sockets recheck the bearer even without a disconnect notification", a
   );
   assert.equal((await closed)[0], 4003);
 });
-
-async function editingTeam(mode: "local" | "remote", asMember = false) {
-  const team = await startRemoteTeam(fakeWorkspaceFiles);
-  const sam = await member(team, "editor", "Sam");
-  const mate = await teamTab(team, asMember ? team.ownerCookie : sam.cookie);
-  const pageId = await mate.subscribe("Roadmap.md");
-  const { home, connection, folder } = await pairing(
-    team,
-    asMember ? sam.cookie : team.ownerCookie,
-  );
-  const proxy = mode === "local" && !asMember ? await recordTeam(team) : null;
-  await saveConnection(
-    home,
-    proxy ? { ...connection, folder, server: proxy.url } : connection,
-    team.url,
-  );
-  const computer = await ComputerSettings.of(home);
-  await computer.change((settings) => ({
-    ...settings,
-    servers: { [team.url]: { ...computer.allowedFor(team.url), mode } },
-  }));
-  const app = await serveHome({
-    home,
-    port: 0,
-    webAppFolder: join(team.root, "web"),
-    toolBridge: sourceToolBridge(),
-    catalog: fakeCatalog(
-      {
-        stream: {
-          scenario: {
-            steps: fakeScenarios.longEdit.steps.flatMap(
-              (step): ScenarioStep[] =>
-                step.type === "text"
-                  ? [step, { type: "pause", ms: 200 }]
-                  : [step],
-            ),
-          },
-        },
-        claude: {
-          scenario: { steps: nativeCall(q2Edit, 6, { pauseMs: 60 }) },
-          claudeCode: true,
-          directWrites: true,
-        },
-        acp: { scenario: fakeScenarios.edit },
-        gated: { scenario: fakeScenarios.permission },
-        create: {
-          scenario: {
-            steps: [
-              {
-                type: "writeFile",
-                path: "New.md",
-                content: `---\nid: ${randomUUID()}\n---\nCreated here.\n`,
-              },
-              { type: "pause", ms: 350 },
-              { type: "renameFile", from: "New.md", to: "Moved.md" },
-            ],
-          },
-        },
-      },
-      join(home, "fake"),
-    ),
-  });
-  team.cleanups.push(app.close);
-  const tab =
-    mode === "remote"
-      ? await teamTab(team, team.ownerCookie)
-      : Tab.local(app.url, await localKeyFrom(app.url), team.sockets);
-  if (mode === "local") {
-    await tab.wait("workspaces.listed");
-    await tab.join(team.workspaceId);
-  }
-  await tab.subscribe("Roadmap.md");
-  await eventually(
-    async () =>
-      !!(await readFile(join(folder, "Roadmap.md"), "utf8").catch(() => "")),
-    "mirror",
-  );
-  const runtime =
-    mode === "local"
-      ? await app.runtimeOf(team.workspaceId)
-      : { id: connection.runtimeId };
-  assert.ok(runtime);
-  return { team, folder, mate, pageId, tab, runtime, sam, proxy };
-}
 
 for (const mode of ["local", "remote"] as const) {
   test(`${mode} edits stream, keep their authors and undo around typing`, async () => {

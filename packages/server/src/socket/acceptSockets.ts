@@ -1,3 +1,4 @@
+import { pageContent, TeamInbox } from "./teamInbox";
 import { openPages, localReplies, pageRequest, pageReply } from "./teamPages";
 import type { PageServer } from "./teamPages";
 import type { IncomingMessage, Server } from "node:http";
@@ -123,7 +124,9 @@ function connect(
     if (person.paired && message.type !== "error" && !pageReply(message))
       return;
     if (socket.readyState !== socket.OPEN) return;
-    const checked = serverMessageSchema.safeParse(message);
+    const checked = serverMessageSchema.safeParse(
+      person.paired ? pageContent(message) : message,
+    );
     if (!checked.success) {
       console.error("Refused to send a malformed message", checked.error);
       return;
@@ -150,6 +153,8 @@ function connect(
       if (joined === null)
         throw new RequestError("bad-message", "Join a workspace first");
       if (pages && pageRequest(message, true)) {
+        if (message.type === "page.steps")
+          joined.host.agents.mentions.typed(joined.listener, message);
         pages.write(message);
         return;
       }
@@ -165,20 +170,31 @@ function connect(
     if (joined !== null) await joined.host.leave(joined.listener);
     joined = null;
     const target = door.upstream?.(host);
+    const inbox = new TeamInbox(send);
     if (target) {
-      pages = openPages(target, message, send, () => {
-        socket.close(4002, "Team connection closed");
-      });
+      pages = openPages(
+        target,
+        message,
+        (reply) => {
+          const content = pageContent(reply);
+          host.agents.teamEdits?.decorate(content);
+          inbox.receive(content, true);
+        },
+        () => {
+          socket.close(4002, "Team connection closed");
+        },
+      );
       if (socket.readyState !== socket.OPEN) pages.leave();
       await pages.ready;
     }
     const listener: Listener = {
       userId: person.userId,
       name: person.name,
+      pagesOnly: !!person.paired,
       clientId: message.clientId,
       send: target
         ? (reply) => {
-            if (localReplies.has(reply.type)) send(reply);
+            if (localReplies.has(reply.type)) inbox.receive(reply, false);
           }
         : send,
       close: () => {

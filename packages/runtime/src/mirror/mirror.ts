@@ -118,7 +118,7 @@ export class Mirror implements FolderWatcher {
   connected(): void {
     if (this.catchUp.over) this.catchUp = nextCatchUp();
     void this.enqueue(async () => {
-      if (this.watcher !== null) {
+      if (this.watcher !== null && !this.options.localState) {
         await this.watcher.settled();
         this.watcher.close();
         this.watcher = null;
@@ -361,6 +361,10 @@ export class Mirror implements FolderWatcher {
       this.state.caughtUp(message.epoch, message.seq);
       await this.state.flush();
       if (this.closed) return;
+      if (this.watcher !== null) {
+        catchUp.finish();
+        return;
+      }
       const watcher = await watchFolder(
         this.options.folder,
         (file) => {

@@ -101,7 +101,7 @@ export function createPageSession(
   let catchingUp = false;
   let sentSelection = "null";
   let presenceTimer: ReturnType<typeof setTimeout> | null = null;
-  let unsentMentions: string[] = [];
+  let unsentMentions: { mentionId: string; text: string }[] = [];
 
   const sendPresence = (): void => {
     presenceTimer = null;
@@ -116,8 +116,8 @@ export function createPageSession(
 
   const sendMentions = (): void => {
     if (editor === null || editor.hasPending() || !transport.isOpen()) return;
-    for (const mentionId of unsentMentions) {
-      transport.send({ type: "mention.send", pageId, mentionId });
+    for (const mention of unsentMentions) {
+      transport.send({ type: "mention.send", pageId, ...mention });
     }
     unsentMentions = [];
   };
@@ -167,8 +167,8 @@ export function createPageSession(
       onThreadClick: (threadId) => {
         links.showThread(pageId, threadId);
       },
-      onSendMention: (mentionId) => {
-        unsentMentions.push(mentionId);
+      onSendMention: (mentionId, text) => {
+        unsentMentions.push({ mentionId, text: text.slice(0, 20_000) });
         sendMentions();
       },
       mountApp: links.mountApp,

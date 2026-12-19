@@ -1,3 +1,4 @@
+import { TeamThreads } from "./teamThreads";
 import { randomUUID } from "node:crypto";
 import { isArtifactPath, mirrorReport } from "@conotes/core";
 import type {
@@ -23,6 +24,7 @@ interface Part {
   part: string;
   path: string;
   text: string;
+  stream?: Extract<Edit, { kind: "start" }>;
 }
 interface Session {
   label: string;
@@ -34,14 +36,37 @@ function record(turnId: string): string {
   return `history/local/${turnId}.json`;
 }
 
-export class TeamEdits {
+export class TeamEdits extends TeamThreads {
   private readonly sessions = new Map<string, Session>();
   private readonly pending = new Map<string, (result: Answer | null) => void>();
   constructor(
     readonly send: (message: RuntimeToServerMessage) => void,
     private readonly online: () => boolean,
-  ) {}
+  ) {
+    super();
+  }
 
+  private readonly waiting = new Set<() => void>();
+  private ended = false;
+  connected(): void {
+    for (const resume of this.waiting) resume();
+    this.waiting.clear();
+  }
+  stop(): void {
+    this.ended = true;
+    this.disconnect();
+    this.connected();
+  }
+  async forward(message: Report<"file.removed" | "file.moved">): Promise<void> {
+    await this.ready();
+    const file = { ...message };
+    delete file.by;
+    if (!this.ended && mirrorReport(file)) this.send(file);
+  }
+  private async ready(): Promise<void> {
+    if (!this.online() && !this.ended)
+      await new Promise<void>((resolve) => this.waiting.add(resolve));
+  }
   receive(result: Answer): void {
     this.pending.get(result.token)?.(result);
   }
@@ -50,8 +75,42 @@ export class TeamEdits {
     for (const session of this.sessions.values()) session.opened = false;
   }
 
-  private request(label: string, edit: Edit): Promise<boolean> {
+  private async request(
+    label: string,
+    edit: Edit,
+    turn?: RunningTurn,
+    text?: string,
+    before?: string | null,
+  ): Promise<boolean> {
     const token = randomUUID();
+    let result: Answer | null;
+    do {
+      await this.ready();
+      if (this.ended) return false;
+      if (turn && !(await this.session(turn)).opened) return false;
+      result = await this.exchange(label, edit, token);
+    } while (!result && !this.online());
+
+    if (
+      result?.outcome === "applied" &&
+      turn &&
+      text &&
+      before !== undefined &&
+      result.marks
+    )
+      await this.handoffs(turn, text, before, result.marks).catch(
+        (error: unknown) => {
+          console.error("Could not hand off the edit", error);
+        },
+      );
+    return result?.outcome === "opened" || result?.outcome === "applied";
+  }
+
+  protected exchange(
+    label: string,
+    edit: Edit,
+    token = randomUUID(),
+  ): Promise<Answer | null> {
     const message = {
       v: 1 as const,
       type: "pageEdit.send" as const,
@@ -59,7 +118,7 @@ export class TeamEdits {
       token,
       edit,
     };
-    if (!this.online() || !mirrorReport(message)) return Promise.resolve(false);
+    if (!this.online() || !mirrorReport(message)) return Promise.resolve(null);
     const opening = edit.kind === "open" || edit.kind === "start";
     return new Promise((resolve) => {
       const timer = setTimeout(() => this.pending.get(token)?.(null), 30000);
@@ -73,16 +132,21 @@ export class TeamEdits {
           return;
         clearTimeout(timer);
         this.pending.delete(token);
-        resolve(result?.outcome === "opened" || result?.outcome === "applied");
+        resolve(result);
       });
       this.send(message);
     });
   }
 
+  protected async labelFor(turn: RunningTurn): Promise<string | null> {
+    const session = await this.session(turn);
+    return session.opened ? session.label : null;
+  }
+
   private async session(turn: RunningTurn): Promise<Session> {
     const current = this.sessions.get(turn.turnId);
-    if (current) return current;
-    const session: Session = {
+    if (current?.opened) return current;
+    const session: Session = current ?? {
       label: randomUUID(),
       parts: new Map(),
       opened: false,
@@ -91,7 +155,21 @@ export class TeamEdits {
     session.opened = await this.request(session.label, {
       kind: "open",
       name: turn.agentName,
+      agent: turn.agent.agent,
     });
+    if (session.opened)
+      for (const info of session.parts.values()) {
+        if (!info.stream) continue;
+        const opened = await this.exchange(session.label, info.stream);
+        if (opened?.outcome === "opened" && info.text)
+          this.send({
+            v: 1,
+            type: "pageEdit.send",
+            label: session.label,
+            token: randomUUID(),
+            edit: { kind: "chunk", part: info.part, delta: info.text },
+          });
+      }
     return session;
   }
 
@@ -155,15 +233,16 @@ export class TeamEdits {
         });
         return;
       case "edit.start": {
+        const stream: Extract<Edit, { kind: "start" }> = {
+          kind: "start",
+          part,
+          path,
+          find: message.find,
+          mode: message.mode,
+        };
         const ok =
-          session.opened &&
-          (await this.request(session.label, {
-            kind: "start",
-            part,
-            path,
-            find: message.find,
-            mode: message.mode,
-          }));
+          session.opened && (await this.request(session.label, stream, turn));
+        if (ok) info.stream = stream;
         if (ok) await startEdit(context, turn, editId, path, "stream", null);
         context.runtimes.send(
           turn.runtimeId,
@@ -191,7 +270,14 @@ export class TeamEdits {
       case "edit.end": {
         const ok =
           session.opened &&
-          (await this.request(session.label, { kind: "end", part }));
+          (await this.request(
+            session.label,
+            { kind: "end", part },
+            turn,
+            info.text,
+            null,
+          ));
+        delete info.stream;
         if (info.text.trim() === "") {
           await context.chats.append(chatId, {
             type: "edit.empty",
@@ -217,6 +303,7 @@ export class TeamEdits {
     const only = turns.length === 1 ? turns[0] : undefined;
     const turn = own ?? (only && mayHaveWritten(only, path) ? only : null);
     if (!turn) {
+      await this.ready();
       if (message.by === undefined) this.send(message);
       return;
     }
@@ -229,15 +316,21 @@ export class TeamEdits {
     await startEdit(context, turn, editId, path, "tool", original);
     const ok =
       session.opened &&
-      (await this.request(session.label, {
-        kind: "write",
-        part,
-        path,
+      (await this.request(
+        session.label,
+        {
+          kind: "write",
+          part,
+          path,
+          content,
+          before,
+          baseVersion,
+          baseSha256,
+        },
+        turn,
         content,
         before,
-        baseVersion,
-        baseSha256,
-      }));
+      ));
     await this.result(context, turn, path, editId, original, ok);
   }
 

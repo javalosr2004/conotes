@@ -30,9 +30,9 @@ const webhook = z
 export const serverTools = {
   comment: {
     description:
-      "Reply to, open or resolve a comment thread. reply needs threadId and body, open needs path, find and body, resolve needs threadId.",
+      "List threads with action list and path. Reply to, open or resolve a comment thread. reply needs threadId and body, open needs path, find and body, resolve needs threadId.",
     input: z.object({
-      action: z.enum(["reply", "open", "resolve"]),
+      action: z.enum(["reply", "open", "resolve", "list"]),
       threadId: z.uuid().optional(),
       path: text.optional().describe("The page to comment on"),
       find: text

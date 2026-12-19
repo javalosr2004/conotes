@@ -108,7 +108,7 @@ export interface EditorOptions extends Partial<Omit<FileLinks, "openLink">> {
   onFollowChange?: (clientId: string | null) => void;
   onKeyDown?: (event: KeyboardEvent) => boolean;
   onThreadClick?: (threadId: string) => void;
-  onSendMention?: (mentionId: string) => void;
+  onSendMention?: (mentionId: string, text: string) => void;
   readOnly?: boolean;
 }
 
@@ -116,7 +116,7 @@ export function editorPlugins(
   version: number,
   clientId: string,
   onThreadClick: (threadId: string) => void = () => undefined,
-  onSendMention: (mentionId: string) => void = () => undefined,
+  onSendMention: (mentionId: string, text: string) => void = () => undefined,
   renderers?: Renderers,
 ): Plugin[] {
   return [
@@ -197,8 +197,8 @@ export function createEditor(
   const threadClick = (threadId: string): void => {
     options.onThreadClick?.(threadId);
   };
-  const sendMention = (mentionId: string): void => {
-    options.onSendMention?.(mentionId);
+  const sendMention = (mentionId: string, text: string): void => {
+    options.onSendMention?.(mentionId, text);
   };
 
   const pluginsAt = (version: number): Plugin[] => [

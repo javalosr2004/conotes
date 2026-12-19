@@ -267,7 +267,9 @@ export async function allowOnComputer(
   }));
 }
 
-interface Recording {
+export interface Recording {
+  drop?: (text: string) => boolean;
+  halfOpen?: boolean;
   frames: { path: string; out: boolean; text: string }[];
   links: Map<string, WebSocket>;
   url: string;
@@ -277,6 +279,7 @@ export async function recordTeam(team: RemoteTeam): Promise<Recording> {
   const proxy = new WebSocketServer({ port: 0, host: "127.0.0.1" });
   const frames: Recording["frames"] = [];
   const links = new Map<string, WebSocket>();
+  const recording: Recording = { frames, links, url: "" };
   proxy.on("connection", (client, req) => {
     const path = req.url ?? "";
     links.set(path, client);
@@ -300,10 +303,14 @@ export async function recordTeam(team: RemoteTeam): Promise<Recording> {
     upstream.on("message", (data: Buffer) => {
       const text = data.toString();
       frames.push({ path, out: false, text });
+      if (path === "/runtime" && recording.drop?.(text)) {
+        client.terminate();
+        return;
+      }
       client.send(text);
     });
     client.on("close", () => {
-      upstream.close();
+      if (!recording.halfOpen) upstream.close();
     });
     upstream.on("close", () => {
       client.close();
@@ -317,5 +324,6 @@ export async function recordTeam(team: RemoteTeam): Promise<Recording> {
   });
   const address = proxy.address();
   assert.ok(typeof address === "object" && address);
-  return { frames, links, url: `http://127.0.0.1:${String(address.port)}` };
+  recording.url = `http://127.0.0.1:${String(address.port)}`;
+  return recording;
 }

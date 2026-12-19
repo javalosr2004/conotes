@@ -1,3 +1,5 @@
+import type { AgentRequest } from "./agentRequest";
+export { isAgentRequest } from "./agentRequest";
 import { chatTitleFrom } from "@conotes/core";
 import type { ClientMessage } from "@conotes/protocol";
 import type { Step } from "prosemirror-transform";
@@ -34,55 +36,8 @@ import { pluginTools } from "../plugins/pluginTools";
 
 type Of<T extends ClientMessage["type"]> = Extract<ClientMessage, { type: T }>;
 
-export type AgentRequest = Extract<
-  ClientMessage,
-  {
-    type:
-      | `chat.${string}`
-      | "edit.moveToChat"
-      | "permission.answer"
-      | "question.answer"
-      | "comment.create"
-      | "comment.reply"
-      | "thread.resolve"
-      | "mention.send"
-      | "runtime.configure"
-      | "agent.signIn"
-      | "agent.signInSecret"
-      | "agent.signInCancel"
-      | "places.show"
-      | "seen.mark"
-      | `job.${string}`;
-  }
->;
-
-const agentRequestTypes = new Set<string>([
-  "edit.moveToChat",
-  "permission.answer",
-  "question.answer",
-  "comment.create",
-  "comment.reply",
-  "thread.resolve",
-  "mention.send",
-  "runtime.configure",
-  "agent.signIn",
-  "agent.signInSecret",
-  "agent.signInCancel",
-  "places.show",
-  "seen.mark",
-]);
-
-export function isAgentRequest(
-  message: ClientMessage,
-): message is AgentRequest {
-  return (
-    message.type.startsWith("chat.") ||
-    isJobRequest(message) ||
-    agentRequestTypes.has(message.type)
-  );
-}
-
 export class AgentWork {
+  readonly teamEdits: AgentContext["teamEdits"];
   readonly runtimes: Runtimes;
   private readonly places: PlacesRelay;
   private readonly changes = new TurnChanges();
@@ -106,6 +61,7 @@ export class AgentWork {
     base: Omit<AgentContext, "chats" | "runtimes">,
     jobOptions: { clock: Clock; workspaceId: string },
   ) {
+    this.teamEdits = base.teamEdits;
     this.feed = base.mirrors.feed;
     this.chats = new ChatBook(
       base.state,
@@ -147,8 +103,8 @@ export class AgentWork {
             text: comment.body,
           }),
       },
-      (pageId, thread, comment, turn) =>
-        this.mentions.commented(pageId, thread, comment, turn),
+      (pageId, thread, comment, turn, pagesOnly) =>
+        this.mentions.commented(pageId, thread, comment, turn, pagesOnly),
     );
     this.turns = new Turns(context, this.longEdits, this.changes, (trigger) =>
       Promise.resolve(turnInputOf(trigger, this.comments, context.pathOf)),
@@ -167,7 +123,10 @@ export class AgentWork {
     this.mentions = new Mentions({
       context,
       inbox: this.inboxes,
-      turnOf: (turnId) => this.turns.running.get(turnId) ?? null,
+      turnOf: (turnId) =>
+        this.turns.running.get(turnId) ??
+        this.inbox.sessions.active.get(turnId) ??
+        null,
       handoffRefusal: (runtimeId, chain) =>
         this.turns.handoffs.refusal(runtimeId, chain),
       firstRefusalOn: (chain, pageId) =>
@@ -181,6 +140,7 @@ export class AgentWork {
         await this.comments.act(turn, { kind: "reply", threadId, body });
       },
     });
+    if (base.teamEdits) base.teamEdits.mentions = this.mentions;
     this.jobs = new Jobs({
       ...jobOptions,
       state: base.state,
@@ -206,6 +166,7 @@ export class AgentWork {
     this.inbox = new RuntimeInbox(
       context,
       {
+        comments: this.comments,
         turns: this.turns,
         writes: this.writes,
         longEdits: this.longEdits,
@@ -222,7 +183,9 @@ export class AgentWork {
   }
 
   async load(): Promise<void> {
-    await this.chats.load();
+    await this.chats.load(
+      this.teamEdits ? (state) => this.teamEdits?.restore(state) : undefined,
+    );
     await this.inboxes.load();
     await this.mentions.load();
     await this.turns.recover();
@@ -435,7 +398,7 @@ export class AgentWork {
         await this.comments.resolve(listener, message);
         return;
       case "mention.send":
-        await this.mentions.send(listener.userId, message);
+        await this.mentions.send(listener.userId, message, listener);
         return;
       case "runtime.configure":
         this.runtimes.configure(
