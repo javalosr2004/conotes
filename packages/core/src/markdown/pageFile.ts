@@ -3,6 +3,7 @@ import { parseMarkdown } from "./parse.hot";
 import type { MarkdownSource, SourceBlock } from "./parse.hot";
 import { listMarker, serializeBlock } from "./serialize.hot";
 import { normalizeBlock } from "./normalize";
+import { preserveEdit } from "./preserveEdit";
 
 export interface PageSource {
   byteOrderMark: string;
@@ -182,10 +183,11 @@ export function writeMarkdown(
     if (node === null) return;
     const previous = pieces.at(-1);
     const aligned = previous === undefined ? 0 : (previous.index ?? -2) + 1;
+    const block = originals.includes(aligned) ? undefined : blocks[aligned];
     const marked =
-      aligned < 0 || originals.includes(aligned)
+      block === undefined
         ? null
-        : withEmbedMarks(blocks[aligned]?.text ?? "", node);
+        : (preserveEdit(block, node) ?? withEmbedMarks(block.text, node));
     pieces.push(
       marked === null
         ? { node, text: "", index: null, fromFile: false }

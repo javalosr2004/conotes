@@ -66,7 +66,7 @@ function assertOnlyThirdBlockChanged(written: string): void {
   const [before, after] = messyFile.split("__bold__ text");
   assert.ok(written.startsWith(before ?? ""), written);
   assert.ok(written.endsWith(after ?? ""), written);
-  assert.ok(written.includes("new **bold** text"), written);
+  assert.ok(written.includes("new __bold__ text"), written);
 }
 
 test("blocks that steps leave alone keep their bytes", () => {
@@ -144,4 +144,83 @@ test("showing artifacts inline or as links changes only their marks, even in lis
     writePage(again, asLinks.doc),
     "Intro\n\n+ one\n+ [Chart](c.html)\n   + [Deep](d.html)\n\n> ![Map](m.svg)\n",
   );
+});
+
+test("editing text preserves surrounding source including soft breaks and footnotes", () => {
+  for (const source of [
+    "A [source](<my article.md>)\r\nwith a note[^1].\r\n\r\n[^1]: Some context.\r\n",
+    "A __bold__ *word* and ==a highlight==.\n",
+    "A line\nwith  two spaces and a \\*literal\\*.",
+    "A line\nwith a note[^source] and $x^2$.\n",
+  ]) {
+    const page = readPage(source);
+    const changed = new Transform(page.markdown.doc).replaceWith(
+      1,
+      2,
+      schema.text("Another"),
+    ).doc;
+    const written = writePage(page, changed);
+    assert.equal(written, "Another" + source.slice(1));
+    assert.ok(readPage(written).markdown.doc.eq(changed));
+  }
+});
+
+test("an edit within a line keeps the adjacent line break and emphasis spelling", () => {
+  const page = readPage("A __short__ line\nand another one.\n");
+  const changed = new Transform(page.markdown.doc).replaceWith(
+    18,
+    25,
+    schema.text("a longer"),
+  ).doc;
+  const written = writePage(page, changed);
+  assert.equal(written, "A __short__ line\nand a longer one.\n");
+  assert.ok(readPage(written).markdown.doc.eq(changed));
+});
+
+test("separate edits retain syntax between the changed words", () => {
+  const source =
+    "First __bold__ text\nwith a footnote[^1] and the last word.\n";
+  const page = readPage(source);
+  const doc = page.markdown.doc;
+  const last = doc.textContent.indexOf("last") + 1;
+  const changed = new Transform(doc)
+    .replaceWith(last, last + 4, schema.text("final"))
+    .replaceWith(1, 6, schema.text("Opening")).doc;
+  const written = writePage(page, changed);
+  assert.equal(
+    written,
+    source.replace("First", "Opening").replace("last", "final"),
+  );
+  assert.ok(readPage(written).markdown.doc.eq(changed));
+});
+
+test("successive saves retain existing syntax around inserted punctuation", () => {
+  let source = "A __bold__ line\nwith a note[^n].\n";
+  for (const addition of ["[", "*", "& ", "more "]) {
+    const page = readPage(source);
+    const changed = new Transform(page.markdown.doc).insert(
+      1,
+      schema.text(addition),
+    ).doc;
+    const written = writePage(page, changed);
+    assert.ok(written.endsWith(source.slice(source.indexOf("A __bold__"))));
+    assert.ok(readPage(written).markdown.doc.eq(changed));
+    source = written;
+  }
+});
+
+test("formatting a word preserves nearby footnotes, soft breaks and emphasis", () => {
+  const source = "Make this stronger[^1]\nwithout changing __this__.\n";
+  const page = readPage(source);
+  const changed = new Transform(page.markdown.doc).addMark(
+    6,
+    10,
+    schema.marks.strong.create(),
+  ).doc;
+  const written = writePage(page, changed);
+  assert.equal(
+    written,
+    "Make **this** stronger[^1]\nwithout changing __this__.\n",
+  );
+  assert.ok(readPage(written).markdown.doc.eq(changed));
 });
