@@ -238,6 +238,21 @@ test("a page with unconfirmed steps stays open when it is no longer warm", () =>
   assert.ok(pages.sessions.get().has(pageA));
 });
 
+test("typing counts as unsaved until the server confirms it, on any open page", () => {
+  const { pages, editors, snapshot } = harness();
+  pages.retain([pageA, pageB]);
+  assert.equal(pages.hasUnsaved(), false);
+  snapshot(pageA, 4);
+  snapshot(pageB, 1);
+  assert.equal(pages.hasUnsaved(), false);
+  const behind = editors[1];
+  assert.ok(behind);
+  behind.pending = true;
+  assert.equal(pages.hasUnsaved(), true);
+  behind.pending = false;
+  assert.equal(pages.hasUnsaved(), false);
+});
+
 test("steps go out with the socket's client id, and not while offline", () => {
   const { pages, sent, connection, editors, snapshot } = harness();
   pages.retain([pageA]);

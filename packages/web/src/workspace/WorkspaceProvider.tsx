@@ -84,6 +84,16 @@ export function WorkspaceProvider({
     });
   }, [workspace, workspaceId]);
 
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent): void => {
+      if (workspace.pages.hasUnsaved()) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [workspace]);
+
   useEffect(() => markShownSeen(workspace), [workspace]);
   useEffect(() => showBrowserNotices(workspace), [workspace]);
 

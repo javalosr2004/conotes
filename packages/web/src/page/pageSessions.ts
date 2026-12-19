@@ -9,6 +9,7 @@ import { pageIdOf } from "./pageState";
 export interface PageSessions {
   sessions: Store<ReadonlyMap<string, PageSession>>;
   retain: (pageIds: readonly string[]) => void;
+  hasUnsaved: () => boolean;
   receive: (message: ServerMessage) => void;
   resubscribe: () => void;
   showTitles: () => void;
@@ -47,6 +48,10 @@ export function createPageSessions(
         [...next.keys()].some((pageId) => !current.has(pageId));
       if (changed) sessions.update(() => next);
     },
+    hasUnsaved: () =>
+      [...sessions.get().values()].some(
+        (session) => session.state.get().editor?.hasPending() === true,
+      ),
     receive: (message) => {
       const pageId = pageIdOf(message);
       if (pageId !== null) sessions.get().get(pageId)?.receive(message);
