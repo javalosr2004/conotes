@@ -1,4 +1,5 @@
 import {
+  isInstructionsPath,
   isMarkdownName,
   templatesFolder,
   withoutMarkdownExtension,
@@ -121,5 +122,7 @@ export function urlFor(entry: TreeEntry): string {
 }
 
 export function firstPage(tree: TreeSource): TreeEntry | undefined {
-  return pageChildren(tree, "").find((entry) => entry.id !== null);
+  return pageChildren(tree, "").find(
+    (entry) => entry.id !== null && !isInstructionsPath(entry.path),
+  );
 }

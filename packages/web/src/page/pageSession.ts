@@ -23,6 +23,7 @@ export interface PageLinks {
   edit?(id: string): void;
   selection?(id: string): void;
   titleOf: (pageId: string) => string;
+  titleFixed?: (pageId: string) => boolean;
   rename: (pageId: string, title: string) => void;
   mountApp?:
     ((frame: HTMLIFrameElement, url: string) => () => void) | undefined;
@@ -144,6 +145,7 @@ export function createPageSession(
       readOnly,
       clientId: transport.clientId,
       title: links.titleOf(pageId),
+      titleFixed: links.titleFixed?.(pageId) === true,
       onSteps: (batch) => {
         if (!transport.isOpen()) return;
         transport.send({

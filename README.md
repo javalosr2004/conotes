@@ -16,6 +16,12 @@ It needs Node 24.22 or later, and opens CoNotes in your browser. From there you 
 - **Plain files.** Each page is a Markdown file. Tables, toggles, callouts, charts and inline artifacts are stored in Markdown that GitHub and other viewers read.
 - **Teams.** Comments you can send to an agent, version history, members, share links, and scheduled jobs and webhooks that start turns. Each person's agents run on their own computer.
 
+## Agent instructions
+
+Choose **Add agent instructions** in the workspace menu to write what every agent should follow, such as your spelling or where notes go. They are saved in `CONOTES.md` at the top of the workspace. A `CONOTES.md` in a folder applies to the pages in that folder, and the one closest to a page wins. Ask an agent to remember something and it adds it there.
+
+CoNotes 0.2.2 to 0.2.4 read `AGENTS.md` instead. Rename yours to `CONOTES.md` to keep using it.
+
 ## Other ways in
 
 Open a folder of Markdown you already have, just for you:

@@ -1,4 +1,4 @@
-import { canEditAs, isTemplatePath } from "@conotes/core";
+import { canEditAs, isInstructionsPath, isTemplatePath } from "@conotes/core";
 import type { TreeEntry } from "@conotes/protocol";
 import type { MenuItem } from "../menus/Menu";
 import {
@@ -39,7 +39,7 @@ export function useRowMenuItems(entry: TreeEntry | null): readonly MenuItem[] {
       id: "rename",
       label: "Rename",
       icon: "text",
-      disabled: !editablePage,
+      disabled: !editablePage || isInstructionsPath(entry.path),
       onSelect: () => {
         setRenaming(workspace, entry.path);
       },

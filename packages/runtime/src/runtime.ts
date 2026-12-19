@@ -460,7 +460,7 @@ export class Runtime {
       sessionId: session.sessionId,
       resumed: session.resumed,
     });
-    const byTeam = this.options.localTeam !== undefined;
+    const byTeam = this.options.mirror !== undefined;
     const { input } = message;
     const notes = await turnNotes(chat, session, turn.folder, input, byTeam);
     if (turn.cancelled) return "cancelled";

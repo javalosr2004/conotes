@@ -4,7 +4,7 @@ import { createAgents } from "../agents/agents";
 import type { Agents } from "../agents/agents";
 import { createJobs } from "../jobs/jobs";
 import type { Jobs } from "../jobs/jobs";
-import { canEditAs } from "@conotes/core";
+import { canEditAs, isInstructionsPath } from "@conotes/core";
 import type { Session } from "@conotes/protocol";
 import type { HomeOpen } from "../home/Home";
 import type { SocketClient } from "../connection/socketClient";
@@ -188,6 +188,7 @@ export function createWorkspace(
           workspace.runtime.events.selection(id);
         },
         titleOf: (pageId) => entryOf(pageId)?.title ?? "Untitled",
+        titleFixed: (pageId) => isInstructionsPath(entryOf(pageId)?.path ?? ""),
         rename: (pageId, title) => {
           const entry = entryOf(pageId);
           if (entry !== undefined) renamePage(workspace, entry, title);

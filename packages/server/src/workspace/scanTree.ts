@@ -3,7 +3,12 @@ import { join } from "node:path";
 import { pageIconSchema, workspacePathSchema } from "@conotes/protocol";
 import type { TreeEntry } from "@conotes/protocol";
 import { frontmatterField, frontmatterOf } from "./frontmatter";
-import { isMarkdownName, withoutMarkdownExtension } from "@conotes/core";
+import {
+  instructionsTitle,
+  isInstructionsPath,
+  isMarkdownName,
+  withoutMarkdownExtension,
+} from "@conotes/core";
 import type { IgnoreRule } from "@conotes/core";
 import { orderedNames, readOrder } from "./order";
 import { derivedPageId, frontmatterPageId } from "./pageIds";
@@ -143,7 +148,8 @@ async function scanFolder(context: ScanContext, folder: string): Promise<void> {
         claimedId = frontmatterPageId(frontmatter);
         birthtimeMs = file.birthtimeMs;
         const title = frontmatterField(frontmatter, "title");
-        if (title) item.entry.title = title;
+        if (isInstructionsPath(name)) item.entry.title = instructionsTitle;
+        else if (title) item.entry.title = title;
         const icon = pageIconSchema.safeParse(
           frontmatterField(frontmatter, "icon"),
         );

@@ -59,6 +59,12 @@
   font-size: 13.5px;
 }
 
+.page-instructions {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
 .page-editor-host {
   min-height: 40vh;
 }

@@ -1,4 +1,4 @@
-import { isMarkdownName } from "@conotes/core";
+import { isInstructionsPath, isMarkdownName } from "@conotes/core";
 import { mkdir, readdir, rename, writeFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 import type { OrderFile } from "@conotes/protocol";
@@ -346,6 +346,12 @@ export async function renameItem(
   const tree = context.tree();
   const item = itemAt(tree, path);
   if (item.entry.title === title) return;
+  if (isInstructionsPath(path)) {
+    throw new RequestError(
+      "bad-message",
+      "Agent instructions keep their name, which is how agents find them",
+    );
+  }
   const ownNames = [
     item.name,
     childrenFolder(item.name),
@@ -404,7 +410,8 @@ export async function moveItem(
   const isPage = item.entry.kind === "page";
   const stem = isPage ? freeStem(childrenFolder(item.name), taken) : "";
   const name = isPage ? `${stem}.md` : freeFileName(item.name, taken);
-  const title = isPage ? titleField(stem, item.entry.title) : undefined;
+  const shown = isInstructionsPath(path) ? stem : item.entry.title;
+  const title = isPage ? titleField(stem, shown) : undefined;
   await placeInOrder(context.state, tree, folder, name, index);
   await removeFromOrder(context.state, item.folder, item.name);
   await relocate(context, item, folder, name, title);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { DragEvent, KeyboardEvent, ReactElement } from "react";
+import { isInstructionsPath } from "@conotes/core";
 import type { TreeEntry } from "@conotes/protocol";
 import { Menu } from "../menus/Menu";
 import {
@@ -141,7 +142,9 @@ export function PageTree({
           break;
         case "F2":
           handled();
-          setRenaming(workspace, entry.path);
+          if (!isInstructionsPath(entry.path)) {
+            setRenaming(workspace, entry.path);
+          }
           break;
         case "ContextMenu":
           handled();

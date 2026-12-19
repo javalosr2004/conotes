@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
+import { canEditAs, instructionsFile } from "@conotes/core";
 import type {
   JoinedServer,
   ServerRules,
@@ -11,7 +12,7 @@ import { MenuButton } from "../menus/MenuButton";
 import type { MenuItem } from "../menus/Menu";
 import { useStore } from "../state/store";
 import { Icon } from "../ui/icons";
-import { openDialog } from "../workspace/actions";
+import { createInstructions, openDialog } from "../workspace/actions";
 import {
   useUi,
   useWorkspace,
@@ -187,6 +188,10 @@ export function WorkspaceSwitcher({
 }): ReactElement {
   const workspace = useWorkspace();
   const owner = useWorkspaceState((state) => state.access.role === "owner");
+  const mayInstruct = useWorkspaceState(
+    (state) =>
+      canEditAs(state.access.role) && !state.entries.has(instructionsFile),
+  );
   const workspaces = useStore(
     workspace.client.workspaces,
     (list) => list ?? [],
@@ -226,6 +231,19 @@ export function WorkspaceSwitcher({
       })),
     ...accountItems(workspace, update, rules, owner && shared, onNavigate),
     ...homeItems(workspace, servers),
+    ...(mayInstruct
+      ? [
+          {
+            id: "instructions",
+            label: "Add agent instructions",
+            section: "This workspace",
+            onSelect: () => {
+              onNavigate();
+              createInstructions(workspace);
+            },
+          },
+        ]
+      : []),
     {
       id: "plugins",
       label: "Plugins…",

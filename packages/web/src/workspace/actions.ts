@@ -1,4 +1,4 @@
-import { templatesFolder } from "@conotes/core";
+import { instructionsName, templatesFolder } from "@conotes/core";
 import type { TreeEntry } from "@conotes/protocol";
 import { closeTab, openTab } from "../tabs/tabsState";
 import { parentOf } from "./pageTree";
@@ -74,6 +74,17 @@ export function createPage(
   );
   if (parent !== null) setExpanded(workspace, parent.path, true);
   workspace.ui.update((ui) => ({ ...ui, focusTitle: pageId }));
+  openPageById(workspace, pageId);
+}
+
+export function createInstructions(workspace: Workspace): void {
+  const pageId = crypto.randomUUID();
+  workspace.client.send({
+    type: "page.create",
+    pageId,
+    parent: null,
+    title: instructionsName,
+  });
   openPageById(workspace, pageId);
 }
 

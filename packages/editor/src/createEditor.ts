@@ -101,6 +101,7 @@ export interface EditorOptions extends Partial<Omit<FileLinks, "openLink">> {
   version: number;
   clientId: string;
   title: string;
+  titleFixed?: boolean;
   onSteps: (batch: StepBatch) => void;
   onChange?: (snapshot: EditorSnapshot) => void;
   onTitleChange?: (title: string) => void;
@@ -184,7 +185,7 @@ export function createEditor(
         view.focus();
       },
     },
-    editable,
+    editable && options.titleFixed !== true,
   );
   root.append(title.dom);
   place.append(root);

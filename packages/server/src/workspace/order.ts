@@ -1,3 +1,4 @@
+import { instructionsFile } from "@conotes/core";
 import { orderFileSchema } from "@conotes/protocol";
 import type { OrderFile } from "@conotes/protocol";
 import { readTextOrNull } from "../disk/files";
@@ -32,7 +33,10 @@ export function orderedNames(
   manual: readonly string[] = [],
 ): string[] {
   const present = new Set(names);
-  const listed = manual.filter((name) => present.has(name));
+  const listed = [
+    ...(present.has(instructionsFile) ? [instructionsFile] : []),
+    ...manual.filter((name) => present.has(name) && name !== instructionsFile),
+  ];
   const known = new Set(listed);
   const rest = names
     .filter((name) => !known.has(name))

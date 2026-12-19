@@ -584,3 +584,53 @@ test("a file name the protocol cannot carry is left out, and joining works", asy
   );
   await host.close();
 });
+
+test("agent instructions come first under their own title and keep their name", async () => {
+  const folder = await makeWorkspace({
+    "Welcome.md": "Hi\n",
+    "CONOTES.md": "---\ntitle: Other\n---\nUse US spelling.\n",
+    "Research.md": "R\n",
+    ".conotes/order.json": JSON.stringify({
+      "": ["Welcome.md", "CONOTES.md", "Research.md"],
+    }),
+  });
+  const host = await WorkspaceHost.open(folder, quick);
+  const ana = new TestClient(host, "ana");
+  assert.deepEqual(
+    ana.last("workspace.joined")?.tree.map(({ title }) => title),
+    ["Agent instructions", "Welcome", "Research"],
+  );
+  await assert.rejects(
+    ana.request({
+      v: 1,
+      type: "page.rename",
+      path: "CONOTES.md",
+      title: "Rules",
+    }),
+    /keep their name/,
+  );
+  await ana.request({
+    v: 1,
+    type: "page.move",
+    path: "CONOTES.md",
+    parent: "Research.md",
+    index: 0,
+  });
+  const moved = await readText(folder, "Research/CONOTES.md");
+  assert.match(moved, /Use US spelling\./);
+  assert.doesNotMatch(moved, /^title:/m);
+  const ben = new TestClient(host, "ben");
+  assert.deepEqual(
+    ben.last("workspace.joined")?.tree.map(({ title }) => title),
+    ["Welcome", "Research", "Agent instructions"],
+  );
+  await ana.request({
+    v: 1,
+    type: "page.create",
+    pageId: uuid,
+    parent: null,
+    title: "CONOTES",
+  });
+  assert.equal(pageIdAt(host, "CONOTES.md"), uuid);
+  await host.close();
+});

@@ -24,6 +24,12 @@ export { mirrorUpdate, mirrorReport } from "./tree/mirrorOnly";
 export { isStatePath, stateFolderName } from "./tree/statePath";
 export { conflictName } from "./tree/conflictName";
 export { isTemplatePath, templatesFolder } from "./tree/templates";
+export {
+  instructionsFile,
+  instructionsName,
+  instructionsTitle,
+  isInstructionsPath,
+} from "./tree/instructions";
 export type { IgnoreRule } from "./tree/ignoreRule";
 export { stepsBetween } from "./blocks/docSteps";
 export {

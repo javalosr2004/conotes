@@ -21,6 +21,7 @@ import { roleOn } from "../workspace/workspaceState";
 import { BlockBox } from "./BlockBox";
 import { PageEditorContext } from "./PageEditorContext";
 import { PageFiles } from "./PageFiles";
+import { InstructionsNote } from "./InstructionsNote";
 import { PageHead } from "./PageHead";
 import type { PageSession } from "./pageSession";
 
@@ -63,6 +64,7 @@ export function PageView({
             aria-label={entry?.title ?? "Untitled"}
           >
             {entry && <PageHead entry={entry} editable={canEditAs(role)} />}
+            {entry && <InstructionsNote entry={entry} />}
             {context !== null && <CommentCount />}
             {context !== null && <CommentMarkers page={page} />}
             {conflicts > 0 && (

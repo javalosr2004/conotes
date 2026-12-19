@@ -63,6 +63,16 @@ const states: Record<string, (page: Page) => Promise<void>> = {
       .click({ button: "right" });
     await page.getByRole("menu").waitFor();
   },
+  instructions: async (page) => {
+    await showSidebar(page);
+    await page.getByRole("button", { name: /Switch workspace/ }).click();
+    await page
+      .getByRole("menuitem", { name: "Add agent instructions" })
+      .click();
+    await page.getByText("Agents follow this in every chat here.").waitFor();
+    await page.getByRole("textbox", { name: "Page content" }).click();
+    await page.keyboard.type("Use US spelling.");
+  },
   history: async (page) => {
     await page.getByRole("button", { name: "Version history" }).click();
     await page
