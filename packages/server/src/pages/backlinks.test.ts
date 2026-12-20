@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { rm, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { ownerAccess } from "@conotes/core";
@@ -197,7 +197,7 @@ test("a person sees backlinks only from pages they can open", async () => {
 test("wikilink backlinks follow aliases, embeds, renamed pages and source moves", async () => {
   const folder = await makeWorkspace({
     "Plan.md": "The plan\n",
-    "Notes.md": "Read [[plan#Dates|our plan]] and ![[Plan]].\n",
+    "Notes.md": "Read [[Plan]], [[plan#Dates|our plan]] and ![[Plan]].\n",
     "Archive.md": "Archive\n",
     "Archive/Plan.md": "Other plan\n",
   });
@@ -216,6 +216,11 @@ test("wikilink backlinks follow aliases, embeds, renamed pages and source moves"
       path: "Plan.md",
       title: "Roadmap",
     });
+    await eventually(async () =>
+      (await readFile(join(folder, "Notes.md"), "utf8")).includes(
+        "Read [[Roadmap]], [[Roadmap#Dates|our plan]] and ![[Roadmap]].",
+      ),
+    );
     assert.deepEqual(
       host.links.linkedFrom("local", plan).map(({ pageId }) => pageId),
       [notes],

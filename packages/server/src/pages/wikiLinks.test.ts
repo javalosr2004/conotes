@@ -48,7 +48,9 @@ test("wikilinks and embeds contribute resolved targets and backlinks", () => {
 });
 
 test("rename preserves wiki aliases, fragments and image embed syntax", () => {
-  const doc = parseMarkdown("[[plan#Dates|the plan]] ![[chart.png]]").doc;
+  const doc = parseMarkdown(
+    "[[Plan]][[plan#Dates|the plan]] ![[chart.png]] ![[Plan|preview]] [[Plan#Dates]]",
+  ).doc;
   const moved = (path: string): string | null =>
     path === "Work/Plan.md"
       ? "Work/Roadmap.md"
@@ -66,13 +68,9 @@ test("rename preserves wiki aliases, fragments and image embed syntax", () => {
   )) {
     transform.step(step);
   }
-  assert.match(
-    serializeDoc(transform.doc),
-    /\[\[Work\/Roadmap#Dates\|the plan\]\]/,
-  );
-  assert.match(
-    serializeDoc(transform.doc),
-    /!\[\[pics\/graph.png\|chart.png\]\]/,
+  assert.equal(
+    serializeDoc(transform.doc).trim(),
+    "[[Work/Roadmap]][[Work/Roadmap#Dates|the plan]] ![[pics/graph.png]] ![[Work/Roadmap|preview]] [[Work/Roadmap#Dates]]",
   );
   assert.deepEqual(
     hrefTargets(
@@ -80,7 +78,13 @@ test("rename preserves wiki aliases, fragments and image embed syntax", () => {
       "Work/Notes.md",
       paths.map((path) => moved(path) ?? path),
     ),
-    ["Work/Roadmap.md", "pics/graph.png"],
+    [
+      "Work/Roadmap.md",
+      "Work/Roadmap.md",
+      "pics/graph.png",
+      "Work/Roadmap.md",
+      "Work/Roadmap.md",
+    ],
   );
 });
 

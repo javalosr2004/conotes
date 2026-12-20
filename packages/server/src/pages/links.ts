@@ -174,6 +174,17 @@ export function pageLinkSpots(
   return resolveLinkSpots(pageLinkReferences(doc), file, paths);
 }
 
+function renamedLabel(
+  value: string,
+  href: string,
+  label: unknown,
+): string | null {
+  const before = wikiTarget(value);
+  const after = wikiTarget(href);
+  if (!before || !after || label !== before) return null;
+  return posix.basename(before) === posix.basename(after) ? null : after;
+}
+
 export function relinkSteps(
   doc: Node,
   oldFile: string,
@@ -184,13 +195,18 @@ export function relinkSteps(
   nextPaths: readonly string[] = paths.map((path) => moved(path) ?? path),
 ): Step[] {
   const transform = new Transform(doc);
-  doc.descendants((node, position) => {
+  doc.descendants((node, originalPosition, parent, index) => {
+    const position = transform.mapping.map(originalPosition);
     for (const key of ["href", "src"]) {
       const value: unknown = node.attrs[key];
       if (typeof value !== "string") continue;
       const href = movedHref(value, oldFile, newFile, moved, paths, nextPaths);
       const attrs: Record<string, unknown> = { ...node.attrs };
-      if (href !== null) attrs[key] = href;
+      if (href !== null) {
+        attrs[key] = href;
+        if (key === "src")
+          attrs.alt = renamedLabel(value, href, attrs.alt) ?? attrs.alt;
+      }
       const target = resolveHref(oldFile, value, paths);
       if (
         node.type.name === "page_chip" &&
@@ -208,12 +224,23 @@ export function relinkSteps(
       const href = movedHref(value, oldFile, newFile, moved, paths, nextPaths);
       if (href !== null) {
         const end = position + node.nodeSize;
-        transform.removeMark(position, end, link);
-        transform.addMark(
-          position,
-          end,
-          link.type.create({ ...link.attrs, href }),
-        );
+        const next = link.type.create({ ...link.attrs, href });
+        const label = renamedLabel(value, href, node.text);
+        if (
+          label !== null &&
+          node.marks.length === 1 &&
+          !link.isInSet(parent?.maybeChild(index - 1)?.marks ?? []) &&
+          !link.isInSet(parent?.maybeChild(index + 1)?.marks ?? [])
+        ) {
+          transform.replaceWith(
+            position,
+            end,
+            doc.type.schema.text(label, [next]),
+          );
+        } else {
+          transform.removeMark(position, end, link);
+          transform.addMark(position, end, next);
+        }
       }
     }
   });
