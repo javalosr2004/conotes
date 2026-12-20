@@ -29,7 +29,7 @@ function cleanMark(mark: Mark): Mark {
   return mark.type.create({
     href: normalizeHref(typeof href === "string" ? href : ""),
     wikiIndex: Number.isSafeInteger(mark.attrs.wikiIndex)
-      ? mark.attrs.wikiIndex
+      ? (mark.attrs.wikiIndex as number)
       : 0,
     title: typeof title === "string" && title !== "" ? title : null,
   });
