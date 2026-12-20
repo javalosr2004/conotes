@@ -274,3 +274,10 @@ test("a typed Markdown link or picture becomes one, and typing goes on after it"
   );
   assert.deepEqual(view.state.doc.toJSON(), doc.toJSON());
 });
+
+test("typing adjacent aliases keeps each wikilink separate", () => {
+  const source = "[[Plan|first]][[Plan|second]][[Plan|third]]";
+  const { doc } = typed(source).state;
+  assert.equal(doc.firstChild?.childCount, 3);
+  assert.ok(doc.eq(parseMarkdown(source).doc));
+});

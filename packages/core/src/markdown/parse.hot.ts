@@ -124,6 +124,7 @@ const parser = new MarkdownParser(schema, createGroupFeeder(), {
     mark: "link",
     getAttrs: (token) => ({
       href: token.attrGet("href"),
+      wikiIndex: Number(token.attrGet("data-wiki-index")),
       title: token.attrGet("title"),
     }),
   },

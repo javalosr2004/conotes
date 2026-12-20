@@ -113,7 +113,7 @@ export const schema = new Schema({
   },
   marks: {
     link: {
-      attrs: { href: {}, title: { default: null } },
+      attrs: { href: {}, title: { default: null }, wikiIndex: { default: 0 } },
       inclusive: false,
     },
     strong: {},

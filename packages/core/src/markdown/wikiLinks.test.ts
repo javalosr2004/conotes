@@ -104,3 +104,14 @@ test("wiki aliases preserve formatting across serialization", () => {
     assert.ok(parseMarkdown(written).doc.eq(doc), written);
   }
 });
+
+test("adjacent wikilinks keep separate labels even with the same target", () => {
+  for (const text of [
+    "[[Plan|first]][[Plan|second]][[Plan|third]]",
+    "[[Plan]][[Plan]] [[Plan|one **two**]][[Plan|one **two**]]",
+  ]) {
+    const doc = parseMarkdown(text).doc;
+    assert.equal(serializeDoc(doc).trim(), text);
+    assert.ok(parseMarkdown(serializeDoc(doc)).doc.eq(doc));
+  }
+});

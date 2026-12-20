@@ -18,8 +18,27 @@ function replaceWiki(
       ? node.attrs.src
       : schema.marks.link.isInSet(node.marks)?.attrs.href;
   if (typeof href !== "string" || wikiTarget(href) === null) return null;
+  const link = schema.marks.link.isInSet(node.marks);
+  let replacement = node;
+  if (link) {
+    const neighbor = (
+      pos: number,
+      side: "nodeBefore" | "nodeAfter",
+    ): number => {
+      const mark = schema.marks.link.isInSet(
+        state.doc.resolve(pos)[side]?.marks ?? [],
+      );
+      return mark && wikiTarget(String(mark.attrs.href)) !== null
+        ? Number(mark.attrs.wikiIndex)
+        : -1;
+    };
+    const index = neighbor(from, "nodeBefore") + 1;
+    const wikiIndex = index === neighbor(to, "nodeAfter") ? index + 1 : index;
+    const mark = link.type.create({ ...link.attrs, wikiIndex });
+    replacement = node.mark(mark.addToSet(node.marks));
+  }
   const tr = state.tr
-    .replaceWith(from, to, node)
+    .replaceWith(from, to, replacement)
     .removeStoredMark(schema.marks.link);
   return closeWiki(tr);
 }

@@ -15,6 +15,7 @@ export function wikiTarget(href: string): string | null {
 }
 
 export function wikiLinks(md: MarkdownIt): void {
+  const previousLinks = new WeakMap<Token, number>();
   md.inline.ruler.before("link", "wikilink", (state, silent) => {
     const start = state.pos;
     const embed = state.src.startsWith("![[", start);
@@ -41,6 +42,9 @@ export function wikiLinks(md: MarkdownIt): void {
         if (state.linkLevel > 0) return false;
         const open = state.push("link_open", "a", 1);
         open.attrSet("href", wikiHref(target));
+        const previous = state.tokens.at(-2);
+        const index = previous ? (previousLinks.get(previous) ?? -1) + 1 : 0;
+        if (index > 0) open.attrSet("data-wiki-index", String(index));
         if (pipe < 0) state.push("text", "", 0).content = label;
         else {
           const tokens: Token[] = [];
@@ -53,7 +57,7 @@ export function wikiLinks(md: MarkdownIt): void {
             state.push("text", "", 0).content = label;
           } else state.tokens.push(...tokens);
         }
-        state.push("link_close", "a", -1);
+        previousLinks.set(state.push("link_close", "a", -1), index);
       }
     }
     state.pos = end + 2;
