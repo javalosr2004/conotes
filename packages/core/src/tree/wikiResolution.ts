@@ -24,6 +24,12 @@ function nearest(
   const root = normalized(name);
   const key = (path: string): string =>
     withoutMarkdownExtension(path).toLowerCase();
+  if (name.split("/").some((part) => part === "." || part === "..")) {
+    const exact = name.startsWith("/") ? root : relative;
+    return exact === undefined
+      ? undefined
+      : [...paths].find((path) => key(path) === key(exact));
+  }
   const wanted = key(name.replace(/^\//, ""));
   const candidates = [...paths].filter((path) => {
     const candidate = key(path);
@@ -46,9 +52,9 @@ function nearest(
     return folder.length + parent.length - common * 2;
   };
   const rank = (path: string): number =>
-    relative !== undefined && key(path) === key(relative)
+    name.includes("/") && root !== undefined && key(path) === key(root)
       ? 0
-      : name.includes("/") && root !== undefined && key(path) === key(root)
+      : relative !== undefined && key(path) === key(relative)
         ? 1
         : 2;
   return candidates.sort(

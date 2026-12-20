@@ -99,3 +99,15 @@ test("moving a source preserves the original wiki target when a nearer name chan
   }
   assert.match(serializeDoc(transform.doc), /\[\[Work\/Plan\|Plan\]\]/);
 });
+
+test("qualified wiki paths prefer the workspace root unless explicitly relative", () => {
+  const files = ["Notes/Projects/Plan.md", "Projects/Plan.md"];
+  const resolve = (name: string) =>
+    resolveWikiLink("Notes/Daily.md", name, files);
+  assert.equal(resolve("Projects/Plan"), files[1]);
+  assert.equal(resolve("projects/PLAN.md#Dates"), files[1]);
+  assert.equal(resolve("./Projects/Plan"), files[0]);
+  assert.equal(resolve("../Projects/Plan"), files[1]);
+  assert.equal(resolve("Plan"), files[0]);
+  assert.equal(resolve("./Plan"), undefined);
+});
