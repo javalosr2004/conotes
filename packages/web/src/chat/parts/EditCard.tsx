@@ -1,3 +1,4 @@
+import { instructionsTitle, isInstructionsPath } from "@conotes/core";
 import type { EditPart } from "@conotes/core";
 import type { ReactElement } from "react";
 import { useNarrowScreen } from "../../shell/useNarrowScreen";
@@ -12,6 +13,7 @@ import { Reply } from "../Reply";
 import { ArtifactView, LiveSvg, WritingTail } from "./Artifacts";
 
 export function fileTitle(path: string): string {
+  if (isInstructionsPath(path)) return instructionsTitle;
   return path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
 }
 

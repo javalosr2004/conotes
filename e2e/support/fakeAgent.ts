@@ -1,7 +1,9 @@
 import { join } from "node:path";
 import { fakeScenarios, nativeCall } from "@conotes/runtime";
 import type { FakeAgent, Scenario } from "@conotes/runtime";
+import { redrawInPage } from "./drawingEdits";
 import { longScenarios } from "./longContent";
+import { pluginScenarios } from "./pluginScenarios";
 
 const roadmap = "Roadmap.md";
 const oldLine = "Ship the editor.";
@@ -166,6 +168,21 @@ export const issueReply = "Filed issue 42 on the Roadmap page.";
 
 export const passAlong = "pass it along";
 
+export const explainInThread = "explain the plan";
+
+const explainPlan: Scenario = {
+  steps: [
+    "The **Q1 plan** has one part, see [the welcome page](Welcome.md):\n\n",
+    "- Ship the editor\n- Then rest\n\n",
+    '```svg\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100">',
+    '<rect x="5" y="10" width="140" height="80" fill="#5d8f72"/>',
+    '<rect x="155" y="10" width="140" height="80" fill="#a8844c"/></svg>\n```\n',
+  ].flatMap((text): Scenario["steps"] => [
+    { type: "text", text },
+    { type: "pause", ms: 700 },
+  ]),
+};
+
 export const threadReply = "Hello from the thread.";
 
 const replyInThread = (body: string): Scenario => ({
@@ -192,6 +209,7 @@ export const claudeLikeAgent: FakeAgent = {
   byPrompt: {
     [passAlong]: handTo("Fake agent", "agent"),
     "Which model": { steps: [{ type: "sayChoices" }] },
+    "Turn the pond into beds": redrawInPage,
   },
 };
 
@@ -201,6 +219,7 @@ export const fakeAgent: FakeAgent = {
   scenario: fakeScenarios.reply,
   byPrompt: {
     ...longScenarios,
+    ...pluginScenarios,
     "for a while": fakeScenarios.slow,
     "Q2 section": longEdit,
     "Only think about Q2": fakeScenarios.longEditOnlyThinking,
@@ -214,6 +233,7 @@ export const fakeAgent: FakeAgent = {
     "Ask before": fakeScenarios.permission,
     [passAlong]: handTo("Fake claude", "claude"),
     "answer in the thread": replyInThread(threadReply),
+    [explainInThread]: explainPlan,
     "Look something up": fakeScenarios.toolCalls,
     "Set up an hourly digest job": fakeScenarios.createJob,
     "Redraw the beds": redrawBeds,

@@ -1,16 +1,30 @@
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import type { JoinedServer, ServerUpdate } from "@conotes/protocol";
+import { canEditAs, instructionsFile } from "@conotes/core";
+import type {
+  JoinedServer,
+  ServerRules,
+  ServerUpdate,
+} from "@conotes/protocol";
 import { readHome } from "../home/homeApi";
-import { teamLink } from "../home/ServerRows";
+import { openLink } from "../home/ServerRows";
 import { MenuButton } from "../menus/MenuButton";
 import type { MenuItem } from "../menus/Menu";
 import { useStore } from "../state/store";
 import { Icon } from "../ui/icons";
-import { openDialog } from "../workspace/actions";
-import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";
+import { hasTemplates } from "../workspace/pageTree";
+import {
+  createInstructions,
+  createTemplate,
+  openDialog,
+} from "../workspace/actions";
+import {
+  useUi,
+  useWorkspace,
+  useWorkspaceState,
+} from "../workspace/WorkspaceContext";
 import type { Workspace } from "../workspace/workspace";
-import { useServerUpdate } from "./serverUpdateApi";
+import { useServerRules, useServerUpdate } from "./serverUpdateApi";
 
 function updateItems(
   workspace: Workspace,
@@ -23,7 +37,7 @@ function updateItems(
   return [
     {
       id: "server-update",
-      label: available ? "Update CoNotes…" : "Server updates…",
+      label: available ? "Update available" : "Check for updates…",
       icon: "server",
       section,
       ...(available ? { detail: update.latest, unread: true } : {}),
@@ -35,9 +49,31 @@ function updateItems(
   ];
 }
 
+function ruleItems(
+  workspace: Workspace,
+  rules: ServerRules | null,
+  section: string,
+  onNavigate: () => void,
+): MenuItem[] {
+  if (rules === null) return [];
+  return [
+    {
+      id: "server-rules",
+      label: "Server settings…",
+      icon: "server",
+      section,
+      onSelect: () => {
+        onNavigate();
+        openDialog(workspace, { kind: "serverRules", rules });
+      },
+    },
+  ];
+}
+
 function accountItems(
   workspace: Workspace,
   update: ServerUpdate | null,
+  rules: ServerRules | null,
   mayInvite: boolean,
   onNavigate: () => void,
 ): MenuItem[] {
@@ -70,6 +106,7 @@ function accountItems(
           },
         ]
       : []),
+    ...ruleItems(workspace, rules, signedInAs, onNavigate),
     ...updateItems(workspace, update, signedInAs, onNavigate),
     {
       id: "sign-out",
@@ -124,11 +161,7 @@ function homeItems(
       icon: "external",
       section: new URL(server.server).host,
       onSelect: () => {
-        window.open(
-          teamLink(server.server, server.workspaceId, server.runtimeId),
-          "_blank",
-          "noreferrer",
-        );
+        window.open(openLink(server), "_blank", "noreferrer");
       },
     })),
   ];
@@ -142,7 +175,8 @@ function useJoinedServers(local: boolean): readonly Joined[] {
       if (!answer.ok) return;
       setServers(
         answer.value.servers.filter(
-          (server): server is Joined => server.state === "joined",
+          (server): server is Joined =>
+            server.state === "joined" && !server.here,
         ),
       );
     });
@@ -159,6 +193,13 @@ export function WorkspaceSwitcher({
 }): ReactElement {
   const workspace = useWorkspace();
   const owner = useWorkspaceState((state) => state.access.role === "owner");
+  const mayInstruct = useWorkspaceState(
+    (state) =>
+      canEditAs(state.access.role) && !state.entries.has(instructionsFile),
+  );
+  const mayAddTemplate = useWorkspaceState(
+    (state) => canEditAs(state.access.role) && !hasTemplates(state),
+  );
   const workspaces = useStore(
     workspace.client.workspaces,
     (list) => list ?? [],
@@ -170,7 +211,15 @@ export function WorkspaceSwitcher({
     workspace.account?.switchTo ?? workspace.home?.switchTo ?? null;
   const local = workspace.home !== null;
   const servers = useJoinedServers(local);
-  const update = useServerUpdate(workspace.account?.session.kind === "user");
+  const signedIn = workspace.account?.session.kind === "user";
+  const rules = useServerRules(
+    signedIn,
+    useUi((ui) => ui.dialog?.kind === "serverRules"),
+  );
+  const update = useServerUpdate(
+    signedIn,
+    useUi((ui) => ui.dialog?.kind === "serverUpdate"),
+  );
   const items: MenuItem[] = [
     ...[...workspaces]
       .sort((a, b) => Number(b.private) - Number(a.private))
@@ -188,8 +237,52 @@ export function WorkspaceSwitcher({
           if (item.id !== workspace.id) switchTo?.(item.id);
         },
       })),
-    ...accountItems(workspace, update, owner && shared, onNavigate),
+    ...accountItems(workspace, update, rules, owner && shared, onNavigate),
     ...homeItems(workspace, servers),
+    ...(mayAddTemplate
+      ? [
+          {
+            id: "template",
+            label: "Add a template",
+            section: "This workspace",
+            onSelect: () => {
+              onNavigate();
+              createTemplate(workspace);
+            },
+          },
+        ]
+      : []),
+    ...(mayInstruct
+      ? [
+          {
+            id: "instructions",
+            label: "Add agent instructions",
+            section: "This workspace",
+            onSelect: () => {
+              onNavigate();
+              createInstructions(workspace);
+            },
+          },
+        ]
+      : []),
+    {
+      id: "plugins",
+      label: "Plugins…",
+      section: "Personal",
+      onSelect: () => {
+        onNavigate();
+        openDialog(workspace, { kind: "plugins" });
+      },
+    },
+    {
+      id: "theme",
+      label: "Theme…",
+      section: "This browser",
+      onSelect: () => {
+        onNavigate();
+        openDialog(workspace, { kind: "theme" });
+      },
+    },
   ];
   return (
     <MenuButton

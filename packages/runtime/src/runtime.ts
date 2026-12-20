@@ -1,33 +1,33 @@
 import type { StopReason } from "@agentclientprotocol/sdk";
-import type {
-  JoinedServerSettings,
-  RuntimeChange,
-  RuntimeKeyFile,
-  RuntimeSettingsFile,
-  RuntimeStatus,
-  RuntimeToServerMessage,
-  ServerToRuntimeMessage,
+import {
+  changesFromServer,
+  type JoinedServerSettings,
+  type RuntimeChange,
+  type RuntimeKeyFile,
+  type RuntimeSettingsFile,
+  type RuntimeStatus,
+  type RuntimeToServerMessage,
+  type ServerToRuntimeMessage,
 } from "@conotes/protocol";
 import { AgentHosts } from "./agents/agentHosts";
 import { SignIns } from "./agents/signIns";
-import { installCatalogAgent, resolveAgents } from "./agents/agentStates";
+import {
+  agentsToCheck,
+  installCatalogAgent,
+  resolveAgents,
+  type ResolvedAgent,
+} from "./agents/agentStates";
 import { LearnedOptions } from "./agents/learnedOptions";
 import { AgentProblems } from "./agents/agentProblems";
-import type { ResolvedAgent } from "./agents/agentStates";
-import { catalog as defaultCatalog } from "./agents/catalog";
-import type { CatalogAgent } from "./agents/catalog";
-import {
-  ComputerSettings,
-  changedSettings,
-  conotesHome,
-} from "./settings/runtimeSettings";
+import { catalog as defaultCatalog, type CatalogAgent } from "./agents/catalog";
+import { ComputerSettings, conotesHome } from "./settings/runtimeSettings";
 import { localKeyPair } from "./settings/runtimeKey";
 import { errorText } from "./sentErrors";
 import { ConotesMcp } from "./tools/conotesMcp";
 import type { ToolBridge } from "./tools/toolBridge";
-import { callConotesTool } from "./tools/conotesTools";
-import type { ToolResult } from "./tools/conotesTools";
-import { promptText, systemPrompt } from "./turns/turnPrompt";
+import { callConotesTool, type ToolResult } from "./tools/conotesTools";
+import { promptText, systemPrompt, turnNotes } from "./turns/turnPrompt";
+import { watchedFiles } from "./turns/turnFiles";
 import { TurnRun } from "./turns/turnRun";
 import { deliverToTurn } from "./turns/turnMessages";
 import { placesShownFor } from "./places/placesAnswers";
@@ -39,16 +39,15 @@ import {
 } from "./places/turnPlaces";
 import type { RuntimePlaces, SessionWhere } from "./places/turnPlaces";
 import type { Mirror } from "./mirror/mirror";
-import { withMirror } from "./mirror/personMirrors";
-import type { PersonMirrors } from "./mirror/personMirrors";
+import { withMirror, type PersonMirrors } from "./mirror/personMirrors";
 import { holdToAsking, modeChoiceOf } from "./agents/askingMode";
 import type { ModeChoice } from "./agents/askingMode";
 import { configureSession, openSession } from "./turns/openSession";
-import { reportToTurns } from "./turns/turnWrites";
+import { claimOf, reportToTurns } from "./turns/turnWrites";
 import { ChatSessions } from "./turns/chatSessions";
 import { watchFolder } from "./watch/watchFolder";
 import { homeRelative } from "./settings/homeRelative";
-import type { FileReport, FolderWatcher } from "./watch/watchFolder";
+import type { FolderWatcher } from "./watch/watchFolder";
 
 type TurnStart = Extract<ServerToRuntimeMessage, { type: "turn.start" }>;
 
@@ -60,6 +59,7 @@ export interface RuntimeOptions {
   catalog?: readonly CatalogAgent[];
   id?: string;
   server?: string;
+  localTeam?: string;
   localApp?: string;
   mirror?: Mirror;
   people?: PersonMirrors;
@@ -74,17 +74,7 @@ export class Runtime {
   private readonly signIns: SignIns;
   private readonly chats = new ChatSessions();
   private readonly turns = new Map<string, TurnRun>();
-  private readonly problems = new AgentProblems(
-    () => {
-      void this.announce();
-    },
-    (agent) => ({
-      name:
-        this.agents.find((item) => item.status.id === agent)?.status.name ??
-        agent,
-      fromTheWeb: this.hosts.signInMethods(agent).length > 0,
-    }),
-  );
+  private readonly problems: AgentProblems;
   private readonly learned = new LearnedOptions(() => this.announce());
   private readonly sessionModes = new Map<string, ModeChoice | null>();
   private readonly extraFolders = new Map<string, boolean>();
@@ -100,11 +90,21 @@ export class Runtime {
     private readonly catalog: readonly CatalogAgent[],
     private readonly keys: RuntimeKeyFile,
   ) {
+    this.problems = new AgentProblems({
+      home: options.home,
+      changed: () => void this.announce(),
+      signIns: () => this.signIns,
+      nameOf: (agent) =>
+        this.agents.find((item) => item.status.id === agent)?.status.name ??
+        agent,
+    });
     this.hosts = new AgentHosts({
+      methods: this.problems.methods,
       commandOf: (agent) =>
         this.agents.find((item) => item.status.id === agent)?.command,
-      stopped: (agent) => {
-        this.tools?.forget({ agent });
+      sharedByChats: (agent) => this.entryOf(agent)?.sharedByChats === true,
+      stopped: (which) => {
+        this.tools?.forget(which);
       },
       signInChanged: (agent, state) => {
         this.problems.reported(agent, state);
@@ -137,12 +137,11 @@ export class Runtime {
       options.catalog ?? defaultCatalog,
       options.keys ?? (await localKeyPair(options.home)),
     );
-    const report = reportToTurns(() => runtime.turns.values(), options.send);
-    const owners = (file: FileReport): void => {
-      report(undefined, file);
-    };
+    const turns = () => runtime.turns.values();
+    const report = reportToTurns(turns, options.send);
+    const owners = report.bind(null, undefined);
     runtime.watcher =
-      options.mirror?.reportingTo(owners) ??
+      options.mirror?.reportingTo(owners, claimOf(turns)) ??
       (await watchFolder(options.folder, owners, undefined, {
         reportsFolders: true,
       }));
@@ -159,12 +158,19 @@ export class Runtime {
     return runtime;
   }
 
+  private entryOf(agent: string): CatalogAgent | undefined {
+    return this.catalog.find((entry) => entry.id === agent);
+  }
+
   private get settings(): RuntimeSettingsFile {
     return this.computer.current;
   }
 
   private allowed(): JoinedServerSettings {
-    return this.computer.allowedFor(this.options.server);
+    const { localTeam, server } = this.options;
+    return localTeam === undefined
+      ? this.computer.allowedFor(server)
+      : this.computer.allowedHere(localTeam);
   }
 
   private async settingsChanged(): Promise<void> {
@@ -189,10 +195,10 @@ export class Runtime {
   }
 
   status(): RuntimeStatus {
-    const { localApp } = this.options;
+    const { localApp, mirror, localTeam } = this.options;
     return {
       name: this.settings.name,
-      local: this.options.mirror === undefined,
+      local: mirror === undefined || localTeam !== undefined,
       folder: homeRelative(this.options.folder, this.options.home),
       ...this.allowed(),
       ...(localApp === undefined ? {} : { localApp }),
@@ -217,6 +223,7 @@ export class Runtime {
         return;
       case "chat.deleted":
         this.chats.delete(message.chatId);
+        this.hosts.chatDeleted(message.chatId);
         this.tools?.forget({ chatId: message.chatId });
         void forgetChatPlaces(this.options.places, message.chatId);
         return;
@@ -226,16 +233,19 @@ export class Runtime {
       case "edit.refused":
       case "tool.result":
       case "file.result":
-        deliverToTurn(this.turns, message, (chatId, text) => {
-          this.chats.of(chatId).notes.push(text);
-        });
+      case "turn.plugins":
+      case "turn.postsReply":
+        deliverToTurn(this.turns, message, this.chats);
         return;
       case "runtime.configure":
         void this.configure(message.change);
         return;
+      case "pageEdit.result":
+        return;
       case "file.update":
       case "file.listed":
       case "mirror.caughtUp":
+        if (this.options.localTeam !== undefined) return;
         if (message.mirror === undefined) this.watcher?.serverWrote(message);
         else this.options.people?.serverWrote(message.mirror, message);
         return;
@@ -280,6 +290,7 @@ export class Runtime {
     this.stopWatching();
     for (const turn of this.turns.values()) turn.cancel();
     this.signIns.close();
+    this.problems.close();
     this.watcher?.close();
     await this.options.people?.close();
     await this.tools?.close();
@@ -307,21 +318,20 @@ export class Runtime {
   }
 
   private async configure(change: RuntimeChange): Promise<void> {
-    const fromServer = this.options.server !== undefined;
-    if (
-      fromServer &&
-      !["agent.install", "agent.enable", "agents.check"].includes(change.kind)
-    ) {
+    const { server } = this.options;
+    if (server !== undefined && !changesFromServer.includes(change.kind)) {
       this.report();
       return;
     }
+    if (change.kind === "agent.options")
+      return this.hosts.checkSignIns([change.agent]);
     if (change.kind === "agents.check") {
       await this.announce();
       await this.checkSignIns(true);
       return;
     }
     if (change.kind === "agent.install") {
-      const entry = this.catalog.find((item) => item.id === change.agent);
+      const entry = this.entryOf(change.agent);
       await installCatalogAgent(this.options.home, entry, (problem) => {
         this.problems.set(change.agent, problem);
       });
@@ -329,18 +339,13 @@ export class Runtime {
     }
     if (change.kind === "members") return;
     if (change.kind === "agent.remove") await this.hosts.stop(change.agent);
-    await this.computer.change((settings) => changedSettings(settings, change));
+    await this.computer.changeHere(this.options.localTeam, change);
   }
 
   private async checkSignIns(signedOutToo: boolean): Promise<void> {
-    const checked = this.agents.filter(
-      ({ status, command }) =>
-        command !== null &&
-        (this.catalog.find((entry) => entry.id === status.id)?.reportsSignIn ===
-          true ||
-          (signedOutToo && status.state === "needs-sign-in")),
+    await this.hosts.checkSignIns(
+      agentsToCheck(this.agents, this.catalog, signedOutToo),
     );
-    await this.hosts.checkSignIns(checked.map(({ status }) => status.id));
   }
 
   private async runTurn(message: TurnStart): Promise<void> {
@@ -355,13 +360,7 @@ export class Runtime {
       },
       message,
     ).catch((error: unknown) => {
-      this.options.send({
-        v: 1,
-        chatId,
-        turnId,
-        type: "turn.ended",
-        result: { kind: "failed", error: turnPlaceError(error) },
-      });
+      this.ended(message, { kind: "failed", error: turnPlaceError(error) });
       return null;
     });
     if (place === null) return;
@@ -377,9 +376,7 @@ export class Runtime {
         this.options.send(withMirror(sent, place.mirror));
       },
       permissionDefault: () => this.allowed().permissionDefault,
-      runtimeWrote: (path, content) =>
-        watcher?.runtimeWrote(path, content) ?? { version: null },
-      writing: (write) => (watcher === null ? write() : watcher.writing(write)),
+      ...watchedFiles(watcher, this.options.mirror !== undefined),
       notes: chat.notes,
     });
     this.turns.set(message.turnId, turn);
@@ -388,22 +385,23 @@ export class Runtime {
       const stopReason = await this.promptTurn(message, turn, place.where);
       turn.finish();
       await this.settled();
-      this.options.send({
-        ...turn.address(),
-        type: "turn.ended",
-        result: { kind: "finished", stopReason },
-      });
+      this.ended(message, { kind: "finished", stopReason });
     } catch (error) {
       turn.finish();
       await this.settled().catch(() => undefined);
-      this.options.send({
-        ...turn.address(),
-        type: "turn.ended",
-        result: { kind: "failed", error: errorText(error).slice(0, 5000) },
-      });
+      const said = errorText(error).slice(0, 5000);
+      this.ended(message, { kind: "failed", error: said });
     } finally {
       this.turns.delete(message.turnId);
+      this.hosts.turnEnded(message.agent.agent, chatId);
     }
+  }
+
+  private ended(
+    { chatId, turnId }: TurnStart,
+    result: Extract<RuntimeToServerMessage, { type: "turn.ended" }>["result"],
+  ): void {
+    this.options.send({ v: 1, type: "turn.ended", chatId, turnId, result });
   }
 
   private async promptTurn(
@@ -411,8 +409,8 @@ export class Runtime {
     turn: TurnRun,
     where: SessionWhere,
   ): Promise<StopReason> {
-    const agent = message.agent.agent;
-    const entry = this.catalog.find((item) => item.id === agent);
+    const { agent } = message.agent;
+    const entry = this.entryOf(agent);
     const meta =
       message.mirror === undefined ? {} : (entry?.sessionMetaForOthers ?? {});
     const signedIn = <T>(work: () => Promise<T>): Promise<T | null> =>
@@ -422,12 +420,12 @@ export class Runtime {
     const chat = this.chats.of(message.chatId);
     const whereKey = JSON.stringify(where);
     const opened = await signedIn(async () => {
-      const host = await this.hosts.get(agent);
+      const host = await this.hosts.get(agent, message.chatId);
       this.capable(agent, host.extraFolders);
       const tools = () =>
         this.tools?.serversFor(
           host,
-          { chatId: message.chatId, agent: message.agent.agent },
+          { chatId: message.chatId, agent },
           this.options.toolBridge,
         ) ?? [];
       const resume = message.resume?.sessionId ?? null;
@@ -462,12 +460,16 @@ export class Runtime {
       sessionId: session.sessionId,
       resumed: session.resumed,
     });
+    const byTeam = this.options.mirror !== undefined;
+    const { input } = message;
+    const notes = await turnNotes(chat, session, turn.folder, input, byTeam);
     if (turn.cancelled) return "cancelled";
     const prompt =
       (session.resumed ? "" : systemPrompt(!host.streamsToolInput)) +
+      notes +
       whereNote(where, turn.folder) +
       turn.takeNotes() +
-      promptText(message.input);
+      promptText(message.input, chat.replyIsPosted);
     return (
       (await signedIn(() => host.prompt(session.sessionId, prompt))) ??
       "cancelled"
@@ -490,8 +492,8 @@ export class Runtime {
     const turn = this.turns.get(turnId);
     if (turn === undefined) return;
     turn.cancel();
-    const sessionId = this.chats.get(chatId)?.sessionId ?? null;
-    const host = this.hosts.running(this.chats.get(chatId)?.agent ?? "");
+    const { agent, sessionId } = this.chats.of(chatId);
+    const host = this.hosts.running(agent, chatId);
     if (sessionId === null || host === undefined) return;
     void host.then((ready) => ready.cancel(sessionId)).catch(() => undefined);
   }

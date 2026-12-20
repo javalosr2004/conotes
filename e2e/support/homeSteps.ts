@@ -50,6 +50,20 @@ export async function showAllWorkspaces(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: "Workspaces" })).toBeVisible();
 }
 
+export async function openWebsite(
+  page: Page,
+  workspace: string,
+): Promise<Page> {
+  await page.getByRole("button", { name: `More for ${workspace}` }).click();
+  const opened = page.context().waitForEvent("page");
+  await page.getByRole("menuitem", { name: "Open on the website" }).click();
+  return opened;
+}
+
+export async function chooseRemoteAgents(page: Page): Promise<void> {
+  await page.getByRole("radio", { name: /^Also from the server/ }).check();
+}
+
 export async function approveFromHome(
   owner: Page,
   link: string,

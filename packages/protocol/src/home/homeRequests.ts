@@ -42,6 +42,11 @@ export const joinedServerSchema = z.discriminatedUnion("state", [
   }),
   z.strictObject({
     state: z.literal("joined"),
+    local: z.literal(true).optional(),
+    here: z.literal(true).optional(),
+    outdated: z.literal(true).optional(),
+    remoteOff: z.enum(["server", "computer"]).optional(),
+    undecided: z.literal(true).optional(),
     address: joinedAddressSchema,
     server: serverOriginSchema,
     runtimeId: runtimeIdSchema,
@@ -101,6 +106,7 @@ export const homeViewSchema = z.strictObject({
   workspaces: z.array(homeWorkspaceSchema),
   servers: z.array(joinedServerSchema),
   moves: z.array(workspaceMoveSchema),
+  localOnly: z.literal(true).optional(),
 });
 
 export const newWorkspaceRequestSchema = z.strictObject({
@@ -114,6 +120,10 @@ export const openFolderRequestSchema = z.strictObject({
 
 export const serverRequestSchema = z.strictObject({
   server: z.url({ protocol: /^https?$/ }).max(2000),
+});
+
+export const joinRequestSchema = serverRequestSchema.extend({
+  mode: z.enum(["local", "remote"]),
 });
 
 export const moveRequestSchema = z.strictObject({
@@ -130,6 +140,15 @@ export const serverSettingsRequestSchema = z.strictObject({
       "names a setting to change",
     ),
 });
+
+export const serverModeRequestSchema = z.discriminatedUnion("mode", [
+  z.strictObject({ server: joinedAddressSchema, mode: z.literal("local") }),
+  z.strictObject({
+    server: joinedAddressSchema,
+    mode: z.literal("remote"),
+    typed: z.string().max(2000),
+  }),
+]);
 
 const localKeySchema = z.string().regex(/^[\w-]{16,100}$/);
 
@@ -150,4 +169,6 @@ export type NewWorkspaceRequest = z.infer<typeof newWorkspaceRequestSchema>;
 export type OpenFolderRequest = z.infer<typeof openFolderRequestSchema>;
 export type ServerRequest = z.infer<typeof serverRequestSchema>;
 export type ServerSettingsRequest = z.infer<typeof serverSettingsRequestSchema>;
+export type JoinRequest = z.infer<typeof joinRequestSchema>;
+export type ServerModeRequest = z.infer<typeof serverModeRequestSchema>;
 export type JoinedServerSettingsChange = ServerSettingsRequest["settings"];

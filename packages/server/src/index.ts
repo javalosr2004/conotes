@@ -1,6 +1,7 @@
 export { startServer, localPerson } from "./http/startServer";
 export type { LocalHome, RunningServer } from "./http/startServer";
 export { ApiRefusal } from "./http/apiMessages";
+export { TeamEdits } from "./agents/teamEdits";
 export { WorkspaceHost } from "./workspace/workspaceHost";
 export type { HostOptions } from "./workspace/workspaceHost";
 export type { RuntimeLink, Person } from "./agents/runtimes";
@@ -15,3 +16,4 @@ export type { LatestRelease, ServerUpdates } from "./team/updateRoutes";
 export { hashPassword } from "./accounts/passwords";
 export { requestBackup } from "./team/backupSocket";
 export type { Clock } from "./jobs/clock";
+export { Plugins } from "./plugins/plugins";

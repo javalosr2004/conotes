@@ -1,11 +1,11 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { selectText } from "./app";
 
-function panel(page: Page) {
+export function panel(page: Page): Locator {
   return page.locator(".side-panel, .side-sheet");
 }
 
-function narrow(page: Page): boolean {
+export function narrow(page: Page): boolean {
   return (page.viewportSize()?.width ?? 1440) < 760;
 }
 
@@ -16,7 +16,7 @@ async function openChat(page: Page): Promise<void> {
   }
 }
 
-async function ask(page: Page, text: string): Promise<void> {
+export async function ask(page: Page, text: string): Promise<void> {
   await openChat(page);
   const composer = panel(page).getByRole("textbox", { name: /^Message/ });
   await composer.fill(text);
@@ -70,9 +70,12 @@ export const agentStates: Record<string, (page: Page) => Promise<void>> = {
     await page.getByRole("button", { name: "Comment", exact: true }).click();
     await page
       .getByRole("textbox", { name: "Comment" })
-      .fill("Add the chat to this line");
-    await page.getByRole("button", { name: "Send to agent" }).click();
-    await page.getByText("Sent to Fake agent").waitFor();
+      .fill("@Fake agent Add the chat to this line");
+    await page
+      .locator(".comment-card")
+      .getByRole("button", { name: "Comment", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Open as chat" }).waitFor();
   },
   undo: async (page) => {
     await ask(page, "Mention the chat on the roadmap");

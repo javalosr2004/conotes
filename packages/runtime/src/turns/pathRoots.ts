@@ -1,6 +1,7 @@
 import { lstat, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { stateFolderName } from "@conotes/core";
+import { canRunCommands } from "../folders/commandFiles";
 import { expandsInShell, workspacePath } from "./toolCalls";
 import type { ToolState } from "./toolCalls";
 
@@ -49,6 +50,22 @@ function hasStateSegment(rel: string): boolean {
     .some((part) => part.normalize("NFC").toLowerCase() === stateFolderName);
 }
 
+async function inTeamData(root: string, path: string): Promise<boolean> {
+  let dir = dirname(path);
+  for (;;) {
+    const found = await Promise.all(
+      ["conotes.db", "workspaces"].map((name) =>
+        lstat(join(dir, name)).catch(() => null),
+      ),
+    );
+    if (found[0]?.isFile() && found[1]?.isDirectory()) return true;
+    if (dir === root) return false;
+    const parent = dirname(dir);
+    if (parent === dir || within(root, parent) === null) return false;
+    dir = parent;
+  }
+}
+
 export async function rootOf(
   roots: Roots,
   path: string,
@@ -64,7 +81,12 @@ export async function rootOf(
     if (realRoot === null || rel === null) continue;
     const place = index > 0;
     if (!place && rel === "") continue;
-    if (place && (within(conotes, real) !== null || hasStateSegment(rel))) {
+    if (
+      place &&
+      (within(conotes, real) !== null ||
+        hasStateSegment(rel) ||
+        (await inTeamData(realRoot, real)))
+    ) {
       continue;
     }
     return { root, place, rel: rel.split(sep).join("/"), real, realRoot };
@@ -72,10 +94,9 @@ export async function rootOf(
   return null;
 }
 
-export function hidden(found: Found, path: string): boolean {
-  return (
-    hasDotSegment(found.rel) ||
-    hasDotSegment(workspacePath(found.root, path) ?? "")
+export function steersAgents(found: Found, path: string): boolean {
+  return [found.rel, workspacePath(found.root, path) ?? ""].some(
+    (inside) => hasDotSegment(inside) || canRunCommands(inside),
   );
 }
 
@@ -86,7 +107,7 @@ export async function allInside(
   if (tool.overflow || tool.named.length === 0) return false;
   for (const path of tool.named) {
     const found = await rootOf(roots, path);
-    if (found === null || hidden(found, path)) return false;
+    if (found === null || steersAgents(found, path)) return false;
   }
   return true;
 }

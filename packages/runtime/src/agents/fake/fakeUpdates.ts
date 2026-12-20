@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { resolve } from "node:path";
 import type {
   SessionUpdate,
@@ -99,4 +100,30 @@ export function inThreadOf(prompt: string, step: ScenarioStep): ScenarioStep {
     ],
   );
   return { ...step, input: Object.fromEntries(input) };
+}
+
+const rawStreamRequest = z.object({
+  claudeCode: z.object({
+    emitRawSDKMessages: z.union([
+      z.literal(true),
+      z.array(z.object({ type: z.string() })),
+    ]),
+  }),
+});
+
+export function asksForStream(meta: unknown): boolean {
+  const wanted = rawStreamRequest.safeParse(meta).data?.claudeCode;
+  if (wanted === undefined) return false;
+  return (
+    wanted.emitRawSDKMessages === true ||
+    wanted.emitRawSDKMessages.some((filter) => filter.type === "stream_event")
+  );
+}
+
+export function directoriesOf(directories: string[] | null | undefined): {
+  additionalDirectories?: string[];
+} {
+  return directories == null || directories.length === 0
+    ? {}
+    : { additionalDirectories: directories };
 }

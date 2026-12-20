@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
-import { dirname } from "node:path";
-import { conflictName, isMarkdownName } from "@conotes/core";
+import { dirname, posix } from "node:path";
+import { canEditAs, conflictName, isMarkdownName } from "@conotes/core";
 import {
   makeCheckedFolders,
   moveCheckedFile,
@@ -42,10 +42,7 @@ async function bodyOf(request: IncomingMessage): Promise<Buffer> {
     if (!Buffer.isBuffer(chunk)) continue;
     size += chunk.length;
     if (size > mirrorFileLimit) {
-      throw new ApiRefusal(
-        "bad-request",
-        "Files over 20 MB stay on their computer",
-      );
+      throw new ApiRefusal("bad-request", "Files can be at most 20 MB");
     }
     chunks.push(chunk);
   }
@@ -77,6 +74,12 @@ function uploadedPath(parts: readonly string[]): string {
   return path;
 }
 
+function numberedName(path: string, count: number): string {
+  if (count === 1) return path;
+  const { dir, name, ext } = posix.parse(path);
+  return posix.join(dir, `${name} ${String(count)}${ext}`);
+}
+
 export class MirrorWrites {
   private writing: Promise<unknown> = Promise.resolve();
 
@@ -103,7 +106,7 @@ export class MirrorWrites {
         onDisk === null ||
         base === undefined ||
         [base, sha256Of(content)].includes(sha256Of(onDisk));
-      const written = kept ? path : await this.freeConflictName(path);
+      const written = kept ? path : await this.freeName(path, conflictName);
       await this.materialize(written, content);
       if (!kept) await this.disk.feed.resend(mirror, path);
       return written;
@@ -112,13 +115,39 @@ export class MirrorWrites {
     return result;
   }
 
-  private async freeConflictName(path: string): Promise<string> {
+  private async freeName(
+    path: string,
+    nameFor: (path: string, count: number) => string,
+  ): Promise<string> {
     for (let count = 1; ; count += 1) {
-      const candidate = conflictName(path, count);
+      const candidate = nameFor(path, count);
       const target = await fileTarget(this.disk.folder, candidate);
       const taken = await stat(target.absolute).catch(() => null);
       if (taken === null) return candidate;
     }
+  }
+
+  async add(
+    path: string,
+    request: IncomingMessage,
+    roleAt: (path: string) => Role | null,
+  ): Promise<string> {
+    if (!canEditAs(roleAt(path))) {
+      throw new ApiRefusal("forbidden", "You can only read here");
+    }
+    if (isMarkdownName(path)) {
+      throw new ApiRefusal("bad-request", "Markdown files are added as pages");
+    }
+    const content = await bodyOf(request);
+    const result = this.writing.then(async () => {
+      const free = await this.freeName(path, numberedName);
+      await this.materialize(free, content);
+      return free;
+    });
+    this.writing = result.catch(() => undefined);
+    const added = await result;
+    await this.disk.rescan();
+    return added;
   }
 
   private async materialize(
@@ -138,13 +167,15 @@ export class MirrorWrites {
     parts: readonly string[],
     request: IncomingMessage,
     roleAt: (path: string) => Role | null,
-  ): Promise<void> {
+  ): Promise<string> {
     const path = uploadedPath(parts);
     const base = baseOf(request);
     const refusal = writeRefusal(roleAt(path), path);
     if (refusal !== null) throw new ApiRefusal("forbidden", refusal);
-    await this.takeIn(mirror, path, await bodyOf(request), base);
+    const body = await bodyOf(request);
+    const written = await this.takeIn(mirror, path, body, base);
     await this.disk.rescan();
+    return written;
   }
 
   async remove(path: string): Promise<void> {

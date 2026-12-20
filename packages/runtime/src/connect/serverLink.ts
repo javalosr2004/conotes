@@ -8,13 +8,18 @@ import type {
 } from "@conotes/protocol";
 import { WebSocket } from "ws";
 
+export type RemoteRule = "on" | "off" | "unknown";
+export type LinkEnd = "revoked" | "closed" | "remote-off";
+
 export interface ServerLinkOptions {
   server: string;
   token: string;
+  computer: Record<string, string>;
   opened: () => void;
   dropped?: () => void;
   receive: (message: ServerToRuntimeMessage) => void;
-  ended: (reason: "revoked" | "closed") => void;
+  remote?: (remote: RemoteRule) => void;
+  ended: (reason: LinkEnd) => void;
   retryMs?: number;
 }
 
@@ -23,6 +28,7 @@ export interface ServerLink {
   close: () => void;
 }
 
+const remoteHeader = "x-conotes-remote";
 const revokedCode = 4003;
 const maxRetryMs = 10_000;
 const heartbeatMs = 10_000;
@@ -55,7 +61,7 @@ export function linkToServer(options: ServerLinkOptions): ServerLink {
   let closed = false;
   let timer: NodeJS.Timeout | null = null;
 
-  const end = (reason: "revoked" | "closed"): void => {
+  const end = (reason: LinkEnd): void => {
     if (closed) return;
     closed = true;
     if (timer !== null) clearTimeout(timer);
@@ -65,11 +71,18 @@ export function linkToServer(options: ServerLinkOptions): ServerLink {
 
   const open = (): void => {
     const current = new WebSocket(url, {
-      headers: { Authorization: `Bearer ${options.token}` },
+      headers: {
+        Authorization: `Bearer ${options.token}`,
+        ...options.computer,
+      },
       handshakeTimeout: 15_000,
       maxPayload: maxMessageBytes,
     });
     socket = current;
+    current.on("upgrade", (response) => {
+      const rule = response.headers[remoteHeader];
+      options.remote?.(rule === "on" || rule === "off" ? rule : "unknown");
+    });
     current.on("open", () => {
       retryMs = firstRetryMs;
       watchConnection(current);
@@ -84,6 +97,7 @@ export function linkToServer(options: ServerLinkOptions): ServerLink {
     });
     current.on("unexpected-response", (_request, response) => {
       if (response.statusCode === 401) end("revoked");
+      else if (response.headers[remoteHeader] === "off") end("remote-off");
       else current.terminate();
     });
     current.on("error", () => undefined);

@@ -27,7 +27,7 @@ async function people(sent: RuntimeToServerMessage[]): Promise<{
         stateFolder,
         send: (message) => sent.push(withMirror(message, userId)),
         fetchFile: () => Promise.reject(new Error("no fetching here")),
-        uploadFile: () => Promise.resolve(),
+        uploadFile: (path) => Promise.resolve(path),
         settleMs: 20,
       }),
   });
@@ -89,7 +89,7 @@ test("mirrors left on disk reopen at start, and names that are not plain ids are
         stateFolder,
         send: (message) => sent.push(withMirror(message, userId)),
         fetchFile: () => Promise.reject(new Error("no fetching here")),
-        uploadFile: () => Promise.resolve(),
+        uploadFile: (path) => Promise.resolve(path),
       }),
   });
   after(() => again.close());

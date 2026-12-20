@@ -1,9 +1,11 @@
 import "./prose.css";
 import "./title/title.css";
+import "./inline/inline.css";
 import "./plugins/arrival.css";
 import "./plugins/presence.css";
 import "./plugins/agentEdits.css";
 import "./plugins/commentHighlights.css";
+import "./plugins/heldPlaces.css";
 import "./markdownView/markdownView.css";
 import "./nodes/artifact/artifact.css";
 import "./nodes/callout/callout.css";
@@ -21,6 +23,7 @@ export { createEditor } from "./createEditor";
 export type { EditorHandle, EditorOptions } from "./createEditor";
 export type { Rect } from "./view/rects";
 export type { CardSlot } from "./plugins/cardSlot";
+export type { HeldPlace } from "./plugins/heldPlaces";
 export type { StepBatch } from "./collab/collabClient";
 export type {
   EditorCommand,
@@ -41,5 +44,6 @@ export { createMarkdownView } from "./markdownView/markdownView";
 export type { MarkdownView } from "./markdownView/markdownView";
 export { createPreview } from "./renderers/preview";
 export type { Preview } from "./renderers/preview";
-export { rendererFor } from "./renderers/renderers";
+export type { Renderers } from "./renderers/renderers";
+export { rendererFor, createRenderers } from "./renderers/renderers";
 export { embeddedUrl } from "./nodes/artifact/embeddedUrl";

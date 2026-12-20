@@ -14,7 +14,7 @@ export interface TreeRowHandlers {
   onToggle: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLLIElement>) => void;
   onMenu: (anchor: Element | { x: number; y: number }) => void;
-  onAddChild: () => void;
+  onAddChild: (anchor: Element) => void;
   onRename: (title: string | null) => void;
   onDragStart: (event: DragEvent<HTMLLIElement>) => void;
   onDragOver: (event: DragEvent<HTMLLIElement>) => void;
@@ -118,7 +118,7 @@ export function TreeRowView({
               title="New page inside"
               onClick={(event) => {
                 event.stopPropagation();
-                handlers.onAddChild();
+                handlers.onAddChild(event.currentTarget);
               }}
             >
               <Icon name="plus" />

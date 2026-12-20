@@ -20,9 +20,16 @@ export { mergeDoc } from "./blocks/mergeDoc";
 export type { BlockConflict, DocMerge } from "./blocks/mergeDoc";
 export { ignoreFileNames, ignoreRule } from "./tree/ignoreRule";
 export { isMarkdownName, withoutMarkdownExtension } from "./tree/markdownName";
+export { mirrorUpdate, mirrorReport } from "./tree/mirrorOnly";
 export { isStatePath, stateFolderName } from "./tree/statePath";
 export { conflictName } from "./tree/conflictName";
-export { isTemplatePath, templatesFolder } from "./tree/templates";
+export { isTemplate, isTemplatePath, templatesFolder } from "./tree/templates";
+export {
+  instructionsFile,
+  instructionsName,
+  instructionsTitle,
+  isInstructionsPath,
+} from "./tree/instructions";
 export type { IgnoreRule } from "./tree/ignoreRule";
 export { stepsBetween } from "./blocks/docSteps";
 export {
@@ -32,13 +39,16 @@ export {
   isLiveChatEvent,
   reduceChat,
 } from "./chat/reduceChat.hot";
-export { chatStatus } from "./chat/chatStatus";
+export { askedIn, chatStatus, isAsking } from "./chat/chatStatus";
+export { closingText, threadAnswered } from "./chat/threadChat";
 export { chatTitleFrom } from "./chat/chatTitle";
 export { chatLiveTail } from "./chat/chatLiveTail";
+export { quotedText } from "./chat/quotedText";
 export type {
   ChatState,
   EditPart,
   PermissionPart,
+  PluginPart,
   QuestionPart,
   ShownPart,
   Source,

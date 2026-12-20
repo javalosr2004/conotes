@@ -91,6 +91,7 @@
 }
 
 .conversation {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -250,7 +251,7 @@
 
 .button.send:hover:enabled {
   color: var(--paper);
-  background: #ffffff;
+  background: var(--strong);
 }
 
 .button.send:disabled {
@@ -326,6 +327,11 @@
 }
 
 @media (max-width: 759px) {
+  .chip-remove {
+    width: 24px;
+    height: 24px;
+  }
+
   .composer textarea {
     font-size: 16px;
   }

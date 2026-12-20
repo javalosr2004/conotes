@@ -27,6 +27,7 @@ test(
     const link = linkToServer({
       server: `http://127.0.0.1:${String(address.port)}`,
       token: "paired",
+      computer: {},
       retryMs: 1,
       opened: () => {
         connections.emit("opened");

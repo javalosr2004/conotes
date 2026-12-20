@@ -88,15 +88,19 @@ function harness(open = true) {
       follow: () => undefined,
       run: () => true,
       can: () => true,
+      markdown: () => "",
+      selectedText: () => "",
+      insertMarkdown: () => true,
       chooseSlash: () => true,
       chooseWiki: () => true,
       chooseMention: () => true,
       setLink: () => true,
-      insertImage: () => true,
+      holdPlace: () => null,
       selectionRect: () => null,
       blockElement: () => null,
       scrollToBlock: () => undefined,
       focus: () => undefined,
+      writeBelow: () => false,
       selectBlocksIn: () => undefined,
       setThreads: (ranges) => {
         fake.highlights.push(ranges);
@@ -234,6 +238,46 @@ test("a page with unconfirmed steps stays open when it is no longer warm", () =>
   if (editors[0] !== undefined) editors[0].pending = true;
   pages.retain([pageB, pageC]);
   assert.ok(pages.sessions.get().has(pageA));
+});
+
+test("typing counts as unsaved until the server confirms it, on any open page", () => {
+  const { pages, editors, snapshot } = harness();
+  pages.retain([pageA, pageB]);
+  assert.equal(pages.hasUnsaved(), false);
+  snapshot(pageA, 4);
+  snapshot(pageB, 1);
+  assert.equal(pages.hasUnsaved(), false);
+  const behind = editors[1];
+  assert.ok(behind);
+  behind.pending = true;
+  assert.equal(pages.hasUnsaved(), true);
+  behind.pending = false;
+  assert.equal(pages.hasUnsaved(), false);
+});
+
+test("what waits for saved typing runs once, when the server confirms it", () => {
+  const { pages, editors, snapshot, steps } = harness();
+  pages.retain([pageA]);
+  snapshot(pageA, 0);
+  const ran: string[] = [];
+  pages.whenSaved(() => ran.push("now"));
+  assert.deepEqual(ran, ["now"]);
+  const editor = editors[0];
+  assert.ok(editor);
+  editor.pending = true;
+  pages.whenSaved(() => ran.push("replaced"));
+  pages.whenSaved(() => ran.push("later"));
+  steps(pageA, 0, "tab-2");
+  assert.deepEqual(ran, ["now"]);
+  editor.pending = false;
+  steps(pageA, 1, "tab-1");
+  steps(pageA, 2, "tab-1");
+  assert.deepEqual(ran, ["now", "later"]);
+  editor.pending = true;
+  pages.whenSaved(() => ran.push("cancelled"))();
+  editor.pending = false;
+  steps(pageA, 3, "tab-1");
+  assert.deepEqual(ran, ["now", "later"]);
 });
 
 test("steps go out with the socket's client id, and not while offline", () => {
@@ -488,7 +532,7 @@ test("a mention sent from the page waits until the page's own steps are confirme
   const editor = editors[0];
   assert.ok(editor);
   editor.pending = true;
-  editor.options.onSendMention?.("m1");
+  editor.options.onSendMention?.("m1", "@Claude help");
   assert.deepEqual(kinds(sent), ["page.subscribe"]);
   editor.pending = false;
   steps(pageA, 4, "tab-1");
@@ -497,6 +541,7 @@ test("a mention sent from the page waits until the page's own steps are confirme
     type: "mention.send",
     pageId: pageA,
     mentionId: "m1",
+    text: "@Claude help",
   });
   assert.deepEqual(kinds(sent), ["page.subscribe", "mention.send"]);
 });

@@ -30,6 +30,7 @@ export function DocPreview({
       title,
       readOnly: true,
       onSteps: () => undefined,
+      mountApp: workspace.mountApp,
       watchFileUrl: (href, show) => {
         const target = wikiTarget(href);
         if (target === null)

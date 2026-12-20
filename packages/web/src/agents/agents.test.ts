@@ -54,6 +54,22 @@ test("a new chat keeps the id its folders were chosen under before it was sent",
   );
 });
 
+test("what an agent offers is asked for once", () => {
+  const { agents, sent } = harness();
+  agents.askOptions("mac", "opencode");
+  agents.askOptions("mac", "opencode");
+  agents.askOptions("mac", "goose");
+  assert.deepEqual(
+    sent.map((message) =>
+      message.type === "runtime.configure" ? message.change : null,
+    ),
+    [
+      { kind: "agent.options", agent: "opencode" },
+      { kind: "agent.options", agent: "goose" },
+    ],
+  );
+});
+
 test("starting a chat creates, sends and opens it, and the pending message waits for its turn", () => {
   const { agents, sent, receive } = harness();
   const chatId = agents.start(agent, "Summarize this", null);

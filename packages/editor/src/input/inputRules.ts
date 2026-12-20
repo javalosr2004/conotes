@@ -148,6 +148,23 @@ const dividerRule = new InputRule(
   },
 );
 
+const linkRule = new InputRule(
+  /(!?)\[([^[\]]+)\]\(([^()\s]+)\)$/,
+  (state, match, start, end) => {
+    const [, bang, name = "", address = ""] = match;
+    if (bang === "!") {
+      const image = nodes.image.create({ src: address, alt: name });
+      return state.tr.replaceWith(start, end, image);
+    }
+    const nameEnd = start + 1 + name.length;
+    return state.tr
+      .delete(nameEnd, end)
+      .delete(start, start + 1)
+      .addMark(start, nameEnd - 1, marks.link.create({ href: address }))
+      .removeStoredMark(marks.link);
+  },
+);
+
 export function markdownInputRules(): Plugin {
   return inputRules({
     rules: [
@@ -175,6 +192,7 @@ export function markdownInputRules(): Plugin {
       ),
       dividerRule,
       wikiRule,
+      linkRule,
       markRule(
         /(?:^|[^*\w])\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/,
         marks.strong,

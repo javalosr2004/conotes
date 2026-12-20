@@ -3,7 +3,7 @@ import { readdir, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { ignoreFileNames, ignoreRule, isMarkdownName } from "@conotes/core";
 import type { IgnoreRule } from "@conotes/core";
-import { readCheckedEntry } from "@conotes/disk";
+import { otherSpelling, readCheckedEntry } from "@conotes/disk";
 
 export const maxSyncedBytes = 20 * 1024 * 1024;
 
@@ -65,8 +65,9 @@ export async function readForSync(
   path: string,
 ): Promise<ReadFile | "folder" | null> {
   try {
-    const real = join(await realpath(folder), path);
-    const entry = await readCheckedEntry(real, maxSyncedBytes);
+    const root = await realpath(folder);
+    if ((await otherSpelling(root, path)) !== null) return null;
+    const entry = await readCheckedEntry(join(root, path), maxSyncedBytes);
     if (entry === null) return null;
     if (entry.kind === "folder") return "folder";
     if (entry.bytes === null) {

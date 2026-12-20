@@ -42,6 +42,7 @@ export type CommentNoticed = (
   thread: Thread,
   comment: Comment,
   turn: RunningTurn | null,
+  pagesOnly?: boolean,
 ) => Promise<void>;
 
 export interface AgentInbox {
@@ -167,11 +168,30 @@ export class Comments {
     await this.setResolved(message.pageId, message.threadId, message.resolved);
   }
 
+  async list(turn: RunningTurn, path: string): Promise<Thread[]> {
+    if (this.context.teamEdits) return this.context.teamEdits.list(path);
+    const page = this.context.pageAt(path);
+    if (!page || !turnRoleAt(this.context, turn, path))
+      throw new RequestError("not-found", "No such page");
+    const threads = await readThreads(this.context.state, page.pageId);
+    for (const thread of threads)
+      for (const comment of thread.comments) delete comment.sentTo;
+    return threads;
+  }
+
   async inputFor(
     pageId: string,
     threadId: string,
     commentId: string,
+    request?: string,
   ): Promise<TurnInput | null> {
+    if (this.context.teamEdits)
+      return this.context.teamEdits.input(
+        pageId,
+        threadId,
+        commentId,
+        request ?? "",
+      );
     const path = this.context.pathOf(pageId);
     const thread = (await readThreads(this.context.state, pageId)).find(
       (item) => item.id === threadId,
@@ -191,7 +211,13 @@ export class Comments {
     };
   }
 
-  async act(turn: RunningTurn, action: CommentAction): Promise<string> {
+  async act(
+    turn: RunningTurn,
+    action: CommentAction,
+    placed?: (pageId: string, threadId: string, commentId: string) => void,
+  ): Promise<string> {
+    if (this.context.teamEdits)
+      return this.context.teamEdits.comment(turn, action);
     const author: Comment["author"] = {
       kind: "agent",
       agent: turn.agent.agent,
@@ -230,6 +256,7 @@ export class Comments {
         threads.push(created);
         return Promise.resolve(created);
       });
+      placed?.(page.pageId, threadId, opened.id);
       if (thread !== null) await this.tell(page.pageId, thread, opened, turn);
       return threadId;
     }
@@ -245,8 +272,17 @@ export class Comments {
       found?.comments.push(reply);
       return Promise.resolve(found ?? null);
     });
+    placed?.(pageId, action.threadId, reply.id);
     if (thread !== null) await this.tell(pageId, thread, reply, turn);
     return action.threadId;
+  }
+
+  async replyAs(
+    turn: RunningTurn,
+    threadId: string,
+    body: string,
+  ): Promise<void> {
+    await this.act(turn, { kind: "reply", threadId, body });
   }
 
   async mentionThread(
@@ -319,6 +355,10 @@ export class Comments {
       body: message.body,
       createdAt: now(),
     };
+    if (this.context.teamEdits) {
+      await this.context.teamEdits.post(message, comment, listener, this.inbox);
+      return;
+    }
     const sent: { to: NonNullable<Comment["sentTo"]> | null; fresh: boolean } =
       {
         to: null,
@@ -359,7 +399,13 @@ export class Comments {
       });
     }
     if (thread !== null && sent.fresh) {
-      await this.tell(message.pageId, thread, comment, null);
+      await this.tell(
+        message.pageId,
+        thread,
+        comment,
+        null,
+        listener.pagesOnly,
+      );
     }
   }
 

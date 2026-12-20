@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { dirname } from "node:path";
+import { writeCheckedFile } from "@conotes/disk";
+import { TurnFiles } from "./turnFiles";
 import {
   RequestError,
   type RequestPermissionRequest,
@@ -8,17 +9,13 @@ import {
   type ToolCall,
   type ToolCallUpdate,
 } from "@agentclientprotocol/sdk";
+import { isPageTool } from "@conotes/protocol";
 import type {
   PermissionDefault,
   RuntimeToServerMessage,
   RuntimeTurnEvent,
   ServerToRuntimeMessage,
 } from "@conotes/protocol";
-import {
-  makeCheckedFolders,
-  readCheckedText,
-  writeCheckedFile,
-} from "@conotes/disk";
 import type { SessionHandler } from "../agents/agentHost";
 import {
   absoluteIn,
@@ -34,7 +31,10 @@ import { answerOnSharedComputer, checkSharedFile } from "./sharedGuard";
 import { writesState } from "./stateWrites";
 import type { FolderWatcher } from "../watch/watchFolder";
 import { editLanded } from "../watch/writeAttribution";
+import { addFile } from "./addFile";
+import type { AddFile } from "./addFile";
 import { LongEdit } from "./longEdit";
+import { PermissionAsks } from "./permissionAsks";
 import { ToolDrafts } from "./toolDrafts";
 
 type Message<T extends ServerToRuntimeMessage["type"]> = Extract<
@@ -51,8 +51,11 @@ export interface TurnContext {
   conotes: string;
   send: (message: RuntimeToServerMessage) => void;
   permissionDefault: () => PermissionDefault;
+  mirrorHash?: FolderWatcher["knownHash"] | undefined;
   runtimeWrote: FolderWatcher["runtimeWrote"];
   writing: FolderWatcher["writing"];
+  addFile: FolderWatcher["addFile"];
+  settled: FolderWatcher["settled"];
   notes: string[];
 }
 
@@ -73,16 +76,16 @@ export class TurnRun {
   private readonly targets = new Map<string, string>();
   private readonly sources = new Set<string>();
   private readonly claimed = new Set<string>();
-  private readonly permissions = new Map<
-    string,
-    (response: RequestPermissionResponse) => void
-  >();
+  private readonly permissions = new PermissionAsks((event) => {
+    this.event(event);
+  });
   private readonly questions = new Map<
     string,
     (answer: string | null) => void
   >();
   private readonly results = new Map<string, (result: FileResult) => void>();
   private readonly serverTools = new Map<string, ToolReply>();
+  private readonly files = new TurnFiles();
   private latestEdit: string | null = null;
   readonly longEdit = new LongEdit({
     address: () => this.address(),
@@ -121,7 +124,7 @@ export class TurnRun {
       },
       permission: (request) => this.permission(request),
       readFile: async (path) =>
-        readCheckedText((await this.located(path, false)).real),
+        this.files.read(await this.located(path, false), this.context),
       writeFile: (path, content) => this.writeFile(path, content),
       toolInput: (message) => {
         this.drafts.raw(message);
@@ -270,30 +273,30 @@ export class TurnRun {
     ) {
       return { outcome: { outcome: "selected", optionId: allowOnce.optionId } };
     }
-    if (this.cancelled) return { outcome: { outcome: "cancelled" } };
-    const requestId = randomUUID();
-    const answered = new Promise<RequestPermissionResponse>((resolve) => {
-      this.permissions.set(requestId, resolve);
-    });
-    this.event({
-      type: "permission.asked",
-      requestId,
-      title: tool.title,
-      stepId: tracked === undefined ? null : tracked.id,
-      options: request.options.slice(0, 8).map((option) => ({
-        optionId: option.optionId.slice(0, 200),
-        name: option.name.slice(0, 200) || option.kind,
-        kind: option.kind,
-      })),
-    });
-    return answered;
+    return {
+      outcome: await this.permissions.ask(
+        tool.title,
+        tracked?.id ?? null,
+        request.options,
+      ),
+    };
+  }
+
+  addFile(request: AddFile): Promise<string> {
+    return addFile(
+      {
+        roots: this.roots(),
+        confined: this.context.confined,
+        mayReadAnywhere: () => this.context.permissionDefault() === "allow-all",
+        ask: (title, options) => this.permissions.ask(title, null, options),
+        write: this.context.addFile,
+      },
+      request,
+    );
   }
 
   answerPermission(requestId: string, optionId: string): void {
-    this.permissions.get(requestId)?.({
-      outcome: { outcome: "selected", optionId },
-    });
-    this.permissions.delete(requestId);
+    this.permissions.answer(requestId, optionId);
   }
 
   async ask(
@@ -323,6 +326,7 @@ export class TurnRun {
     name: string,
     input: Record<string, unknown>,
   ): Promise<ToolResult> {
+    if (isPageTool(name)) await this.context.settled();
     const requestId = randomUUID();
     const result = new Promise<ToolResult>((resolve) => {
       this.serverTools.set(requestId, resolve);
@@ -334,6 +338,7 @@ export class TurnRun {
       name,
       input,
     });
+    if (isPageTool(name)) await result.then(this.context.settled);
     return result;
   }
 
@@ -361,10 +366,7 @@ export class TurnRun {
   cancel(): void {
     this.cancelled = true;
     this.cancelling.abort();
-    for (const resolve of this.permissions.values()) {
-      resolve({ outcome: { outcome: "cancelled" } });
-    }
-    this.permissions.clear();
+    this.permissions.cancel();
     for (const resolve of this.questions.values()) resolve(null);
     this.questions.clear();
     for (const resolve of this.results.values()) {
@@ -428,13 +430,12 @@ export class TurnRun {
     if (await writesState(this.context.folder, inside)) {
       throw RequestError.invalidParams({ path: inside }, stateRefusal);
     }
+    const { version, ...before } = await this.files.write(
+      found,
+      content,
+      this.context,
+    );
     const result = this.resultOf(inside, editId);
-    await makeCheckedFolders(found.realRoot, dirname(found.real));
-    const { version, ...before } = await this.context.writing(async () => {
-      const known = this.context.runtimeWrote(inside, content);
-      await writeCheckedFile(found.real, content);
-      return known;
-    });
     this.context.send({
       v: 1,
       type: "file.changed",

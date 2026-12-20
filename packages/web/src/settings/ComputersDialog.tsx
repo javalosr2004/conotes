@@ -19,9 +19,13 @@ export function ComputersDialog({
     openDialog(workspace, null);
   };
   const me = signedInUser(workspace);
-  const sorted = [...runtimes.values()].toSorted(
-    (a, b) => Number(b.local) - Number(a.local) || a.name.localeCompare(b.name),
-  );
+  const here = [...runtimes.values()].some((runtime) => runtime.onlyHere);
+  const sorted = [...runtimes.values()]
+    .filter((runtime) => !here || runtime.onlyHere)
+    .toSorted(
+      (a, b) =>
+        Number(b.local) - Number(a.local) || a.name.localeCompare(b.name),
+    );
   const mine = sorted.filter((runtime) => me === null || runtime.owner === me);
   const shared = sorted.filter((runtime) => !mine.includes(runtime));
   return (
@@ -55,6 +59,7 @@ export function ComputersDialog({
             <RuntimeCard
               key={runtime.id}
               runtime={runtime}
+              alone={mine.length === 1}
               signingIn={signIn?.runtimeId === runtime.id ? signIn.agent : null}
             />
           ))

@@ -21,20 +21,21 @@ export function releaseUpdates(
   registry = npmRegistry,
 ): ServerUpdates {
   let lookup: { at: number; release: Promise<NpmRelease> } | null = null;
-  const latestOnNpm = (): Promise<NpmRelease> => {
-    if (lookup === null || Date.now() - lookup.at > lookUpEvery) {
+  const latestOnNpm = (fresh: boolean): Promise<NpmRelease> => {
+    if (fresh || lookup === null || Date.now() - lookup.at > lookUpEvery) {
       const release = npmRelease(registry, "latest");
-      lookup = { at: Date.now(), release };
+      const started = { at: Date.now(), release };
+      lookup = started;
       release.catch(() => {
-        lookup = null;
+        if (lookup === started) lookup = null;
       });
     }
     return lookup.release;
   };
   return {
     running: releases.running,
-    latest: async () => {
-      const release = await latestOnNpm();
+    latest: async (fresh) => {
+      const release = await latestOnNpm(fresh);
       return {
         version: release.version,
         needsImage: needsNewerNode(

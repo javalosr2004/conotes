@@ -1,3 +1,4 @@
+import { templatesFolder } from "@conotes/core";
 import type { TreeEntry } from "@conotes/protocol";
 import type { PageMove } from "../workspace/actions";
 import {
@@ -6,6 +7,7 @@ import {
   parentOf,
   sidebarChildren,
   sortedChildren,
+  topRows,
 } from "../workspace/pageTree";
 import type { TreeSource } from "../workspace/pageTree";
 
@@ -23,12 +25,15 @@ export type DropPlacement = "before" | "after" | "inside";
 
 function childrenOf(tree: TreeSource, entry: TreeEntry): readonly TreeEntry[] {
   const folder = childFolderOf(entry);
-  return folder === null ? [] : sidebarChildren(tree, folder);
+  return folder === null || folder === templatesFolder
+    ? []
+    : sidebarChildren(tree, folder);
 }
 
 export function visibleRows(
   tree: TreeSource,
   expanded: ReadonlySet<string>,
+  top: readonly TreeEntry[] = topRows(tree),
 ): TreeRow[] {
   const rows: TreeRow[] = [];
   const walk = (
@@ -51,7 +56,7 @@ export function visibleRows(
       if (open) walk(children, level + 1, entry.path);
     });
   };
-  walk(sidebarChildren(tree, ""), 1, null);
+  walk(top, 1, null);
   return rows;
 }
 
@@ -111,7 +116,9 @@ export function siblingMove(
 ): PageMove | null {
   const parent = parentOf(tree, path);
   const visible =
-    parent === null ? sidebarChildren(tree, "") : childrenOf(tree, parent);
+    parent === null
+      ? topRows(tree)
+      : sidebarChildren(tree, childFolderOf(parent) ?? "");
   const at = visible.findIndex((entry) => entry.path === path);
   const neighbor = at === -1 ? undefined : visible[at + direction];
   if (neighbor === undefined) return null;

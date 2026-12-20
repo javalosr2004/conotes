@@ -72,7 +72,7 @@ export function ShareLinks({
         </select>
         <button
           type="button"
-          className="button"
+          className="button outlined"
           onClick={() => {
             workspace.client.send({ type: "link.create", pageId, role });
           }}

@@ -80,6 +80,16 @@ export async function newPage(
   await page.keyboard.type(title);
   await page.keyboard.press("Enter");
   await page.keyboard.type(body);
+  await savedText(page, body);
+}
+
+async function savedText(page: Page, text: string): Promise<void> {
+  const reader = await page.context().newPage();
+  await reader.goto(page.url());
+  await expect(
+    reader.locator(".page-view:not([hidden]) .conotes-prose"),
+  ).toContainText(text);
+  await reader.close();
 }
 
 export function shareDialog(page: Page): Locator {
@@ -192,4 +202,12 @@ export async function conotesOn(
     cwd: home,
     env: { ...process.env, CONOTES_HOME: home },
   });
+}
+
+export async function openPluginsDialog(page: Page): Promise<Locator> {
+  await openSwitcher(page);
+  await page.getByRole("menuitem", { name: "Plugins…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Plugins" });
+  await expect(dialog).toBeVisible();
+  return dialog;
 }

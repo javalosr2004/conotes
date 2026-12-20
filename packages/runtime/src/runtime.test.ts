@@ -563,7 +563,7 @@ test("an agent without MCP over HTTP gets the tools through a stdio bridge bound
   );
   after(() => client.close());
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 10);
+  assert.equal(tools.length, 22);
   const late = await client.callTool({ name: "edit_end", arguments: {} });
   assert.equal(late.isError, true);
   assert.match(JSON.stringify(late.content), /No turn is running/);
@@ -608,5 +608,29 @@ test("an agent installed while CoNotes runs is found on the next check, with how
     (m) =>
       harness.messages.indexOf(m) >= checking &&
       m.status.agents[0]?.state === "ready",
+  );
+});
+
+test("an agent's models are asked for only when someone wants them", async () => {
+  const harness = await RuntimeHarness.start({
+    picky: {
+      scenario: fakeScenarios.reply,
+      choices: { models: ["big", "small"], efforts: ["low"] },
+    },
+  });
+  const hello = await harness.wait("runtime.hello");
+  assert.deepEqual(hello.status.agents[0]?.models, []);
+  harness.send({
+    v: 1,
+    type: "runtime.configure",
+    change: { kind: "agent.options", agent: "picky" },
+  });
+  const asked = await harness.wait(
+    "runtime.status",
+    (m) => (m.status.agents[0]?.models.length ?? 0) > 0,
+  );
+  assert.deepEqual(
+    asked.status.agents[0]?.models.map((model) => model.id),
+    ["big", "small"],
   );
 });

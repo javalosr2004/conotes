@@ -71,12 +71,9 @@
   text-align: center;
 }
 
-.field-input.pair-select {
-  appearance: none;
-  padding-right: 34px;
-  background: var(--paper)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 6.25 8 9.75l3.5-3.5' fill='none' stroke='%239b9b9b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    no-repeat right 10px center / 16px;
+.pair-reconnects {
+  color: var(--ink);
+  font-size: 14px;
 }
 
 .pair-workspaces {
@@ -91,26 +88,6 @@
 
 .pair-workspaces > legend {
   margin-bottom: 6px;
-  padding: 0;
-}
-
-.pair-workspace {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 32px;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.pair-workspace > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.pair-workspace input {
-  flex: none;
-  accent-color: var(--ink);
 }
 
 .pair-terms {

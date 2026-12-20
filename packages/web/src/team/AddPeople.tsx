@@ -74,7 +74,7 @@ export function AddPeople({
               </option>
             ))}
           </select>
-          <button type="submit" className="button">
+          <button type="submit" className="button outlined">
             Add
           </button>
         </form>

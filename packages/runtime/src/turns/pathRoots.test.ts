@@ -45,6 +45,8 @@ function turn(
     conotes: join(home, ".conotes"),
     send: () => undefined,
     permissionDefault: () => "allow-workspace-changes",
+    addFile: (path) => Promise.resolve(path),
+    settled: () => Promise.resolve(),
     runtimeWrote: () => ({ version: null }),
     writing: (work) => work(),
     notes: [],
@@ -177,4 +179,40 @@ test("rootOf matches the workspace first and never a place's .conotes", async ()
   );
   assert.equal(await rootOf(roots, "~/x"), null);
   assert.equal(await rootOf(roots, "relative/x"), null);
+});
+
+test("agents cannot write ~/.conotes/plugins or a team server data folder", async () => {
+  const { home, workspace } = await computer();
+  const teamData = join(home, "team-data");
+  await mkdir(join(home, ".conotes", "plugins", "links"), { recursive: true });
+  await mkdir(join(teamData, "plugins", "u1", "links"), { recursive: true });
+  await mkdir(join(teamData, "workspaces"));
+  await writeFile(join(teamData, "conotes.db"), "");
+  const run = turn(home, workspace, [home, teamData]);
+  await assert.rejects(
+    run
+      .handler()
+      .writeFile(
+        join(home, ".conotes", "plugins", "links", "plugin.json"),
+        "{}",
+      ),
+    /outside the workspace/,
+  );
+  await assert.rejects(
+    run
+      .handler()
+      .writeFile(join(teamData, "plugins", "u1", "links", "plugin.json"), "{}"),
+    /outside the workspace/,
+  );
+  await assert.rejects(
+    run.handler().writeFile(join(teamData, "conotes.db"), "bad"),
+    /outside the workspace/,
+  );
+  const project = join(home, "project");
+  await mkdir(project);
+  await writeFile(join(project, "conotes.db"), "");
+  await turn(home, workspace, [project])
+    .handler()
+    .writeFile(join(project, "notes.txt"), "kept");
+  assert.equal(await readFile(join(project, "notes.txt"), "utf8"), "kept");
 });

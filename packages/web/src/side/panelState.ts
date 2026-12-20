@@ -2,7 +2,7 @@ import type { AgentChoice } from "@conotes/protocol";
 
 export interface SidePanel {
   open: boolean;
-  tab: "chats" | "jobs";
+  tab: string;
   chatId: string | null;
   listing: boolean;
   draftAgent: AgentChoice | null;

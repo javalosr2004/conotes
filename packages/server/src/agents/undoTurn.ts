@@ -89,40 +89,24 @@ export class TurnUndo {
       refuse("already-undone");
       return;
     }
-    const tangled = changes.pages.flatMap((page) =>
-      page.tangled ? [page.path] : [],
-    );
-    if (tangled.length > 0) {
-      refuse("later-edits", tangled);
-      return;
-    }
-    if (changes.tooLarge.length > 0) {
-      refuse("too-large", changes.tooLarge);
-      return;
-    }
     const moved =
       request.request === "edit.moveToChat" && request.editId !== null
         ? (text ?? "")
         : null;
-    const blocked = moved === "" ? null : await this.blockedPaths(changes);
-    if (blocked === null) {
-      refuse("nothing-to-undo");
-      return;
-    }
-    if (blocked.length > 0) {
-      refuse("later-edits", blocked);
-      return;
-    }
-    await this.apply(changes, listener.userId);
-    if (moved !== null && request.editId !== null) {
-      await this.context.chats.append(request.chatId, {
-        type: "edit.moved",
-        turnId: request.turnId,
-        at: now(),
-        editId: request.editId,
-        text: moved,
-      });
-      return;
+    if (this.context.teamEdits) {
+      const result = await this.context.teamEdits.undo(this.context, request);
+      if (result === null) {
+        refuse("later-edits");
+        return;
+      }
+      if (moved !== null) return this.moved(request, result);
+    } else {
+      const blocked = await this.revert(changes, listener.userId, moved === "");
+      if (blocked) {
+        refuse(blocked.reason, blocked.paths);
+        return;
+      }
+      if (moved !== null) return this.moved(request, moved);
     }
     await this.context.chats.append(request.chatId, {
       type: "turn.undone",
@@ -131,6 +115,35 @@ export class TurnUndo {
       editId: request.editId,
       undoneBy: listener.userId,
     });
+  }
+
+  private async moved(request: UndoRequest, text: string): Promise<void> {
+    if (request.editId === null) return;
+    await this.context.chats.append(request.chatId, {
+      type: "edit.moved",
+      turnId: request.turnId,
+      at: now(),
+      editId: request.editId,
+      text,
+    });
+  }
+
+  async revert(
+    changes: Changes,
+    userId: string,
+    empty = false,
+  ): Promise<{ reason: Refusal["reason"]; paths: string[] } | null> {
+    const tangled = changes.pages.flatMap((page) =>
+      page.tangled ? [page.path] : [],
+    );
+    if (tangled.length) return { reason: "later-edits", paths: tangled };
+    if (changes.tooLarge.length)
+      return { reason: "too-large", paths: changes.tooLarge };
+    const blocked = empty ? null : await this.blockedPaths(changes);
+    if (blocked === null) return { reason: "nothing-to-undo", paths: [] };
+    if (blocked.length) return { reason: "later-edits", paths: blocked };
+    await this.apply(changes, userId);
+    return null;
   }
 
   private async blockedPaths(changes: Changes): Promise<string[] | null> {

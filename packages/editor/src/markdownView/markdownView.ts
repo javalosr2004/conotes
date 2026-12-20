@@ -1,9 +1,10 @@
 import { noteTarget, noteEmbed } from "../nodes/image/noteEmbed";
-import { parseMarkdown } from "@conotes/core";
+import type { Renderers } from "../renderers/renderers";
+import { mentionTarget, parseMarkdown } from "@conotes/core";
 import type { Renderer } from "../renderers/drawing";
 import { createPreview } from "../renderers/preview";
 import type { Preview } from "../renderers/preview";
-import { rendererFor } from "../renderers/renderers";
+import { languageWord, rendererFor } from "../renderers/renderers";
 import { clipboardSerializer } from "../schema/domSpecs";
 import {
   closeOpenSyntax,
@@ -20,6 +21,7 @@ export interface MarkdownView {
 
 export interface MarkdownViewOptions {
   className: string;
+  renderers?: Renderers;
   openLink(href: string): void;
   workspaceFileUrl(href: string): string | null;
 }
@@ -34,9 +36,12 @@ interface RenderedBlock {
 const drawnFence =
   /^ {0,3}(`{3,}|~{3,})([^\n`]*)\n([\s\S]*?)(?:\n {0,3}\1[`~]*[ \t]*)?$/;
 
-function fenceOf(source: string): { renderer: Renderer; body: string } | null {
+function fenceOf(
+  source: string,
+  find = rendererFor,
+): { renderer: Renderer; body: string } | null {
   const match = drawnFence.exec(source.trimEnd());
-  const renderer = rendererFor(match?.[2] ?? "");
+  const renderer = find(match?.[2] ?? "");
   if (renderer === null) return null;
   return { renderer, body: match?.[3] ?? "" };
 }
@@ -72,10 +77,14 @@ function keepImagesLocal(
   }
 }
 
-function enhance(doc: Document, root: ParentNode): (() => void)[] {
+function enhance(
+  doc: Document,
+  root: ParentNode,
+  find = rendererFor,
+): (() => void)[] {
   const destroy: (() => void)[] = [];
   for (const holder of root.querySelectorAll("pre[data-language]")) {
-    const renderer = rendererFor(holder.getAttribute("data-language") ?? "");
+    const renderer = find(holder.getAttribute("data-language") ?? "");
     if (renderer === null) continue;
     const preview = createPreview(doc, renderer);
     preview.show(holder.textContent, { animate: false, streaming: false });
@@ -88,9 +97,15 @@ function enhance(doc: Document, root: ParentNode): (() => void)[] {
     wide.setAttribute("tabindex", "0");
   }
   for (const link of root.querySelectorAll("a[href]")) {
-    if (external.test(link.getAttribute("href") ?? "")) {
-      link.setAttribute("target", "_blank");
-    }
+    const href = link.getAttribute("href") ?? "";
+    if (external.test(href)) link.setAttribute("target", "_blank");
+    const target = mentionTarget(href);
+    if (target === null) continue;
+    const mention = doc.createElement("span");
+    mention.className = "mention";
+    mention.dataset.kind = target.kind;
+    mention.append(...link.childNodes);
+    link.replaceWith(mention);
   }
   return destroy;
 }
@@ -108,7 +123,7 @@ function render(
   const destroy: (() => void)[] = [];
   keepImagesLocal(built, (href) => options.workspaceFileUrl(href), destroy);
   const fragment = doc.adoptNode(built);
-  destroy.push(...enhance(doc, fragment));
+  destroy.push(...enhance(doc, fragment, options.renderers?.find));
   return { source, nodes: [...fragment.childNodes], destroy, live: null };
 }
 
@@ -132,6 +147,8 @@ function renderDrawn(
     live: { renderer, preview },
   };
 }
+
+const anyFence = /^[\s>*+\-\d.)]*(?:`{3,}|~{3,})\s*([^\s`]+)/gm;
 
 export function createMarkdownView(
   doc: Document,
@@ -164,7 +181,7 @@ export function createMarkdownView(
     streaming: boolean,
   ): void => {
     const old = blocks[index];
-    const fence = fenceOf(source);
+    const fence = fenceOf(source, options.renderers?.find);
     if (fence !== null && old?.live?.renderer === fence.renderer) {
       old.live.preview.show(fence.body, { animate: true, streaming });
       old.source = source;
@@ -187,9 +204,22 @@ export function createMarkdownView(
     blocks[index] = next;
   };
 
+  let live = false;
+  const stop = options.renderers?.subscribe((languages) => {
+    blocks.forEach((block, i) => {
+      const fences = block.source.matchAll(anyFence);
+      if (
+        [...fences].some(([, word = ""]) =>
+          languages.includes(languageWord(word)),
+        )
+      )
+        place(i, block.source, false, live);
+    });
+  });
   return {
     element,
     show(text, streaming) {
+      live = streaming;
       split = splitReply(text, split);
       const last = lastBlock(split);
       const sources = [...split.done];
@@ -206,6 +236,7 @@ export function createMarkdownView(
       for (const extra of blocks.splice(sources.length)) drop(extra);
     },
     destroy() {
+      stop?.();
       for (const block of blocks) drop(block);
       blocks = [];
       element.remove();

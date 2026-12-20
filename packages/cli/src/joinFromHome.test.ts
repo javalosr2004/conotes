@@ -17,14 +17,20 @@ import { serverIn, startHome } from "./testing/teamHome";
 test("joining a team server from the home pairs this computer, and a turn runs on it", async () => {
   const team = await startRemoteTeam({ "Plan.md": "# Plan\n" });
   const home = await startHome(team);
-  const joined = await home.post("/api/home/servers", { server: team.url });
+  const joined = await home.post("/api/home/servers", {
+    server: team.url,
+    mode: "remote",
+  });
   assert.equal(joined.status, 200);
   const approving = await serverIn(home, "approving");
   assert.equal(approving.server, new URL(team.url).origin);
   if (approving.state !== "approving") throw new Error("not approving");
   assert.deepEqual(home.opened, [approving.link]);
   assert.equal(approving.link, `${approving.server}/pair#${approving.code}`);
-  const again = await home.post("/api/home/servers", { server: team.url });
+  const again = await home.post("/api/home/servers", {
+    server: team.url,
+    mode: "remote",
+  });
   assert.equal(again.status, 409);
 
   assert.equal((await approve(team, team.ownerCookie, approving)).status, 200);
@@ -45,6 +51,7 @@ test("joining a team server from the home pairs this computer, and a turn runs o
     workspaceName: "Team notes",
     owner: "Ana",
     online: true,
+    here: true,
     settings: {
       permissionDefault: "ask",
       agentHandoffs: 10,
@@ -78,7 +85,7 @@ test("joining a team server from the home pairs this computer, and a turn runs o
 test("leaving a server forgets the pairing, and a joined server reconnects on the next start", async () => {
   const team = await startRemoteTeam({ "Plan.md": "# Plan\n" });
   const first = await startHome(team);
-  await first.post("/api/home/servers", { server: team.url });
+  await first.post("/api/home/servers", { server: team.url, mode: "remote" });
   const approving = await serverIn(first, "approving");
   if (approving.state !== "approving") throw new Error("not approving");
   await approve(team, team.ownerCookie, approving);
@@ -107,7 +114,7 @@ test("a server's copy never lands in a local workspace of the same name, and is 
     location: join(home.home, "CoNotes"),
   });
   assert.equal(created.status, 200);
-  await home.post("/api/home/servers", { server: team.url });
+  await home.post("/api/home/servers", { server: team.url, mode: "remote" });
   const approving = await serverIn(home, "approving");
   if (approving.state !== "approving") throw new Error("not approving");
   await approve(team, team.ownerCookie, approving);
@@ -123,7 +130,7 @@ test("a server's copy never lands in a local workspace of the same name, and is 
 test("no local workspace is made in, opened as, or wrapped around a server's copy", async () => {
   const team = await startRemoteTeam({ "Plan.md": "# Plan\n" });
   const home = await startHome(team);
-  await home.post("/api/home/servers", { server: team.url });
+  await home.post("/api/home/servers", { server: team.url, mode: "remote" });
   const approving = await serverIn(home, "approving");
   if (approving.state !== "approving") throw new Error("not approving");
   await approve(team, team.ownerCookie, approving);
@@ -149,7 +156,7 @@ test("no local workspace is made in, opened as, or wrapped around a server's cop
 test("sharing this computer with a joined server is set in the local app and reaches the server", async () => {
   const team = await startRemoteTeam({ "Plan.md": "# Plan\n" });
   const home = await startHome(team);
-  await home.post("/api/home/servers", { server: team.url });
+  await home.post("/api/home/servers", { server: team.url, mode: "remote" });
   const approving = await serverIn(home, "approving");
   if (approving.state !== "approving") throw new Error("not approving");
   await approve(team, team.ownerCookie, approving);
@@ -219,7 +226,7 @@ function conotesComputer(home: string, ...args: string[]): Promise<number> {
 test("a setting changed from the command line survives the local app changing another one", async () => {
   const team = await startRemoteTeam({ "Plan.md": "# Plan\n" });
   const home = await startHome(team);
-  await home.post("/api/home/servers", { server: team.url });
+  await home.post("/api/home/servers", { server: team.url, mode: "remote" });
   const approving = await serverIn(home, "approving");
   if (approving.state !== "approving") throw new Error("not approving");
   await approve(team, team.ownerCookie, approving);

@@ -3,6 +3,7 @@ export {
   fakeCatalog,
   type FakeAgent,
 } from "./agents/fake/fakeAgentCommand";
+export { releaseHold } from "./agents/fake/fakeWaits";
 export type { AgentCommand, CatalogAgent } from "./agents/catalog";
 export {
   askedConotesCall,
@@ -14,6 +15,7 @@ export {
   nativeCall,
   nativeScenarios,
   q2Edit,
+  streamedToolInput,
   type NativeCall,
 } from "./agents/fake/nativeScenarios";
 export {
@@ -32,7 +34,13 @@ export {
   conotesHome,
   joinedServerDefaults,
 } from "./settings/runtimeSettings";
-export { adoptFolder, mirrorStateFolder } from "./mirror/adoptFolder";
+export {
+  adoptFolder,
+  mirrorStateFolder,
+  resumeFolder,
+} from "./mirror/adoptFolder";
+export { leftServer, recordLeftServer } from "./connect/leftServers";
+export { computerHeader } from "./settings/runtimeKey";
 export { Mirror, type MirrorOptions } from "./mirror/mirror";
 export { PersonMirrors, withMirror } from "./mirror/personMirrors";
 export {
@@ -53,7 +61,12 @@ export {
   type PairingPrompt,
 } from "./connect/pairing";
 export { filesUnder, loadIgnored } from "./watch/folderState";
-export { linkToServer, type ServerLink } from "./connect/serverLink";
+export {
+  linkToServer,
+  type LinkEnd,
+  type RemoteRule,
+  type ServerLink,
+} from "./connect/serverLink";
 export { listFolder } from "./folders/listFolder";
 export { unsafeFolderReason } from "./folders/unsafeFolder";
 export { changeOwnerOnly, readOwnerOnly } from "./settings/jsonFile";

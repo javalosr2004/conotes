@@ -214,7 +214,7 @@ export function PlacesEditor({
         {levels
           .filter((item) => hasPage || !item.needsPage)
           .map((item) => (
-            <label key={item.level} className="places-default">
+            <label key={item.level} className="choice">
               <input
                 type="checkbox"
                 checked={

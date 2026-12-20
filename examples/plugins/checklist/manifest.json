@@ -1,0 +1,24 @@
+{
+  "id": "checklist",
+  "name": "Checklist",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "CoNotes",
+  "description": "Checklists with a count, and due dates you can tick off.",
+  "main": "main.js",
+  "styles": "styles.css",
+  "blocks": [
+    {
+      "language": "checklist",
+      "description": "Boxes to tick, one on each line, with a count of how many are done",
+      "example": "[ ] Book the room\n[x] Send the agenda"
+    }
+  ],
+  "inline": [
+    {
+      "name": "Due date",
+      "description": "A date something is due, shown as a box to tick. Ticking it writes done: instead of due:",
+      "example": "due:2026-10-01"
+    }
+  ]
+}

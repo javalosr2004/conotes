@@ -4,10 +4,12 @@ import type { Locator, Page } from "@playwright/test";
 import { editor, pageTitle } from "../support/app";
 import {
   approveFromHome,
+  chooseRemoteAgents,
   createFirstWorkspace,
   expect,
   folderBrowser,
   homeTest,
+  openWebsite,
   showAllWorkspaces,
 } from "../support/homeSteps";
 import { startHome } from "../support/startHome";
@@ -241,6 +243,7 @@ teamTest(
           await expect(invited).toHaveURL(invitation);
           await invited.close();
           await expect(address).toHaveValue(team.url);
+          await chooseRemoteAgents(local);
           await join.click();
           await expect(
             local.getByText(/^Waiting for approval on/),
@@ -261,9 +264,13 @@ teamTest(
           await expect(joined).toContainText("Connected");
           await expect(joined.getByRole("link")).toHaveAttribute(
             "href",
-            /\/w\/[0-9a-f-]+#computer=.+&picker=http%3A%2F%2F(127\.0\.0\.1|localhost)%3A\d+$/,
+            /^\/w\/[0-9a-f-]+$/,
           );
           await expectAccessible(local);
+          const website = await openWebsite(local, "Studio");
+          await website.waitForURL(/\/w\/[0-9a-f-]+/);
+          expect(website.url().startsWith(team.url)).toBe(true);
+          await website.close();
         },
       );
 
@@ -274,15 +281,16 @@ teamTest(
           await local.getByLabel("Name").fill("Notes");
           await local.getByRole("button", { name: "Create workspace" }).click();
           await openSwitcher(local);
-          const studio = local.getByRole("menuitem", { name: "Studio" });
+          const studio = local.getByRole("menuitemcheckbox", {
+            name: "Studio",
+          });
           await expect(studio).toBeVisible();
           await expectAccessible(local);
-          const opened = local.waitForEvent("popup");
           await studio.click();
-          const tab = await opened;
-          await tab.waitForURL(/\/w\/[0-9a-f-]+/);
-          expect(tab.url().startsWith(team.url)).toBe(true);
-          await tab.close();
+          await expect(
+            local.getByRole("button", { name: /^Workspace: Studio/ }),
+          ).toBeVisible();
+          expect(local.url().startsWith(home.url)).toBe(true);
           await showAllWorkspaces(local);
         },
       );

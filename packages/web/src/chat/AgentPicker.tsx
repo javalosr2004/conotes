@@ -1,8 +1,11 @@
 import type { AgentChoice, AgentStatus } from "@conotes/protocol";
+import { useEffect } from "react";
 import type { ReactElement } from "react";
 import {
+  agentLabel,
   agentName,
   agentOptions,
+  besideChat,
   findAgent,
   signInOptions,
 } from "../agents/agentChoice";
@@ -58,18 +61,20 @@ function OptionPicker({
 
 export function AgentPicker({
   choice,
+  started = false,
   onChoose,
 }: {
   choice: AgentChoice | null;
+  started?: boolean;
   onChoose: (choice: AgentChoice) => void;
 }): ReactElement {
   const workspace = useWorkspace();
-  const runtimes = useAgents((state) => state.runtimes);
-  const several = runtimes.size > 1;
+  const all = useAgents((state) => state.runtimes);
+  const runtimes = started && choice !== null ? besideChat(all, choice) : all;
   const me = signedInUser(workspace);
   const signIns: MenuItem[] = signInOptions(runtimes, me).map((option) => ({
     id: `sign-in/${option.runtime.id}/${option.agent.id}`,
-    label: `Sign in to ${option.agent.name}${several ? ` on ${option.runtime.name}` : ""}…`,
+    label: `Sign in to ${agentLabel(option, all)}…`,
     icon: "lock",
     onSelect: () => {
       openSignIn(workspace, option);
@@ -78,7 +83,7 @@ export function AgentPicker({
   const agents: MenuItem[] = agentOptions(runtimes, me).map(
     ({ runtime, agent }) => ({
       id: `${runtime.id}/${agent.id}`,
-      label: `${agent.name}${several ? ` on ${runtime.name}` : ""}${runtime.online ? "" : " · offline"}`,
+      label: `${agentLabel({ runtime, agent }, all)}${runtime.online ? "" : " · offline"}`,
       checked: choice?.runtimeId === runtime.id && choice.agent === agent.id,
       onSelect: () => {
         if (choice?.runtimeId === runtime.id && choice.agent === agent.id) {
@@ -89,6 +94,19 @@ export function AgentPicker({
     }),
   );
   const found = choice === null ? null : findAgent(runtimes, choice);
+  const unasked =
+    found !== null &&
+    found.runtime.online &&
+    (me === null || found.runtime.owner === me) &&
+    found.agent.state === "ready" &&
+    found.agent.models.length === 0;
+  const askFor = unasked ? found.agent.id : null;
+  const askOn = unasked ? found.runtime.id : null;
+  useEffect(() => {
+    if (askOn !== null && askFor !== null) {
+      workspace.agents.askOptions(askOn, askFor);
+    }
+  }, [workspace, askOn, askFor]);
   return (
     <div className="agent-picker">
       <MenuButton
@@ -111,6 +129,7 @@ export function AgentPicker({
       >
         <span>
           {choice === null ? "Choose an agent" : agentName(runtimes, choice)}
+          {found?.runtime.onlyHere && " · only here"}
         </span>
         <Icon name="down" />
       </MenuButton>

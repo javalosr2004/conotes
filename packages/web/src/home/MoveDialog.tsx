@@ -55,6 +55,10 @@ export function MoveDialog({
             and ignored files are not.
           </li>
           <li>Only you can open it there, until you invite people.</li>
+          <li>
+            Your agents then also work from the server, so whoever controls it
+            could start them here. You can change that afterwards.
+          </li>
           <li>Webhook links change. Running agents stop.</li>
           <li>
             The folder on this computer stays in sync with the server. Deleting

@@ -73,12 +73,7 @@ const extraItems: readonly CommandItem[] = [
   },
 ];
 
-export const insertItems: readonly CommandItem[] = [
-  ...blockItems.filter((item) => item.id !== "paragraph"),
-  ...extraItems,
-];
-
-const slashList: readonly CommandItem[] = [...blockItems, ...extraItems];
+export const slashList: readonly CommandItem[] = [...blockItems, ...extraItems];
 
 export const markItems: readonly {
   mark: MarkKind;
@@ -90,14 +85,6 @@ export const markItems: readonly {
   { mark: "strike", label: "Strikethrough", icon: "strike" },
   { mark: "code", label: "Code", icon: "code" },
 ];
-
-export function slashItems(query: string): readonly CommandItem[] {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return slashList.filter((item) => {
-    const haystack = `${item.label} ${item.keywords}`.toLowerCase();
-    return words.every((word) => haystack.includes(word));
-  });
-}
 
 export function blockLabel(kind: BlockKind | null): string {
   return blockItems.find((item) => item.id === kind)?.label ?? "Text";

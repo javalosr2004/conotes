@@ -195,14 +195,9 @@ export class LivePage {
   }
 
   writtenDoc(version: number | null, before?: string | null): Node {
-    if (version !== null && version === this.writtenVersion) {
-      return this.disk.doc;
-    }
+    if (typeof before === "string") return readPage(before).markdown.doc;
     const kept = version === null ? undefined : this.written.get(version);
-    if (kept !== undefined) return kept;
-    return typeof before === "string"
-      ? readPage(before).markdown.doc
-      : this.disk.doc;
+    return kept ?? this.disk.doc;
   }
 
   tookIn(source: PageSource, hash: string): void {

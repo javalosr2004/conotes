@@ -66,6 +66,11 @@ async function copyTeam(
   store: Store,
   pausedCopy: PausedCopy,
 ): Promise<void> {
+  if (await entriesOrNull(join(dataFolder, "plugins")))
+    await cp(join(dataFolder, "plugins"), join(into, "plugins"), {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
   await store.backup(join(into, "conotes.db"));
   await copyFile(
     join(dataFolder, "secret"),

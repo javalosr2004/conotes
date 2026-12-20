@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import type { SocketClient } from "../connection/socketClient";
+import { leaveOnceSaved } from "./leaving";
+import { rememberPage } from "./lastOpened";
 import { activeUrl, receiveMessage } from "./receive";
 import { createWorkspace } from "./workspace";
 import type { Where } from "./workspace";
@@ -23,6 +25,17 @@ export function WorkspaceProvider({
     createWorkspace(workspaceId, client, where),
   );
 
+  useEffect(() => {
+    if (!import.meta.env.DEV && import.meta.env.VITE_CONOTES_E2E !== "1")
+      return;
+    Object.defineProperty(window, "conotesTestApp", {
+      value: workspace.runtime.app,
+      configurable: true,
+    });
+    return () => {
+      Reflect.deleteProperty(window, "conotesTestApp");
+    };
+  }, [workspace]);
   useEffect(() => {
     const startUrl = window.location.pathname;
     const join = (): void => {
@@ -61,6 +74,28 @@ export function WorkspaceProvider({
       stopTree();
     };
   }, [workspace]);
+
+  useEffect(() => {
+    let last: string | null = null;
+    return workspace.tabs.subscribe(() => {
+      const { active } = workspace.tabs.get();
+      if (active === null || active === last) return;
+      last = active;
+      rememberPage(workspaceId, active);
+    });
+  }, [workspace, workspaceId]);
+
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent): void => {
+      if (workspace.pages.hasUnsaved()) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    const stopGuard = client.guardLeaving(leaveOnceSaved(workspace));
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      stopGuard();
+    };
+  }, [client, workspace]);
 
   useEffect(() => markShownSeen(workspace), [workspace]);
   useEffect(() => showBrowserNotices(workspace), [workspace]);

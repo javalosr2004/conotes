@@ -1,12 +1,20 @@
 import { z } from "zod";
-import { commentIdSchema, pageIdSchema, threadIdSchema } from "../ids";
+import {
+  chatIdSchema,
+  commentIdSchema,
+  pageIdSchema,
+  threadIdSchema,
+} from "../ids";
 import { commentAnchorSchema, threadSchema } from "../files/threadsFile";
 import { agentChoiceSchema } from "../runtimes/runtimeStatus";
 import { versionField } from "./envelope";
 
 const commentBodySchema = z.string().trim().min(1).max(20_000);
 
-export const agentTargetSchema = z.strictObject({ agent: agentChoiceSchema });
+export const agentTargetSchema = z.union([
+  z.strictObject({ agent: agentChoiceSchema }),
+  z.strictObject({ chatId: chatIdSchema }),
+]);
 
 export const threadViewSchema = threadSchema.extend({
   range: z

@@ -1,3 +1,4 @@
+import { askedIn } from "@conotes/core";
 import type { TurnState } from "@conotes/core";
 
 export interface Heard {
@@ -14,13 +15,7 @@ export function committedText(turn: TurnState): string {
 }
 
 export function waitingPrompts(turn: TurnState): string[] {
-  return turn.parts.flatMap((part) =>
-    part.kind === "permission" && part.status === "waiting"
-      ? [part.title]
-      : part.kind === "question" && part.status === "waiting"
-        ? [part.text]
-        : [],
-  );
+  return turn.parts.flatMap((part) => askedIn(part) ?? []);
 }
 
 export function announcementFor(

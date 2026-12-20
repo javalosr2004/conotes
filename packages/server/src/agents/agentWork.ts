@@ -1,4 +1,5 @@
-import { chatTitleFrom } from "@conotes/core";
+import type { AgentRequest } from "./agentRequest";
+export { isAgentRequest } from "./agentRequest";
 import type { ClientMessage } from "@conotes/protocol";
 import type { Step } from "prosemirror-transform";
 import { ChatBook, now, untitledChat } from "../chats/chatBook";
@@ -8,15 +9,14 @@ import type { MirrorFeed, MirrorOwner } from "../mirror/mirrorFeed";
 import type { Author, LivePage } from "../sync/livePage";
 import type { Subscriber } from "../sync/livePages";
 import { RequestError } from "../workspace/requestError";
-import { mirrorWriteRole } from "./agentContext";
-import type { AgentContext, Role } from "./agentContext";
+import { mirrorWriteRole, type AgentContext, type Role } from "./agentContext";
 import { AgentWrites } from "./agentWrites";
 import { LongEdits } from "./longEdits";
 import { PersonMirrors } from "./personMirrors";
 import { RuntimeInbox } from "./runtimeInbox";
 import type { RuntimeConnection } from "./runtimeInbox";
 import { Runtimes } from "./runtimes";
-import type { Person, RuntimeLink } from "./runtimes";
+import type { PairedComputer, Person, RuntimeLink } from "./runtimes";
 import { TurnChanges } from "./turnChanges";
 import { answerTurn } from "./turnAnswers";
 import { snapshotBeforeTurn } from "./turnHistory";
@@ -30,58 +30,14 @@ import { PlacesRelay } from "./placesRelay";
 import type { Clock } from "../jobs/clock";
 import { isJobRequest, Jobs } from "../jobs/jobs";
 import { jobTools } from "../jobs/jobTools";
+import { pageTools } from "../pages/pageTools";
+import { chatTools } from "../chats/chatTools";
+import { pluginTools } from "../plugins/pluginTools";
 
 type Of<T extends ClientMessage["type"]> = Extract<ClientMessage, { type: T }>;
 
-export type AgentRequest = Extract<
-  ClientMessage,
-  {
-    type:
-      | `chat.${string}`
-      | "edit.moveToChat"
-      | "permission.answer"
-      | "question.answer"
-      | "comment.create"
-      | "comment.reply"
-      | "thread.resolve"
-      | "mention.send"
-      | "runtime.configure"
-      | "agent.signIn"
-      | "agent.signInSecret"
-      | "agent.signInCancel"
-      | "places.show"
-      | "seen.mark"
-      | `job.${string}`;
-  }
->;
-
-const agentRequestTypes = new Set<string>([
-  "edit.moveToChat",
-  "permission.answer",
-  "question.answer",
-  "comment.create",
-  "comment.reply",
-  "thread.resolve",
-  "mention.send",
-  "runtime.configure",
-  "agent.signIn",
-  "agent.signInSecret",
-  "agent.signInCancel",
-  "places.show",
-  "seen.mark",
-]);
-
-export function isAgentRequest(
-  message: ClientMessage,
-): message is AgentRequest {
-  return (
-    message.type.startsWith("chat.") ||
-    isJobRequest(message) ||
-    agentRequestTypes.has(message.type)
-  );
-}
-
 export class AgentWork {
+  readonly teamEdits: AgentContext["teamEdits"];
   readonly runtimes: Runtimes;
   private readonly places: PlacesRelay;
   private readonly changes = new TurnChanges();
@@ -94,11 +50,9 @@ export class AgentWork {
   readonly jobs: Jobs;
   private readonly inboxes: Inbox;
   readonly mentions: Mentions;
-
   private readonly context: AgentContext;
   private readonly chats: ChatBook;
   private readonly threadChats: ThreadChats;
-
   private readonly feed: MirrorFeed;
   private readonly people: PersonMirrors;
 
@@ -106,6 +60,7 @@ export class AgentWork {
     base: Omit<AgentContext, "chats" | "runtimes">,
     jobOptions: { clock: Clock; workspaceId: string },
   ) {
+    this.teamEdits = base.teamEdits;
     this.feed = base.mirrors.feed;
     this.chats = new ChatBook(
       base.state,
@@ -128,15 +83,25 @@ export class AgentWork {
     this.comments = new Comments(
       context,
       {
-        chatFor: (listener, target, thread, body) => {
-          this.mayStartTurns(listener.userId);
-          this.runtimes.mayUse(listener.userId, target.agent.runtimeId);
-          return this.threadChats.open(
+        chatFor: async (listener, target, thread, body) => {
+          const { userId, pagesOnly } = listener;
+          this.mayStartTurns(userId);
+          if ("chatId" in target)
+            return this.threadChats.join(target.chatId, userId);
+          const { runtimeId } = target.agent;
+          this.runtimes.mayUse(userId, runtimeId);
+          const chatId = await this.threadChats.open(
             thread,
-            listener.userId,
+            userId,
             target.agent,
-            chatTitleFrom(body) ?? untitledChat,
+            body,
           );
+          if (pagesOnly && !this.chats.onRuntime(runtimeId, userId).has(chatId))
+            throw new RequestError(
+              "forbidden",
+              "This thread's agent works on another computer",
+            );
+          return chatId;
         },
         send: (listener, chatId, comment) =>
           this.turns.queue(chatId, comment.turnId, listener.userId, {
@@ -147,11 +112,16 @@ export class AgentWork {
             text: comment.body,
           }),
       },
-      (pageId, thread, comment, turn) =>
-        this.mentions.commented(pageId, thread, comment, turn),
+      (pageId, thread, comment, turn, pagesOnly) =>
+        this.mentions.commented(pageId, thread, comment, turn, pagesOnly),
     );
-    this.turns = new Turns(context, this.longEdits, this.changes, (trigger) =>
-      Promise.resolve(turnInputOf(trigger, this.comments, context.pathOf)),
+    this.turns = new Turns(
+      context,
+      this.longEdits,
+      this.changes,
+      (trigger) =>
+        Promise.resolve(turnInputOf(trigger, this.comments, context.pathOf)),
+      (...reply) => this.comments.replyAs(...reply),
     );
     this.inboxes = new Inbox({
       state: base.state,
@@ -167,7 +137,10 @@ export class AgentWork {
     this.mentions = new Mentions({
       context,
       inbox: this.inboxes,
-      turnOf: (turnId) => this.turns.running.get(turnId) ?? null,
+      turnOf: (turnId) =>
+        this.turns.running.get(turnId) ??
+        this.inbox.sessions.active.get(turnId) ??
+        null,
       handoffRefusal: (runtimeId, chain) =>
         this.turns.handoffs.refusal(runtimeId, chain),
       firstRefusalOn: (chain, pageId) =>
@@ -177,10 +150,9 @@ export class AgentWork {
         this.comments.mentionThread(pageId, mentionId, author, body),
       queue: (chatId, turnId, startedBy, trigger) =>
         this.turns.queue(chatId, turnId, startedBy, trigger),
-      replyInThread: async (turn, threadId, body) => {
-        await this.comments.act(turn, { kind: "reply", threadId, body });
-      },
+      replyInThread: (...reply) => this.comments.replyAs(...reply),
     });
+    if (base.teamEdits) base.teamEdits.mentions = this.mentions;
     this.jobs = new Jobs({
       ...jobOptions,
       state: base.state,
@@ -206,12 +178,16 @@ export class AgentWork {
     this.inbox = new RuntimeInbox(
       context,
       {
+        comments: this.comments,
         turns: this.turns,
         writes: this.writes,
         longEdits: this.longEdits,
         tools: {
           comment: commentTool(this.comments),
           ...jobTools(this.jobs, jobOptions.clock.now),
+          ...pluginTools(context),
+          ...pageTools(context),
+          ...chatTools(context),
         },
       },
       this.feed,
@@ -221,7 +197,9 @@ export class AgentWork {
   }
 
   async load(): Promise<void> {
-    await this.chats.load();
+    await this.chats.load(
+      this.teamEdits ? (state) => this.teamEdits?.restore(state) : undefined,
+    );
     await this.inboxes.load();
     await this.mentions.load();
     await this.turns.recover();
@@ -273,7 +251,9 @@ export class AgentWork {
     this.comments.mapThrough(page, steps);
     this.mentions.pageChanged(page, steps, before, author);
     if (author.turnId === undefined) return;
-    const running = this.turns.running.get(author.turnId);
+    const running =
+      this.turns.running.get(author.turnId) ??
+      this.inbox.sessions.active.get(author.turnId);
     if (running !== undefined && !running.touched.has(page.id)) {
       running.touched.add(page.id);
       snapshotBeforeTurn(this.context, running, page, before, steps.length);
@@ -295,6 +275,11 @@ export class AgentWork {
     return this.inbox.attach(owner, link, mirrored);
   }
 
+  paired(runtime: PairedComputer, owner: Person, workspace: string): void {
+    this.runtimes.paired(runtime, owner, workspace);
+    this.people.reconcileWhere(({ runtimeId }) => runtimeId === runtime.id);
+  }
+
   chatsRunOn(mirror: MirrorOwner): Set<string> {
     return this.chats.onRuntime(mirror.runtimeId, mirror.ownerId);
   }
@@ -311,9 +296,10 @@ export class AgentWork {
     return mirrorWriteRole(this.context, mirror, running, path);
   }
 
-  accessChanged(userId: string): Promise<void> {
+  async accessChanged(userId: string): Promise<void> {
     this.inboxes.changed(userId);
-    return this.people.accessChanged(userId);
+    await this.inbox.sessions.accessChanged(userId);
+    await this.people.accessChanged(userId);
   }
 
   async forgetRuntime(runtimeId: string): Promise<void> {
@@ -426,7 +412,7 @@ export class AgentWork {
         await this.comments.resolve(listener, message);
         return;
       case "mention.send":
-        await this.mentions.send(listener.userId, message);
+        await this.mentions.send(listener.userId, message, listener);
         return;
       case "runtime.configure":
         this.runtimes.configure(
@@ -451,9 +437,7 @@ export class AgentWork {
 
   close(): void {
     this.jobs.close();
-    for (const turn of this.turns.running.values()) {
-      if (turn.stopTimer !== null) clearTimeout(turn.stopTimer);
-    }
+    this.turns.close();
   }
 
   private async createChat(

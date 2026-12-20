@@ -4,6 +4,7 @@ import { homeViewSchema } from "@conotes/protocol";
 import type { HomeView, JoinedServer } from "@conotes/protocol";
 import { fakeCatalog, fakeScenarios, sourceToolBridge } from "@conotes/runtime";
 import { startLocalApp } from "../home/localApp";
+import type { LocalAppOptions } from "../home/localApp";
 import type { LocalApp } from "../home/localApp";
 import { localKeyFrom } from "./localKey";
 import { eventually } from "./remoteTeam";
@@ -20,6 +21,7 @@ export interface Home {
 export async function startHome(
   team: RemoteTeam,
   home?: string,
+  options: Pick<LocalAppOptions, "localOnly"> = {},
 ): Promise<Home> {
   const root = home ?? (await mkdtemp(join(team.root, "home-")));
   const web = join(team.root, "web");
@@ -36,6 +38,7 @@ export async function startHome(
     ),
     pollMs: 20,
     openBrowser: (url) => opened.push(url),
+    ...options,
   });
   team.cleanups.push(() => app.close());
   const key = await localKeyFrom(app.url);

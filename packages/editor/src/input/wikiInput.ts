@@ -52,18 +52,3 @@ export function chooseWiki(view: EditorView, target: string): boolean {
   view.focus();
   return true;
 }
-
-export function openLinkOnClick(open: (href: string) => void) {
-  return (_view: EditorView, event: MouseEvent): boolean => {
-    if (!(event.target instanceof Element)) return false;
-    const href = event.target.closest("a[href]")?.getAttribute("href");
-    if (
-      href == null ||
-      !(event.metaKey || event.ctrlKey || wikiTarget(href) !== null)
-    )
-      return false;
-    event.preventDefault();
-    open(href);
-    return true;
-  };
-}

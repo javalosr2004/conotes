@@ -75,6 +75,10 @@ test("conotes started inside a workspace opens it, and the header still switches
       "All workspaces…",
       "New workspace…",
       "Open folder…",
+      "Add a template",
+      "Add agent instructions",
+      "Plugins…",
+      "Theme…",
     ]);
     await expectAccessible(page);
   });

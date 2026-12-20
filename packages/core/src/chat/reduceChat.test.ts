@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isAsking } from "./chatStatus";
 import fc from "fast-check";
 import { chatEventSchema, savedChatEventSchema } from "@conotes/protocol";
 import type { ChatEvent } from "@conotes/protocol";
@@ -241,6 +242,48 @@ test("ending a turn stops its steps and expires unanswered prompts", () => {
     turn.parts.map((part) => ("status" in part ? part.status : part.kind)),
     ["stopped", "expired"],
   );
+});
+
+test("a proposed plugin asks for the person until it is answered or the turn ends", () => {
+  const proposed = {
+    type: "plugin.proposed",
+    ...base,
+    proposalId: "p1",
+    manifest: {
+      id: "checklist",
+      name: "Checklist",
+      version: "1.1.0",
+      apiVersion: 1,
+    },
+    replaces: "1.0.0",
+  } as const;
+  const waiting = foldChat(chatId, [...running, proposed]);
+  assert.equal(isAsking(turnOf(waiting)), true);
+  const failed = reduceChat(waiting, {
+    type: "plugin.answered",
+    ...base,
+    proposalId: "p1",
+    outcome: "failed",
+    error: "It changed",
+  });
+  assert.equal(isAsking(turnOf(failed)), false);
+  assert.deepEqual(turnOf(failed).parts, [
+    {
+      kind: "plugin",
+      proposalId: "p1",
+      manifest: proposed.manifest,
+      replaces: "1.0.0",
+      status: "failed",
+      error: "It changed",
+    },
+  ]);
+  const ended = reduceChat(waiting, {
+    type: "turn.failed",
+    ...base,
+    error: "The computer disconnected",
+  });
+  const [part] = turnOf(ended).parts;
+  assert.equal(part?.kind === "plugin" && part.status, "expired");
 });
 
 test("a resent message and events for unknown turns change nothing", () => {

@@ -59,6 +59,27 @@
   font-size: 13.5px;
 }
 
+.page-instructions {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.page-template {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.page-template p {
+  flex: 1 1 320px;
+  margin: 0;
+}
+
 .page-editor-host {
   min-height: 40vh;
 }
@@ -143,8 +164,8 @@
 .block-box {
   position: fixed;
   z-index: 5;
-  border: 1px solid #5b82a6aa;
+  border: 1px solid color-mix(in srgb, var(--note) 66.667%, transparent);
   border-radius: 2px;
-  background: #5b82a622;
+  background: color-mix(in srgb, var(--note) 13.333%, transparent);
   pointer-events: none;
 }

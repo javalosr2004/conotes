@@ -21,6 +21,7 @@ import type { MovedWorkspace } from "@conotes/protocol";
 import { readTextOrNull } from "../disk/files";
 import { ApiRefusal } from "../http/apiMessages";
 import { newToken } from "../store/database";
+import type { Pairing } from "../store/pairedRuntimes";
 import type { Store } from "../store/store";
 import { statePath } from "../workspace/workspaceFolder";
 import { movedStateFile } from "./movedState";
@@ -35,7 +36,7 @@ const idleMs = 60 * 60_000;
 export interface Move {
   userId: string;
   workspace: { id: string; name: string };
-  computer: { name: string; publicKey: string };
+  computer: Pick<Pairing, "name" | "publicKey" | "computerHash">;
   folder: string;
   usedAt: number;
   uploading: number;

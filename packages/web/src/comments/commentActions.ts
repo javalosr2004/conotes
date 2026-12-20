@@ -1,5 +1,4 @@
-import type { AgentTarget, CommentAnchor } from "@conotes/protocol";
-import { defaultChoice } from "../agents/agentChoice";
+import type { CommentAnchor } from "@conotes/protocol";
 import type { PageSession } from "../page/pageSession";
 import type { Workspace } from "../workspace/workspace";
 import { withCard } from "./commentsState";
@@ -8,14 +7,6 @@ import type {
   CommentsState,
   PendingComment,
 } from "./commentsState";
-
-export function agentTarget(workspace: Workspace): AgentTarget | null {
-  const chatId = workspace.side.get().chatId;
-  const agents = workspace.agents.state.get();
-  const open = chatId === null ? undefined : agents.chats.get(chatId);
-  const agent = open?.agent ?? defaultChoice(agents);
-  return agent === null ? null : { agent };
-}
 
 function updateComments(
   session: PageSession,
@@ -81,7 +72,7 @@ export function addComment(
   session: PageSession,
   anchor: CommentAnchor,
   body: string,
-  toAgent: AgentTarget | null,
+  chatId: string | null,
 ): void {
   const threadId = crypto.randomUUID();
   post(workspace, session, {
@@ -89,7 +80,7 @@ export function addComment(
     threadId,
     anchor,
     body,
-    toAgent,
+    toAgent: chatId === null ? null : { chatId },
     failed: null,
   });
   updateComments(session, (comments) =>
@@ -103,14 +94,14 @@ export function replyTo(
   session: PageSession,
   threadId: string,
   body: string,
-  toAgent: AgentTarget | null,
+  chatId: string | null,
 ): void {
   post(workspace, session, {
     commentId: crypto.randomUUID(),
     threadId,
     anchor: null,
     body,
-    toAgent,
+    toAgent: chatId === null ? null : { chatId },
     failed: null,
   });
 }

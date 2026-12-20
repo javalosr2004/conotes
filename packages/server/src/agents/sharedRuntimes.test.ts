@@ -275,7 +275,7 @@ test("a computer's owner never writes with a member's role through that member's
   });
   const onDisk = (path: string): Promise<string> =>
     readFile(join(folder, path), "utf8");
-  const upload = (): Promise<void> => {
+  const upload = (): Promise<string> => {
     const mirror = host.computers.mirrorOf("box", "bob");
     assert.notEqual(mirror, null);
     const request = new IncomingMessage(new Socket());

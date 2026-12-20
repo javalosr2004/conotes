@@ -9,6 +9,7 @@ import { Logo } from "../brand/Logo";
 import { Starting } from "../app/Starting";
 import { CreateWorkspace } from "./CreateWorkspace";
 import { FolderBrowser } from "./FolderBrowser";
+import { RemoteNotice } from "./AgentPlace";
 import { JoinServer, ServerRow } from "./ServerRows";
 import { MoveDialog } from "./MoveDialog";
 import { MoveRow } from "./MoveRow";
@@ -180,6 +181,7 @@ export function Home({
             aria-label={`On ${name}`}
           >
             <h2 className="home-section-title">{name}</h2>
+            <RemoteNotice servers={joined} onChanged={refresh} />
             <ul className="home-list">
               {joined.map((server) => (
                 <ServerRow
@@ -206,6 +208,7 @@ export function Home({
         />
       ) : open === "join" ? (
         <JoinServer
+          localOnly={home.localOnly === true}
           onJoined={() => {
             setOpen("none");
             void refresh();

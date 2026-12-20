@@ -1,0 +1,81 @@
+@layer conotes-controls {
+  :root {
+    accent-color: var(--accent);
+  }
+
+  input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="file"],
+    [type="image"]
+  ),
+  button,
+  select,
+  textarea,
+  ::file-selector-button {
+    border-style: solid;
+    border-color: var(--line);
+    border-radius: 6px;
+    color: var(--ink);
+    background-color: var(--paper);
+  }
+
+  :is(input, select, textarea, button):hover:enabled,
+  input:enabled::file-selector-button:hover {
+    border-color: var(--edge);
+  }
+
+  :is(button, input:is([type="button"], [type="submit"], [type="reset"])) {
+    &:hover:enabled,
+    &[aria-pressed="true"] {
+      background-color: var(--hover);
+    }
+
+    &:active:enabled {
+      background-color: var(--pressed);
+    }
+  }
+
+  :is(input, button, select, textarea):disabled {
+    color: var(--muted);
+  }
+
+  ::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 1px;
+  }
+
+  @media (forced-colors: none) {
+    ::-webkit-calendar-picker-indicator {
+      background: var(--muted);
+      mask: var(--calendar) center / contain no-repeat;
+    }
+
+    input[type="time"]::-webkit-calendar-picker-indicator {
+      mask-image: var(--clock);
+    }
+  }
+
+  fieldset {
+    border-style: solid;
+    border-color: var(--line);
+    border-radius: 8px;
+  }
+
+  dialog {
+    border-color: var(--line);
+    border-radius: 12px;
+    color: var(--ink);
+    background: var(--shell);
+  }
+
+  dialog::backdrop {
+    background: rgb(0 0 0 / 45%);
+  }
+}

@@ -21,7 +21,7 @@ export class Computers {
   }
 
   paired(runtime: PairedComputer, owner: Person): void {
-    this.agents.runtimes.paired(runtime, owner, this.workspaceName);
+    this.agents.paired(runtime, owner, this.workspaceName);
   }
 
   forget(runtimeId: string): Promise<void> {
@@ -36,8 +36,8 @@ export class Computers {
     mirror: MirrorOwner,
     request: IncomingMessage,
     parts: readonly string[],
-  ): Promise<void> {
-    await this.mirrors.upload(mirror, parts, request, (path) =>
+  ): Promise<string> {
+    return this.mirrors.upload(mirror, parts, request, (path) =>
       this.agents.mirrorWriteRoleAt(mirror, path),
     );
   }

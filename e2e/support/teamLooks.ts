@@ -16,6 +16,7 @@ import {
   showSidebar,
   switcher,
 } from "./teamSteps";
+import { serveUpdates } from "./updateSteps";
 
 export async function openContextPage(
   browser: Browser,
@@ -100,6 +101,32 @@ export const teamLooks: Record<string, TeamLook> = {
     await owner.getByRole("menu", { name: "Workspaces" }).waitFor();
     return owner;
   },
+  "team-server-settings": async (owner, team) => {
+    await ownerWithPage(owner, team);
+    await openSwitcher(owner);
+    await owner.getByRole("menuitem", { name: "Server settings…" }).click();
+    await owner.getByRole("switch", { name: "Allow remote agents" }).waitFor();
+    return owner;
+  },
+  "team-update-menu": async (owner, team) => {
+    (await serveUpdates(owner)).publish();
+    await ownerWithPage(owner, team);
+    await openSwitcher(owner);
+    await owner.getByRole("menuitem", { name: "Check for updates…" }).click();
+    await owner.getByRole("button", { name: /^Update to/ }).waitFor();
+    await owner.keyboard.press("Escape");
+    await openSwitcher(owner);
+    await owner.getByRole("menuitem", { name: /^Update available/ }).waitFor();
+    return owner;
+  },
+  "team-update-available": async (owner, team) => {
+    (await serveUpdates(owner)).publish();
+    await ownerWithPage(owner, team);
+    await openSwitcher(owner);
+    await owner.getByRole("menuitem", { name: "Check for updates…" }).click();
+    await owner.getByRole("button", { name: /^Update to/ }).waitFor();
+    return owner;
+  },
   "team-share": async (owner, team) => {
     await ownerWithPage(owner, team);
     const dialog = await openShare(owner);
@@ -159,6 +186,16 @@ export const teamLooks: Record<string, TeamLook> = {
     await showSidebar(owner);
     await owner.getByRole("button", { name: "Computers" }).click();
     await owner.getByRole("dialog", { name: "Computers" }).waitFor();
+    return owner;
+  },
+  "team-remove-computer": async (owner, team) => {
+    await ownerWithPage(owner, team);
+    await pairComputer(owner, team, "Studio");
+    await showSidebar(owner);
+    await owner.getByRole("button", { name: "Computers" }).click();
+    const computers = owner.getByRole("dialog", { name: "Computers" });
+    await computers.getByRole("button", { name: "Remove" }).click();
+    await computers.getByRole("button", { name: "Keep it" }).waitFor();
     return owner;
   },
   "team-computer-rules": async (owner, team, browser) => {

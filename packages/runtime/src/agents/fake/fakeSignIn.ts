@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import {
   methods,
   RequestError,
@@ -25,7 +25,9 @@ export const fakeSignInPage = "https://sign-in.example/device";
 
 export interface FakeAuth {
   authMethods: AuthMethod[];
-  state: () => "authenticated" | "unauthenticated";
+  status: (sessions: number) => {
+    state: "authenticated" | "unauthenticated" | "unknown";
+  };
   required: () => void;
   authenticate: (
     client: AgentContext,
@@ -97,7 +99,9 @@ export function fakeAuth(signIn: FakeSignIn | undefined): FakeAuth {
               },
               terminal,
             ],
-    state,
+    status: (sessions) => ({
+      state: signIn === undefined && sessions === 0 ? "unknown" : state(),
+    }),
     required: () => {
       if (state() === "unauthenticated") throw RequestError.authRequired();
     },
@@ -132,6 +136,8 @@ export function fakeAuth(signIn: FakeSignIn | undefined): FakeAuth {
         throw RequestError.invalidParams(undefined, `No method ${methodId}`);
       }
       signedIn = true;
+      if (signIn.terminalFile !== undefined)
+        writeFileSync(signIn.terminalFile, "ok");
     },
   };
 }

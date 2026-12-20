@@ -1,3 +1,4 @@
+import { storageRequestSchema } from "./storage";
 import { z } from "zod";
 import { pageIdSchema, workspaceIdSchema, workspacePathSchema } from "../ids";
 import { stepJsonSchema } from "../files/logLine";
@@ -31,6 +32,7 @@ const tabIdSchema = z
   );
 
 export const clientMessageSchema = z.discriminatedUnion("type", [
+  storageRequestSchema,
   z.strictObject({
     ...versionField,
     type: z.literal("workspace.join"),
@@ -75,6 +77,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("page.fromTemplate"),
     pageId: pageIdSchema,
     template: workspacePathSchema,
+    title: titleSchema.optional(),
     parent: parentSchema,
     timeZone: timeZoneSchema.nullable(),
   }),
@@ -147,6 +150,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("mention.send"),
     pageId: pageIdSchema,
     mentionId: mentionIdSchema,
+    text: z.string().min(1).max(20000).optional(),
   }),
   ...chatClientMessageSchemas,
   ...commentClientMessageSchemas,

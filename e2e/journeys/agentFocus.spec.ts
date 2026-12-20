@@ -44,9 +44,11 @@ for (const width of [390, 1440]) {
       await step(
         "after sending, focus stays on the comment's card",
         async () => {
-          await page.keyboard.type("Add the chat to this line");
-          await page.getByRole("button", { name: "Send to agent" }).click();
-          await expect(page.getByText("Sent to Fake agent")).toBeVisible();
+          await page.keyboard.type("@Fake agent Add the chat to this line");
+          await page
+            .locator(".comment-card")
+            .getByRole("button", { name: "Comment", exact: true })
+            .click();
           await expect(
             page.getByRole("dialog", { name: /^Comment on/ }),
           ).toBeFocused();

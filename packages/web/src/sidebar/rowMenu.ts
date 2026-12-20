@@ -1,4 +1,4 @@
-import { canEditAs, isTemplatePath } from "@conotes/core";
+import { canEditAs, isInstructionsPath, isTemplatePath } from "@conotes/core";
 import type { TreeEntry } from "@conotes/protocol";
 import type { MenuItem } from "../menus/Menu";
 import {
@@ -9,10 +9,19 @@ import {
   setRenaming,
   trashPage,
 } from "../workspace/actions";
+import { templatesOf } from "../workspace/pageTree";
+import type { TreeSource } from "../workspace/pageTree";
 import { useWorkspace, useWorkspaceState } from "../workspace/WorkspaceContext";
 import { roleAtEntry } from "../workspace/workspaceState";
 
-export function useRowMenuItems(entry: TreeEntry | null): readonly MenuItem[] {
+export function offersTemplates(tree: TreeSource, entry: TreeEntry): boolean {
+  return !isTemplatePath(entry.path) && templatesOf(tree).length > 0;
+}
+
+export function useRowMenuItems(
+  entry: TreeEntry | null,
+  onFromTemplate: () => void,
+): readonly MenuItem[] {
   const workspace = useWorkspace();
   const favorites = useWorkspaceState((state) => state.favorites);
   const mayAddTemplates = useWorkspaceState((state) =>
@@ -20,6 +29,9 @@ export function useRowMenuItems(entry: TreeEntry | null): readonly MenuItem[] {
   );
   const editable = useWorkspaceState(
     (state) => entry !== null && canEditAs(roleAtEntry(state, entry)),
+  );
+  const fromTemplate = useWorkspaceState(
+    (state) => entry !== null && offersTemplates(state, entry),
   );
   if (entry === null) return [];
   const favorite = entry.id !== null && favorites.includes(entry.id);
@@ -35,11 +47,22 @@ export function useRowMenuItems(entry: TreeEntry | null): readonly MenuItem[] {
         createPage(workspace, entry);
       },
     },
+    ...(fromTemplate
+      ? [
+          {
+            id: "new-from-template",
+            label: "New from template…",
+            icon: "template" as const,
+            disabled: !editablePage,
+            onSelect: onFromTemplate,
+          },
+        ]
+      : []),
     {
       id: "rename",
       label: "Rename",
       icon: "text",
-      disabled: !editablePage,
+      disabled: !editablePage || isInstructionsPath(entry.path),
       onSelect: () => {
         setRenaming(workspace, entry.path);
       },
@@ -56,7 +79,7 @@ export function useRowMenuItems(entry: TreeEntry | null): readonly MenuItem[] {
     {
       id: "template",
       label: "Save as template",
-      icon: "page",
+      icon: "template",
       disabled:
         !isPage ||
         entry.id === null ||

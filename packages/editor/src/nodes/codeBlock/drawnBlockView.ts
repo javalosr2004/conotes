@@ -3,8 +3,12 @@ import { Plugin, TextSelection } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
 import type { EditorView, NodeView } from "prosemirror-view";
 import type { Renderer } from "../../renderers/drawing";
+import { isForControl, openLinksIn } from "../../renderers/controls";
 import { createPreview } from "../../renderers/preview";
 import { rendererFor } from "../../renderers/renderers";
+import { replaceText } from "../../renderers/replaceText";
+import { BlockSelection } from "../../plugins/blockSelection";
+import type { FileLinks } from "../nodeViews";
 import { stringAttr } from "../../schema/attrs";
 
 export function drawnBlockView(
@@ -12,6 +16,8 @@ export function drawnBlockView(
   node: Node,
   view: EditorView,
   getPos: () => number | undefined,
+  links: Pick<FileLinks, "openLink">,
+  find = rendererFor,
 ): NodeView {
   const doc = view.dom.ownerDocument;
   const figure = doc.createElement("figure");
@@ -24,8 +30,43 @@ export function drawnBlockView(
   source.append(code);
   figure.append(preview.element, source);
   let current = node;
-  preview.show(node.textContent, { animate: false, streaming: false });
+  let drawing = false;
+  const show = (source: string, animate: boolean): void => {
+    const replace = (text: string): boolean => {
+      if (drawing || view.isDestroyed || !view.editable) return false;
+      const pos = getPos();
+      if (pos === undefined || current.textContent !== source) return false;
+      replaceText(view, pos + 1, source, text.replace(/\r\n?/g, "\n"));
+      return true;
+    };
+    drawing = true;
+    try {
+      preview.show(source, {
+        animate,
+        streaming: false,
+        replace: view.editable ? replace : null,
+      });
+    } finally {
+      drawing = false;
+    }
+  };
+  show(node.textContent, false);
+  openLinksIn(preview.element, links);
   preview.element.addEventListener("mousedown", (event) => {
+    if (isForControl(event, preview.element)) return;
+    const pos = getPos();
+    if (pos === undefined) return;
+    event.preventDefault();
+    const { doc: page, tr } = view.state;
+    const block = new BlockSelection(
+      page.resolve(pos),
+      page.resolve(pos + current.nodeSize),
+    );
+    view.dispatch(tr.setSelection(block));
+    view.focus();
+  });
+  preview.element.addEventListener("dblclick", (event) => {
+    if (isForControl(event, preview.element)) return;
     const pos = getPos();
     if (pos === undefined) return;
     event.preventDefault();
@@ -41,16 +82,16 @@ export function drawnBlockView(
     update(next) {
       if (
         next.type !== current.type ||
-        rendererFor(stringAttr(next.attrs, "language")) !== renderer
+        find(stringAttr(next.attrs, "language")) !== renderer
       ) {
         return false;
       }
-      if (next.textContent !== current.textContent) {
-        preview.show(next.textContent, { animate: true, streaming: false });
-      }
+      const changed = next.textContent !== current.textContent;
       current = next;
+      if (changed) show(next.textContent, true);
       return true;
     },
+    stopEvent: (event) => isForControl(event, preview.element),
     ignoreMutation: (mutation) => !code.contains(mutation.target),
     destroy: () => {
       preview.destroy();
@@ -58,25 +99,26 @@ export function drawnBlockView(
   };
 }
 
-export const drawnBlockEditing = new Plugin({
-  props: {
-    decorations(state) {
-      const { $from } = state.selection;
-      for (let depth = $from.depth; depth > 0; depth -= 1) {
-        const node = $from.node(depth);
-        if (
-          node.type.name === "code_block" &&
-          rendererFor(stringAttr(node.attrs, "language")) !== null
-        ) {
-          const start = $from.before(depth);
-          return DecorationSet.create(state.doc, [
-            Decoration.node(start, start + node.nodeSize, {
-              class: "is-editing",
-            }),
-          ]);
+export const drawnBlockEditing = (find = rendererFor): Plugin =>
+  new Plugin({
+    props: {
+      decorations(state) {
+        const { $from } = state.selection;
+        for (let depth = $from.depth; depth > 0; depth -= 1) {
+          const node = $from.node(depth);
+          if (
+            node.type.name === "code_block" &&
+            find(stringAttr(node.attrs, "language")) !== null
+          ) {
+            const start = $from.before(depth);
+            return DecorationSet.create(state.doc, [
+              Decoration.node(start, start + node.nodeSize, {
+                class: "is-editing",
+              }),
+            ]);
+          }
         }
-      }
-      return DecorationSet.empty;
+        return DecorationSet.empty;
+      },
     },
-  },
-});
+  });

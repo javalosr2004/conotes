@@ -109,4 +109,8 @@ const bundled = new Set(
     .filter((folder) => folder !== null),
 );
 writeFileSync(join(dist, "THIRD_PARTY_LICENSES"), thirdPartyNotices(bundled));
+cpSync(
+  join(here, "..", "web", "src", "app", "api.ts"),
+  join(dist, "plugin.d.ts"),
+);
 cpSync(join(here, "..", "..", "README.md"), join(here, "README.md"));

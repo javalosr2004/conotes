@@ -24,7 +24,10 @@ async function approveAll(
   home: Home,
   names: string[],
 ): Promise<string[]> {
-  const asked = await home.post("/api/home/servers", { server: team.url });
+  const asked = await home.post("/api/home/servers", {
+    server: team.url,
+    mode: "remote",
+  });
   assert.equal(asked.status, 200);
   const approving = await serverIn(home, "approving");
   if (approving.state !== "approving") throw new Error("not approving");
@@ -102,7 +105,8 @@ test("one approval connects several workspaces, and joining again offers only th
 test("pressing Join twice asks for one approval", async () => {
   const team = await startRemoteTeam({});
   const home = await startHome(team);
-  const join = () => home.post("/api/home/servers", { server: team.url });
+  const join = () =>
+    home.post("/api/home/servers", { server: team.url, mode: "remote" });
   const answers = await Promise.all([join(), join()]);
   assert.deepEqual(answers.map(({ status }) => status).sort(), [200, 409]);
   assert.equal(home.opened.length, 1);
@@ -114,7 +118,7 @@ test("a workspace this computer already has is not connected twice", async () =>
   const home = await startHome(team);
   await approveAll(team, home, ["Team notes"]);
   await online(home, 1);
-  await home.post("/api/home/servers", { server: team.url });
+  await home.post("/api/home/servers", { server: team.url, mode: "remote" });
   const approving = await serverIn(home, "approving");
   if (approving.state !== "approving") throw new Error("not approving");
   const again = await team.call(
@@ -130,7 +134,7 @@ test("cancelling a second approval leaves the connected workspace alone", async 
   const home = await startHome(team);
   await approveAll(team, home, ["Team notes"]);
   await online(home, 1);
-  await home.post("/api/home/servers", { server: team.url });
+  await home.post("/api/home/servers", { server: team.url, mode: "remote" });
   const approving = await serverIn(home, "approving");
   await home.post("/api/home/servers/leave", { server: approving.address });
   await online(home, 1);
@@ -145,7 +149,7 @@ test("an approval with a workspace the person cannot open connects none of them"
   );
   const bea = await member(team, "editor", "Bea");
   const home = await startHome(team);
-  await home.post("/api/home/servers", { server: team.url });
+  await home.post("/api/home/servers", { server: team.url, mode: "remote" });
   const approving = await serverIn(home, "approving");
   if (approving.state !== "approving") throw new Error("not approving");
   const approve = (workspaceIds: string[]) =>

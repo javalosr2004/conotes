@@ -14,7 +14,10 @@ export interface Team {
   connectComputer: (
     approve: (link: string, code: string) => Promise<void>,
   ) => Promise<ConnectedRuntime>;
-  reconnect: (computer: ConnectedRuntime) => Promise<ConnectedRuntime>;
+  reconnect: (
+    computer: ConnectedRuntime,
+    approve?: (link: string, code: string) => Promise<void>,
+  ) => Promise<ConnectedRuntime>;
   openOnComputer: (computer: ConnectedRuntime) => Promise<LocalApp>;
   homeOf: (computer: ConnectedRuntime) => string;
   close: () => Promise<void>;
@@ -77,10 +80,12 @@ export async function startTeam(): Promise<Team> {
     clock,
     connectComputer: async (approve) =>
       connectFrom(await mkdtemp(join(root, "computer-")), approve),
-    reconnect: (computer) =>
-      connectFrom(homeOf(computer), () => {
+    reconnect: (
+      computer,
+      approve = () => {
         throw new Error("A paired computer reconnects without pairing");
-      }),
+      },
+    ) => connectFrom(homeOf(computer), approve),
     homeOf,
     openOnComputer: async (computer) => {
       const home = homeOf(computer);

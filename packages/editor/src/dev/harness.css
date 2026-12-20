@@ -1,4 +1,13 @@
 :root {
+  --agent: #f97316;
+  --accent: #d9cbb8;
+  --strong: #ffffff;
+  --inverse: #000000;
+  --note: #5b82a6;
+  --tip: #5d8f72;
+  --important: #8d6b94;
+  --warning: #a8844c;
+  --caution: #a6685b;
   --paper: #0c0c0c;
   --shell: #1a1a1a;
   --ink: #ececec;

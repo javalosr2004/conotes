@@ -9,15 +9,23 @@ import { useSlidingHighlight } from "../menus/useSlidingHighlight";
 import { showJobForm, showJobs } from "../side/panelState";
 import { useStore } from "../state/store";
 import { EntryIcon } from "../ui/EntryIcon";
-import { Icon } from "../ui/icons";
+import { Icon, commandIcon } from "../ui/icons";
+import { slashList } from "../toolbar/commands";
+import { shownHotkey } from "../ui/shownHotkey";
 import { Modal } from "../ui/Modal";
 import {
   createPage,
+  createTemplate,
   openDialog,
   openEntry,
   revealEntry,
 } from "../workspace/actions";
-import { entryById, pageChildren, templatesOf } from "../workspace/pageTree";
+import {
+  entryById,
+  pageChildren,
+  templateGroup,
+  templatesOf,
+} from "../workspace/pageTree";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { Highlighted } from "./Highlighted";
 import { suggestions } from "./suggestions";
@@ -54,6 +62,19 @@ export function QuickFind(): ReactElement {
   const mayAddJobs = useMayAddJobs();
 
   const wanted = query.trim();
+  useStore(workspace.runtime.items, (items) => items);
+  const commands = workspace.runtime.app.commands;
+  const matches =
+    wanted === "" || workspace.account?.session.kind === "guest"
+      ? []
+      : commands
+          .list()
+          .filter(
+            (item) =>
+              item.id !== "find" &&
+              !slashList.some((block) => block.id === item.id) &&
+              item.name.toLowerCase().includes(wanted.toLowerCase()),
+          );
 
   useEffect(() => {
     return workspace.client.onMessage((message) => {
@@ -85,7 +106,7 @@ export function QuickFind(): ReactElement {
       id: template.path,
       icon: <EntryIcon entry={template} />,
       title: template.title,
-      detail: "",
+      detail: templateGroup(template),
       run: () => {
         close();
         createPage(workspace, null, template);
@@ -106,13 +127,28 @@ export function QuickFind(): ReactElement {
           ? [
               {
                 id: "template",
-                icon: <Icon name="page" />,
+                icon: <Icon name="template" />,
                 title: "New page from template…",
                 detail: "Start from a page in Templates",
                 run: () => {
                   setPicking(true);
                   setQuery("");
                   setActive(0);
+                },
+              },
+            ]
+          : []),
+        ...(canEditAs(tree.access.role) &&
+        offered(wanted, ["new template", "templates"])
+          ? [
+              {
+                id: "new-template",
+                icon: <Icon name="template" />,
+                title: "New template",
+                detail: "Make a page others can start from",
+                run: () => {
+                  close();
+                  createTemplate(workspace);
                 },
               },
             ]
@@ -133,6 +169,16 @@ export function QuickFind(): ReactElement {
               },
             ]
           : []),
+        ...matches.map((item) => ({
+          id: "command:" + item.id,
+          title: item.name,
+          detail: item.hotkey ? shownHotkey(item.hotkey) : "",
+          icon: <Icon name={commandIcon(item.icon)} />,
+          run: () => {
+            close();
+            commands.run(item.id);
+          },
+        })),
       ];
   const searching = !picking && wanted !== "" && found?.query !== wanted;
   const count = results.length + actions.length;

@@ -1,6 +1,7 @@
 import { folderListRequestSchema, folderListingSchema } from "./folders";
 import {
   homeViewSchema,
+  joinRequestSchema,
   localKeyMessageSchema,
   moveRequestSchema,
   newWorkspaceRequestSchema,
@@ -41,8 +42,23 @@ testExamples("folder listing", folderListingSchema, {
   ],
 });
 
+testExamples("join request", joinRequestSchema, {
+  accepts: [
+    { server: "https://team.example", mode: "local" },
+    { server: "https://team.example", mode: "remote" },
+  ],
+  rejects: [
+    { server: "https://team.example" },
+    { server: "https://team.example", mode: "both" },
+  ],
+});
+
 testExamples("home view", homeViewSchema, {
-  accepts: [homeView, { ...homeView, workspaces: [], servers: [] }],
+  accepts: [
+    homeView,
+    { ...homeView, localOnly: true },
+    { ...homeView, workspaces: [], servers: [] },
+  ],
   rejects: [
     { ...homeView, suggestedName: ".hidden" },
     { ...homeView, here: "relative" },

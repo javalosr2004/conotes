@@ -72,9 +72,9 @@ test("a mirror never uploads or reports a linked file", links, async () => {
     stateFolder: join(home, "state"),
     send: (message) => sent.push(message),
     fetchFile: () => Promise.reject(new Error("no fetching here")),
-    uploadFile: (_path, bytes) => {
+    uploadFile: (path, bytes) => {
       uploaded.push(bytes);
-      return Promise.resolve();
+      return Promise.resolve(path);
     },
     settleMs: 20,
   });

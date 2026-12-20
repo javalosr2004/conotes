@@ -11,7 +11,12 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--shell);
-  box-shadow: 0 14px 36px rgb(0 0 0 / 45%);
+  box-shadow: 0 14px 36px
+    color-mix(
+      in srgb,
+      var(--shadow) calc(var(--shadow-strength) * 0.45),
+      transparent
+    );
   animation: comment-card-in 180ms var(--ease-out);
   overscroll-behavior: contain;
 }
@@ -36,7 +41,12 @@
   width: auto;
   max-width: 460px;
   font: 15px/1.55 var(--sans);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  box-shadow: 0 8px 24px
+    color-mix(
+      in srgb,
+      var(--shadow) calc(var(--shadow-strength) * 0.35),
+      transparent
+    );
 }
 
 @keyframes comment-card-in {
@@ -184,22 +194,19 @@
   color: var(--agent);
 }
 
-.comment-body {
+.comment-body .reply {
   font-size: 14px;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+  line-height: 1.5;
+  --drawing-height: 260px;
 }
 
-.comment-body .mention {
-  color: var(--accent);
-  font-weight: 500;
+.comment-working {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
 }
 
-.comment-body .mention[data-kind="agent"] {
-  color: var(--agent);
-}
-
-.comment.is-pending .comment-body {
+.comment.is-pending .reply {
   color: var(--soft);
 }
 
@@ -257,22 +264,10 @@
   gap: 6px;
 }
 
-.comment-form textarea {
-  width: 100%;
+.comment-form .field-input {
   min-height: 56px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--ink);
-  background: var(--shell);
-  font: 14px/1.45 var(--sans);
   resize: none;
   field-sizing: content;
-}
-
-.comment-form textarea:focus {
-  border-color: var(--edge);
-  outline: none;
 }
 
 .comment-form-actions {
@@ -290,10 +285,6 @@
 }
 
 @media (max-width: 759px) {
-  .comment-form textarea {
-    font-size: 16px;
-  }
-
   .button.comment-count {
     top: 0;
     right: 10px;
@@ -316,6 +307,6 @@
   display: none;
 }
 
-.comment-form textarea[rows="1"] {
+.comment-form .field-input[rows="1"] {
   min-height: 38px;
 }

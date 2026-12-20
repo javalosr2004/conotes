@@ -1,3 +1,6 @@
+import type { Plugins } from "../plugins/plugins";
+import { answerAddedFile } from "./addedFile";
+import { answerPlugins } from "./plugins";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve } from "node:path";
@@ -30,6 +33,7 @@ export async function startServer(options: {
   host: string;
   port: number;
   home: LocalHome;
+  plugins?: Plugins;
   key: string;
 }): Promise<RunningServer> {
   const webAppFolder = resolve(options.webAppFolder);
@@ -67,18 +71,47 @@ export async function startServer(options: {
         ? await home.open(workspaceId)
         : null;
       if (host === null) throw new ApiRefusal("not-found", "No such file");
-      await respondWithWorkspaceFile(
-        host.folder,
-        request,
-        response,
-        `/files/${workspaceId}/${capability}/`,
-      );
+      const prefix = `/files/${workspaceId}/${capability}/`;
+      if (request.method === "POST") {
+        if (!door.hasKey(request)) throw new ApiRefusal("signed-out", onlyHere);
+        await answerAddedFile(
+          host,
+          localPerson.userId,
+          request,
+          response,
+          prefix,
+        );
+        return;
+      }
+      await respondWithWorkspaceFile(host.folder, request, response, prefix);
     } else if (!pathname.startsWith("/api/")) {
       await respondWithWebApp(webAppFolder, request, response);
     } else if (pathname === "/api/local/key") {
       const key = door.keyForPage(request);
       if (key === null) throw new ApiRefusal("signed-out", onlyHere);
       sendJson(response, { key });
+    } else if (
+      options.plugins &&
+      (pathname === "/api/plugins" || pathname.startsWith("/api/plugins/"))
+    ) {
+      if (
+        !door.hasKey(request) &&
+        !(
+          request.method === "GET" &&
+          pathname.startsWith("/api/plugins/") &&
+          door.fromThisApp(request)
+        )
+      )
+        throw new ApiRefusal("signed-out", onlyHere);
+      await answerPlugins(
+        options.plugins,
+        request,
+        response,
+        pathname,
+        "local",
+        connections,
+        home.open,
+      );
     } else if (!door.hasKey(request)) {
       throw new ApiRefusal("signed-out", onlyHere);
     } else {
@@ -107,6 +140,7 @@ export async function startServer(options: {
       return message.success && door.isKey(message.data.key);
     },
     signedIn: () => true,
+    ...(home.upstream ? { upstream: home.upstream } : {}),
     workspacesOf: workspaces,
     open: (_person, workspaceId) => home.open(workspaceId),
   });

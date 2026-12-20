@@ -215,3 +215,28 @@ test("on a phone, tapping into a table shows its add bars", async ({
     await expect(cell(page, 4, 0)).toHaveText("E");
   });
 });
+
+test("on a phone, the Add column bar stays at the right edge of a wide table", async ({
+  page,
+  step,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const addColumn = page.getByRole("button", { name: "Add column" });
+
+  await step("add columns until the table scrolls", async () => {
+    await openApp(page, planPath);
+    await cell(page, 0, 0).click();
+    for (const columns of [4, 5]) {
+      await addColumn.click();
+      await expect(table(page).locator("th")).toHaveCount(columns);
+    }
+  });
+
+  await step("the bar sits just past the last column", async () => {
+    const last = await cell(page, 0, 4).boundingBox();
+    const bar = await addColumn.boundingBox();
+    const gap = (bar?.x ?? 0) - ((last?.x ?? 0) + (last?.width ?? 0));
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(10);
+  });
+});

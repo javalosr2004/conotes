@@ -48,6 +48,28 @@ function baseOf(message: Of<"file.changed">): string | null | undefined {
     : message.before;
 }
 
+export async function startEdit(
+  context: AgentContext,
+  turn: RunningTurn,
+  editId: string,
+  path: string,
+  via: "tool" | "stream",
+  stepId: string | null,
+): Promise<void> {
+  if (turn.edits.has(editId)) return;
+  turn.edits.add(editId);
+  if (turn.pageEdit) return;
+  await context.chats.append(turn.chatId, {
+    type: "edit.started",
+    turnId: turn.turnId,
+    at: now(),
+    editId,
+    path,
+    via,
+    stepId,
+  });
+}
+
 export class AgentWrites {
   constructor(
     private readonly context: AgentContext,
@@ -58,28 +80,9 @@ export class AgentWrites {
     return isMarkdownName(path) ? this.context.pageAt(path) : null;
   }
 
-  async startEdit(
-    turn: RunningTurn,
-    editId: string,
-    path: string,
-    via: "tool" | "stream",
-    stepId: string | null,
-  ): Promise<void> {
-    if (turn.edits.has(editId)) return;
-    turn.edits.add(editId);
-    await this.context.chats.append(turn.chatId, {
-      type: "edit.started",
-      turnId: turn.turnId,
-      at: now(),
-      editId,
-      path,
-      via,
-      stepId,
-    });
-  }
-
   async target(turn: RunningTurn, message: Of<"edit.target">): Promise<void> {
-    await this.startEdit(
+    await startEdit(
+      this.context,
       turn,
       message.editId,
       message.path,
@@ -293,6 +296,11 @@ export class AgentWrites {
     }
     const refusal = await this.refusal(turn, mirror, message.path);
     if (refusal !== null) {
+      if (turn.pageEdit && mirror) {
+        turn.pageEdit.outcome = "rejected";
+        await this.context.mirrors.resend(mirror, message.path);
+        return;
+      }
       const reason = (await this.undoWrite(
         mirror,
         message.path,
@@ -344,6 +352,10 @@ export class AgentWrites {
         after: message.content,
       });
       await this.context.rescan();
+    }
+    if (turn.pageEdit) {
+      turn.pageEdit.outcome = "applied";
+      return;
     }
     await this.context.chats.append(turn.chatId, {
       type: "edit.applied",

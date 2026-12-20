@@ -2,7 +2,7 @@
   --c: var(--ink);
 }
 .logo .agent {
-  --c: #f97316;
+  --c: var(--agent);
 }
 .logo .caret {
   fill: none;

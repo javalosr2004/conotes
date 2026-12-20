@@ -72,6 +72,15 @@
   text-underline-offset: 2px;
 }
 
+.reply .mention {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.reply .mention[data-kind="agent"] {
+  color: var(--agent);
+}
+
 .reply code {
   padding: 1px 4px;
   border-radius: 4px;
@@ -296,7 +305,7 @@
   width: 100%;
   border: 0;
   border-radius: 6px;
-  background: #ffffff;
+  background: var(--app-canvas);
 }
 
 .artifact-image {
@@ -367,11 +376,11 @@
 
 .button.answer.is-primary:hover:enabled {
   color: var(--paper);
-  background: #ffffff;
+  background: var(--strong);
 }
 
 .button.answer.is-primary kbd {
-  border-color: rgb(0 0 0 / 25%);
+  border-color: color-mix(in srgb, var(--inverse) 25%, transparent);
   color: var(--paper);
 }
 
@@ -384,18 +393,6 @@
 .prompt-reply {
   display: flex;
   gap: 6px;
-}
-
-.prompt-reply input {
-  flex: 1;
-  min-width: 0;
-  min-height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color: var(--ink);
-  background: var(--shell);
-  font: 13.5px var(--sans);
 }
 
 .sources {
@@ -459,11 +456,6 @@
 .turn-sign-in svg {
   flex: none;
   margin-top: 1px;
-}
-
-.turn-status .turn-sign-in-button {
-  border: 1px solid var(--line);
-  color: var(--ink);
 }
 
 .turn-error {

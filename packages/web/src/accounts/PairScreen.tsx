@@ -27,6 +27,15 @@ function sharedFirst(workspaces: Workspaces): Workspaces[number] | undefined {
   return workspaces.find((item) => !item.private) ?? workspaces[0];
 }
 
+function reconnecting(workspaces: Workspaces): string | null {
+  const known = workspaces.filter(({ reconnects }) => reconnects !== null);
+  if (known.length === 0) return null;
+  const list = new Intl.ListFormat("en");
+  const names = new Set(known.flatMap(({ reconnects }) => reconnects ?? []));
+  const places = known.map(({ name }) => name);
+  return `Choosing ${list.format(places)} reconnects ${list.format(names)}, which you had there before.`;
+}
+
 function WorkspaceChoice({
   workspaces,
   several,
@@ -39,7 +48,7 @@ function WorkspaceChoice({
       <fieldset className="pair-workspaces">
         <legend className="field-label">Workspaces to copy there</legend>
         {workspaces.map((workspace) => (
-          <label key={workspace.id} className="pair-workspace">
+          <label key={workspace.id} className="choice">
             <input
               type="checkbox"
               name="workspace"
@@ -56,7 +65,7 @@ function WorkspaceChoice({
     <label className="field">
       <span className="field-label">Workspace to copy there</span>
       <select
-        className="field-input pair-select"
+        className="field-input"
         name="workspace"
         defaultValue={sharedFirst(workspaces)?.id}
       >
@@ -149,7 +158,7 @@ export function PairScreen({
     return (
       <AccountCard
         title="Computer connected"
-        lead={`It is copying ${copied}. Its agents now show in the agent picker.`}
+        lead={`It is copying ${copied}. If you chose to use its agents here too, they show in the agent picker.`}
       >
         {first !== undefined && (
           <button
@@ -190,6 +199,7 @@ export function PairScreen({
       </AccountCard>
     );
   }
+  const reconnects = moving === null ? reconnecting(workspaces) : null;
   return (
     <AccountCard
       title={
@@ -202,6 +212,7 @@ export function PairScreen({
       }
     >
       <p className="pair-code">{code}</p>
+      {reconnects !== null && <p className="pair-reconnects">{reconnects}</p>}
       <form className="account-form" onSubmit={onSubmit}>
         {moving === null ? (
           <>

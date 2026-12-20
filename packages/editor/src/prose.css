@@ -153,6 +153,7 @@
 
 .conotes-prose a {
   color: inherit;
+  cursor: pointer;
   text-decoration-color: var(--edge);
   text-underline-offset: 3px;
   transition: text-decoration-color var(--hover-time, 120ms);
@@ -166,18 +167,18 @@
   padding: 0 2px;
   border-radius: 4px;
   color: var(--accent);
-  background: rgb(217 203 184 / 12%);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   text-decoration: none;
 }
 
 .conotes-prose a[href^="mention:agent/"] {
   color: var(--agent);
-  background: rgb(249 115 22 / 12%);
+  background: color-mix(in srgb, var(--agent) 12%, transparent);
 }
 
 .conotes-prose a[href^="mention:agent/"]:has(.mention-pending) {
   background: transparent;
-  box-shadow: inset 0 0 0 1px rgb(249 115 22 / 45%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agent) 45%, transparent);
 }
 
 .conotes-prose .mention-hint {
@@ -275,6 +276,6 @@
 
 .conotes-prose .block-selected {
   border-radius: 4px;
-  background-color: #5b82a633;
-  box-shadow: 0 0 0 4px #5b82a633;
+  background-color: color-mix(in srgb, var(--note) 20%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--note) 20%, transparent);
 }

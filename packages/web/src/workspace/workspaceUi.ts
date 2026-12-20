@@ -1,5 +1,7 @@
-import type { ServerUpdate } from "@conotes/protocol";
+import type { ServerRules, ServerUpdate } from "@conotes/protocol";
 export type Dialog =
+  | { kind: "plugins" }
+  | { kind: "theme" }
   | { kind: "find" }
   | { kind: "history"; pageId: string }
   | { kind: "move"; path: string }
@@ -9,16 +11,19 @@ export type Dialog =
   | { kind: "share"; pageId: string }
   | { kind: "invite" }
   | { kind: "newTeamspace" }
+  | { kind: "serverRules"; rules: ServerRules }
   | { kind: "serverUpdate"; update: ServerUpdate };
 
 export interface Notice {
   id: number;
   title: string;
   detail: string;
+  action?: { label: string; run: () => void };
 }
 
 export interface WorkspaceUi {
   notices: readonly Notice[];
+  externalLink: string | null;
   dialog: Dialog | null;
   renaming: string | null;
   expanded: ReadonlySet<string>;
@@ -28,6 +33,7 @@ export interface WorkspaceUi {
 
 export const initialUi: WorkspaceUi = {
   notices: [],
+  externalLink: null,
   dialog: null,
   renaming: null,
   expanded: new Set(),

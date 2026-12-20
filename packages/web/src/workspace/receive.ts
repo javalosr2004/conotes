@@ -1,5 +1,6 @@
 import type { ServerMessage } from "@conotes/protocol";
 import { forgetTabs, openTab } from "../tabs/tabsState";
+import { lastPage } from "./lastOpened";
 import { entryById, entryByUrl, firstPage, urlFor } from "./pageTree";
 import { errorNotice, goneNotice } from "./serverNotices";
 import type { Workspace } from "./workspace";
@@ -48,10 +49,13 @@ function openFirstPage(workspace: Workspace, urlPath: string): void {
   }
   if (workspace.tabs.get().active !== null) return;
   const state = workspace.state.get();
+  const entryOf = (pageId: string | null) =>
+    pageId === null ? undefined : entryById(state, pageId);
   const id =
     (
       entryByUrl(state, path) ??
-      (startPage === null ? undefined : entryById(state, startPage)) ??
+      entryOf(startPage) ??
+      entryOf(lastPage(workspace.id)) ??
       firstPage(state)
     )?.id ?? null;
   if (id === null) return;
@@ -82,6 +86,7 @@ export function receiveMessage(
   const before = workspace.state.get();
   workspace.state.update((state) => reduceWorkspace(state, message));
   const after = workspace.state.get();
+  workspace.runtime.events.receive(message, before);
   workspace.pages.receive(message);
   if (before === after) return;
   closeRemovedPages(workspace, before, after);

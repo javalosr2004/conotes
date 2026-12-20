@@ -2,6 +2,7 @@ import { Accounts } from "./accounts";
 import { copyDatabase, openDatabase } from "./database";
 import { PairedRuntimes } from "./pairedRuntimes";
 import { Preferences } from "./preferences";
+import { Rules } from "./rules";
 import { Sharing } from "./sharing";
 import { Workspaces } from "./workspaces";
 
@@ -11,6 +12,7 @@ export interface Store {
   sharing: Sharing;
   runtimes: PairedRuntimes;
   preferences: Preferences;
+  rules: Rules;
   backup: (path: string) => Promise<void>;
   close: () => void;
 }
@@ -26,6 +28,7 @@ export async function openStore(
     sharing: new Sharing(db, now),
     runtimes: new PairedRuntimes(db, now),
     preferences: new Preferences(db),
+    rules: new Rules(db),
     backup: (target) => copyDatabase(db, target),
     close: () => {
       db.close();

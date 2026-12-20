@@ -2,7 +2,6 @@ import type { Node } from "prosemirror-model";
 import { Plugin, PluginKey } from "prosemirror-state";
 import type { EditorState, Transaction } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
-import { fromConfirmed } from "./confirmedPositions";
 
 export interface PreviewPlace {
   editId: string;
@@ -118,18 +117,24 @@ export function addPreview(
   state: EditorState,
   preview: PreviewPlace,
 ): Transaction {
-  const from = fromConfirmed(state, preview.from, 1);
-  const to = Math.max(from, fromConfirmed(state, preview.to, -1));
-  const change: PreviewChange = {
-    kind: "add",
-    preview: { ...preview, from, to },
-  };
+  const change: PreviewChange = { kind: "add", preview };
   return state.tr.setMeta(previewKey, change);
 }
 
 export function removePreview(tr: Transaction, editId: string): Transaction {
   const change: PreviewChange = { kind: "remove", editId };
   return tr.setMeta(previewKey, change);
+}
+
+export function previewOver(
+  state: EditorState,
+  from: number,
+  to: number,
+): string | null {
+  const over = previewKey
+    .getState(state)
+    ?.previews.find((preview) => preview.from === from && preview.to === to);
+  return over?.editId ?? null;
 }
 
 export function hasPreview(state: EditorState, editId: string): boolean {

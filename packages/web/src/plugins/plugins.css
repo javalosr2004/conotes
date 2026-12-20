@@ -1,0 +1,151 @@
+.plugins-body {
+  overflow-wrap: anywhere;
+}
+
+.plugins-banner {
+  position: fixed;
+  right: 16px;
+  bottom: 12px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--shell);
+  font: 13px/1.4 var(--sans);
+  box-shadow: 0 8px 24px
+    color-mix(
+      in srgb,
+      var(--shadow) calc(var(--shadow-strength) * 0.4),
+      transparent
+    );
+}
+
+.plugins-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+.plugins-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-block: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.plugins-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.plugins-meta {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.plugins-description {
+  margin-top: 2px;
+  color: var(--soft);
+  font-size: 13px;
+}
+
+.plugins-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.plugins-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.plugins-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.plugins-settings summary {
+  width: fit-content;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.plugins-settings summary:hover {
+  color: var(--ink);
+}
+
+.plugins-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.plugins-settings .mounted-panel {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+@media (max-width: 767px) {
+  .plugins-banner {
+    bottom: 72px;
+  }
+}
+
+.plugin-adds {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.plugin-adds code {
+  font: 12px var(--mono);
+}
+
+.plugin-files {
+  font-size: 13px;
+}
+
+.plugin-files summary {
+  padding-block: 4px;
+  cursor: pointer;
+}
+
+.plugin-files details {
+  margin-left: 12px;
+}
+
+.plugin-files pre {
+  max-height: 320px;
+  margin: 4px 0;
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 12px/1.5 var(--mono);
+}

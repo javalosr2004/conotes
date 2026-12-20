@@ -6,6 +6,7 @@ import { FormError, textOf } from "../accounts/AccountCard";
 import { useFormSubmit } from "../accounts/useFormSubmit";
 import { MenuButton } from "../menus/MenuButton";
 import { Icon } from "../ui/icons";
+import { AgentChoice } from "./AgentPlace";
 import { askHome } from "./homeApi";
 import { ServerSettings } from "./ServerSettings";
 
@@ -13,11 +14,13 @@ function hostOf(server: string): string {
   return new URL(server).host;
 }
 
-export function teamLink(
-  server: string,
-  workspaceId: string,
-  runtimeId: string,
-): string {
+type Joined = Extract<JoinedServer, { state: "joined" }>;
+
+export function openLink(server: Joined): string {
+  return server.here ? `/w/${server.workspaceId}` : teamLink(server);
+}
+
+function teamLink({ server, workspaceId, runtimeId }: Joined): string {
   const hint = new URLSearchParams({
     computer: runtimeId,
     picker: window.location.origin,
@@ -36,7 +39,9 @@ export function ServerRow({
   settingsFirst: boolean;
   onChanged: () => Promise<void>;
 }): ReactElement {
-  const [settingsOpen, setSettingsOpen] = useState(settingsFirst);
+  const [settingsOpen, setSettingsOpen] = useState(
+    settingsFirst && server.state === "joined" && !server.local,
+  );
   const host = hostOf(server.server);
   const leave = (): void => {
     void askHome("/api/home/servers/leave", { server: server.address }).then(
@@ -92,7 +97,7 @@ export function ServerRow({
     <li className="home-row">
       <a
         className="home-row-main home-row-open"
-        href={teamLink(server.server, server.workspaceId, server.runtimeId)}
+        href={openLink(server)}
         target="_blank"
         rel="noreferrer"
       >
@@ -106,6 +111,9 @@ export function ServerRow({
             aria-hidden="true"
           />
           {server.online ? "Connected" : "Not reachable"} · {host}
+          {server.local && " · Agents stay here"}
+          {server.outdated &&
+            " · Update this server to use its workspaces in this app"}
         </span>
       </a>
       <MenuButton
@@ -113,6 +121,14 @@ export function ServerRow({
         menuLabel={host}
         className="button icon home-row-more"
         items={[
+          {
+            id: "website",
+            label: "Open on the website",
+            icon: "external",
+            onSelect: () => {
+              window.open(teamLink(server), "_blank", "noreferrer");
+            },
+          },
           {
             id: "settings",
             label: "What it may do on this computer",
@@ -126,9 +142,10 @@ export function ServerRow({
             label: "Connect more workspaces",
             icon: "plus",
             onSelect: () => {
-              void askHome("/api/home/servers", { server: server.server }).then(
-                onChanged,
-              );
+              void askHome("/api/home/servers", {
+                server: server.server,
+                mode: server.local ? "local" : "remote",
+              }).then(onChanged);
             },
           },
           {
@@ -157,9 +174,11 @@ export function ServerRow({
 }
 
 export function JoinServer({
+  localOnly,
   onJoined,
   onCancel,
 }: {
+  localOnly: boolean;
   onJoined: () => void;
   onCancel: () => void;
 }): ReactElement {
@@ -176,7 +195,10 @@ export function JoinServer({
       setAccepting(true);
       return null;
     }
-    const answer = await askHome("/api/home/servers", { server });
+    const answer = await askHome("/api/home/servers", {
+      server,
+      mode: textOf(form, "mode"),
+    });
     if (!answer.ok) return answer.error.message;
     onJoined();
     return null;
@@ -200,6 +222,7 @@ export function JoinServer({
           placeholder="https://notes.example.com"
         />
       </label>
+      <AgentChoice localOnly={localOnly} />
       <ul className="home-join-terms" aria-label="What joining means">
         <li>
           The workspaces you pick are copied to folders in ~/CoNotes and kept in

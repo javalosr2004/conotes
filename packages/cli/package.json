@@ -1,6 +1,6 @@
 {
   "name": "conotes",
-  "version": "0.1.2",
+  "version": "0.3.1",
   "license": "AGPL-3.0-only",
   "description": "A writing app where people and their own agents work on the same Markdown pages live",
   "type": "module",
@@ -21,11 +21,17 @@
     "node": ">=24.22"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./plugin": {
+      "types": "./dist/plugin.d.ts"
+    }
   },
   "publishConfig": {
     "registry": "https://registry.npmjs.org/",
     "exports": {
+      "./plugin": {
+        "types": "./dist/plugin.d.ts"
+      },
       "./package.json": "./package.json"
     }
   },

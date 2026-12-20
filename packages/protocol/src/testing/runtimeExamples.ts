@@ -8,7 +8,28 @@ import {
 const turn = { v: 1, chatId: ids.chat, turnId: ids.turn };
 const edit = { ...turn, editId: "e2" };
 const by = { chatId: ids.chat, turnId: ids.turn, editId: "e1" };
+const pageEdit = {
+  v: 1,
+  label: "3f0c7c1e-6a4b-4c1d-9e2f-5a6b7c8d9e0f",
+  token: "8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+};
+const part = "b7c6d5e4-f3a2-4b1c-8d9e-0f1a2b3c4d5e";
 export const runtimeToServerMessages = [
+  {
+    ...pageEdit,
+    type: "pageEdit.send",
+    edit: { kind: "open", name: "Claude" },
+  },
+  {
+    ...pageEdit,
+    type: "pageEdit.send",
+    edit: { kind: "start", part, path: "Roadmap.md", mode: "after" },
+  },
+  {
+    ...pageEdit,
+    type: "pageEdit.send",
+    edit: { kind: "chunk", part, delta: "Ship it." },
+  },
   {
     v: 1,
     type: "runtime.hello",
@@ -57,6 +78,12 @@ export const runtimeToServerMessages = [
   },
   { v: 1, type: "file.removed", path: "notes.txt" },
   { v: 1, type: "state.changed", path: ".conotes/order.json" },
+  { v: 1, type: "file.opaque", path: "Plan/photo.png" },
+  {
+    ...pageEdit,
+    type: "pageEdit.send",
+    edit: { kind: "tool", name: "move_page", input: { path: "Roadmap.md" } },
+  },
   {
     v: 1,
     type: "file.moved",
@@ -124,6 +151,13 @@ export const runtimeToServerMessages = [
 ];
 
 export const serverToRuntimeMessages = [
+  { ...pageEdit, type: "pageEdit.result", outcome: "applied" },
+  {
+    ...pageEdit,
+    type: "pageEdit.result",
+    outcome: "applied",
+    reply: { text: "Moved it.", isError: false },
+  },
   {
     ...turn,
     type: "turn.start",
@@ -182,6 +216,24 @@ export const serverToRuntimeMessages = [
       payload: '{"issue":42}',
     },
     resume: null,
+  },
+  { ...turn, type: "turn.postsReply" },
+  {
+    ...turn,
+    type: "turn.plugins",
+    plugins: [
+      {
+        name: "Checklist",
+        blocks: [
+          {
+            language: "checklist",
+            description: "A list with boxes to tick",
+            example: "[ ] Milk",
+          },
+        ],
+        inline: [{ name: "Due date", description: "Shows a date as a chip" }],
+      },
+    ],
   },
   { ...turn, type: "turn.cancel" },
   { v: 1, type: "chat.deleted", chatId: ids.chat },

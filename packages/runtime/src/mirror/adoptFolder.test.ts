@@ -37,7 +37,7 @@ test("a folder that was uploaded follows the server, and edits made since are ke
     stateFolder,
     send: () => undefined,
     fetchFile: () => Promise.reject(new Error("no fetching here")),
-    uploadFile: () => Promise.resolve(),
+    uploadFile: (path) => Promise.resolve(path),
     settleMs: 20,
   });
   after(() => {

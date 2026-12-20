@@ -1,4 +1,7 @@
-import { readdir } from "node:fs/promises";
+import type { Plugins } from "@conotes/server";
+import { TeamEdits } from "@conotes/server";
+import { mirrorReport, mirrorUpdate, stateFolderName } from "@conotes/core";
+import { mkdir, readdir } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { Connection, RuntimeToServerMessage } from "@conotes/protocol";
 import {
@@ -7,24 +10,29 @@ import {
   PersonMirrors,
   PlacesStore,
   Runtime,
+  computerHeader,
   conotesHome,
-  forgetConnection,
   joinedAs,
   linkToServer,
   loadConnection,
   mirrorStateFolder,
   pair,
   recordMirrorFolder,
-  saveConnection,
+  resumeFolder,
   serverOrigin,
   withMirror,
 } from "@conotes/runtime";
 import type {
   CatalogAgent,
   PairingPrompt,
+  LinkEnd,
+  RemoteRule,
   ServerLink,
   ToolBridge,
 } from "@conotes/runtime";
+import { openLocalWorkspace } from "./home/localWorkspace";
+import type { LocalWorkspace } from "./home/localWorkspace";
+import { leaveServer, saveJoined } from "./home/leaveAndReturn";
 
 export interface ConnectOptions {
   server: string;
@@ -33,6 +41,8 @@ export interface ConnectOptions {
   folder?: string;
   name?: string;
   localApp?: string;
+  localOnly?: boolean;
+  inLocalApp?: boolean;
   toolBridge: ToolBridge;
   catalog?: readonly CatalogAgent[];
   pollMs?: number;
@@ -40,14 +50,18 @@ export interface ConnectOptions {
   signal?: AbortSignal;
   showPairing: (prompt: PairingPrompt) => void;
   places?: PlacesStore;
+  plugins?: Plugins;
 }
 
 export interface ConnectedRuntime {
   connection: Connection;
   runtime: Runtime;
+  mode: "local" | "remote";
+  local?: LocalWorkspace & { signal: AbortSignal };
   mirror: Mirror;
   online: () => boolean;
-  ended: Promise<"revoked" | "closed">;
+  remoteRule: () => RemoteRule;
+  ended: Promise<LinkEnd>;
   close: () => Promise<void>;
 }
 
@@ -152,14 +166,14 @@ async function pairAndSave(
   name: string,
 ): Promise<Connection> {
   const paired = await pair(
+    options.home,
     options.server,
     name,
     options.showPairing,
     options.pollMs,
     options.signal,
   );
-  await saveConnection(options.home, paired);
-  return paired;
+  return saveJoined(options.home, paired, serverOrigin(paired.server));
 }
 
 export async function connect(
@@ -173,8 +187,13 @@ export async function connect(
   const connection =
     (await loadConnection(options.home, options.server)) ??
     (await pairAndSave(options, computer.current.name));
+  const address = await joinedAs(options.home, options.server);
+  const localMode =
+    options.localOnly === true ||
+    computer.current.servers[address]?.mode === "local";
   let link: ServerLink | null = null;
   const send = (message: RuntimeToServerMessage): void => {
+    if (localMode && !mirrorReport(message)) return;
     link?.send(message);
   };
   const mirrorOptions = (person: string | undefined) => ({
@@ -183,17 +202,25 @@ export async function connect(
     },
     fetchFile: (path: string) => fileRequest(connection, person, path),
     uploadFile: async (path: string, bytes: Buffer, base: string | null) => {
-      await fileRequest(connection, person, path, { bytes, base });
+      const upload = { bytes, base };
+      const reply = await fileRequest(connection, person, path, upload);
+      return reply.toString() || path;
     },
     ...(options.settleMs === undefined ? {} : { settleMs: options.settleMs }),
   });
   const stateRoot = mirrorStateFolder(options.home, connection.runtimeId);
   const mirrorFolder = await mirrorFolderOf(options, connection);
-  const address = await joinedAs(options.home, options.server);
+  if (
+    mirrorFolder !== connection.folder ||
+    (await emptyOrMissing(mirrorFolder))
+  ) {
+    await resumeFolder(stateRoot, mirrorFolder);
+  }
   await recordMirrorFolder(options.home, address, mirrorFolder);
   const mirror = await Mirror.open({
     folder: mirrorFolder,
     stateFolder: stateRoot,
+    localState: localMode,
     ...mirrorOptions(undefined),
   });
   const people = new PersonMirrors({
@@ -202,59 +229,146 @@ export async function connect(
     open: (person, folder, stateFolder) =>
       Mirror.open({ folder, stateFolder, ...mirrorOptions(person) }),
   });
-  const runtime = await Runtime.start({
-    folder: mirror.folder,
-    home: options.home,
-    send,
-    toolBridge: options.toolBridge,
-    id: connection.runtimeId,
-    server: address,
-    ...(options.localApp === undefined ? {} : { localApp: options.localApp }),
-    mirror,
-    people,
-    places: {
-      store: options.places ?? new PlacesStore(options.home),
-      server: serverOrigin(connection.server),
-      workspaceId: connection.workspaceId,
-    },
-    keys: {
-      publicKey: connection.publicKey,
-      privateKey: connection.privateKey,
-    },
-    ...(options.catalog === undefined ? {} : { catalog: options.catalog }),
-  });
+  const lifetime = new AbortController();
+  const stateHome = join(
+    conotesHome(options.home),
+    "local",
+    connection.runtimeId,
+  );
+  const withLocal = localMode || options.inLocalApp === true;
+  if (withLocal)
+    await mkdir(join(stateHome, stateFolderName), { recursive: true });
   let online = false;
-  const ended = new Promise<"revoked" | "closed">((resolve) => {
+  let remoteRule: RemoteRule = "unknown";
+  const teamEdits = new TeamEdits(send, () => online);
+  const local = withLocal
+    ? await openLocalWorkspace(mirror.folder, {
+        mirror,
+        localTeam: address,
+        home: options.home,
+        toolBridge: options.toolBridge,
+        catalog: options.catalog,
+        places: options.places ?? new PlacesStore(options.home),
+        hostOptions: {
+          identity: {
+            id: connection.workspaceId,
+            name: connection.workspaceName,
+          },
+          teamEdits,
+          stateHome,
+          ...(options.plugins ? { plugins: options.plugins } : {}),
+          saveDelayMs: 40,
+          saveMaxWaitMs: 200,
+        },
+      })
+    : undefined;
+  const runtime =
+    (localMode ? local?.runtime : undefined) ??
+    (await Runtime.start({
+      folder: mirror.folder,
+      home: options.home,
+      send,
+      toolBridge: options.toolBridge,
+      id: connection.runtimeId,
+      server: address,
+      ...(options.localApp === undefined ? {} : { localApp: options.localApp }),
+      mirror,
+      people,
+      places: {
+        store: options.places ?? new PlacesStore(options.home),
+        server: serverOrigin(connection.server),
+        workspaceId: connection.workspaceId,
+      },
+      keys: {
+        publicKey: connection.publicKey,
+        privateKey: connection.privateKey,
+      },
+      ...(options.catalog === undefined ? {} : { catalog: options.catalog }),
+    }));
+  const computerProof = await computerHeader(
+    options.home,
+    serverOrigin(connection.server),
+  );
+  const status = () => ({
+    name: computer.current.name,
+    local: false,
+    folder: connection.workspaceName,
+    permissionDefault: "ask" as const,
+    agentHandoffs: 0,
+    membersUnlimited: false,
+    shared: false,
+    maxTurns: 1,
+    agents: [],
+  });
+  const stop = localMode
+    ? computer.onChange(() => {
+        send({ v: 1, type: "runtime.status", status: status() });
+      })
+    : undefined;
+  const ended = new Promise<LinkEnd>((resolve) => {
     link = linkToServer({
       server: connection.server,
       token: connection.token,
+      computer: localMode
+        ? { ...computerProof, "X-Conotes-Mirror-Only": "1" }
+        : computerProof,
+      remote: (rule) => {
+        remoteRule = rule;
+      },
       dropped: () => {
+        teamEdits.disconnect();
         online = false;
       },
       opened: () => {
         online = true;
-        runtime.hello();
+        if (localMode)
+          send({
+            v: 1,
+            type: "runtime.hello",
+            runtimeId: connection.runtimeId,
+            publicKey: connection.publicKey,
+            status: status(),
+          });
+        else runtime.hello();
+        teamEdits.connected();
         mirror.connected();
-        people.connected();
+        if (!localMode) people.connected();
       },
       receive: (message) => {
-        runtime.receive(message);
+        if (message.type === "pageEdit.result") teamEdits.receive(message);
+        else if (!localMode) runtime.receive(message);
+        else {
+          const update = mirrorUpdate(message);
+          if (update) mirror.serverWrote(update);
+        }
       },
       ended: resolve,
     });
   });
   void ended.then(async (reason) => {
-    if (reason === "revoked") await forgetConnection(options.home, address);
+    teamEdits.stop();
+    if (reason === "revoked") {
+      await leaveServer(options.home, address, connection.token);
+    }
   });
   return {
     connection,
     runtime,
+    mode: localMode ? "local" : "remote",
+    ...(local ? { local: { ...local, signal: lifetime.signal } } : {}),
     mirror,
     online: () => online,
+    remoteRule: () => remoteRule,
     ended,
     close: async () => {
+      online = false;
+      teamEdits.stop();
+      lifetime.abort();
       link?.close();
-      await runtime.close();
+      stop?.();
+      if (local) mirror.close();
+      if (!localMode) await runtime.close();
+      await local?.close();
       await mirror.saved();
     },
   };

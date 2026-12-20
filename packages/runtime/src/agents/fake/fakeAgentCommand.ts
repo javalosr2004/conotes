@@ -80,6 +80,7 @@ export function fakeCatalog(
     id,
     name: `Fake ${id}`,
     finds: process.execPath,
+    sharedByChats: true,
     launch: () => fakeAgentCommand(agent, stateDir),
     ...(agent.reportsSignIn === true ? { reportsSignIn: true } : {}),
     ...agent.catalog,

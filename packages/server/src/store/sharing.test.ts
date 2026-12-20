@@ -148,6 +148,7 @@ test("only members pair runtimes, and leaving forgets them", async () => {
     workspaceId: workspace.id,
     name: "Ben's laptop",
     publicKey,
+    computerHash: null,
   };
   const paired = store.runtimes.pair(pairing);
   assert.ok(typeof paired !== "string");
@@ -169,6 +170,7 @@ test("a forgotten runtime's token stops working", async () => {
     workspaceId: workspace.id,
     name: "MacBook",
     publicKey,
+    computerHash: null,
   });
   assert.ok(typeof paired !== "string");
   assert.deepEqual(store.runtimes.inWorkspace(workspace.id), [paired.runtime]);

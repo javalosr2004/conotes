@@ -3,9 +3,11 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import {
   approveFromHome,
+  chooseRemoteAgents,
   createFirstWorkspace,
   expect,
   homeTest,
+  openWebsite,
 } from "../support/homeSteps";
 import {
   addFolderMenu,
@@ -213,6 +215,7 @@ teamTest(
           .getByRole("button", { name: "Join a team server" })
           .click();
         await laptop.getByLabel("Team server link").fill(team.url);
+        await chooseRemoteAgents(laptop);
         await laptop.getByRole("button", { name: "Join", exact: true }).click();
         await expect.poll(() => home.opened.length).toBe(1);
         await approveFromHome(ana, home.opened[0] ?? "", "Studio");
@@ -222,13 +225,7 @@ teamTest(
       const studio = await teamTest.step(
         "opening the server from the home lets its chats pick folders here",
         async () => {
-          const opened = laptop.context().waitForEvent("page");
-          await laptop
-            .getByRole("listitem")
-            .filter({ hasText: "Studio" })
-            .getByRole("link")
-            .click();
-          const page = await opened;
+          const page = await openWebsite(laptop, "Studio");
           await expect(page).toHaveURL(/\/w\/[0-9a-f-]+(\/[^#]*)?$/);
           await showSidebar(page);
           await page.getByRole("treeitem", { name: "Roadmap" }).click();

@@ -1,4 +1,5 @@
 import type { ServerToRuntimeMessage } from "@conotes/protocol";
+import type { ChatSessions } from "./chatSessions";
 import { rejectionNote } from "./turnRun";
 import type { TurnRun } from "./turnRun";
 
@@ -11,14 +12,16 @@ export type TurnMessage = Extract<
       | "edit.opened"
       | "edit.refused"
       | "tool.result"
-      | "file.result";
+      | "file.result"
+      | "turn.plugins"
+      | "turn.postsReply";
   }
 >;
 
 export function deliverToTurn(
   turns: ReadonlyMap<string, TurnRun>,
   message: TurnMessage,
-  note: (chatId: string, text: string) => void,
+  chats: ChatSessions,
 ): void {
   switch (message.type) {
     case "permission.answer":
@@ -44,12 +47,17 @@ export function deliverToTurn(
       const turn = turns.get(message.by.turnId);
       if (turn !== undefined) turn.fileResult(message);
       else if (message.result.kind === "rejected") {
-        note(
-          message.by.chatId,
-          rejectionNote(message.path, message.result.reason),
-        );
+        chats
+          .of(message.by.chatId)
+          .notes.push(rejectionNote(message.path, message.result.reason));
       }
       return;
     }
+    case "turn.plugins":
+      chats.of(message.chatId).plugins = message.plugins;
+      return;
+    case "turn.postsReply":
+      chats.of(message.chatId).replyIsPosted = true;
+      return;
   }
 }

@@ -9,6 +9,9 @@ const paths = {
   page: "M4.25 1.75h5l2.5 2.5v9.25a.75.75 0 0 1-.75.75h-6.75a.75.75 0 0 1-.75-.75V2.5a.75.75 0 0 1 .75-.75ZM6 7.75h4M6 10.25h4",
   artifact:
     "M8 1.75 9.6 6.4l4.65 1.6-4.65 1.6L8 14.25 6.4 9.6 1.75 8l4.65-1.6Z",
+  instructions: "M8 1.75v12.5M3 3.25h8.25l2 2-2 2H3ZM8 9h4.5v3H8",
+  template:
+    "M2.75 2.75h10.5v3H2.75ZM2.75 8.25h4.5v5h-4.5ZM9.75 8.25h3.5v5h-3.5Z",
   file: "M4.25 1.75h5l2.5 2.5v9.25a.75.75 0 0 1-.75.75h-6.75a.75.75 0 0 1-.75-.75V2.5a.75.75 0 0 1 .75-.75ZM9 1.75v2.75h2.75",
   chevron: "M6 4l4 4-4 4",
   down: "M4.5 6.25 8 9.75l3.5-3.5",
@@ -77,10 +80,18 @@ const paths = {
   bell: "M4 6.75a4 4 0 0 1 8 0c0 3.25 1.25 4.5 1.25 4.5H2.75S4 10 4 6.75ZM6.5 13.25a1.6 1.6 0 0 0 3 0",
   smile:
     "M8 14a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM5.75 9.5a2.75 2.75 0 0 0 4.5 0M6 6.5h.01M10 6.5h.01",
+  image:
+    "M3.25 2.75h9.5a1.5 1.5 0 0 1 1.5 1.5v7.5a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5v-7.5a1.5 1.5 0 0 1 1.5-1.5ZM2 11l3.5-3.5 3.25 3.25 2-2L14 12M10.5 6h.01",
   eye: "M1.75 8S4 3.75 8 3.75 14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8ZM8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
 } as const;
 
 export type IconName = keyof typeof paths;
+export function commandIcon(name: string | undefined): IconName {
+  return isIcon(name) ? name : "artifact";
+}
+function isIcon(name: string | undefined): name is IconName {
+  return name !== undefined && Object.hasOwn(paths, name);
+}
 
 export function Icon({ name }: { name: IconName }): ReactElement {
   return (

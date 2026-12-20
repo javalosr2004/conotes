@@ -34,6 +34,8 @@ export interface SocketClient {
   isOpen: () => boolean;
   onMessage: (listener: (message: ServerMessage) => void) => () => void;
   onOpen: (listener: () => void) => () => void;
+  leave: (go: () => void) => void;
+  guardLeaving: (guard: (go: () => void) => void) => () => void;
   close: () => void;
 }
 
@@ -74,6 +76,7 @@ export function connectSocket(options: SocketOptions): SocketClient {
   let attempt = 0;
   let cancelRetry: (() => void) | null = null;
   let closed = false;
+  let guard: ((go: () => void) => void) | null = null;
 
   const open = (): void => {
     status.update(() => (attempt === 0 ? "connecting" : "offline"));
@@ -134,6 +137,16 @@ export function connectSocket(options: SocketOptions): SocketClient {
     isOpen: () => status.get() === "open",
     onMessage: messageListeners.add,
     onOpen: openListeners.add,
+    leave: (go) => {
+      if (guard === null) go();
+      else guard(go);
+    },
+    guardLeaving: (next) => {
+      guard = next;
+      return () => {
+        if (guard === next) guard = null;
+      };
+    },
     close: () => {
       closed = true;
       cancelRetry?.();

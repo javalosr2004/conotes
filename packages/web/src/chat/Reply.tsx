@@ -11,9 +11,11 @@ import { useWorkspace } from "../workspace/WorkspaceContext";
 export function Reply({
   text,
   streaming,
+  folder = "",
 }: {
   text: string;
   streaming: boolean;
+  folder?: string;
 }): ReactElement {
   const workspace = useWorkspace();
   const host = useRef<HTMLDivElement>(null);
@@ -23,16 +25,20 @@ export function Reply({
     if (host.current === null) return;
     const created = createMarkdownView(host.current.ownerDocument, {
       className: "reply",
+      renderers: workspace.runtime.renderers,
       openLink: (href) => {
-        if (!openWikiLink(workspace, "", href))
-          openWorkspacePath(workspace, href);
+        const from = folder ? folder + "/" : "";
+        if (openWikiLink(workspace, from, href)) return;
+        const path = linkedPath(folder, href);
+        openWorkspacePath(workspace, path === null ? href : encodeURI(path));
       },
       workspaceFileUrl: (href) => {
         const target = wikiTarget(href);
         const path =
           target === null
-            ? linkedPath("", href)
-            : (wikiEntry(workspace, "", target)?.path ?? null);
+            ? linkedPath(folder, href)
+            : (wikiEntry(workspace, folder ? folder + "/" : "", target)?.path ??
+              null);
         return path === null
           ? null
           : workspaceFileUrl(workspace.place.filesRoot, path);
@@ -44,7 +50,7 @@ export function Reply({
       view.current = null;
       created.destroy();
     };
-  }, [workspace]);
+  }, [workspace, folder]);
 
   useLayoutEffect(() => {
     view.current?.show(text, streaming);

@@ -1,4 +1,8 @@
-import { isMarkdownName } from "@conotes/core";
+import {
+  isInstructionsPath,
+  isMarkdownName,
+  templatesFolder,
+} from "@conotes/core";
 import { mkdir, readdir, rename, writeFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 import type { OrderFile } from "@conotes/protocol";
@@ -10,6 +14,8 @@ import { readOrder, writeOrder } from "../workspace/order";
 import { childrenFolder, joinPath, pageFilePath } from "../workspace/scanTree";
 import type { FileCache, Tree, TreeItem } from "../workspace/scanTree";
 import { RequestError } from "../workspace/requestError";
+import { moveAppFiles } from "./appFiles";
+import { pageTarget } from "../disk/realTarget";
 import { freeFileName, freeStem, nameKey } from "./fileNames";
 import { hrefTargets, relinkSteps, linkPaths } from "./links";
 import type { PathMove } from "./links";
@@ -32,8 +38,9 @@ export function itemAt(tree: Tree, path: string): TreeItem {
   return item;
 }
 
-function folderOf(tree: Tree, parent: string | null): string {
+export function folderOf(tree: Tree, parent: string | null): string {
   if (parent === null) return "";
+  if (parent === templatesFolder) return templatesFolder;
   const item = itemAt(tree, parent);
   if (item.entry.kind !== "page") {
     throw new RequestError("bad-message", "Only pages hold other pages");
@@ -91,10 +98,9 @@ export async function createPage(
   pageId: string,
   parent: string | null,
   title: string,
-  source = "",
 ): Promise<void> {
   const folder = folderOf(context.tree(), parent);
-  await writeNewPage(context, pageId, folder, title, source);
+  await writeNewPage(context, pageId, folder, title, () => "");
 }
 
 export async function writeNewPage(
@@ -102,26 +108,26 @@ export async function writeNewPage(
   pageId: string,
   folder: string,
   title: string,
-  source: string,
-): Promise<void> {
+  sourceFor: (file: string) => string,
+): Promise<string> {
   const tree = context.tree();
   if (tree.byId.has(pageId)) {
     throw new RequestError("bad-message", "That page id is taken");
   }
-  const head = frontmatterOf(source);
-  const body = source.slice(head.length);
   const taken = await takenNames(context.root, folder);
   await mkdir(join(context.root, folder), { recursive: true });
   for (let attempt = 0; ; attempt += 1) {
     const stem = freeStem(title, taken);
     const name = `${stem}.md`;
+    const path = joinPath(folder, name);
+    const source = sourceFor(path);
+    const head = frontmatterOf(source);
     const text =
       withFrontmatterField(
         withFrontmatterField(head, "id", pageId),
         "title",
         titleField(stem, title),
-      ) + body;
-    const path = joinPath(folder, name);
+      ) + source.slice(head.length);
     context.wrote(path, text);
     try {
       await writeFile(join(context.root, path), text, { flag: "wx" });
@@ -134,7 +140,7 @@ export async function writeNewPage(
     }
     await placeInOrder(context.state, tree, folder, name, null);
     await context.rescan();
-    return;
+    return path;
   }
 }
 
@@ -190,7 +196,7 @@ export async function persistRenumbered(
   }
 }
 
-function pathMove(from: string, to: string): PathMove {
+export function pathMove(from: string, to: string): PathMove {
   const fromFolder = childrenFolder(from);
   const toFolder = childrenFolder(to);
   return (path) => {
@@ -293,7 +299,8 @@ export async function relocate(
       childrenFolder(to),
     );
   } else {
-    await rename(join(context.root, from), join(context.root, to));
+    const source = await pageTarget(context.root, from);
+    await moveAppFiles(source.absolute, join(source.root, to));
   }
   await moveOrderKeys(context.state, childrenFolder(from), childrenFolder(to));
   await context.rescan();
@@ -359,6 +366,12 @@ export async function renameItem(
   const tree = context.tree();
   const item = itemAt(tree, path);
   if (item.entry.title === title) return;
+  if (isInstructionsPath(path)) {
+    throw new RequestError(
+      "bad-message",
+      "Agent instructions keep their name, which is how agents find them",
+    );
+  }
   const ownNames = [
     item.name,
     childrenFolder(item.name),
@@ -417,7 +430,8 @@ export async function moveItem(
   const isPage = item.entry.kind === "page";
   const stem = isPage ? freeStem(childrenFolder(item.name), taken) : "";
   const name = isPage ? `${stem}.md` : freeFileName(item.name, taken);
-  const title = isPage ? titleField(stem, item.entry.title) : undefined;
+  const shown = isInstructionsPath(path) ? stem : item.entry.title;
+  const title = isPage ? titleField(stem, shown) : undefined;
   await placeInOrder(context.state, tree, folder, name, index);
   await removeFromOrder(context.state, item.folder, item.name);
   await relocate(context, item, folder, name, title);

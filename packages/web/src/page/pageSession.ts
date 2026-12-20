@@ -20,8 +20,13 @@ export interface PageTransport {
 }
 
 export interface PageLinks {
+  edit?(id: string): void;
+  selection?(id: string): void;
   titleOf: (pageId: string) => string;
+  titleFixed?: (pageId: string) => boolean;
   rename: (pageId: string, title: string) => void;
+  mountApp?:
+    ((frame: HTMLIFrameElement, url: string) => () => void) | undefined;
   watchFileUrl: (
     pageId: string,
     href: string,
@@ -34,6 +39,7 @@ export interface PageLinks {
   ) => () => void;
   remoteImages: RemoteImages;
   openLink: (pageId: string, href: string) => void;
+  takeFiles?(pageId: string, files: readonly File[]): boolean;
   describeTurn: (turnId: string) => TurnLabel | null;
   showThread: (pageId: string, threadId: string) => void;
   readOnly: (pageId: string) => boolean;
@@ -64,7 +70,7 @@ export interface PageSession {
 }
 
 const presenceDelayMs = 60;
-const agentColor = "#f97316";
+const agentColor = "var(--agent)";
 
 type PresenceMessage = Extract<ServerMessage, { type: "presence.changed" }>;
 type StepsMessage = Extract<ServerMessage, { type: "page.steps" }>;
@@ -96,7 +102,7 @@ export function createPageSession(
   let catchingUp = false;
   let sentSelection = "null";
   let presenceTimer: ReturnType<typeof setTimeout> | null = null;
-  let unsentMentions: string[] = [];
+  let unsentMentions: { mentionId: string; text: string }[] = [];
 
   const sendPresence = (): void => {
     presenceTimer = null;
@@ -111,8 +117,8 @@ export function createPageSession(
 
   const sendMentions = (): void => {
     if (editor === null || editor.hasPending() || !transport.isOpen()) return;
-    for (const mentionId of unsentMentions) {
-      transport.send({ type: "mention.send", pageId, mentionId });
+    for (const mention of unsentMentions) {
+      transport.send({ type: "mention.send", pageId, ...mention });
     }
     unsentMentions = [];
   };
@@ -139,6 +145,7 @@ export function createPageSession(
       readOnly,
       clientId: transport.clientId,
       title: links.titleOf(pageId),
+      titleFixed: links.titleFixed?.(pageId) === true,
       onSteps: (batch) => {
         if (!transport.isOpen()) return;
         transport.send({
@@ -150,19 +157,23 @@ export function createPageSession(
         });
       },
       onChange,
+      onEdit: () => links.edit?.(pageId),
+      onSelection: () => links.selection?.(pageId),
       onTitleChange: (title) => {
         links.rename(pageId, title);
       },
       onOpenLink: (href) => {
         links.openLink(pageId, href);
       },
+      onFiles: (files) => links.takeFiles?.(pageId, files) === true,
       onThreadClick: (threadId) => {
         links.showThread(pageId, threadId);
       },
-      onSendMention: (mentionId) => {
-        unsentMentions.push(mentionId);
+      onSendMention: (mentionId, text) => {
+        unsentMentions.push({ mentionId, text: text.slice(0, 20_000) });
         sendMentions();
       },
+      mountApp: links.mountApp,
       watchFileUrl: (href, show) => links.watchFileUrl(pageId, href, show),
       watchPageIcon: (href, show) => links.watchPageIcon(pageId, href, show),
       remoteImages: links.remoteImages,

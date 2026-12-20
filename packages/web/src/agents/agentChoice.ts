@@ -12,7 +12,8 @@ export interface AgentOption {
 
 function runtimeRank(runtime: RuntimeSummary, me: string | null): number {
   const others = me !== null && runtime.owner !== me ? 4 : 0;
-  return others + (runtime.online ? 0 : 2) + (runtime.local ? 0 : 1);
+  const onlyHere = runtime.onlyHere ? 8 : 0;
+  return others + onlyHere + (runtime.online ? 0 : 2) + (runtime.local ? 0 : 1);
 }
 
 export function agentOptions(
@@ -32,9 +33,13 @@ export function signInOptions(
   runtimes: ReadonlyMap<string, RuntimeSummary>,
   me: string | null,
 ): AgentOption[] {
+  const here = [...runtimes.values()].some((runtime) => runtime.onlyHere);
   return [...runtimes.values()]
     .filter(
-      (runtime) => runtime.online && (me === null || runtime.owner === me),
+      (runtime) =>
+        runtime.online &&
+        (me === null || runtime.owner === me) &&
+        (!here || runtime.onlyHere),
     )
     .flatMap((runtime) =>
       runtime.agents
@@ -52,6 +57,25 @@ export function findAgent(
   return runtime === undefined || agent === undefined
     ? null
     : { runtime, agent };
+}
+
+export function agentLabel(
+  { runtime, agent }: AgentOption,
+  runtimes: ReadonlyMap<string, RuntimeSummary>,
+): string {
+  if (runtime.onlyHere) return `${agent.name}, only on this computer`;
+  const computers = [...runtimes.values()].filter((item) => !item.onlyHere);
+  return computers.length > 1 ? `${agent.name} on ${runtime.name}` : agent.name;
+}
+
+export function besideChat(
+  runtimes: ReadonlyMap<string, RuntimeSummary>,
+  choice: AgentChoice,
+): ReadonlyMap<string, RuntimeSummary> {
+  const onlyHere = runtimes.get(choice.runtimeId)?.onlyHere;
+  return new Map(
+    [...runtimes].filter(([, runtime]) => runtime.onlyHere === onlyHere),
+  );
 }
 
 export function agentName(

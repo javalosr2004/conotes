@@ -23,7 +23,7 @@ export function CopyField({
   return (
     <div className="copy-field">
       <input
-        className="field-input copy-value"
+        className="field-input is-small copy-value"
         aria-label={label}
         value={value}
         readOnly

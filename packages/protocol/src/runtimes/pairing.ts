@@ -41,6 +41,7 @@ export const pairingPreviewSchema = z.strictObject({
       id: workspaceIdSchema,
       name: z.string().min(1),
       private: z.boolean(),
+      reconnects: runtimeNameSchema.nullable(),
     }),
   ),
 });

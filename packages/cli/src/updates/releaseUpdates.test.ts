@@ -115,7 +115,7 @@ test("the newest release installs next to the running one, and older ones go", a
   await mkdir(join(npm.releases, "0.1.0"), { recursive: true });
   await mkdir(join(npm.releases, "0.2.0"), { recursive: true });
   const updates = updatesFor(npm);
-  assert.deepEqual(await updates.latest(), {
+  assert.deepEqual(await updates.latest(false), {
     version: "0.3.0",
     needsImage: false,
     failed: false,
@@ -126,6 +126,17 @@ test("the newest release installs next to the running one, and older ones go", a
     "0.2.0",
     "0.3.0",
   ]);
+});
+
+test("checking again finds a release that came out since the last look", async () => {
+  const published = [{ version: "0.3.0" }];
+  const npm = await registry(published);
+  const updates = updatesFor(npm);
+  assert.equal((await updates.latest(false)).version, "0.3.0");
+  published.push({ version: "0.4.0" });
+  assert.equal((await updates.latest(false)).version, "0.3.0");
+  assert.equal((await updates.latest(true)).version, "0.4.0");
+  assert.equal((await updates.latest(false)).version, "0.4.0");
 });
 
 test("a download that does not match its checksum or its version is not installed", async () => {
@@ -145,7 +156,7 @@ test("a release that needs a newer Node asks for a new image instead of installi
     { version: "0.3.0", engines: { node: ">=99.0" } },
   ]);
   const updates = updatesFor(npm);
-  assert.equal((await updates.latest()).needsImage, true);
+  assert.equal((await updates.latest(false)).needsImage, true);
   await assert.rejects(updates.install("0.3.0"), /Update the image/);
   await assert.rejects(access(npm.releases));
 });
@@ -155,9 +166,9 @@ test("a release that failed to start is reported, and installing it again clears
   const updates = updatesFor(npm);
   await updates.install("0.3.0");
   await markFailed(npm.releases, "0.3.0");
-  assert.equal((await updates.latest()).failed, true);
+  assert.equal((await updates.latest(false)).failed, true);
   await updates.install("0.3.0");
-  assert.equal((await updates.latest()).failed, false);
+  assert.equal((await updates.latest(false)).failed, false);
 });
 
 test("Node version ranges other than a plain minimum count as needing a new image", () => {

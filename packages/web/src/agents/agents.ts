@@ -52,6 +52,7 @@ export interface Agents {
   ) => void;
   dismissRefusal: (turnId: string, editId: string | null) => void;
   configure: (runtimeId: string, change: RuntimeChange) => void;
+  askOptions: (runtimeId: string, agent: string) => void;
   forget: (runtimeId: string) => void;
   signIn: (runtimeId: string, agent: string, methodId: string) => void;
   answerSignIn: (
@@ -66,6 +67,7 @@ export interface Agents {
 export function createAgents(transport: AgentsTransport): Agents {
   const state = createStore<AgentsState>(noAgents);
   const { send } = transport;
+  const asked = new Set<string>();
 
   const sendTurn = (turnId: string): void => {
     const current = state.get();
@@ -191,6 +193,16 @@ export function createAgents(transport: AgentsTransport): Agents {
     dismissRefusal: clearRefusal,
     configure: (runtimeId, change) => {
       send({ type: "runtime.configure", runtimeId, change });
+    },
+    askOptions: (runtimeId, agent) => {
+      const key = JSON.stringify([runtimeId, agent]);
+      if (asked.has(key)) return;
+      asked.add(key);
+      send({
+        type: "runtime.configure",
+        runtimeId,
+        change: { kind: "agent.options", agent },
+      });
     },
     forget: (runtimeId) => {
       send({ type: "runtime.forget", runtimeId });

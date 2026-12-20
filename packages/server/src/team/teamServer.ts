@@ -1,3 +1,6 @@
+import { answerPlugins, pruneRemovedUserPlugins } from "../http/plugins";
+import { answerAddedFile } from "../http/addedFile";
+import { Plugins } from "../plugins/plugins";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -13,9 +16,14 @@ import { ApiRefusal, sendJson, sendRefusal } from "../http/apiMessages";
 import { WorkspaceNameTaken } from "../store/workspaces";
 import { respondWithWebApp } from "../http/webAppFiles";
 import { answerWebhook } from "../http/webhooks";
-import { respondWithWorkspaceFile } from "../http/workspaceFiles";
-import { acceptSockets } from "../socket/acceptSockets";
+import { appAddress, appGrant, inAppScope } from "./appAddress";
+import {
+  requestedPath,
+  respondWithWorkspaceFile,
+} from "../http/workspaceFiles";
+import { acceptSockets, accessEnded } from "../socket/acceptSockets";
 import type { Connection } from "../socket/acceptSockets";
+import { chatsHeader } from "../socket/teamPages";
 import { openStore } from "../store/store";
 import type { Store } from "../store/store";
 import { takeLock } from "../workspace/lockFile";
@@ -34,6 +42,7 @@ import {
   pairedRuntimeOf,
   runtimeLinks,
 } from "./runtimeSockets";
+import { answerRules, rulesPath } from "./ruleRoutes";
 import { answerRuntimeRequest } from "./runtimeRequests";
 import { accessOf, visitorOf, workspacesOf } from "./team";
 import {
@@ -114,6 +123,12 @@ export async function startTeamServer(
     throw error;
   });
   await noteWorkspaceFolders(store, dataFolder);
+  await pruneRemovedUserPlugins(dataFolder, store);
+  const plugins = new Plugins({
+    home: dataFolder,
+    folderPerPerson: true,
+    webAppFolder: resolve(options.webAppFolder),
+  });
   const hosts = new Map<string, Promise<WorkspaceHost>>();
   let connections: ReadonlySet<Connection> = new Set();
   const open = (workspaceId: string): Promise<WorkspaceHost> => {
@@ -126,6 +141,7 @@ export async function startTeamServer(
       .then(() =>
         WorkspaceHost.open(folder, {
           ...options.hostOptions,
+          plugins,
           identity: { id: record.id, name: record.name },
           computers: store.runtimes.inWorkspace(workspaceId).map((paired) => ({
             runtime: paired,
@@ -169,7 +185,11 @@ export async function startTeamServer(
     clientAddresses,
     pairings: new Pairings(options.now ?? Date.now),
     moves: await Moves.open(dataFolder, options.now ?? Date.now),
-    runtimeLinks: runtimeLinks(store, open),
+    runtimeLinks: runtimeLinks(store, open, (id) => {
+      for (const connection of connections)
+        if (connection.person.paired?.id === id)
+          connection.close(accessEnded, "This computer was removed");
+    }),
     open,
     makeWorkspace: async (name, ownerId) => {
       const workspace = (() => {
@@ -234,8 +254,28 @@ export async function startTeamServer(
       });
       return;
     }
+    if (pathname === "/api/plugins" || pathname.startsWith("/api/plugins/")) {
+      const visitor = visitorOf(team, request);
+      if (visitor?.session.kind !== "user")
+        throw new ApiRefusal("not-found", "No such plugin");
+      await answerPlugins(
+        plugins,
+        request,
+        response,
+        pathname,
+        visitor.person.userId,
+        connections,
+        open,
+        store,
+      );
+      return;
+    }
     if (pathname === updatePath) {
       await answerUpdate(team, request, response);
+      return;
+    }
+    if (pathname === rulesPath) {
+      await answerRules(team, request, response);
       return;
     }
     if (pathname.startsWith("/api/move/")) {
@@ -244,6 +284,25 @@ export async function startTeamServer(
     }
     if (pathname.startsWith("/api/")) {
       await answerAccountRequest(team, request, response, pathname);
+      return;
+    }
+    const now = (options.now ?? Date.now)();
+    if (pathname.startsWith("/apps/")) {
+      const grant = appGrant(team.secret, now, pathname);
+      if (!grant || store.workspaces.get(grant.workspaceId) === null)
+        throw new ApiRefusal("not-found", "No such file");
+      const host = await team.open(grant.workspaceId);
+      await respondWithWorkspaceFile(
+        host.folder,
+        request,
+        response,
+        grant.prefix,
+        (path) =>
+          inAppScope(grant.app, path) &&
+          host.access.roleAt(grant.userId, grant.app) !== null &&
+          host.access.roleAt(grant.userId, path) !== null,
+        true,
+      );
       return;
     }
     if (!pathname.startsWith("/files/")) {
@@ -276,15 +335,45 @@ export async function startTeamServer(
       throw new ApiRefusal("not-found", "No such file");
     }
     if (mirror !== null && request.method === "PUT") {
-      await host.computers.upload(
+      const written = await host.computers.upload(
         mirror,
         request,
         pathname.split("/").slice(3),
       );
-      response.writeHead(204).end();
+      response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      response.end(written);
+      return;
+    }
+    if (paired === null && request.method === "POST") {
+      const prefix = `/files/${workspaceId}/`;
+      await answerAddedFile(host, userId, request, response, prefix);
       return;
     }
     const reader = mirror?.ownerId ?? userId;
+    const url = new URL(request.url ?? "/", "http://localhost");
+    const app = requestedPath(pathname, `/files/${workspaceId}/`);
+    if (
+      app &&
+      /\.html?$/i.test(app) &&
+      url.searchParams.has("embed") &&
+      host.access.roleAt(reader, app) !== null &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
+      response
+        .writeHead(307, {
+          Location: appAddress(
+            team.secret,
+            now,
+            workspaceId,
+            reader,
+            app,
+            url.search,
+          ),
+          "Cache-Control": "no-store",
+        })
+        .end();
+      return;
+    }
     await respondWithWorkspaceFile(
       host.folder,
       request,
@@ -310,8 +399,31 @@ export async function startTeamServer(
   const sockets = acceptSockets(
     server,
     {
-      identify: (request) => visitorOf(team, request)?.person ?? null,
-      signedIn: (person) => store.accounts.sessionLive(person.session),
+      identify: (request) => {
+        if (!request.headers.authorization?.startsWith("Bearer "))
+          return visitorOf(team, request)?.person ?? null;
+        const paired = pairedRuntimeOf(store, request);
+        if (!paired) return null;
+        const owner = store.accounts.user(paired.ownerId);
+        const chats = request.headers[chatsHeader] === "1";
+        const allowed = (): boolean =>
+          !chats || store.rules.current().remoteAgents;
+        if (!owner || !allowed()) return null;
+        return {
+          userId: paired.ownerId,
+          name: owner.name,
+          session: "",
+          paired: {
+            id: paired.id,
+            workspaceId: paired.workspaceId,
+            chats,
+            live: () =>
+              allowed() && pairedRuntimeOf(store, request)?.id === paired.id,
+          },
+        };
+      },
+      signedIn: (person) =>
+        person.paired?.live() ?? store.accounts.sessionLive(person.session),
       workspacesOf: (person) => workspacesOf(store, person),
       open: async (person, workspaceId) =>
         workspacesOf(store, person).some((item) => item.id === workspaceId)

@@ -7,6 +7,7 @@ export function codeBlockNodeView(
   node: Node,
   view: EditorView,
   getPos: () => number | undefined,
+  find = rendererFor,
 ): NodeView {
   const doc = view.dom.ownerDocument;
   const block = doc.createElement("div");
@@ -50,7 +51,7 @@ export function codeBlockNodeView(
     update(next) {
       if (
         next.type !== current.type ||
-        rendererFor(stringAttr(next.attrs, "language")) !== null
+        find(stringAttr(next.attrs, "language")) !== null
       ) {
         return false;
       }

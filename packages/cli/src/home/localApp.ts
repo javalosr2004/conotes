@@ -7,13 +7,14 @@ import {
   adoptFolder,
   answerPlaces,
   ComputerSettings,
+  conotesHome,
   listFolder,
   loadConnections,
   mirrorStateFolder,
   PlacesStore,
 } from "@conotes/runtime";
 import type { CatalogAgent, Runtime, ToolBridge } from "@conotes/runtime";
-import { ApiRefusal, LockHeld, startServer } from "@conotes/server";
+import { ApiRefusal, LockHeld, Plugins, startServer } from "@conotes/server";
 import type { HostOptions, LocalHome, RunningServer } from "@conotes/server";
 import { readOrCreateBrowserKey } from "./browserKey";
 import { JoinedServers } from "./joinedServers";
@@ -44,6 +45,7 @@ export interface LocalAppOptions {
   toolBridge: ToolBridge;
   catalog?: readonly CatalogAgent[];
   pollMs?: number;
+  localOnly?: boolean;
   openBrowser?: (url: string) => void;
 }
 
@@ -63,9 +65,15 @@ export async function startLocalApp(
   const defaultLocation = join(options.home, "CoNotes");
   const list = await WorkspaceList.load(options.home);
   const places = new PlacesStore(options.home);
+  const plugins = new Plugins({
+    home: conotesHome(options.home),
+    folderPerPerson: false,
+    webAppFolder: options.webAppFolder,
+  });
   const opened = new Map<string, Promise<LocalWorkspace>>();
   const renamed = new Map<string, string>();
   const computer = await ComputerSettings.of(options.home);
+  const localOnly = options.localOnly === true;
   const openBrowser = options.openBrowser ?? (() => undefined);
   let relist = (): void => undefined;
   const servers = new JoinedServers({
@@ -77,8 +85,14 @@ export async function startLocalApp(
     pollMs: options.pollMs,
     openBrowser,
     places,
+    plugins,
+    localOnly,
+    changed: () => {
+      relist();
+    },
   });
   const moves = new WorkspaceMoves({
+    home: options.home,
     computerName: () => computer.current.name,
     openBrowser,
     pollMs: options.pollMs,
@@ -101,7 +115,7 @@ export async function startLocalApp(
       await adoptFolder(state, folder, uploaded).catch((error: unknown) => {
         console.error(`Could not record what ${folder} holds`, error);
       });
-      await servers.joinPaired([connection]);
+      await servers.joinPaired([connection], "remote");
     },
   });
   const openFolder = async (folder: string): Promise<LocalWorkspace> => {
@@ -128,7 +142,7 @@ export async function startLocalApp(
         home: options.home,
         toolBridge: options.toolBridge,
         catalog: options.catalog,
-        hostOptions: options.hostOptions,
+        hostOptions: { plugins, ...options.hostOptions },
         places,
       }).catch((error: unknown) => {
         if (!(error instanceof LockHeld)) throw error;
@@ -178,9 +192,24 @@ export async function startLocalApp(
       ? { workspaceId }
       : { workspaceId, renamedFrom };
   };
+  const localTeams = () =>
+    servers.local().filter(({ host }) => list.byId(host.id) === null);
+  const localTeam = (id: string) =>
+    localTeams().find(({ host }) => host.id === id);
   const home: LocalHome = {
-    workspaces: () =>
-      list
+    upstream: (host) => {
+      const team = localTeams().find((item) => item.host === host);
+      if (!team) return undefined;
+      const { server, token } = team.connection;
+      return { server, token, signal: team.signal, chats: team.chats };
+    },
+    workspaces: () => [
+      ...localTeams().map(({ host }) => ({
+        id: host.id,
+        name: host.name,
+        private: false,
+      })),
+      ...list
         .all()
         .filter(
           (item) =>
@@ -188,7 +217,11 @@ export async function startLocalApp(
             existsSync(join(item.folder, ".conotes", "workspace.json")),
         )
         .map((item) => ({ id: item.id, name: item.name, private: true })),
-    open: async (workspaceId) => (await openListed(workspaceId))?.host ?? null,
+    ],
+    open: async (workspaceId) =>
+      localTeam(workspaceId)?.host ??
+      (await openListed(workspaceId))?.host ??
+      null,
     view: async (): Promise<HomeView> => ({
       homeFolder: options.home,
       here: options.here,
@@ -207,6 +240,7 @@ export async function startLocalApp(
       ),
       servers: servers.view(),
       moves: moves.view(),
+      ...(localOnly ? { localOnly } : {}),
     }),
     createWorkspace: async (request) => {
       const taken = list
@@ -232,9 +266,10 @@ export async function startLocalApp(
     openFolder: (request) => openExisting(request.folder),
     forgetWorkspace: (workspaceId) => list.forget(workspaceId),
     listFolder: (request) => listFolder(request, options.home),
-    joinServer: (server) => servers.join(server),
+    joinServer: (request) => servers.join(request),
     leaveServer: (server) => servers.leave(server),
     configureServer: (request) => servers.configure(request),
+    setServerMode: (request) => servers.setMode(request),
     moveWorkspace: async (request) => {
       const workspace = await openListed(request.workspaceId);
       if (workspace === null) {
@@ -249,7 +284,8 @@ export async function startLocalApp(
     places: (request) => {
       const known =
         request.server === "local"
-          ? list.byId(request.workspaceId) !== null
+          ? list.byId(request.workspaceId) !== null ||
+            localTeam(request.workspaceId) !== undefined
           : servers
               .view()
               .some(
@@ -285,6 +321,7 @@ export async function startLocalApp(
       host: "127.0.0.1",
       port: options.port,
       home,
+      plugins,
       key: await readOrCreateBrowserKey(options.home),
     });
     relist = server.relist;
@@ -295,7 +332,9 @@ export async function startLocalApp(
       ...server,
       link: `${server.url}${start}`,
       runtimeOf: async (workspaceId) =>
-        (await openListed(workspaceId))?.runtime ?? null,
+        localTeam(workspaceId)?.runtime ??
+        (await openListed(workspaceId))?.runtime ??
+        null,
       close: async () => {
         moves.close();
         await address.forget();

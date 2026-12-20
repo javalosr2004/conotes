@@ -1,6 +1,6 @@
 import "./entryIcon.css";
 import type { ReactElement } from "react";
-import { isMarkdownName } from "@conotes/core";
+import { isInstructionsPath, isMarkdownName } from "@conotes/core";
 import type { TreeEntry } from "@conotes/protocol";
 import { Icon } from "./icons";
 
@@ -18,6 +18,9 @@ export function EntryIcon({
   entry: TreeEntry | undefined;
 }): ReactElement {
   if (entry?.icon !== undefined) return <PageEmoji icon={entry.icon} />;
+  if (isInstructionsPath(entry?.path ?? "")) {
+    return <Icon name="instructions" />;
+  }
   const bareFolder = entry?.kind === "page" && !isMarkdownName(entry.path);
   return <Icon name={bareFolder ? "folder" : (entry?.kind ?? "page")} />;
 }

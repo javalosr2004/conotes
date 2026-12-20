@@ -54,7 +54,7 @@ export function workspaceContentType(path: string): string {
   return contentTypes[extension] ?? "application/octet-stream";
 }
 
-function requestedPath(pathname: string, prefix: string): string | null {
+export function requestedPath(pathname: string, prefix: string): string | null {
   if (!pathname.startsWith(prefix)) return null;
   let path: string;
   try {
@@ -75,10 +75,12 @@ async function fileInside(
   root: string,
   path: string,
   mayRead: (path: string) => boolean,
+  exact: boolean,
 ): Promise<string | null> {
   try {
     const realRoot = await realpath(root);
     const target = await realpath(join(realRoot, path));
+    if (exact && target !== join(realRoot, path)) return null;
     const inside = relative(realRoot, target);
     if (inside === "" || isAbsolute(inside)) return null;
     const parts = inside.split(sep);
@@ -110,18 +112,21 @@ export async function respondWithWorkspaceFile(
   response: ServerResponse,
   prefix = "/files/",
   mayRead: (path: string) => boolean = () => true,
+  exact = false,
 ): Promise<void> {
   if (refuseWrites(request, response)) return;
   const { pathname } = new URL(request.url ?? "/", "http://localhost");
   const path = requestedPath(pathname, prefix);
-  const file = path === null ? null : await fileInside(root, path, mayRead);
+  const file =
+    path === null ? null : await fileInside(root, path, mayRead, exact);
   if (path === null || file === null) {
     notFound(response);
     return;
   }
   const headers = {
     "Content-Type": workspaceContentType(path),
-    "Cache-Control": "no-cache",
+    "Cache-Control": exact ? "no-store" : "no-cache",
+    "Referrer-Policy": "no-referrer",
     "Content-Security-Policy": sandboxFor(path),
   };
   if (/\.html?$/i.test(path) && wantsEmbedding(request)) {

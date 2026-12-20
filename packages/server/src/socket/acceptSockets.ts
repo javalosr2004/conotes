@@ -1,3 +1,8 @@
+import { ChatSides } from "./chatSides";
+import { ComputerChats } from "./computerChats";
+import { pageContent } from "./pageContent";
+import { openPages, localReplies, pageRequest, pageReply } from "./teamPages";
+import type { PageServer } from "./teamPages";
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import {
@@ -16,6 +21,12 @@ export interface SocketPerson {
   userId: string;
   name: string;
   session: string;
+  paired?: {
+    id: string;
+    workspaceId: string;
+    chats: boolean;
+    live: () => boolean;
+  };
 }
 
 export interface WorkspaceSummary {
@@ -26,6 +37,7 @@ export interface WorkspaceSummary {
 }
 
 export interface SocketDoor {
+  upstream?: (host: WorkspaceHost) => PageServer | undefined;
   identify: (request: IncomingMessage) => SocketPerson | null;
   admit?: (first: unknown) => boolean;
   signedIn: (person: SocketPerson) => boolean;
@@ -115,22 +127,53 @@ function connect(
   door: SocketDoor,
   connections: Set<Connection>,
 ): void {
+  const own = person.paired?.chats
+    ? new ComputerChats(person.paired.id)
+    : undefined;
+  const shown = (message: ServerMessage): ServerMessage | null => {
+    if (own) return own.shown(message);
+    if (!person.paired) return message;
+    return message.type === "error" || pageReply(message)
+      ? pageContent(message)
+      : null;
+  };
   const send = (message: ServerMessage): void => {
-    if (socket.readyState !== socket.OPEN) return;
-    const checked = serverMessageSchema.safeParse(message);
+    const visible = shown(message);
+    if (visible === null || socket.readyState !== socket.OPEN) return;
+    const checked = serverMessageSchema.safeParse(visible);
     if (!checked.success) {
       console.error("Refused to send a malformed message", checked.error);
       return;
     }
     socket.send(JSON.stringify(checked.data));
   };
+  let team:
+    { pages: ReturnType<typeof openPages>; sides: ChatSides } | undefined;
   let joined: { host: WorkspaceHost; listener: Listener } | null = null;
   let queue: Promise<void> = Promise.resolve();
 
   const handle = async (message: ClientMessage): Promise<void> => {
+    if (person.paired) {
+      if (own) own.check(message);
+      else pageRequest(message, false);
+      if (
+        message.type === "workspace.join" &&
+        message.workspaceId !== person.paired.workspaceId
+      )
+        throw new RequestError(
+          "forbidden",
+          "This computer belongs to another workspace",
+        );
+    }
     if (message.type !== "workspace.join") {
       if (joined === null)
         throw new RequestError("bad-message", "Join a workspace first");
+      if (team?.sides.sideOf(message) === "team") {
+        if (message.type === "page.steps")
+          joined.host.agents.mentions.typed(joined.listener, message);
+        team.pages.write(message);
+        return;
+      }
       await joined.host.handle(joined.listener, message);
       return;
     }
@@ -138,13 +181,39 @@ function connect(
     if (host === null) {
       throw new RequestError("not-found", "No such workspace");
     }
+    team?.pages.leave();
+    team = undefined;
     if (joined !== null) await joined.host.leave(joined.listener);
     joined = null;
+    const target = door.upstream?.(host);
+    const sides = new ChatSides(target?.chats ?? false, send);
+    if (target) {
+      const pages = openPages(
+        target,
+        message,
+        (reply) => {
+          const content = target.chats ? reply : pageContent(reply);
+          host.agents.teamEdits?.decorate(content);
+          sides.receive(content, "team");
+        },
+        () => {
+          socket.close(4002, "Team connection closed");
+        },
+      );
+      team = { pages, sides };
+      if (socket.readyState !== socket.OPEN) pages.leave();
+      await pages.ready;
+    }
     const listener: Listener = {
       userId: person.userId,
       name: person.name,
+      pagesOnly: !!person.paired,
       clientId: message.clientId,
-      send,
+      send: target
+        ? (reply) => {
+            if (localReplies.has(reply.type)) sides.receive(reply, "local");
+          }
+        : send,
       close: () => {
         socket.close(4001, "This tab id joined again elsewhere");
       },
@@ -196,6 +265,7 @@ function connect(
   };
   connections.add(connection);
   socket.on("close", () => {
+    team?.pages.leave();
     connections.delete(connection);
     queue = queue
       .then(async () => {

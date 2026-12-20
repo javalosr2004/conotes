@@ -258,13 +258,13 @@ test("an upload keeps the server's file unless it was based on it", async () => 
   const sha = (bytes: number[]): string =>
     createHash("sha256").update(Buffer.from(bytes)).digest("hex");
   assert.equal((await put("not a hash", [9])).status, 400);
-  assert.equal((await put(sha([0, 1]), [0, 1, 2])).status, 204);
+  assert.equal((await put(sha([0, 1]), [0, 1, 2])).status, 200);
   assert.deepEqual(
     await readFile(join(team.folder, "data.bin")),
     Buffer.from([0, 1, 2]),
   );
-  assert.equal((await put(sha([0, 1]), [7])).status, 204);
-  assert.equal((await put(null, [8])).status, 204);
+  assert.equal((await put(sha([0, 1]), [7])).status, 200);
+  assert.equal(await (await put(null, [8])).text(), "data (conflict 2).bin");
   assert.deepEqual(
     await readFile(join(team.folder, "data.bin")),
     Buffer.from([0, 1, 2]),
@@ -277,8 +277,8 @@ test("an upload keeps the server's file unless it was based on it", async () => 
     await readFile(join(team.folder, "data (conflict 2).bin")),
     Buffer.from([8]),
   );
-  assert.equal((await put(null, [5])).status, 204);
-  assert.equal((await put(sha([0, 1, 2]), [0, 1, 2, 3])).status, 204);
+  assert.equal((await put(null, [5])).status, 200);
+  assert.equal((await put(sha([0, 1, 2]), [0, 1, 2, 3])).status, 200);
   assert.deepEqual(
     await readFile(join(team.folder, "data.bin")),
     Buffer.from([0, 1, 2, 3]),
@@ -319,18 +319,14 @@ test("a computer that keeps asking to catch up without reading cannot grow the s
   assert.ok(grownMb < 150, `the server grew by ${grownMb.toFixed(0)} MB`);
 });
 
-test("an agent's two quick edits of a plain file on its computer land as one file, with no conflict copy, and reach the browser", async () => {
-  const path = "Space/space.svg";
-  const drawing =
-    '<svg viewBox="0 0 10 10"><text>SUN</text><text>1 star</text></svg>\n';
-  const edits = [
-    { oldText: "SUN", newText: "BEAVER" },
-    { oldText: "1 star", newText: "1 beaver" },
-  ];
-  const team = await startRemoteTeam({
-    "Space.md": "# Space\n",
-    [path]: drawing,
-  });
+async function quickEdits(
+  path: string,
+  files: Record<string, string>,
+  edits: { oldText: string; newText: string }[],
+  first: (team: RemoteTeam, ana: Computer) => Promise<void> = () =>
+    Promise.resolve(),
+) {
+  const team = await startRemoteTeam(files);
   const steps: ScenarioStep[] = [
     ...edits.map((edit, index): ScenarioStep => ({
       type: "toolCall",
@@ -352,6 +348,7 @@ test("an agent's two quick edits of a plain file on its computer land as one fil
   const ana = await pairComputer(team, {
     agents: { claude: { directWrites: true, scenario: { steps } } },
   });
+  await first(team, ana);
   const owner = await teamTab(team, team.ownerCookie);
   const chatId = randomUUID();
   owner.send({
@@ -364,8 +361,24 @@ test("an agent's two quick edits of a plain file on its computer land as one fil
   await owner.wait("chat.opened", (message) => message.chatId === chatId);
   const joined = await owner.wait("workspace.joined");
   const before = joined.tree.find((entry) => entry.path === path)?.version;
-  assert.ok(before !== undefined);
   await turnEnded(owner, chatId, sendMessage(owner, chatId, "Draw a beaver"));
+  return { team, ana, owner, before };
+}
+
+test("an agent's two quick edits of a plain file on its computer land as one file, with no conflict copy, and reach the browser", async () => {
+  const path = "Space/space.svg";
+  const drawing =
+    '<svg viewBox="0 0 10 10"><text>SUN</text><text>1 star</text></svg>\n';
+  const edits = [
+    { oldText: "SUN", newText: "BEAVER" },
+    { oldText: "1 star", newText: "1 beaver" },
+  ];
+  const { team, ana, owner, before } = await quickEdits(
+    path,
+    { "Space.md": "# Space\n", [path]: drawing },
+    edits,
+  );
+  assert.ok(before !== undefined);
   const drawn = drawing.replace("SUN", "BEAVER").replace("1 star", "1 beaver");
   await eventually(
     async () =>
@@ -384,5 +397,47 @@ test("an agent's two quick edits of a plain file on its computer land as one fil
         change.entry.path === path &&
         change.entry.version !== before,
     ),
+  );
+});
+
+test("an agent's quick edits inside one block of a page on its computer leave one block", async () => {
+  const path = "Space.md";
+  const page =
+    '# Space\n\n```svg\n<svg viewBox="0 0 10 10"><text>SUN</text><text>1 star</text><g/></svg>\n```\n\nAfter.\n';
+  const edits = [
+    { oldText: "SUN", newText: "BEAVER" },
+    { oldText: "1 star", newText: "1 beaver" },
+    { oldText: "<g/>", newText: "<g><path/></g>" },
+  ];
+  const { team, ana } = await quickEdits(
+    path,
+    { [path]: page.replace("After.", "Before.") },
+    edits,
+    async (team, ana) => {
+      await eventually(
+        async () => (await mirrored(ana, path)) !== null,
+        "the page on the computer",
+      );
+      await writeFile(join(ana.mirror.folder, path), page);
+      await eventually(
+        async () =>
+          (await mirrored(ana, path))?.includes("id:") === true &&
+          (await mirrored(ana, path)) === (await onServer(team, path)),
+        "the page saved by the server and sent back",
+      );
+    },
+  );
+  const drawn = edits.reduce(
+    (text, { oldText, newText }) => text.replace(oldText, newText),
+    page,
+  );
+  const body = (text: string | null) => text?.replace(/^---\n.*?\n---\n+/s, "");
+  await eventually(
+    async () => body(await onServer(team, path)) === drawn,
+    "one drawing with every edit on the server",
+  );
+  await eventually(
+    async () => body(await mirrored(ana, path)) === drawn,
+    "one drawing with every edit on the computer",
   );
 });

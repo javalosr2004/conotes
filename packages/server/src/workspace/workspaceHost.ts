@@ -15,22 +15,22 @@ import { persistPageById, persistRenumbered } from "../pages/pageOperations";
 import type { OperationsContext } from "../pages/pageOperations";
 import { trashContent } from "../pages/trash";
 import { answerTreeRequest, isTreeRequest } from "../pages/treeRequests";
+import type { AnswerTree } from "../pages/treeRequests";
 import { searchPages } from "../search/searchPages";
 import { PageTexts } from "../search/pageTexts";
 import type { LivePage } from "../sync/livePage";
 import { LivePages } from "../sync/livePages";
 import { WrittenStore } from "../sync/writtenStore";
 import { hostMirrors } from "../mirror/hostMirrors";
-import type { MirrorFeed } from "../mirror/mirrorFeed";
+import type { MirrorWrites } from "../mirror/mirrorWrites";
 import { MirrorIndex } from "../mirror/mirrorIndex";
 import { markFavorite, readFavorites } from "./favorites";
 import { loadIgnoreRule } from "./ignoreRules";
 import { takeLock } from "./lockFile";
 import { OpenPages } from "./openPages";
 import { mapSelection, Presence } from "./presence";
-import { Tabs } from "./tabs";
-import type { HostOptions, Listener } from "./tabs";
-import { RequestError } from "./requestError";
+import { Tabs, type HostOptions, type Listener } from "./tabs";
+import { needsTeam, RequestError } from "./requestError";
 import { MissingPages } from "./missingPages";
 import { emptyTree, pageAtPath, pageFilePath, scanTree } from "./scanTree";
 import type { FileCache, Tree } from "./scanTree";
@@ -56,7 +56,7 @@ export class WorkspaceHost {
   private readonly operations: OperationsContext;
   readonly links: Backlinks;
   private readonly texts: PageTexts;
-  private readonly feed: MirrorFeed;
+  readonly files: MirrorWrites;
   readonly computers: Computers;
   private readonly open: OpenPages;
   readonly access: WorkspaceAccess;
@@ -142,7 +142,7 @@ export class WorkspaceHost {
       wrote: wroteFile,
       rescan: () => this.rescanSoon(),
     });
-    this.feed = mirrors.feed;
+    this.files = mirrors.writes;
     this.agents = new AgentWork(
       {
         folder,
@@ -152,6 +152,8 @@ export class WorkspaceHost {
         presence: this.presence,
         pageAt: (path) => pageAtPath(this.tree, path),
         pathOf: filePathOf,
+        tree: () => this.tree,
+        answerTree: (...request) => this.answerTree(...request),
         workspaceRole: (userId) => this.access.workspaceRole(userId),
         roleAt: (userId, path) => this.access.roleAt(userId, path),
         roleOn: (userId, pageId) => this.access.roleOn(userId, pageId),
@@ -167,7 +169,9 @@ export class WorkspaceHost {
         },
         wrote: wroteFile,
         rescan: () => this.rescanSoon(),
+        teamEdits: options.teamEdits,
         mirrors: mirrors.writes,
+        plugins: options.plugins ?? null,
       },
       { clock: options.clock ?? systemClock, workspaceId: id },
     );
@@ -201,10 +205,11 @@ export class WorkspaceHost {
     folder: string,
     options: HostOptions = {},
   ): Promise<WorkspaceHost> {
-    const workspace = await prepareWorkspaceFolder(folder, options.identity);
-    const releaseLock = await takeLock(statePath(folder, "lock"));
+    const { stateHome = folder, identity } = options;
+    const workspace = await prepareWorkspaceFolder(folder, identity);
+    const releaseLock = await takeLock(statePath(stateHome, "lock"));
     try {
-      const state = await StateFiles.load(folder);
+      const state = await StateFiles.load(stateHome);
       const host = new WorkspaceHost(
         folder,
         workspace.id,
@@ -215,10 +220,10 @@ export class WorkspaceHost {
         releaseLock,
         options,
       );
-      host.favorites = await readFavorites(folder);
+      host.favorites = await readFavorites(stateHome);
       await host.rescanNow();
       await catchUpOnOpen({
-        folder,
+        folder: stateHome,
         tree: () => host.tree,
         pages: host.pages,
         pause: state.pause,
@@ -286,14 +291,7 @@ export class WorkspaceHost {
     message: ClientMessage,
   ): Promise<void> {
     if (isAgentRequest(message)) return this.agents.handle(listener, message);
-    if (isTreeRequest(message)) {
-      return answerTreeRequest(
-        this.operations,
-        (work) => this.operate(work),
-        listener,
-        message,
-      );
-    }
+    if (isTreeRequest(message)) return this.answerTree(listener, message);
     switch (message.type) {
       case "workspace.join":
         throw new RequestError("bad-message", "Already joined");
@@ -357,16 +355,18 @@ export class WorkspaceHost {
       case "link.create":
       case "link.revoke":
       case "grant.set":
-        if (this.options.accessRequests !== undefined) {
-          return this.options.accessRequests(listener, message);
-        }
-        throw new RequestError("forbidden", "This needs a team server");
+        return (this.options.accessRequests ?? needsTeam)(listener, message);
       case "runtime.forget":
-        if (this.options.runtimeRequests !== undefined) {
-          return this.options.runtimeRequests(listener, message);
-        }
-        throw new RequestError("forbidden", "This needs a team server");
+        return (this.options.runtimeRequests ?? needsTeam)(listener, message);
     }
+  }
+
+  private async answerTree(
+    ...[listener, message]: Parameters<AnswerTree>
+  ): Promise<void> {
+    this.access.check(listener.userId, message);
+    const operate = (work: () => Promise<void>) => this.operate(work);
+    await answerTreeRequest(this.operations, operate, listener, message);
   }
 
   async accessChanged(userId: string): Promise<void> {
@@ -396,7 +396,7 @@ export class WorkspaceHost {
     const tabs = await this.tabs.end();
     await Promise.allSettled(tabs.map((tab) => this.leave(tab)));
     await this.ops.catch(() => undefined);
-    this.feed.close();
+    this.files.feed.close();
     this.agents.close();
     await this.pages.closeAll();
     await this.agents.idle();
@@ -439,7 +439,7 @@ export class WorkspaceHost {
     this.pages.syncPaths();
     this.links.sync();
     await persistRenumbered(this.operations, scanned.renumbered);
-    this.feed.refreshSoon();
+    this.files.feed.refreshSoon();
   }
 
   private async settleMissing(pageId: string): Promise<void> {
@@ -491,7 +491,7 @@ export class WorkspaceHost {
       content,
       version,
     });
-    this.feed.wrote(path, content, version);
+    this.files.feed.wrote(path, content, version);
   }
 
   private broadcast(message: ServerMessage): void {

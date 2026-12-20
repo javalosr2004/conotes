@@ -2,7 +2,6 @@ import type { TopLevelSpec } from "vega-lite";
 import type { Loader } from "./vegaLibrary";
 
 const seriesCount = 8;
-const ramp = ["#0f4a96", "#338ced", "#cce3fd"];
 
 const refuse = (): Promise<never> =>
   Promise.reject(new Error("Charts don't load anything from a link."));
@@ -20,8 +19,14 @@ function configFrom(doc: Document, width: number): object {
   const series = Array.from({ length: seriesCount }, (_, index) =>
     token(`--series-${String(index + 1)}`),
   );
+  const ramp = [
+    token("--ramp-start"),
+    token("--series-1"),
+    token("--ramp-end"),
+  ];
+  const tint = token("--strong");
   const tints = series.map(
-    (color) => `color-mix(in oklab, ${color}, white 50%)`,
+    (color) => `color-mix(in oklab, ${color}, ${tint} 50%)`,
   );
   const text = {
     labelColor: token("--muted"),

@@ -5,6 +5,7 @@ import { usePageEditor, usePageState } from "../page/PageEditorContext";
 import { startComment } from "../comments/commentActions";
 import { Icon } from "../ui/icons";
 import { BlockMenuButton } from "./BlockMenuButton";
+import { LinkForm } from "./LinkForm";
 import { markItems } from "./commands";
 import { useEditorFloating } from "./useEditorFloating";
 
@@ -25,6 +26,7 @@ export function SelectionBubble({
   const commenting = usePageState((state) => state.comments.card !== null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [inside, setInside] = useState(false);
+  const [linking, setLinking] = useState(false);
   const bar = useRef<HTMLDivElement | null>(null);
   const hasSelection = snapshot !== null && !snapshot.empty;
   const textual = !commentOnly && snapshot?.wholeBlocks === false;
@@ -53,9 +55,13 @@ export function SelectionBubble({
     };
   }, [session, hasSelection]);
 
-  if (!visible) return null;
+  if (!visible) {
+    if (linking) setLinking(false);
+    return null;
+  }
 
   const moveFocus = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (linking) return;
     const buttons = toolbarButtons(bar.current);
     const at = buttons.findIndex((button) => button === document.activeElement);
     if (event.key === "Escape") {
@@ -91,49 +97,77 @@ export function SelectionBubble({
         }
       }}
     >
-      {textual && (
+      {linking ? (
+        <LinkForm
+          onDone={() => {
+            setLinking(false);
+            editor.focus();
+          }}
+        />
+      ) : (
         <>
-          <BlockMenuButton
-            placement="bottom-start"
-            onOpenChange={setMenuOpen}
-          />
-          <span className="tool-separator" />
-        </>
-      )}
-      {textual &&
-        markItems.map((item) => (
+          {textual && (
+            <>
+              <BlockMenuButton
+                placement="bottom-start"
+                onOpenChange={setMenuOpen}
+              />
+              <span className="tool-separator" />
+            </>
+          )}
+          {textual &&
+            markItems.map((item) => (
+              <button
+                key={item.mark}
+                type="button"
+                className="button icon tool-button"
+                aria-label={item.label}
+                title={item.label}
+                aria-pressed={snapshot.marks.includes(item.mark)}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                }}
+                onClick={() => {
+                  editor.run(item.mark);
+                }}
+              >
+                <Icon name={item.icon} />
+              </button>
+            ))}
+          {textual && (
+            <button
+              type="button"
+              className="button icon tool-button"
+              aria-label="Link"
+              title="Link"
+              aria-pressed={snapshot.link !== null}
+              onMouseDown={(event) => {
+                event.preventDefault();
+              }}
+              onClick={() => {
+                setLinking(true);
+              }}
+            >
+              <Icon name="link" />
+            </button>
+          )}
+          {textual && <span className="tool-separator" />}
           <button
-            key={item.mark}
             type="button"
             className="button icon tool-button"
-            aria-label={item.label}
-            title={item.label}
-            aria-pressed={snapshot.marks.includes(item.mark)}
+            aria-label="Comment"
+            title="Comment"
             onMouseDown={(event) => {
               event.preventDefault();
             }}
             onClick={() => {
-              editor.run(item.mark);
+              startComment(session);
             }}
           >
-            <Icon name={item.icon} />
+            <Icon name="comment" />
           </button>
-        ))}
-      {textual && <span className="tool-separator" />}
-      <button
-        type="button"
-        className="button icon tool-button"
-        aria-label="Comment"
-        title="Comment"
-        onMouseDown={(event) => {
-          event.preventDefault();
-        }}
-        onClick={() => {
-          startComment(session);
-        }}
-      >
-        <Icon name="comment" />
-      </button>
+        </>
+      )}
     </div>
   );
 }

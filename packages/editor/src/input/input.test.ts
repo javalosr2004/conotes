@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { schema } from "@conotes/core";
+import { parseMarkdown, schema } from "@conotes/core";
 import { TextSelection } from "prosemirror-state";
 import {
   docOf,
@@ -264,4 +264,13 @@ test("typing wiki syntax makes inline links and embeds without linking the next 
   assert.equal(line.child(2).marks.length, 0);
   assert.equal(line.child(3).attrs.src, "wikilink:beds.svg");
   assert.equal(line.lastChild?.text, " today");
+});
+
+test("a typed Markdown link or picture becomes one, and typing goes on after it", () => {
+  const view = mountView(docOf(paragraph()), 1);
+  typeText(view, "See [the **big** garden](Garden.md) now ![beds](beds.svg)");
+  const { doc } = parseMarkdown(
+    "See [the **big** garden](Garden.md) now ![beds](beds.svg)",
+  );
+  assert.deepEqual(view.state.doc.toJSON(), doc.toJSON());
 });

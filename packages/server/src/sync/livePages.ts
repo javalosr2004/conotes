@@ -3,8 +3,8 @@ import type { HistoryEntry, ServerMessage, StepJson } from "@conotes/protocol";
 import type { Node } from "prosemirror-model";
 import type { PageHistory } from "../history/pageHistory";
 import { RequestError } from "../workspace/requestError";
-import { parseSteps } from "./livePage";
-import type { AppliedListener, Author, StepsBatch, LivePage } from "./livePage";
+import { parseSteps, type AppliedListener, type Author } from "./livePage";
+import type { LivePage, StepsBatch } from "./livePage";
 import {
   docJson,
   loadPage,
@@ -13,11 +13,10 @@ import {
   serverUserId,
   takeInFile,
   writeBack,
+  type PageFilesContext,
 } from "./pageFiles";
-import type { PageFilesContext } from "./pageFiles";
 import { join } from "node:path";
 import { readTextOrNull, sha256 } from "../disk/files";
-
 export interface TakenFile {
   content: string;
   baseVersion: number | null;
@@ -25,6 +24,7 @@ export interface TakenFile {
 }
 
 export interface Subscriber {
+  pagesOnly?: boolean;
   clientId: string;
   userId: string;
   send: (message: ServerMessage) => void;

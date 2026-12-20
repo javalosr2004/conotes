@@ -11,7 +11,12 @@
   border-right: 1px solid var(--line);
   color: inherit;
   background: var(--shell);
-  box-shadow: 8px 0 24px rgb(0 0 0 / 50%);
+  box-shadow: 8px 0 24px
+    color-mix(
+      in srgb,
+      var(--shadow) calc(var(--shadow-strength) * 0.5),
+      transparent
+    );
   transform: translateX(-100%);
   transition:
     transform var(--drawer-time) var(--ease-out),

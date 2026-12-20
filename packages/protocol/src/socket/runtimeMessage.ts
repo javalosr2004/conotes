@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isPageTool } from "../tools/serverTools";
 import {
   agentIdSchema,
   chatIdSchema,
@@ -13,7 +14,12 @@ import {
   workspacePathSchema,
 } from "../ids";
 import { runtimeTurnEventSchema, stopReasonSchema } from "../chat/chatEvent";
-import { commentAnchorSchema } from "../files/threadsFile";
+import { commentClientMessageSchemas } from "./commentMessages";
+import {
+  commentAnchorSchema,
+  threadSchema,
+  commentSchema,
+} from "../files/threadsFile";
 import {
   agentChoiceSchema,
   runtimeChangeSchema,
@@ -33,6 +39,7 @@ import {
   turnAddress,
 } from "./answerMessages";
 import { versionField } from "./envelope";
+import { pluginUsesSchema } from "../plugins";
 import {
   placeRuntimeToServerSchemas,
   placeServerToRuntimeSchemas,
@@ -68,6 +75,7 @@ export const turnInputSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({
     kind: z.literal("comment"),
+    localRequest: z.string().optional(),
     page: pageRefSchema,
     threadId: threadIdSchema,
     commentId: commentIdSchema,
@@ -98,7 +106,88 @@ const editAddress = { ...turnAddress, editId: itemIdSchema };
 const fileBy = { by: writerSchema.optional() };
 const mirrorField = { mirror: userIdSchema.optional() };
 
+export const pageEditReceiptSchema = z.strictObject({
+  label: z.uuid(),
+  parts: z.array(z.tuple([z.string(), z.uuid(), z.string()])),
+});
+const label = { label: z.uuid(), token: z.uuid() };
+const part = { part: z.uuid() };
+const location = {
+  ...part,
+  path: workspacePathSchema,
+  find: findSchema.optional(),
+};
 export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    ...versionField,
+    type: z.literal("pageEdit.send"),
+    ...label,
+    edit: z.discriminatedUnion("kind", [
+      z.strictObject({
+        kind: z.literal("open"),
+        name: z.string().min(1).max(200),
+        agent: agentIdSchema.optional(),
+      }),
+      z.strictObject({
+        kind: z.literal("post"),
+        message: z.union([
+          commentClientMessageSchemas[0].extend({ toAgent: z.null() }),
+          commentClientMessageSchemas[1].extend({ toAgent: z.null() }),
+        ]),
+      }),
+      z.strictObject({ kind: z.literal("list"), path: workspacePathSchema }),
+      z.strictObject({ kind: z.literal("threads"), pageId: pageIdSchema }),
+      z.strictObject({
+        kind: z.literal("place"),
+        pageId: pageIdSchema,
+        mentionId: z.string().min(1).max(40),
+        body: z.string().min(1).max(20000),
+        person: z.boolean(),
+      }),
+      z.strictObject({ kind: z.literal("resolve"), threadId: threadIdSchema }),
+      z.strictObject({
+        kind: z.literal("reply"),
+        threadId: threadIdSchema,
+        body: commentSchema.shape.body,
+      }),
+      z.strictObject({
+        kind: z.literal("anchor"),
+        path: workspacePathSchema,
+        find: findSchema,
+        body: commentSchema.shape.body,
+      }),
+      z.strictObject({ kind: z.literal("target"), ...location }),
+      z.strictObject({ kind: z.literal("draft"), ...location }),
+      z.strictObject({
+        kind: z.literal("start"),
+        ...location,
+        mode: z.enum(["replace", "after"]),
+      }),
+      z.strictObject({
+        kind: z.literal("chunk"),
+        ...part,
+        delta: z.string().min(1),
+      }),
+      z.strictObject({ kind: z.literal("end"), ...part }),
+      z.strictObject({ kind: z.literal("drop"), ...part }),
+      z.strictObject({
+        kind: z.literal("write"),
+        ...part,
+        path: workspacePathSchema,
+        baseVersion: z.int().nonnegative().nullable(),
+        before: z.string().nullable().optional(),
+        baseSha256: sha256Schema.nullable().optional(),
+        content: z.string(),
+      }),
+      z.strictObject({
+        kind: z.literal("tool"),
+        name: z.string().refine(isPageTool),
+        input: z.record(z.string(), z.unknown()),
+      }),
+      z.strictObject({ kind: z.literal("close") }),
+      z.strictObject({ kind: z.literal("undo"), part: z.uuid().nullable() }),
+    ]),
+  }),
   z.strictObject({
     ...versionField,
     type: z.literal("runtime.hello"),
@@ -147,6 +236,11 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({
     ...versionField,
     type: z.literal("state.changed"),
+    path: workspacePathSchema,
+  }),
+  z.strictObject({
+    ...versionField,
+    type: z.literal("file.opaque"),
     path: workspacePathSchema,
   }),
   z.strictObject({
@@ -213,6 +307,53 @@ export const runtimeToServerMessageSchema = z.discriminatedUnion("type", [
 ]);
 
 export const serverToRuntimeMessageSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    ...versionField,
+    type: z.literal("pageEdit.result"),
+    ...label,
+    location: z
+      .strictObject({
+        pageId: pageIdSchema,
+        threadId: threadIdSchema,
+        commentId: commentIdSchema,
+      })
+      .optional(),
+    listing: z
+      .strictObject({
+        path: workspacePathSchema,
+        threads: z.array(
+          threadSchema.extend({
+            comments: z.array(commentSchema.omit({ sentTo: true })),
+          }),
+        ),
+      })
+      .optional(),
+    marks: z
+      .array(
+        z.strictObject({
+          pageId: pageIdSchema,
+          id: z.string().max(40),
+          agent: z.string(),
+        }),
+      )
+      .optional(),
+    reply: z
+      .strictObject({
+        text: z.string().min(1).max(100_000),
+        isError: z.boolean(),
+      })
+      .optional(),
+    outcome: z.enum(["opened", "refused", "applied", "rejected"]),
+  }),
+  z.strictObject({
+    ...turnAddress,
+    type: z.literal("turn.plugins"),
+    plugins: z.array(pluginUsesSchema).max(100),
+  }),
+  z.strictObject({
+    ...turnAddress,
+    type: z.literal("turn.postsReply"),
+  }),
   z.strictObject({
     ...turnAddress,
     type: z.literal("turn.start"),

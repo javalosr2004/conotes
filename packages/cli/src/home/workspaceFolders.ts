@@ -96,7 +96,7 @@ function within(child: string, parent: string): boolean {
   return path === "" || (!path.startsWith("..") && !isAbsolute(path));
 }
 
-async function realOrResolved(path: string): Promise<string> {
+export async function realOrResolved(path: string): Promise<string> {
   return realpath(path).catch(() => resolve(path));
 }
 

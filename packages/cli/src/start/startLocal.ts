@@ -4,6 +4,7 @@ import { linkFromRunningApp } from "../home/localAddress";
 import type { LocalApp } from "../home/localApp";
 import { openBrowser } from "../openBrowser";
 import { serveHome } from "../serve";
+import { localAgentsOnly } from "./companyRules";
 import { opensBrowser, runUntilStopped, shownPath } from "./terminal";
 
 export interface LocalStart {
@@ -42,6 +43,7 @@ async function serveFolder(
     home: start.home,
     toolBridge: start.toolBridge,
     openBrowser,
+    localOnly: localAgentsOnly(),
   };
   if (start.folder === null) {
     return { app: await serveHome(options), served: null };

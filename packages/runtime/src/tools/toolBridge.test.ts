@@ -34,15 +34,27 @@ test("the bridge lists the CoNotes tools and its calls reach only its session's 
   );
   const { tools: listed } = await client.listTools();
   assert.deepEqual(listed.map((tool) => tool.name).sort(), [
+    "add_file",
     "ask",
     "comment",
+    "create_from_template",
     "create_job",
     "delete_job",
     "edit_end",
     "edit_start",
+    "list_chats",
     "list_jobs",
+    "list_plugins",
+    "list_trash",
+    "move_page",
+    "plugin_guide",
+    "propose_plugin",
+    "read_chat",
+    "read_plugin",
+    "restore_page",
     "run_job",
     "show",
+    "trash_page",
     "update_job",
   ]);
   const result = await client.callTool({ name: "edit_end", arguments: {} });

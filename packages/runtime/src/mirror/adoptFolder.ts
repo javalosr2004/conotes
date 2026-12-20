@@ -24,3 +24,15 @@ export async function adoptFolder(
   }
   await state.flush();
 }
+
+export async function resumeFolder(
+  stateFolder: string,
+  folder: string,
+): Promise<void> {
+  const state = await MirrorState.load(stateFolder);
+  for (const path of state.paths()) {
+    if ((await readForSync(folder, path)) === null) state.forget(path);
+  }
+  state.startOver();
+  await state.flush();
+}

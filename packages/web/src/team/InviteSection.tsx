@@ -39,7 +39,7 @@ export function InviteSection({
         }}
       >
         <input
-          className="field-input share-email-input"
+          className="field-input is-small share-email-input"
           type="email"
           aria-label="Only for this email (optional)"
           placeholder="Only for this email (optional)"
@@ -65,7 +65,7 @@ export function InviteSection({
             </option>
           ))}
         </select>
-        <button type="submit" className="button">
+        <button type="submit" className="button outlined">
           Create invitation
         </button>
       </form>

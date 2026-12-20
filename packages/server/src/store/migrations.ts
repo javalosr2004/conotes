@@ -130,4 +130,29 @@ export const migrations: readonly (string | ((db: DatabaseSync) => void))[] = [
     CHECK (folder_made IN (0, 1));
   `,
   renameSharedDuplicates,
+  `
+  CREATE TABLE plugin_data (
+    user_id TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    plugin TEXT NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (user_id, workspace_id, plugin),
+    FOREIGN KEY (workspace_id, user_id)
+      REFERENCES members (workspace_id, user_id) ON DELETE CASCADE
+  ) STRICT, WITHOUT ROWID;
+  `,
+  `
+  ALTER TABLE runtimes ADD COLUMN computer_hash TEXT;
+  ALTER TABLE runtimes ADD COLUMN removed INTEGER NOT NULL DEFAULT 0
+    CHECK (removed IN (0, 1));
+  CREATE UNIQUE INDEX runtimes_by_computer
+    ON runtimes (workspace_id, owner_id, computer_hash);
+  `,
+  `
+  CREATE TABLE server_rules (
+    only INTEGER PRIMARY KEY CHECK (only = 1),
+    remote_agents INTEGER NOT NULL CHECK (remote_agents IN (0, 1))
+  ) STRICT;
+  INSERT INTO server_rules VALUES (1, 1);
+  `,
 ];

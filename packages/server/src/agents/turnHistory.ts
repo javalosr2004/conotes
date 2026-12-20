@@ -6,6 +6,7 @@ import type { Node } from "prosemirror-model";
 import type { StateFiles } from "../disk/stateFiles";
 import type { LivePage } from "../sync/livePage";
 import type { AgentContext, RunningTurn } from "./agentContext";
+import { combineChanges } from "./turnChanges";
 import type { Changes, PageChange, TurnRecord } from "./turnChanges";
 
 type PageLines = TurnChangesFile["pages"];
@@ -48,6 +49,7 @@ export async function saveTurnRecord(
   context: AgentContext,
   turnId: string,
   record: TurnRecord,
+  resume = false,
 ): Promise<void> {
   const sources = new Map<string, Promise<PageSource>>();
   const sourceOf = (pageId: string): Promise<PageSource> => {
@@ -72,10 +74,12 @@ export async function saveTurnRecord(
         };
       }),
     );
+  const previous = resume ? await loadRecord(context.state, turnId) : null;
+  const whole = previous ? combineChanges(changesOf(previous), record) : record;
   const file: TurnChangesFile = {
-    pages: await linesOf(record.pages),
-    files: record.files,
-    tooLarge: record.tooLarge,
+    pages: await linesOf(whole.pages),
+    files: whole.files,
+    tooLarge: whole.tooLarge,
     edits: await Promise.all(
       record.edits.map(async (edit) => ({
         editId: edit.editId,
@@ -86,6 +90,7 @@ export async function saveTurnRecord(
       })),
     ),
   };
+  if (previous) file.edits.unshift(...previous.edits);
   await context.state.write(recordPath(turnId), JSON.stringify(file));
 }
 
@@ -98,24 +103,36 @@ export async function readTurnRecord(
   turnId: string,
   editId: string | null,
 ): Promise<{ changes: Changes; text: string | null }> {
-  const text = await state.read(recordPath(turnId));
-  const parsed =
-    text === null ? null : turnChangesFileSchema.safeParse(JSON.parse(text));
-  const file = parsed?.success === true ? parsed.data : null;
+  const file = await loadRecord(state, turnId);
   const set =
     editId === null
       ? file
       : (file?.edits.find((edit) => edit.editId === editId) ?? null);
   return {
-    changes: {
-      pages: (set?.pages ?? []).map((page) => ({
-        ...page,
-        before: docOf(page.before),
-        after: docOf(page.after),
-      })),
-      files: set?.files ?? [],
-      tooLarge: set?.tooLarge ?? [],
-    },
+    changes: changesOf(set),
     text: set !== null && "text" in set ? set.text : null,
+  };
+}
+
+async function loadRecord(
+  state: StateFiles,
+  turnId: string,
+): Promise<TurnChangesFile | null> {
+  const text = await state.read(recordPath(turnId));
+  const parsed =
+    text === null ? null : turnChangesFileSchema.safeParse(JSON.parse(text));
+  return parsed?.success === true ? parsed.data : null;
+}
+function changesOf(
+  set: TurnChangesFile | null | TurnChangesFile["edits"][number],
+): Changes {
+  return {
+    pages: (set?.pages ?? []).map((page) => ({
+      ...page,
+      before: docOf(page.before),
+      after: docOf(page.after),
+    })),
+    files: set?.files ?? [],
+    tooLarge: set?.tooLarge ?? [],
   };
 }

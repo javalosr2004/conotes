@@ -79,9 +79,14 @@ export function saveConnection(
   }));
 }
 
-export function forgetConnection(home: string, address: string): Promise<void> {
+export function forgetConnection(
+  home: string,
+  address: string,
+  token?: string,
+): Promise<void> {
   return changeConnections(home, (connections) =>
-    address in connections
+    address in connections &&
+    (token === undefined || connections[address]?.token === token)
       ? Object.fromEntries(
           Object.entries(connections).filter(([known]) => known !== address),
         )

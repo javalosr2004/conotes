@@ -75,6 +75,11 @@ const actionStepSchema = z.discriminatedUnion("type", [
     path: pathSchema,
     content: z.string(),
   }),
+  z.strictObject({
+    type: z.literal("renameFile"),
+    from: pathSchema,
+    to: pathSchema,
+  }),
   z.strictObject({ type: z.literal("readFile"), path: pathSchema }),
   z.strictObject({
     type: z.literal("editFile"),
@@ -85,6 +90,10 @@ const actionStepSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("pause"),
     ms: z.number().int().min(0).max(60_000),
+  }),
+  z.strictObject({
+    type: z.literal("hold"),
+    name: z.string().regex(/^[\w-]+$/),
   }),
   z.strictObject({
     type: z.literal("callTool"),

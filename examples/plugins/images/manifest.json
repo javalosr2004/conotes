@@ -1,0 +1,10 @@
+{
+  "id": "images",
+  "name": "Images",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "CoNotes",
+  "description": "Browse workspace images, mark favourites, and insert them into pages.",
+  "main": "main.js",
+  "styles": "styles.css"
+}

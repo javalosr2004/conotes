@@ -1,4 +1,9 @@
+html:has(.shell) {
+  overscroll-behavior-y: none;
+}
+
 .shell {
+  position: relative;
   display: flex;
   height: 100dvh;
   overflow: hidden;
@@ -124,7 +129,12 @@
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--shell);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+  box-shadow: 0 8px 24px
+    color-mix(
+      in srgb,
+      var(--shadow) calc(var(--shadow-strength) * 0.3),
+      transparent
+    );
   pointer-events: auto;
   animation: notice-in var(--enter-time, 160ms) var(--ease-out, ease-out);
 }
@@ -144,6 +154,10 @@
   color: var(--muted);
   font-size: 13px;
   line-height: 1.45;
+}
+
+.notice-action {
+  margin-top: 8px;
 }
 
 @keyframes notice-in {

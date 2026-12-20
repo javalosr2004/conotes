@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { isMarkdownName } from "@conotes/core";
 import { mirrorStateFileSchema } from "@conotes/protocol";
 import type { MirrorStateFile } from "@conotes/protocol";
+import { respelledPath } from "../watch/knownFiles";
 
 export interface MirrorRecord {
   hash: string;
@@ -60,6 +61,12 @@ export class MirrorState {
     this.changed();
   }
 
+  startOver(): void {
+    this.data.epoch = null;
+    this.data.seq = 0;
+    this.changed();
+  }
+
   record(path: string): MirrorRecord | undefined {
     return this.data.files[path];
   }
@@ -89,6 +96,18 @@ export class MirrorState {
 
   list(path: string, size: number, sha256: string): void {
     this.data.listed[path] = { size, sha256 };
+    this.changed();
+  }
+
+  respell(from: string, to: string): void {
+    for (const records of [this.data.files, this.data.listed]) {
+      for (const [path, record] of Object.entries(records)) {
+        const now = respelledPath(path, from, to);
+        if (now === null) continue;
+        Reflect.deleteProperty(records, path);
+        Reflect.set(records, now, record);
+      }
+    }
     this.changed();
   }
 

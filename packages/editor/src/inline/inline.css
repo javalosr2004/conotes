@@ -1,0 +1,13 @@
+.conotes-prose .inline-match {
+  cursor: text;
+}
+
+.conotes-prose .inline-match > [data-plugin] {
+  color: inherit;
+  font: inherit;
+  white-space: inherit;
+}
+
+.conotes-prose .inline-match-text {
+  display: none;
+}

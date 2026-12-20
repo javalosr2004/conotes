@@ -1,5 +1,6 @@
 import "./sidebar.css";
 import type { ReactElement } from "react";
+import { shownHotkey } from "../ui/shownHotkey";
 import { Logo } from "../brand/Logo";
 import { Icon } from "../ui/icons";
 import { openDialog, showTrash } from "../workspace/actions";
@@ -9,6 +10,7 @@ import { WorkspaceSwitcher } from "../team/WorkspaceSwitcher";
 import { Favorites } from "./Favorites";
 import { NewPageButton } from "./NewPageButton";
 import { PageTree } from "./PageTree";
+import { Templates } from "./Templates";
 
 export function Sidebar({
   onClose,
@@ -20,9 +22,7 @@ export function Sidebar({
   const workspace = useWorkspace();
   const name = useWorkspaceState((state) => state.name);
   const canEdit = useWorkspaceState((state) => canEditAs(state.access.role));
-  const findShortcut = /Mac|iPhone|iPad/.test(navigator.userAgent)
-    ? "⌘K"
-    : "Ctrl K";
+  const findShortcut = shownHotkey("Mod+K");
   return (
     <div className="sidebar">
       <div className="sidebar-top">
@@ -69,8 +69,9 @@ export function Sidebar({
               </NewPageButton>
             )}
           </div>
-          <PageTree onNavigate={onNavigate} />
+          <PageTree label="Pages" onNavigate={onNavigate} />
         </div>
+        <Templates onNavigate={onNavigate} />
       </nav>
       <div className="sidebar-bottom">
         <button

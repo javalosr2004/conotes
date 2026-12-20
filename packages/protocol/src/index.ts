@@ -24,9 +24,11 @@ export {
 export {
   connectionSchema,
   connectionsFileSchema,
+  leftServersFileSchema,
   mirrorStateFileSchema,
   type Connection,
   type ConnectionsFile,
+  type LeftServer,
   type MirrorStateFile,
 } from "./files/mirrorFiles";
 export {
@@ -98,6 +100,7 @@ export {
   defaultAgentHandoffs,
   joinedServerSettingsSchema,
   permissionDefaultSchema,
+  changesFromServer,
   runtimeChangeSchema,
   runtimeStatusSchema,
   runtimeSummarySchema,
@@ -218,9 +221,11 @@ export {
 export {
   handleTool,
   isServerTool,
+  isPageTool,
   serverTools,
   ToolInputError,
   type ServerToolHandler,
+  type PageToolName,
   type ServerToolName,
 } from "./tools/serverTools";
 export {
@@ -243,6 +248,7 @@ export {
   type ThreadView,
 } from "./socket/commentMessages";
 export {
+  pageEditReceiptSchema,
   mirrorFileLimit,
   runtimeToServerMessageSchema,
   serverToRuntimeMessageSchema,
@@ -277,6 +283,10 @@ export {
   openFolderRequestSchema,
   serverRequestSchema,
   serverSettingsRequestSchema,
+  joinRequestSchema,
+  type JoinRequest,
+  serverModeRequestSchema,
+  type ServerModeRequest,
   type HomeView,
   type MoveRequest,
   type WorkspaceMove,
@@ -334,3 +344,16 @@ export {
   type Person,
   type SeenTarget,
 } from "./inbox/inbox";
+export {
+  appDataPath,
+  storageLimit,
+  storageOperationSchema,
+  storedValueSchema,
+} from "./socket/storage";
+export * from "./plugins";
+export {
+  ownerRulesSchema,
+  serverRulesSchema,
+  type ServerRules,
+} from "./updates/serverRules";
+export { companyRulesFileSchema } from "./files/companyRulesFile";

@@ -1,9 +1,11 @@
+import type { TeamEdits } from "../agents/teamEdits";
 import type { ClientMessage, ServerMessage } from "@conotes/protocol";
 import type { Access } from "@conotes/core";
 import type { WorkspaceAccess } from "../access/workspaceAccess";
 import type { Subscriber } from "../sync/livePages";
 import type { Clock } from "../jobs/clock";
 import type { PairedComputer, Person } from "../agents/runtimes";
+import type { Plugins } from "../plugins/plugins";
 import { RequestError } from "./requestError";
 
 export interface Listener extends Subscriber {
@@ -30,12 +32,15 @@ export type AccessRequest = Extract<
 export type RuntimeRequest = Extract<ClientMessage, { type: "runtime.forget" }>;
 
 export interface HostOptions {
+  teamEdits?: TeamEdits | undefined;
+  stateHome?: string;
   saveDelayMs?: number;
   snapshotDelayMs?: number;
   saveMaxWaitMs?: number;
   snapshotMaxWaitMs?: number;
   missingGraceMs?: number;
   clock?: Clock;
+  plugins?: Plugins;
   nameOf?: (userId: string) => string | null;
   people?: () => { userId: string; name: string }[];
   accessOf?: (userId: string) => Access;
@@ -77,13 +82,28 @@ export class Tabs {
     message: ClientMessage,
     answer: () => Promise<void>,
   ): Promise<void> {
-    this.check(listener, message);
-    const answering = answer();
-    this.handling.add(answering);
     try {
-      await answering;
-    } finally {
-      this.handling.delete(answering);
+      this.check(listener, message);
+      const answering = answer();
+      this.handling.add(answering);
+      try {
+        await answering;
+      } finally {
+        this.handling.delete(answering);
+      }
+    } catch (error) {
+      if (message.type !== "storage.request") throw error;
+      listener.send({
+        v: 1,
+        type: "storage.result",
+        id: message.id,
+        result: {
+          error:
+            error instanceof RequestError
+              ? error.message
+              : "Could not open or save this app’s data file.",
+        },
+      });
     }
   }
 

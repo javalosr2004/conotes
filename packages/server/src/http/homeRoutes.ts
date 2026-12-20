@@ -6,6 +6,8 @@ import {
   openFolderRequestSchema,
   placesRequestSchema,
   serverRequestSchema,
+  joinRequestSchema,
+  serverModeRequestSchema,
   serverSettingsRequestSchema,
   workspaceRefSchema,
 } from "@conotes/protocol";
@@ -18,14 +20,18 @@ import type {
   OpenFolderRequest,
   PlacesAnswer,
   PlacesRequest,
+  JoinRequest,
+  ServerModeRequest,
   ServerSettingsRequest,
   WorkspaceRef,
 } from "@conotes/protocol";
+import type { PageServer } from "../socket/teamPages";
 import type { WorkspaceSummary } from "../socket/acceptSockets";
 import type { WorkspaceHost } from "../workspace/workspaceHost";
 import { ApiRefusal, readJson, sendJson } from "./apiMessages";
 
 export interface LocalHome {
+  upstream?: (host: WorkspaceHost) => PageServer | undefined;
   workspaces: () => Omit<WorkspaceSummary, "filesRoot">[];
   open: (workspaceId: string) => Promise<WorkspaceHost | null>;
   view: () => Promise<HomeView>;
@@ -33,9 +39,10 @@ export interface LocalHome {
   openFolder: (request: OpenFolderRequest) => Promise<WorkspaceRef>;
   forgetWorkspace: (workspaceId: string) => Promise<void>;
   listFolder: (request: FolderListRequest) => Promise<FolderAnswer>;
-  joinServer: (server: string) => Promise<void>;
+  joinServer: (request: JoinRequest) => Promise<void>;
   leaveServer: (server: string) => Promise<void>;
   configureServer: (request: ServerSettingsRequest) => Promise<void>;
+  setServerMode: (request: ServerModeRequest) => Promise<void>;
   moveWorkspace: (request: MoveRequest) => Promise<void>;
   clearMove: (workspaceId: string) => void;
   places: (request: PlacesRequest) => Promise<PlacesAnswer>;
@@ -100,8 +107,7 @@ export async function answerHomeRequest(
       return;
     }
     case "/api/home/servers": {
-      const body = await readJson(request, serverRequestSchema);
-      await home.joinServer(body.server);
+      await home.joinServer(await readJson(request, joinRequestSchema));
       sendJson(response, {});
       return;
     }
@@ -114,6 +120,13 @@ export async function answerHomeRequest(
     case "/api/home/servers/settings": {
       const body = await readJson(request, serverSettingsRequestSchema);
       await home.configureServer(body);
+      sendJson(response, {});
+      return;
+    }
+    case "/api/home/servers/mode": {
+      const body = await readJson(request, serverModeRequestSchema);
+      await home.setServerMode(body);
+      relist();
       sendJson(response, {});
       return;
     }

@@ -71,7 +71,7 @@ export function AgentSetup({
       )}
       <button
         type="button"
-        className="button agent-setup-done"
+        className="button outlined"
         disabled={!runtime.online}
         onClick={check}
       >

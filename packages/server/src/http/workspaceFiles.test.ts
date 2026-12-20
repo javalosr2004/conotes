@@ -85,15 +85,18 @@ test("an artifact shown in a page also reports its height, in the same sandbox",
     headers,
   });
   const body = await shown.text();
-  const styles = '<link rel="stylesheet" href="/mini-app.css">';
+  const styles =
+    '<base target="_blank"><link rel="stylesheet" href="/mini-app.css">';
   assert.ok(
-    body.startsWith(`${styles}<script>document.title = 'ran'</script>`),
+    body.startsWith(styles) &&
+      body.includes("window.conotes") &&
+      body.indexOf("window.conotes") < body.indexOf("document.title"),
   );
   const page = await fetch(`${url}/Garden/page.html?embed`, { headers });
+  const markup = await page.text();
+  assert.ok(markup.includes("\n<p>Café</p>"));
   assert.ok(
-    (await page.text()).startsWith(
-      `<!-- mine -->\n<!DOCTYPE html>${styles}\n<p>Café</p>`,
-    ),
+    markup.startsWith(`<!-- mine -->\n<!DOCTYPE html>${styles}<script>`),
   );
   assert.match(body, /conotesHeight/);
   assert.equal(

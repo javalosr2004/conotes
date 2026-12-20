@@ -12,6 +12,8 @@ import {
   runLongJob,
   showLongReply,
 } from "./support/longLooks";
+import { pluginStates } from "./support/pluginStates";
+import { dialogLooks } from "./support/dialogLooks";
 import { fileSlug, newRunFolder } from "./support/evidence";
 import { screenFor, screens } from "./support/screens";
 import { signInStates } from "./support/signInStates";
@@ -23,7 +25,7 @@ import { openContextPage, teamLooks } from "./support/teamLooks";
 import { now } from "./support/times";
 
 const usage =
-  "Usage: pnpm look <path> [--width <number>]... [--state <state>] [--fixture <name>]";
+  "Usage: pnpm look <path> [--width <number>]... [--state <state>] [--fixture <name>] [--theme light]";
 
 async function selectFirstWords(page: Page): Promise<void> {
   const paragraph = page
@@ -62,6 +64,29 @@ const states: Record<string, (page: Page) => Promise<void>> = {
       .click({ button: "right" });
     await page.getByRole("menu").waitFor();
   },
+  templates: async (page) => {
+    await showSidebar(page);
+    await page.getByRole("button", { name: /Switch workspace/ }).click();
+    await page.getByRole("menuitem", { name: "Add a template" }).click();
+    await page.getByText("New pages can start as a copy").waitFor();
+    await page.keyboard.type("Meeting notes");
+    await page.keyboard.press("Enter");
+    await showSidebar(page);
+    await page
+      .getByRole("tree", { name: "Templates" })
+      .getByRole("treeitem", { name: "Meeting notes" })
+      .waitFor();
+  },
+  instructions: async (page) => {
+    await showSidebar(page);
+    await page.getByRole("button", { name: /Switch workspace/ }).click();
+    await page
+      .getByRole("menuitem", { name: "Add agent instructions" })
+      .click();
+    await page.getByText("Agents follow this in every chat here.").waitFor();
+    await page.getByRole("textbox", { name: "Page content" }).click();
+    await page.keyboard.type("Use US spelling.");
+  },
   history: async (page) => {
     await page.getByRole("button", { name: "Version history" }).click();
     await page
@@ -72,6 +97,21 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   selection: async (page) => {
     await selectFirstWords(page);
     await page.getByRole("toolbar", { name: "Selection" }).waitFor();
+  },
+  "link-form": async (page) => {
+    await states.selection?.(page);
+    await page.getByRole("button", { name: "Link", exact: true }).click();
+    await page.getByRole("textbox", { name: "Link address" }).waitFor();
+  },
+  picture: async (page) => {
+    await states.slash?.(page);
+    await page.keyboard.type("image");
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("option", { name: "Image" }).click();
+    await (
+      await chooser
+    ).setFiles(join(import.meta.dirname, "fixtures/notebook/Garden/beds.svg"));
+    await page.getByRole("img", { name: "beds" }).last().waitFor();
   },
   slash: async (page) => {
     const editor = page.locator(".page-view:not([hidden]) .conotes-prose");
@@ -98,10 +138,12 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   ...mentionLooks,
   wiki: wikiNotes,
   "wiki-picker": wikiPicker,
+  ...pluginStates,
   "long-chat": showLongReply,
   "long-ask": askLongQuestion,
   "long-job": runLongJob,
   ...signInStates,
+  ...dialogLooks,
   "icon-picker": async (page) => {
     await page.locator(".page-view:not([hidden]) .conotes-title").hover();
     await page.getByRole("button", { name: "Add icon" }).click();
@@ -177,6 +219,7 @@ function readArgs(args: string[]): {
   widths: number[];
   stateName: string | null;
   fixture: string;
+  theme: string;
 } {
   const { positionals, values } = parseArgs({
     args: args.filter((arg) => arg !== "--"),
@@ -184,6 +227,7 @@ function readArgs(args: string[]): {
     options: {
       width: { type: "string", multiple: true },
       state: { type: "string" },
+      theme: { type: "string", default: "dark" },
       fixture: { type: "string", default: "notebook" },
     },
   });
@@ -203,7 +247,13 @@ function readArgs(args: string[]): {
   if (stateName !== null && !known.includes(stateName)) {
     throw new Error(`${usage}\nKnown states: ${known.join(", ")}`);
   }
-  return { path, widths, stateName, fixture: values.fixture };
+  return {
+    path,
+    widths,
+    stateName,
+    fixture: values.fixture,
+    theme: values.theme,
+  };
 }
 
 async function capture(
@@ -255,9 +305,18 @@ async function lookAtTeam(
 }
 
 async function look(args: string[]): Promise<void> {
-  const { path, widths, stateName, fixture } = readArgs(args);
+  const { path, widths, stateName, fixture, theme } = readArgs(args);
   const folder = newRunFolder("look");
   const browser = await chromium.launch();
+  browser.on("context", (context) => {
+    void context.addInitScript((choice) => {
+      if (window.top !== window) return;
+      localStorage.setItem(
+        "conotes.theme",
+        JSON.stringify({ choice, custom: null }),
+      );
+    }, theme);
+  });
   try {
     for (const width of widths) {
       if (stateName !== null && stateName in teamLooks) {
@@ -309,5 +368,5 @@ async function look(args: string[]): Promise<void> {
 
 look(process.argv.slice(2)).catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
+  process.exit(1);
 });

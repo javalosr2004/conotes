@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { z } from "zod";
 import {
   agent,
   methods,
@@ -16,8 +15,11 @@ import {
 } from "@agentclientprotocol/sdk";
 import { choiceOptions, choicesText, type FakeChoices } from "./fakeChoices";
 import { fakeAuth, type FakeSignIn } from "./fakeSignIn";
+import { waitOut } from "./fakeWaits";
 import { callMcpTool, type ToolResult } from "./mcpCall";
 import {
+  asksForStream,
+  directoriesOf,
   fakeCommands,
   inThreadOf,
   permissionCall,
@@ -55,30 +57,6 @@ interface FakeAgentOptions {
 
 const allowOptionId = "allow";
 const rawMessageMethod = "_claude/sdkMessage";
-const rawStreamRequest = z.object({
-  claudeCode: z.object({
-    emitRawSDKMessages: z.union([
-      z.literal(true),
-      z.array(z.object({ type: z.string() })),
-    ]),
-  }),
-});
-
-function asksForStream(meta: unknown): boolean {
-  const wanted = rawStreamRequest.safeParse(meta).data?.claudeCode;
-  if (wanted === undefined) return false;
-  return (
-    wanted.emitRawSDKMessages === true ||
-    wanted.emitRawSDKMessages.some((filter) => filter.type === "stream_event")
-  );
-}
-function directoriesOf(directories: string[] | null | undefined): {
-  additionalDirectories?: string[];
-} {
-  return directories == null || directories.length === 0
-    ? {}
-    : { additionalDirectories: directories };
-}
 
 const sessionIdPattern = /^[0-9a-f-]{36}$/;
 
@@ -258,6 +236,12 @@ export function fakeAgent({
         await send(client, sessionId, session, failed);
         return "end_turn";
       }
+      case "renameFile":
+        await rename(
+          resolve(session.cwd, step.from),
+          resolve(session.cwd, step.to),
+        );
+        return undefined;
       case "writeFile":
         await writeText(
           client,
@@ -319,8 +303,8 @@ export function fakeAgent({
         return undefined;
       }
       case "pause":
-        await sleep(step.ms, undefined, { signal }).catch(() => undefined);
-        return undefined;
+      case "hold":
+        return waitOut(step, stateDir, signal);
       case "callTool": {
         const called: UpdateStep = {
           type: "toolCall",
@@ -386,7 +370,7 @@ export function fakeAgent({
         agentInfo: { name: "conotes-fake-agent", version: "0.0.0" },
       };
     })
-    .onRequest(methods.agent.auth.status, () => ({ state: auth.state() }))
+    .onRequest(methods.agent.auth.status, () => auth.status(sessions.size))
     .onRequest(
       methods.agent.authenticate,
       async ({ params, client, requestId }) => {

@@ -1,12 +1,14 @@
+import { createRuntime } from "../app/runtime";
 import { agentName } from "../agents/agentChoice";
 import { createAgents } from "../agents/agents";
 import type { Agents } from "../agents/agents";
 import { createJobs } from "../jobs/jobs";
 import type { Jobs } from "../jobs/jobs";
-import { canEditAs, wikiTarget } from "@conotes/core";
+import { canEditAs, isInstructionsPath, wikiTarget } from "@conotes/core";
 import type { Session } from "@conotes/protocol";
 import type { HomeOpen } from "../home/Home";
 import type { SocketClient } from "../connection/socketClient";
+import { mountApp } from "../files/appStorage";
 import { linkedPath, workspaceFileUrl } from "../files/fileUrl";
 import { remoteImagesFor } from "../files/remoteImages";
 import { mountEditor } from "../page/editorBoundary";
@@ -23,7 +25,7 @@ import { createStore } from "../state/store";
 import type { Store } from "../state/store";
 import { noTabs } from "../tabs/tabsState";
 import type { TabsState } from "../tabs/tabsState";
-import { openEntry, renamePage } from "./actions";
+import { openDialog, openEntry, renamePage } from "./actions";
 import { entryById, folderOf } from "./pageTree";
 import { emptyWorkspace, roleOn } from "./workspaceState";
 import type { WorkspaceState } from "./workspaceState";
@@ -55,6 +57,7 @@ export interface Where {
 }
 
 export interface Workspace {
+  readonly runtime: ReturnType<typeof createRuntime>;
   id: string;
   client: SocketClient;
   place: Place;
@@ -68,9 +71,28 @@ export interface Workspace {
   jobs: Jobs;
   inbox: Store<InboxState>;
   pages: PageSessions;
+  mountApp: (frame: HTMLIFrameElement, url: string) => () => void;
 }
 
 const warmPages = 4;
+
+const slugOf = (text: string): string =>
+  text
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
+    .replace(/\s+/g, "-");
+
+function showHeading(workspace: Workspace, pageId: string, href: string): void {
+  const page = workspace.pages.sessions.get().get(pageId)?.state.get();
+  const wanted = slugOf(
+    new URLSearchParams(`to=${href.slice(1)}`).get("to") ?? "",
+  );
+  const heading = page?.snapshot?.headings.find(
+    ({ text }) => slugOf(text) === wanted,
+  );
+  if (heading !== undefined) page?.editor?.scrollToBlock(heading.id);
+}
 
 export function createWorkspace(
   id: string,
@@ -100,8 +122,8 @@ export function createWorkspace(
   const entryOf = (pageId: string) => entryById(state.get(), pageId);
   const folderOfPage = (pageId: string): string =>
     folderOf(entryOf(pageId)?.path ?? "");
-  const linkedEntry = (pageId: string, href: string) => {
-    const path = linkedPath(folderOfPage(pageId), href);
+  const linkedEntry = (folder: string, href: string) => {
+    const path = linkedPath(folder, href);
     const entries = state.get().entries;
     return path === null
       ? undefined
@@ -131,6 +153,9 @@ export function createWorkspace(
     return workspaceFileUrl(where.place.filesRoot, path, version);
   };
   const workspace: Workspace = {
+    get runtime() {
+      return (runtime ??= createRuntime(workspace));
+    },
     id,
     client,
     place: where.place,
@@ -143,14 +168,40 @@ export function createWorkspace(
     agents,
     jobs: createJobs({ send: client.send, newId: () => crypto.randomUUID() }),
     inbox: createStore(emptyInbox),
+    mountApp: (frame, url) =>
+      mountApp(client, where.place.filesRoot, frame, url, (app, href) => {
+        if (workspace.ui.get().externalLink !== null) return;
+        const address = URL.parse(href);
+        if (address) {
+          if (address.protocol === "https:" || address.protocol === "http:")
+            workspace.ui.update((ui) => ({
+              ...ui,
+              externalLink: address.href,
+            }));
+          return;
+        }
+        const entry = linkedEntry(folderOf(app), href);
+        if (entry) {
+          openDialog(workspace, null);
+          openEntry(workspace, entry);
+        }
+      }),
     pages: createPageSessions(
       client,
       {
+        edit: (id) => {
+          workspace.runtime.events.edit(id);
+        },
+        selection: (id) => {
+          workspace.runtime.events.selection(id);
+        },
         titleOf: (pageId) => entryOf(pageId)?.title ?? "Untitled",
+        titleFixed: (pageId) => isInstructionsPath(entryOf(pageId)?.path ?? ""),
         rename: (pageId, title) => {
           const entry = entryOf(pageId);
           if (entry !== undefined) renamePage(workspace, entry, title);
         },
+        mountApp: (frame, url) => workspace.mountApp(frame, url),
         watchFileUrl: (pageId, href, show) => {
           const read = () => linkedUrl(pageId, href);
           const stop = watchLinked(read, show);
@@ -172,14 +223,32 @@ export function createWorkspace(
         remoteImages: remoteImagesFor(id),
         readOnly: (pageId) => !canEditAs(roleOn(state.get(), pageId)),
         watchPageIcon: (pageId, href, show) =>
-          watchLinked(() => linkedEntry(pageId, href)?.icon ?? null, show),
+          watchLinked(
+            () => linkedEntry(folderOfPage(pageId), href)?.icon ?? null,
+            show,
+          ),
         openLink: (pageId, href) => {
           if (href.startsWith("mention:")) return;
+          const { app, links } = workspace.runtime;
+          const page = app.pages.get(pageId);
+          if (page !== null && links.offer({ page, href })) return;
           if (openWikiLink(workspace, entryOf(pageId)?.path ?? "", href))
             return;
-          const entry = linkedEntry(pageId, href);
+          const entry = linkedEntry(folderOfPage(pageId), href);
           if (entry !== undefined) openEntry(workspace, entry);
-          else window.open(href, "_blank", "noopener,noreferrer");
+          else if (href.startsWith("#")) showHeading(workspace, pageId, href);
+          else if (/^(?:https?|mailto|tel):/i.test(href))
+            window.open(href, "_blank", "noopener,noreferrer");
+          else
+            app.ui.notice({
+              title: "This link goes nowhere",
+              detail: `Nothing in this workspace is at ${href}.`,
+            });
+        },
+        takeFiles: (pageId, files) => {
+          const { app, files: takers } = workspace.runtime;
+          const page = app.pages.get(pageId);
+          return page?.canEdit === true && takers.offer({ page, files });
         },
         describeTurn,
         showThread: (pageId, threadId) => {
@@ -189,9 +258,11 @@ export function createWorkspace(
           }
         },
       },
-      mount,
+      (place, options) =>
+        mount(place, { ...options, renderers: workspace.runtime.renderers }),
       warmPages,
     ),
   };
+  let runtime: ReturnType<typeof createRuntime> | undefined;
   return workspace;
 }

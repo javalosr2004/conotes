@@ -1,5 +1,7 @@
 import {
+  isInstructionsPath,
   isMarkdownName,
+  isTemplate,
   templatesFolder,
   withoutMarkdownExtension,
 } from "@conotes/core";
@@ -66,10 +68,37 @@ export function pageChildren(
   return sortedChildren(tree, folder).filter((entry) => entry.kind === "page");
 }
 
-export function templatesOf(tree: TreeSource): readonly TreeEntry[] {
-  return pageChildren(tree, templatesFolder).filter(
-    (entry) => entry.id !== null,
+export function hasTemplates(tree: TreeSource): boolean {
+  return (
+    tree.entries.has(templatesFolder) ||
+    tree.entries.has(`${templatesFolder}.md`)
   );
+}
+
+export function topRows(tree: TreeSource): readonly TreeEntry[] {
+  return sidebarChildren(tree, "").filter(
+    (entry) => entry.path !== templatesFolder,
+  );
+}
+
+export function templatesOf(
+  tree: TreeSource,
+  folder: string = templatesFolder,
+): readonly TreeEntry[] {
+  const inside = pageChildren(tree, folder);
+  return [
+    ...inside.filter((entry) =>
+      isTemplate(entry.path, (path) => tree.entries.has(path)),
+    ),
+    ...inside
+      .filter((entry) => !isMarkdownName(entry.path))
+      .flatMap((entry) => templatesOf(tree, entry.path)),
+  ];
+}
+
+export function templateGroup(template: TreeEntry): string {
+  const folders = folderOf(template.path).split("/").slice(1);
+  return folders.length === 0 ? templatesFolder : folders.join(" / ");
 }
 
 export function fileChildren(
@@ -121,5 +150,7 @@ export function urlFor(entry: TreeEntry): string {
 }
 
 export function firstPage(tree: TreeSource): TreeEntry | undefined {
-  return pageChildren(tree, "").find((entry) => entry.id !== null);
+  return pageChildren(tree, "").find(
+    (entry) => entry.id !== null && !isInstructionsPath(entry.path),
+  );
 }

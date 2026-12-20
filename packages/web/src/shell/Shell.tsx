@@ -1,3 +1,4 @@
+import { Plugins } from "../plugins/Plugins";
 import "../ui/button.css";
 import "./shell.css";
 import { useEffect, useState } from "react";
@@ -14,6 +15,7 @@ import { Icon } from "../ui/icons";
 import { openDialog } from "../workspace/actions";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { ConnectionStatus } from "./ConnectionStatus";
+import { ExternalLink } from "../files/ExternalLink";
 import { Dialogs } from "./Dialogs";
 import { Notices } from "./Notices";
 import { GuestBadge, ShareButton } from "../team/ShareButton";
@@ -45,21 +47,26 @@ export function Shell(): ReactElement {
   };
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (!(event.metaKey || event.ctrlKey)) return;
-      if (event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        openDialog(workspace, { kind: "find" });
-      } else if (event.key.toLowerCase() === "j") {
-        event.preventDefault();
-        if (!guest) workspace.side.update(toggled);
-      }
-    };
+    const onKeyDown = workspace.runtime.keydown;
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [workspace, guest]);
+
+  useEffect(() => {
+    const keepAppOpen = (event: DragEvent): void => {
+      if (event.dataTransfer?.types.includes("Files") === true) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("dragover", keepAppOpen);
+    window.addEventListener("drop", keepAppOpen);
+    return () => {
+      window.removeEventListener("dragover", keepAppOpen);
+      window.removeEventListener("drop", keepAppOpen);
+    };
+  }, []);
 
   return (
     <div className="shell">
@@ -149,6 +156,8 @@ export function Shell(): ReactElement {
       <SidePanel />
       <Notices />
       <Dialogs />
+      {!guest && <Plugins />}
+      <ExternalLink />
     </div>
   );
 }

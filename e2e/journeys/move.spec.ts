@@ -6,6 +6,7 @@ import {
   showAllWorkspaces,
   startMoveFromHome,
 } from "../support/homeSteps";
+import { editor } from "../support/app";
 import { startHome } from "../support/startHome";
 import { newPage, setUpOwner, showSidebar } from "../support/teamSteps";
 import { teamTest } from "../support/teamTest";
@@ -63,15 +64,6 @@ teamTest(
         },
       );
 
-      await teamTest.step(
-        "a tab left open on it no longer shows a page that cannot be saved",
-        async () => {
-          await expect(
-            leftOpen.getByText("Tulips along the wall."),
-          ).toHaveCount(0);
-        },
-      );
-
       await teamTest.step("the page opens on the server", async () => {
         const link = local.getByRole("link", { name: "Open", exact: true });
         await ana.goto((await link.getAttribute("href")) ?? "");
@@ -79,6 +71,20 @@ teamTest(
         await ana.getByRole("treeitem", { name: "Beds" }).click();
         await expect(ana.getByText("Tulips along the wall.")).toBeVisible();
       });
+
+      await teamTest.step(
+        "a tab left open on it carries on with the server's copy",
+        async () => {
+          await editor(leftOpen).getByText("Tulips along the wall.").click();
+          await leftOpen.keyboard.press("End");
+          await leftOpen.keyboard.type(" Ivy by the shed.");
+          await expect(ana.getByText("Ivy by the shed.")).toBeVisible();
+          await editor(ana).getByText("Ivy by the shed.").click();
+          await ana.keyboard.press("End");
+          await ana.keyboard.type(" Moss on the steps.");
+          await expect(leftOpen.getByText("Moss on the steps.")).toBeVisible();
+        },
+      );
 
       await teamTest.step("the folder here stays in sync", async () => {
         const page = join(home.home, "CoNotes", "Garden", "Beds.md");
