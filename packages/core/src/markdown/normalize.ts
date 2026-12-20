@@ -26,11 +26,13 @@ function cleanMark(mark: Mark): Mark {
   if (mark.type.name !== "link") return mark;
   const href: unknown = mark.attrs.href;
   const title: unknown = mark.attrs.title;
+  const wikiIndex: unknown = mark.attrs.wikiIndex;
   return mark.type.create({
     href: normalizeHref(typeof href === "string" ? href : ""),
-    wikiIndex: Number.isSafeInteger(mark.attrs.wikiIndex)
-      ? (mark.attrs.wikiIndex as number)
-      : 0,
+    wikiIndex:
+      typeof wikiIndex === "number" && Number.isSafeInteger(wikiIndex)
+        ? wikiIndex
+        : 0,
     title: typeof title === "string" && title !== "" ? title : null,
   });
 }
