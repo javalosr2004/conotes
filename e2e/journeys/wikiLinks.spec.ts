@@ -4,6 +4,7 @@ import {
   editor,
   openApp,
   pageTitle,
+  pasteText,
   selectText,
   caretAtEnd,
 } from "../support/app";
@@ -97,4 +98,36 @@ test("typing double brackets offers pages, files and a new page", async ({
     await editor(page).getByRole("link", { name: "Seed exchange" }).click();
     await expect(pageTitle(page)).toHaveText("Seed exchange");
   });
+});
+
+test("following a missing wikilink creates and opens its page in an existing folder", async ({
+  app,
+  page,
+  step,
+}) => {
+  await openApp(page, "/Reading%20list");
+  const file = join(app.folder, "Garden", "Seed library.md");
+  await step("pasting a link leaves its destination uncreated", async () => {
+    await caretAtEnd(page);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await pasteText(page, "See [[Garden/Seed library#Hours|library]].");
+    await expect(
+      editor(page).getByRole("link", { name: "library" }),
+    ).toBeVisible();
+    await expect(readFile(file, "utf8")).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
+  await step(
+    "clicking the alias opens the new page with a backlink",
+    async () => {
+      await editor(page).getByRole("link", { name: "library" }).click();
+      await expect(pageTitle(page)).toHaveText("Seed library");
+      await expect.poll(() => readFile(file, "utf8")).toContain("id:");
+      await expect(
+        page.getByRole("region", { name: "Linked from" }),
+      ).toContainText("Reading list");
+    },
+  );
 });

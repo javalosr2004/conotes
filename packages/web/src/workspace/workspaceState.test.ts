@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { missingWikiPage } from "./wikiLinks";
 import { emptyWorkspace, reduceWorkspace, roleOn } from "./workspaceState";
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
@@ -97,4 +98,51 @@ test("a page's role is the nearest rule above it, or the workspace role", () => 
   });
   assert.equal(roleOn(state, sources.id), "commenter");
   assert.equal(roleOn(state, welcome.id), null);
+});
+
+test("missing wikilinks create only writable pages in existing locations", () => {
+  const state = reduceWorkspace(emptyWorkspace, {
+    v: 1,
+    type: "workspace.joined",
+    workspaceId,
+    name: "Notes",
+    seq: 1,
+    tree: [research, sources, welcome],
+  });
+  const target = (name: string) => missingWikiPage(state, sources.path, name);
+  assert.deepEqual(target("New.md#Details"), { title: "New", parent: null });
+  assert.deepEqual(target("../New"), target("New"));
+  assert.deepEqual(target("research/New"), {
+    title: "New",
+    parent: research.path,
+  });
+  assert.deepEqual(target("./New"), target("Research/New"));
+  assert.deepEqual(target("Welcome/New"), {
+    title: "New",
+    parent: welcome.path,
+  });
+  for (const name of [
+    "Sources",
+    "#Section",
+    "new.png",
+    "unknown/New",
+    "../../New",
+    "CONOTES",
+    "Bad:name",
+    "New/",
+    "x".repeat(121),
+  ]) {
+    assert.equal(target(name), null, name);
+  }
+  const limited = reduceWorkspace(state, {
+    v: 1,
+    type: "myAccess.changed",
+    role: "viewer",
+    pages: [{ pageId: research.id, role: "editor" }],
+  });
+  assert.equal(missingWikiPage(limited, sources.path, "New"), null);
+  assert.deepEqual(
+    missingWikiPage(limited, sources.path, "./New"),
+    target("./New"),
+  );
 });

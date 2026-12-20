@@ -1,8 +1,4 @@
-import {
-  canEditAs,
-  resolveWikiLink,
-  withoutMarkdownExtension,
-} from "@conotes/core";
+import { resolveWikiLink, withoutMarkdownExtension } from "@conotes/core";
 import type { TreeEntry } from "@conotes/protocol";
 import { useMemo } from "react";
 import type { ReactElement } from "react";
@@ -13,7 +9,12 @@ import {
   useWorkspace,
   useWorkspaceState,
 } from "../workspace/WorkspaceContext";
-import { wikiPaths } from "../workspace/wikiLinks";
+import type { WorkspaceState } from "../workspace/workspaceState";
+import {
+  createWikiPage,
+  missingWikiPage,
+  wikiPaths,
+} from "../workspace/wikiLinks";
 import { nameOf } from "../workspace/pageTree";
 import { EditorPicker } from "./EditorPicker";
 
@@ -22,12 +23,8 @@ interface Choice extends PickItem {
   create?: boolean;
 }
 
-function choices(
-  entries: ReadonlyMap<string, TreeEntry>,
-  from: string,
-  query: string,
-  canCreate: boolean,
-): Choice[] {
+function choices(state: WorkspaceState, from: string, query: string): Choice[] {
+  const { entries } = state;
   const search = query.trim().toLowerCase();
   const paths = wikiPaths(entries);
   const matches = [...entries.values()].filter(
@@ -59,17 +56,12 @@ function choices(
     };
   });
   const title = withoutMarkdownExtension(query.trim());
-  if (
-    canCreate &&
-    title !== "" &&
-    !/^[.]|[.]$|[/\\:*?"<>|]/.test(title) &&
-    !resolveWikiLink(from, title, paths)
-  ) {
+  if (missingWikiPage(state, from, query)) {
     items.push({
       id: "",
       label: `Create “${title}”`,
       icon: "plus",
-      target: title,
+      target: query.trim(),
       create: true,
     });
   }
@@ -81,11 +73,10 @@ export function WikiMenu(): ReactElement | null {
   const { editor, session } = usePageEditor();
   const from = useEntryById(session.pageId)?.path ?? "";
   const query = usePageState((state) => state.snapshot?.wiki?.query ?? null);
-  const entries = useWorkspaceState((state) => state.entries);
-  const canCreate = useWorkspaceState((state) => canEditAs(state.access.role));
+  const state = useWorkspaceState((current) => current);
   const items = useMemo(
-    () => (query === null ? [] : choices(entries, from, query, canCreate)),
-    [entries, from, query, canCreate],
+    () => (query === null ? [] : choices(state, from, query)),
+    [state, from, query],
   );
   return (
     <EditorPicker
@@ -95,12 +86,12 @@ export function WikiMenu(): ReactElement | null {
       empty="No matching pages or files"
       onPick={(item) => {
         if (editor.chooseWiki(item.target) && item.create === true) {
-          workspace.client.send({
-            type: "page.create",
-            pageId: crypto.randomUUID(),
-            parent: null,
-            title: item.target,
-          });
+          const page = missingWikiPage(
+            workspace.state.get(),
+            from,
+            item.target,
+          );
+          if (page) createWikiPage(workspace, page, false);
         }
       }}
     />

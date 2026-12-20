@@ -12,6 +12,18 @@ function normalized(path: string): string | undefined {
   return parts.join("/");
 }
 
+export function wikiPagePath(from: string, target: string): string | undefined {
+  const name = target.split("#")[0]?.trim() ?? "";
+  if (!name || name.endsWith("/") || /(^|\/)\.{1,2}$/.test(name))
+    return undefined;
+  const relative =
+    !name.startsWith("/") &&
+    name.split("/").some((part) => part === "." || part === "..");
+  return normalized(
+    relative ? from.slice(0, from.lastIndexOf("/") + 1) + name : name,
+  );
+}
+
 function nearest(
   from: string,
   target: string,
@@ -25,7 +37,7 @@ function nearest(
   const key = (path: string): string =>
     withoutMarkdownExtension(path).toLowerCase();
   if (name.split("/").some((part) => part === "." || part === "..")) {
-    const exact = name.startsWith("/") ? root : relative;
+    const exact = wikiPagePath(from, name);
     return exact === undefined
       ? undefined
       : [...paths].find((path) => key(path) === key(exact));
